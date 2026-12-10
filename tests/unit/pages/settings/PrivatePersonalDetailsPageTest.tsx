@@ -34,7 +34,7 @@ jest.mock(
         ({children}: React.PropsWithChildren) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => () => null);
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => () => null);
 jest.mock('@components/AddressSearch', () => () => null);
 jest.mock('@components/CountrySelector', () => () => null);
 jest.mock('@components/DatePicker', () => () => null);

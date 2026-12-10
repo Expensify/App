@@ -15,6 +15,29 @@ describe('maskOnyxState', () => {
         creationDate: '2024-01-01',
     };
 
+    it('masks the tag level names stored with an Insights dashboard', () => {
+        // Given a Spend dashboard whose tag levels are named after a client
+        const input = {[`${ONYXKEYS.COLLECTION.INSIGHTS}${CONST.INSIGHTS.DASHBOARD.SPEND}_1`]: {tagLevels: [{level: 1, names: ['Private client', 'Region']}]}};
+
+        // When the state is exported with masking on
+        const result = maskOnyxState(input, true);
+
+        // Then the names are masked like tag-list names, while the level positions stay readable
+        expect(result).toEqual({[`${ONYXKEYS.COLLECTION.INSIGHTS}${CONST.INSIGHTS.DASHBOARD.SPEND}_1`]: {tagLevels: [{level: 1, names: ['***', '***']}]}});
+    });
+
+    it('masks the tag level names stored for an Insights request', () => {
+        // Given the levels stored for a Spend request, named after a client
+        const key = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${CONST.INSIGHTS.DASHBOARD.SPEND}_1`;
+        const input = {[key]: {requestID: '1', requestedAt: 1, inputQuery: 'policyID:A', tagLevels: [{level: 1, names: ['Private client']}]}};
+
+        // When the state is exported with masking on
+        const result = maskOnyxState(input, true);
+
+        // Then the names are masked while the level positions stay readable
+        expect(result).toEqual({[key]: expect.objectContaining({tagLevels: [{level: 1, names: ['***']}]})});
+    });
+
     it('preserves recursive categories and redacts private values in mutable and readonly arrays', () => {
         // Given exported state with unknown nested values, both array categories and masked-key arrays
         const readonlyItems: readonly unknown[] = [null, undefined, 7, {merchant: 'Private merchant', nested: ['user@example.com', {authToken: 'Private token'}]}];
@@ -704,8 +727,20 @@ describe('maskOnyxState', () => {
     });
 
     it('should mask identity and credential fields saved in form drafts', () => {
-        // Given wallet, bank account, Travel and accounting setup data that hold SSNs, dates of birth, tax IDs and credentials, including a beneficial owner's fields, which are keyed by owner ID
-        const sensitiveValues = ['123456789', '1985-04-12', '6789', '1990-01-31', '4321', '98-7654321', '11-2233445', '55-6677889', 'IntacctPassword', 'NetSuiteTokenSecret'];
+        // Given wallet, bank account, Travel and accounting setup data that hold SSNs, dates of birth, tax IDs, credentials and the name a bank holds an account under, including a beneficial owner's fields, which are keyed by owner ID
+        const sensitiveValues = [
+            '123456789',
+            '1985-04-12',
+            '6789',
+            '1990-01-31',
+            '4321',
+            '98-7654321',
+            '11-2233445',
+            '55-6677889',
+            'IntacctPassword',
+            'NetSuiteTokenSecret',
+            'Jonathan Smith',
+        ];
         const {PREFIX, DOB, SSN_LAST_4} = CONST.BANK_ACCOUNT.BENEFICIAL_OWNER_INFO_STEP.BENEFICIAL_OWNER_DATA;
         const ownerID = '6f1c2b3a-1234-4bcd-9e8f-000000000001';
         const input = {
@@ -722,6 +757,9 @@ describe('maskOnyxState', () => {
             },
             [ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM_DRAFT]: {password: 'IntacctPassword'},
             [ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM_DRAFT]: {netSuiteTokenSecret: 'NetSuiteTokenSecret'},
+            [ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM]: {
+                verificationOfPayee: {status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: 'Jonathan Smith', canConfirm: true},
+            },
         };
 
         // When the state is exported with masking on

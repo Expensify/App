@@ -3,7 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import usePolicy from '@hooks/usePolicy';
 import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
-import {openPolicyCategoriesPage} from '@libs/actions/Policy/Category';
+import {getPolicyCategories} from '@libs/actions/Policy/Category';
 import * as API from '@libs/API';
 import type {GenerateRuleParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -63,7 +63,7 @@ jest.mock('@hooks/useTheme', () => jest.fn(() => ({icon: '#000'})));
 jest.mock('@components/Icon', () => () => null);
 jest.mock('@libs/actions/Policy/Category', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Policy/Category'),
-    openPolicyCategoriesPage: jest.fn(),
+    getPolicyCategories: jest.fn(),
 }));
 jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: jest.fn()})));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({isSmallScreenWidth: false, shouldUseNarrowLayout: false})));
@@ -131,14 +131,21 @@ jest.mock('@components/Form/FormProvider', () => {
         children,
         onSubmit,
         submitButtonText,
+        footerContent,
         ref,
     }: {
         children: React.ReactNode;
         onSubmit: (values: {prompt: string}) => void;
         submitButtonText: string;
+        footerContent?: React.ReactNode;
         ref: React.Ref<{scrollToEnd: () => void}>;
     }) {
-        ReactModule.useImperativeHandle(ref, () => ({scrollToEnd: mockScrollToEnd}));
+        ReactModule.useImperativeHandle(ref, () => ({
+            scrollToEnd: mockScrollToEnd,
+            resetForm: ({prompt}: {prompt: string}) => {
+                mockPrompt = prompt;
+            },
+        }));
         return ReactModule.createElement(
             ReactModule.Fragment,
             null,
@@ -148,6 +155,7 @@ jest.mock('@components/Form/FormProvider', () => {
                 {accessibilityLabel: submitButtonText, onPress: () => onSubmit({prompt: mockPrompt})},
                 ReactModule.createElement(Text, null, submitButtonText),
             ),
+            footerContent,
         );
     }
     return MockFormProvider;
@@ -161,8 +169,12 @@ const mockedUsePolicy = jest.mocked(usePolicy);
 
 type WriteSpy = jest.SpiedFunction<typeof API.write>;
 
-function setAdminPolicy(areCategoriesEnabled = false) {
-    mockedUsePolicy.mockReturnValue({...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled});
+async function setAdminPolicy(areCategoriesEnabled = false) {
+    const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled};
+    mockedUsePolicy.mockReturnValue(policy);
+    await act(async () => {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+    });
 }
 
 async function renderRulesNewPage(categoryName?: string) {
@@ -209,11 +221,11 @@ function getAddPolicyAgentRuleCalls(writeSpy: WriteSpy) {
 describe('New rule describe section', () => {
     let writeSpy: WriteSpy;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
         mockPrompt = '';
         writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
-        setAdminPolicy();
+        await setAdminPolicy();
     });
 
     afterEach(async () => {
@@ -476,7 +488,7 @@ describe('New rule describe section', () => {
 
         // Then New rule shows the reason and the suggestion, and nothing opens, because no rule can be drafted
         expect(screen.getByText('workspace.rules.newRule.impossible.explanationWithSuggestion Rules cannot send text messages.')).toBeOnTheScreen();
-        expect(screen.getByText('workspace.rules.newRule.impossible.quotedSuggestion Comment on the report when it is submitted')).toBeOnTheScreen();
+        expect(screen.getByText('workspace.rules.newRule.quotedText Comment on the report when it is submitted')).toBeOnTheScreen();
         expect(Navigation.navigate).not.toHaveBeenCalled();
         expect(await getOnyxValue(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toBeUndefined();
     });
@@ -516,7 +528,7 @@ describe('New rule describe section', () => {
         const generateRuleRequestCount = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.GENERATE_RULE).length;
 
         // When the admin keeps their own description and taps Create anyway, the button that replaces Next next to Use suggestion
-        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.impossible.createAnyway'));
+        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.createAnyway'));
         await waitForBatchedUpdatesWithAct();
 
         // Then the description becomes the agent rule draft without another request to Concierge, because Concierge already answered it
@@ -531,15 +543,66 @@ describe('New rule describe section', () => {
         logSpy.mockRestore();
     });
 
-    it('loads the policy categories when the workspace uses categories and none are loaded', async () => {
-        // Given a workspace that uses categories, with no categories loaded
-        setAdminPolicy(true);
+    it('clears the refusal after Create anyway and accepts a new suggestion with one press', async () => {
+        // Given New rule stays mounted behind the agent rule editor, so its local state survives going back
+        const prompt = 'Text the approver when a report is submitted';
+        const suggestedPrompt = 'Comment on the report when it is submitted';
+        await renderRulesNewPage();
+        const {generationID} = describeRule(writeSpy, prompt);
+        const refusal = {
+            generationID,
+            state: CONST.GENERATED_RULE.STATE.IMPOSSIBLE,
+            reason: CONST.GENERATED_RULE.IMPOSSIBLE_REASON.NO_CAPABILITY,
+            explanation: 'Rules cannot send text messages.',
+            suggestedPrompt,
+        };
+        await answerGeneration(refusal);
+        expect(screen.getByText('workspace.rules.newRule.impossible.useSuggestion')).toBeOnTheScreen();
+
+        // When the admin opens the agent rule editor with their own description
+        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.createAnyway'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the form is ready for a new description when revealed, but the editor can still read the original answer
+        expect(screen.getByLabelText('common.next')).toBeOnTheScreen();
+        expect(screen.queryByText('workspace.rules.newRule.impossible.useSuggestion')).toBeNull();
+        expect(screen.queryByText('workspace.rules.newRule.impossible.explanationWithSuggestion Rules cannot send text messages.')).toBeNull();
+        expect(await getOnyxValue(ONYXKEYS.GENERATED_RULE)).toEqual(refusal);
+
+        // When the admin describes the rule again and accepts the new suggestion with one press
+        writeSpy.mockClear();
+        jest.mocked(Navigation.navigate).mockClear();
+        const {generationID: nextGenerationID} = describeRule(writeSpy, prompt);
+        await answerGeneration({...refusal, generationID: nextGenerationID});
+        fireEvent.press(screen.getByText('workspace.rules.newRule.impossible.useSuggestion'));
+        await waitForBatchedUpdatesWithAct();
+        const requests = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.GENERATE_RULE);
+        expect(requests).toHaveLength(2);
+        const suggestedParameters = requests.at(-1)?.at(1);
+        if (!isGenerateRuleParams(suggestedParameters)) {
+            throw new Error('The suggestion did not request GenerateRule');
+        }
+        expect(suggestedParameters.prompt).toBe(suggestedPrompt);
+        await answerGeneration({generationID: suggestedParameters.generationID, state: CONST.GENERATED_RULE.STATE.AGENT_RULE, agentRulePrompt: suggestedPrompt});
+
+        // Then the suggestion opens the agent rule editor once, without a second press
+        expect(await getOnyxValue(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: suggestedPrompt});
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RULES_AGENT_NEW.getRoute(POLICY_ID, suggestedParameters.generationID));
+    });
+
+    it('loads all the policy categories when the workspace uses categories and only some are cached', async () => {
+        // Given a workspace that uses categories, with only the category of one expense cached
+        await setAdminPolicy(true);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Fees: {name: 'Fees', enabled: true}});
+        });
 
         // When New rule opens with the describe section
         await renderRulesNewPage();
 
-        // Then New rule requests the categories, because the describe form keeps only a category that the workspace has
-        expect(openPolicyCategoriesPage).toHaveBeenCalledWith(POLICY_ID);
+        // Then New rule requests all the categories, because the describe form keeps only a category that the workspace has
+        expect(getPolicyCategories).toHaveBeenCalledWith(POLICY_ID);
     });
 
     it('keeps the inline error for an unintelligible description', async () => {

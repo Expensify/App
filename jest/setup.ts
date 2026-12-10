@@ -8,7 +8,7 @@ import type {ReadDirItem} from 'react-native-fs';
 import type * as RNKeyboardController from 'react-native-keyboard-controller';
 
 import 'react-native-gesture-handler/jestSetup';
-import type Animated from 'react-native-reanimated';
+import type * as Reanimated from 'react-native-reanimated';
 
 import {useMemo} from 'react';
 import 'setimmediate';
@@ -160,19 +160,22 @@ jest.mock('react-native-share', () => ({
     default: jest.fn(),
 }));
 
-jest.mock('react-native-reanimated', () => ({
-    ...jest.requireActual<typeof Animated>('react-native-reanimated/mock'),
-    createAnimatedPropAdapter: jest.fn,
-    // react-native-reanimated/mock leaves dispatchCommand out (see its own "ADD ME IF NEEDED" comment). forceClearInput
-    // (src/libs/ComponentUtils) dispatches it from a UI-thread worklet, so any test exercising that path needs it mocked.
-    dispatchCommand: jest.fn(),
-    useReducedMotion: jest.fn,
-    useScrollViewOffset: jest.fn(() => 0),
-    // A real animated ref is callable and has observe, which useKeyboardDrivenScroll uses to listen to the scroll view's events
-    useAnimatedRef: jest.fn(() => Object.assign(jest.fn(), {observe: jest.fn()})),
-    LayoutAnimationConfig: ({children}: {children: React.ReactNode}) => children,
-    makeShareableCloneRecursive: jest.fn,
-}));
+jest.mock('react-native-reanimated', () => {
+    const reanimatedMock = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
+    return {
+        ...reanimatedMock,
+        createAnimatedPropAdapter: jest.fn,
+        // react-native-reanimated/mock leaves dispatchCommand out (see its own "ADD ME IF NEEDED" comment). forceClearInput
+        // (src/libs/ComponentUtils) dispatches it from a UI-thread worklet, so any test exercising that path needs it mocked.
+        dispatchCommand: jest.fn(),
+        useReducedMotion: jest.fn,
+        useScrollViewOffset: jest.fn(() => 0),
+        // A real animated ref is callable and has observe, which useKeyboardDrivenScroll uses to listen to the scroll view's events
+        useAnimatedRef: jest.fn(() => Object.assign(jest.fn(), {observe: jest.fn()})),
+        LayoutAnimationConfig: ({children}: {children: React.ReactNode}) => children,
+        makeShareableCloneRecursive: jest.fn,
+    };
+});
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-return
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
@@ -357,6 +360,10 @@ jest.mock('react-native-skia', () => ({
     matchFont: jest.fn(() => null),
     listFontFamilies: jest.fn(() => []),
 }));
+
+// The tab bar icons import Skia's own files rather than the package root, and jest has no native Skia module.
+jest.mock('react-native-skia/lib/module/skia/NativeSetup', () => ({}));
+jest.mock('react-native-skia/lib/module/skia/Skia', () => ({Skia: {}}));
 
 // The native tab bar icons are drawn with Skia's imperative API, which the mock above leaves out, so the tabs get no icons.
 jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer', () => jest.fn(() => undefined));

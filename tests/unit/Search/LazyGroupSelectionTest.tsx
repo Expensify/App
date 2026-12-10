@@ -9,10 +9,15 @@ import type {
     TransactionReportGroupListItemType,
 } from '@components/Search/SearchList/ListItem/types';
 import SearchWriteActionsProvider from '@components/Search/SearchWriteActionsProvider';
-import {getGroupCheckboxState, isRowChecked, mapEmptyReportToSelectedEntry, mergeRowsIntoPartlyLoadedGroups, resolveGroupCount} from '@components/Search/selectionBuilders';
+import {
+    getGroupCheckboxState,
+    getSelectedGroupKeys,
+    isRowChecked,
+    mapEmptyReportToSelectedEntry,
+    mergeRowsIntoPartlyLoadedGroups,
+    resolveGroupCount,
+} from '@components/Search/selectionBuilders';
 import * as selectionBuilders from '@components/Search/selectionBuilders';
-
-import {getSelectedGroupKeys} from '@hooks/useSearchBulkActions';
 
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
@@ -92,6 +97,7 @@ function SettledGroupWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped
                 isExpenseReportType={false}
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -136,6 +142,7 @@ function PagingWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped
                 isExpenseReportType={false}
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -158,6 +165,7 @@ function TwoGroupWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped
                 isExpenseReportType={false}
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -279,6 +287,7 @@ function SearchChangeWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped
                 isExpenseReportType={false}
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -301,6 +310,7 @@ function Wrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped
                 isExpenseReportType={false}
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -323,6 +333,7 @@ function FlatWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped={false}
                 isExpenseReportType={false}
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={flatFilteredData.length === 0}
             >
                 {children}
@@ -346,6 +357,7 @@ function ReportsWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}
                 areItemsGrouped
                 isExpenseReportType
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -382,6 +394,7 @@ function LoadedReportWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}
                 areItemsGrouped
                 isExpenseReportType
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -411,6 +424,7 @@ function DeletedRowReportWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}
                 areItemsGrouped
                 isExpenseReportType
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}
@@ -433,6 +447,7 @@ function ExpenseReportWrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}
                 areItemsGrouped
                 isExpenseReportType
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}

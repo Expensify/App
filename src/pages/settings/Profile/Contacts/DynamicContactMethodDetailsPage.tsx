@@ -2,10 +2,9 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import ErrorMessageRow from '@components/ErrorMessageRow';
 import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -13,7 +12,7 @@ import Text from '@components/Text';
 import ValidateCodeActionForm from '@components/ValidateCodeActionForm';
 import type {ValidateCodeFormHandle} from '@components/ValidateCodeActionModal/ValidateCodeForm/BaseValidateCodeForm';
 
-import useConfirmModal from '@hooks/useConfirmModal';
+import useConfirmRemoveContactMethod from '@hooks/useConfirmRemoveContactMethod';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -68,7 +67,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [integrationServerLogin] = useOnyx(ONYXKEYS.LOGINS, {selector: integrationServerLoginByContactMethodSelector});
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {securityGroup, isLoadingSecurityGroup} = useUserSecurityGroup();
+    const {securityGroup} = useUserSecurityGroup();
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [isValidateCodeFormVisible, setIsValidateCodeFormVisible] = useState(true);
     const {isActingAsDelegate} = useDelegateNoAccessState();
@@ -84,8 +83,8 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
     // The contact methods list URL - i.e. the current URL with our own suffix stripped off.
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.path);
     // The URL of the screen the contact methods list itself goes back to (e.g. settings/profile).
-    // Threaded through to SETTINGS_CONTACT_METHOD_SET_DEFAULT_CONFIRM and deleteContactMethod, which
-    // still use it to rebuild the contact methods list URL via DYNAMIC_ROUTES.CONTACT_METHODS.
+    // Threaded through to SETTINGS_CONTACT_METHOD_SET_DEFAULT_CONFIRM, which
+    // still uses it to rebuild the contact methods list URL via DYNAMIC_ROUTES.CONTACT_METHODS.
     const backTo = getPathWithoutDynamicSuffix(listPath, DYNAMIC_ROUTES.CONTACT_METHODS.path) || ROUTES.SETTINGS_PROFILE.route;
 
     const loginDataRef = useRef<Login | undefined>(undefined);
@@ -176,30 +175,21 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
         // eslint-disable-next-line react-hooks/exhaustive-deps -- The prevPendingDeletedLogin is a ref, so no need to add it to dependencies.
     }, [contactMethod, loginData?.partnerUserID, loginData?.validatedDate]);
 
-    const {showConfirmModal} = useConfirmModal();
-    const showRemoveContactMethodModal = useCallback(() => {
-        return showConfirmModal({
-            title: translate('contacts.removeContactMethod'),
-            prompt: translate('contacts.removeAreYouSure'),
-            confirmText: translate('common.yesContinue'),
-            cancelText: translate('common.cancel'),
-            shouldShowCancelButton: true,
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-        });
-    }, [showConfirmModal, translate]);
+    const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
     /**
      * Toggle delete confirm modal visibility
      */
     const turnOnDeleteModal = useCallback(() => {
         const openDeleteModal = async () => {
-            const result = await showRemoveContactMethodModal();
+            const isConfirmed = await confirmRemoveContactMethod();
             validateCodeFormRef.current?.focusLastSelected?.();
-            if (result.action !== ModalActions.CONFIRM) {
+            if (!isConfirmed) {
                 return;
             }
 
-            deleteContactMethod(contactMethod, loginList ?? {}, backTo);
+            deleteContactMethod(contactMethod, loginList ?? {});
+            Navigation.goBack(listPath);
         };
 
         if (canUseTouchScreen()) {
@@ -212,22 +202,9 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
         }
 
         openDeleteModal();
-    }, [contactMethod, loginList, backTo, showRemoveContactMethodModal]);
+    }, [contactMethod, loginList, listPath, confirmRemoveContactMethod]);
 
-    const getThreeDotsMenuItems = useCallback(() => {
-        const menuItems = [];
-        if (isValidateCodeFormVisible && !isDefaultContactMethod) {
-            menuItems.push({
-                icon: icons.Trashcan,
-                text: translate('common.remove'),
-                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_THREE_DOTS_REMOVE,
-                onSelected: () => close(turnOnDeleteModal),
-            });
-        }
-        return menuItems;
-    }, [isValidateCodeFormVisible, translate, turnOnDeleteModal, isDefaultContactMethod, icons.Trashcan]);
-
-    if (isLoadingSecurityGroup || (isLoadingReportData && isEmptyObject(loginList))) {
+    if (isLoadingReportData && isEmptyObject(loginList)) {
         return <FullscreenLoadingIndicator onGoBack={() => Navigation.goBack(listPath)} />;
     }
 
@@ -273,6 +250,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                         title={translate('contacts.setAsDefault')}
                         icon={icons.Star}
                         onPress={isAccountLocked ? showLockedAccountModal : navigateToSetDefaultConfirm}
+                        linkRoute={isAccountLocked ? undefined : ROUTES.SETTINGS_CONTACT_METHOD_SET_DEFAULT_CONFIRM.getRoute(contactMethod, backTo)}
                     />
                 </OfflineWithFeedback>
             ) : null}
@@ -342,19 +320,29 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                       },
             }}
         >
-            <HeaderWithBackButton
-                title={formattedContactMethod}
-                threeDotsMenuItems={getThreeDotsMenuItems()}
-                onBackButtonPress={() => Navigation.goBack(listPath)}
-                shouldShowThreeDotsButton={getThreeDotsMenuItems().length > 0}
-                shouldOverlayDots
-                onThreeDotsButtonPress={() => {
-                    // Hide the keyboard when the user clicks the three-dot menu.
-                    // Use blurActiveElement() for mWeb and KeyboardUtils.dismiss() for native apps.
-                    blurActiveElement();
-                    KeyboardUtils.dismiss();
-                }}
-            />
+            <Header>
+                <Header.BackButton onPress={() => Navigation.goBack(listPath)} />
+                <Header.Title title={formattedContactMethod} />
+                {isValidateCodeFormVisible && !isDefaultContactMethod && (
+                    <Header.ThreeDotsMenu
+                        items={[
+                            {
+                                icon: icons.Trashcan,
+                                text: translate('common.remove'),
+                                onSelected: () => close(turnOnDeleteModal),
+                                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_THREE_DOTS_REMOVE,
+                            },
+                        ]}
+                        shouldOverlay
+                        onIconPress={() => {
+                            // Hide the keyboard when the user clicks the three-dot menu.
+                            // Use blurActiveElement() for mWeb and KeyboardUtils.dismiss() for native apps.
+                            blurActiveElement();
+                            KeyboardUtils.dismiss();
+                        }}
+                    />
+                )}
+            </Header>
             <ScrollView
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={themeStyles.flexGrow1}
@@ -375,14 +363,16 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                     <ValidateCodeActionForm
                         hasValidateCodeBeenSent={hasValidateCodeBeenSent}
                         handleSubmitForm={(validateCode) => validateSecondaryLogin(contactMethod, validateCode)}
-                        validateError={!isEmptyObject(validateLoginError) ? validateLoginError : getLatestErrorField(loginData, 'validateCodeSent')}
+                        validateError={validateLoginError}
+                        resendError={getLatestErrorField(loginData, 'validateCodeSent')}
                         clearError={() => {
                             // When removing unverified contact methods, the ValidateCodeActionForm unmounts and triggers clearError.
                             // This causes loginData to become an object, which makes sendValidateCode trigger, so we add this check to prevent clearing the error.
                             if (!loginDataRef.current?.partnerUserID || loginDataRef.current?.pendingFields?.deletedLogin) {
                                 return;
                             }
-                            clearContactMethodErrors(contactMethod, !isEmptyObject(validateLoginError) ? 'validateLogin' : 'validateCodeSent');
+                            clearContactMethodErrors(contactMethod, 'validateLogin');
+                            clearContactMethodErrors(contactMethod, 'validateCodeSent');
                         }}
                         sendValidateCode={() => {
                             if (!loginData.partnerUserID || loginData.pendingFields?.deletedLogin) {

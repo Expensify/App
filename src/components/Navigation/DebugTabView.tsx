@@ -160,9 +160,12 @@ function getSettingsRoute(status: IndicatorStatus | undefined, reimbursementAcco
 
 type Props = {
     selectedTab: ValueOf<typeof NAVIGATION_TABS>;
+
+    /** Renders an invisible copy that only takes the banner's space, so a screen the banner is drawn over can end above it */
+    isPlaceholder?: boolean;
 };
 
-function DebugTabView({selectedTab}: Props) {
+function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -249,19 +252,29 @@ function DebugTabView({selectedTab}: Props) {
 
     // pAbsolute is only applied on wide layouts. On narrow layout the bar is placed by its parent
     // (above the bottom tab bar), so detaching it with absolute positioning breaks both the FAB
-    // and the DebugTabView's own placement.
+    // and the DebugTabView's own placement. The wide placeholder must also stay in normal flow
+    // so it reserves the banner's height instead of floating over the sidebar.
+    let containerPositionStyle;
+    if (shouldUseNarrowLayout) {
+        containerPositionStyle = positionStyle;
+    } else if (!isPlaceholder) {
+        containerPositionStyle = {...styles.pAbsolute, ...positionStyle};
+    }
+
     return (
         <View
-            testID="DebugTabViewContainer"
+            testID={isPlaceholder ? undefined : 'DebugTabViewContainer'}
             style={[
-                shouldUseNarrowLayout ? positionStyle : {...styles.pAbsolute, ...positionStyle},
+                containerPositionStyle,
                 // Native keeps its floating buttons above a full-width bar, so only the mobile web bar needs this.
                 isMobileWebLandscape && styles.debugTabViewMobileWebLandscape,
+                isPlaceholder && styles.visibilityHidden,
             ]}
-            pointerEvents="box-none"
+            pointerEvents={isPlaceholder ? 'none' : 'box-none'}
+            aria-hidden={isPlaceholder}
         >
             <View
-                testID="DebugTabView"
+                testID={isPlaceholder ? undefined : 'DebugTabView'}
                 style={[
                     StyleUtils.getBackgroundColorStyle(theme.cardBG),
                     styles.p3,

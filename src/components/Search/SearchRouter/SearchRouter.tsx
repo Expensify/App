@@ -10,6 +10,7 @@ import {isSearchQueryItem} from '@components/Search/SearchList/ListItem/SearchQu
 import type {SearchQueryString} from '@components/Search/types';
 import type {SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
@@ -37,11 +38,12 @@ import type {SearchOption} from '@libs/OptionsListUtils';
 import {createOptionFromReport} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {getAllTaxRates} from '@libs/PolicyUtils';
+import {getReportActionHtml} from '@libs/ReportActionsUtils';
 import {isHiddenForCurrentUser, isInvoiceReport, isMoneyRequestReport, isOneOnOneChat} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
-import {getAutocompleteQueryWithComma, getTrimmedUserSearchQueryPreservingComma} from '@libs/SearchAutocompleteUtils';
+import {getAutocompleteQueryWithComma, getQueryWithAutocompleteSelection} from '@libs/SearchAutocompleteUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON, buildUserReadableQueryString, getQueryWithPreservedSort, getQueryWithUpdatedValues, sanitizeSearchValue} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, buildUserReadableQueryString, getQueryWithPreservedSort, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
 import StringUtils from '@libs/StringUtils';
 import {
     beginSearchRouterQuerySession,
@@ -232,6 +234,11 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
 
     const contextualReport = useReportOrReportDraft(contextualReportID);
     const contextualReportParentAction = useParentReportAction(contextualReport, {shouldIgnoreThreadReplies: true});
+    // A thread's display name comes from its parent action's message, which can hold mentions that reportName and lastMessageHtml don't.
+    const contextualReportMentionSource = contextualReport
+        ? `${contextualReport.reportName ?? ''} ${contextualReport.lastMessageHtml ?? ''} ${getReportActionHtml(contextualReportParentAction)}`
+        : undefined;
+    const accountIDToName = useMentionedAccountIDToNameMap(contextualReportMentionSource);
     const [contextualReportPendingDeleteMemberAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(contextualReport?.reportID)}`, {
         selector: pendingDeleteMemberAccountIDsSelector,
     });
@@ -306,6 +313,8 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 isTrackIntentUser,
                 pendingDeleteMemberAccountIDs: contextualReportPendingDeleteMemberAccountIDs,
                 formatPhoneNumber,
+                // Passing personalDetailsByLogin as undefined is intentional, the contextual suggestion only shows the option's text, never its subtitle.
+                personalDetailsByLogin: undefined,
             });
             reportForContextualSearch = option;
         }
@@ -341,7 +350,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                         text: StringUtils.lineBreaksToSpaces(
                             `${translate('search.searchIn')} ${
                                 shouldParserToHTML
-                                    ? Parser.htmlToText(reportForContextualSearch.text ?? reportForContextualSearch.alternateText ?? '')
+                                    ? Parser.htmlToText(reportForContextualSearch.text ?? reportForContextualSearch.alternateText ?? '', {accountIDToName})
                                     : (reportForContextualSearch.text ?? reportForContextualSearch.alternateText ?? '')
                             }`,
                         ),
@@ -486,8 +495,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 setFocusAndScrollToRight();
             } else if (item.searchItemType === CONST.SEARCH.SEARCH_ROUTER_ITEM_TYPE.AUTOCOMPLETE_SUGGESTION && textInputValue) {
                 const fieldKey = item.mapKey?.includes(':') ? item.mapKey.split(':').at(0) : item.mapKey;
-                const trimmedUserSearchQuery = getTrimmedUserSearchQueryPreservingComma(textInputValue, fieldKey);
-                const newSearchQuery = `${trimmedUserSearchQuery}${sanitizeSearchValue(item.searchQuery)}\u00A0`;
+                const newSearchQuery = getQueryWithAutocompleteSelection(textInputValue, fieldKey, item.searchQuery);
                 onSearchQueryChange(newSearchQuery, true, undefined, false);
                 setSelection({start: newSearchQuery.length, end: newSearchQuery.length});
 
