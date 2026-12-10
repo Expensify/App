@@ -35,8 +35,16 @@ async function setUpConfirmedCategoryEdit(policy: Policy) {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID},
         [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL}},
-        [`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: policy,
-        [`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`]: createMock<Transaction>({
+        [ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION]: {
+            transactionID: TRANSACTION_ID,
+            reportIDs: {[TRANSACTION_ID]: REPORT_ID},
+            editedFields: {[TRANSACTION_ID]: {category: true}},
+        },
+    });
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+    await Onyx.set(
+        `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`,
+        createMock<Transaction>({
             transactionID: TRANSACTION_ID,
             reportID: '999',
             merchant: 'Starbucks',
@@ -45,13 +53,8 @@ async function setUpConfirmedCategoryEdit(policy: Policy) {
             currency: 'USD',
             created: '2026-12-01',
         }),
-        [ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION]: {
-            transactionID: TRANSACTION_ID,
-            reportIDs: {[TRANSACTION_ID]: REPORT_ID},
-            editedFields: {[TRANSACTION_ID]: {category: true}},
-        },
-        [`${ONYXKEYS.COLLECTION.SUGGEST_NEW_RULE_CREATION}${TRANSACTION_ID}`]: {category: true},
-    });
+    );
+    await Onyx.set(`${ONYXKEYS.COLLECTION.SUGGEST_NEW_RULE_CREATION}${TRANSACTION_ID}`, {category: true});
     await waitForBatchedUpdatesWithAct();
 }
 

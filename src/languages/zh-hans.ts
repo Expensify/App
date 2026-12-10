@@ -3910,6 +3910,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             deleteMultiplePrompt: '确定要删除这些规则吗？',
         },
         subtitle: '这些规则将适用于你的报销费用。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `以便将此更改自动应用到你今后与 ${merchant} 相关的报销中。`,
     },
     preferencesPage: {
         appSection: {

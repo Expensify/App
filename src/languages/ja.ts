@@ -4011,6 +4011,7 @@ ${date} の ${merchant} への ${amount}`,
             deleteMultiplePrompt: 'これらのルールを削除してもよろしいですか？',
         },
         subtitle: 'これらのルールはあなたの経費に適用されます。',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `今後の${merchant}の経費にこの変更を自動的に適用します。`,
     },
     preferencesPage: {
         appSection: {
