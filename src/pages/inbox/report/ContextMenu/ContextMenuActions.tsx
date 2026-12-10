@@ -16,9 +16,10 @@ import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
-import fileDownload from '@libs/fileDownload';
+import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
+import getPlatform from '@libs/getPlatform';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -1868,12 +1869,25 @@ const ContextMenuActions: ContextMenuAction[] = [
             setDownload(sourceID, true);
             const anchorRegex = CONST.REGEX_LINK_IN_ANCHOR;
             const isAnchorTag = anchorRegex.test(html);
-            fileDownload(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), '', isAnchorTag && isMobileSafari()).then(() =>
-                setDownload(sourceID, false),
-            );
-            if (closePopover) {
-                hideContextMenu(true, ReportActionComposeFocusManager.focus);
+            const startDownload = () =>
+                downloadAttachmentFile(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari()).then(() =>
+                    setDownload(sourceID, false),
+                );
+            // The mini menu (web) has no popover to close
+            if (!closePopover) {
+                startDownload();
+                return;
             }
+            // The iOS share sheet can't be presented while the context menu is still closing, so the download starts once it is hidden
+            if (getPlatform() === CONST.PLATFORM.IOS) {
+                hideContextMenu(false, () => {
+                    startDownload();
+                    ReportActionComposeFocusManager.focus();
+                });
+                return;
+            }
+            startDownload();
+            hideContextMenu(true, ReportActionComposeFocusManager.focus);
         },
         getDescription: () => {},
         shouldDisable: (download) => download?.isDownloading ?? false,
