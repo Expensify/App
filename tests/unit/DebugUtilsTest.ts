@@ -1232,7 +1232,6 @@ describe('DebugUtils', () => {
                     reportActionID: '0',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',
@@ -1325,7 +1324,6 @@ describe('DebugUtils', () => {
                     reportActionID: '1',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',
