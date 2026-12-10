@@ -46,10 +46,10 @@ describe('Personal cards bank selection', () => {
         {environment: CONST.ENVIRONMENT.DEV, activeServer: undefined, shouldShowMockBank: true},
         {environment: CONST.ENVIRONMENT.PRODUCTION, activeServer: undefined, shouldShowMockBank: false},
         {environment: CONST.ENVIRONMENT.PRODUCTION, activeServer: CONST.SERVER.QA, shouldShowMockBank: false},
-        {environment: CONST.ENVIRONMENT.QA, activeServer: CONST.SERVER.QA, shouldShowMockBank: false},
-        {environment: CONST.ENVIRONMENT.ADHOC, activeServer: CONST.SERVER.PRODUCTION, shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.QA, activeServer: CONST.SERVER.QA, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.ADHOC, activeServer: CONST.SERVER.PRODUCTION, shouldShowMockBank: true},
     ])('sets Mock Bank visibility to $shouldShowMockBank for $environment on $activeServer', ({environment, activeServer, shouldShowMockBank}) => {
-        // Given Mock Bank is reserved for development and staging builds, regardless of the selected server.
+        // Given Mock Bank is available for testing in non-production builds, regardless of the selected server.
         jest.replaceProperty(CONFIG, 'ENVIRONMENT', environment);
         jest.mocked(useOnyx).mockImplementation((key) => [key === ONYXKEYS.ACTIVE_SERVER ? activeServer : undefined, {status: 'loaded'}]);
 
