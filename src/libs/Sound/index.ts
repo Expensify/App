@@ -53,35 +53,37 @@ function cacheSoundAssets() {
 }
 
 function createAndPlaySound(soundFile: ValueOf<typeof SOUNDS>, src: string, blobUrl?: string): Howl | undefined {
-    let sound: Howl | undefined;
+    const soundRef: {current?: Howl} = {};
     let didFailToLoad = false;
 
     if (blobUrl) {
         activeBlobUrls.set(soundFile, blobUrl);
     }
 
-    sound = new Howl({
+    const sound = new Howl({
         src: [src],
         format: ['mp3'],
         onload: () => {
             // In Web Audio mode, Howler has already decoded and stored the AudioBuffer before onload fires.
-            if (Howler.usingWebAudio) {
-                revokeSoundBlobUrl(soundFile, blobUrl);
+            if (!Howler.usingWebAudio) {
+                return;
             }
+            revokeSoundBlobUrl(soundFile, blobUrl);
         },
         onloaderror: (_id: number, error: unknown) => {
             didFailToLoad = true;
             Log.alert('[sound] Load error:', {message: getErrorMessage(error)});
             revokeSoundBlobUrl(soundFile, blobUrl);
-            if (sound && soundCache.get(soundFile) === sound) {
+            if (soundRef.current && soundCache.get(soundFile) === soundRef.current) {
                 soundCache.delete(soundFile);
             }
-            sound?.unload();
+            soundRef.current?.unload();
         },
         onplayerror: (_id: number, error: unknown) => {
             Log.alert('[sound] Play error:', {message: getErrorMessage(error)});
         },
     });
+    soundRef.current = sound;
 
     if (didFailToLoad) {
         sound.unload();
@@ -116,9 +118,10 @@ const playSound = (soundFile: ValueOf<typeof SOUNDS>) => {
     const existingLoad = pendingSoundLoads.get(soundFile);
     if (existingLoad) {
         existingLoad.then((loadedSound) => {
-            if (loadedSound && !getIsMuted() && generation === cacheGeneration && soundCache.get(soundFile) === loadedSound) {
-                loadedSound.play();
+            if (!loadedSound || getIsMuted() || generation !== cacheGeneration || soundCache.get(soundFile) !== loadedSound) {
+                return;
             }
+            loadedSound.play();
         });
         return;
     }
@@ -141,9 +144,10 @@ const playSound = (soundFile: ValueOf<typeof SOUNDS>) => {
             return createAndPlaySound(soundFile, soundSrc);
         })
         .finally(() => {
-            if (pendingSoundLoads.get(soundFile) === loadPromise) {
-                pendingSoundLoads.delete(soundFile);
+            if (pendingSoundLoads.get(soundFile) !== loadPromise) {
+                return;
             }
+            pendingSoundLoads.delete(soundFile);
         });
 
     pendingSoundLoads.set(soundFile, loadPromise);
