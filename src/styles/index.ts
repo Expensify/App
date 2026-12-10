@@ -4432,6 +4432,13 @@ const staticStyles = (theme: ThemeColors) =>
             marginLeft: 0,
         },
 
+        // Sits in the opposite corner from the page badge, at the same inset.
+        receiptAddPageButton: {
+            position: 'absolute',
+            bottom: RECEIPT_PAGE_BADGE_POSITION.bottom,
+            right: RECEIPT_PAGE_BADGE_POSITION.left,
+        },
+
         // The pill grows with its label, so longer translations are never clipped and the buttons' focus outlines stay visible.
         receiptPageNavigator: {
             ...RECEIPT_PAGE_BADGE_POSITION,
