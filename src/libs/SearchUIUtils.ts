@@ -5573,7 +5573,7 @@ const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SE
 
 const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
 
-const flatNavOnlyMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+const flatNavOnlyMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
 
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
@@ -5631,7 +5631,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
         }
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REPORTS]) {
-            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS], suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
         }
 
         if (!isTrackIntentWithWorkflowsDisabled) {

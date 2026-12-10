@@ -1,4 +1,3 @@
-import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import useCanSendInvoice from '@hooks/useCanSendInvoice';
@@ -60,38 +59,45 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
-    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
-    const {isBetaEnabled} = usePermissions();
+    const {isBetaEnabledOrUnknown} = usePermissions();
     const canSendInvoices = useCanSendInvoice();
-    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
+    const isFlatNavEnabled = isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV);
+    // The betas are not loaded yet right after sign-in, e.g. when a link to a flatNav search is what signs the user in.
+    const isFlatNavBetaUnknown = isFlatNavEnabled === undefined;
 
-    // Some searches, like Invoices, exist only for the flatNav beta, and Invoices only for users who see its section. Without
-    // them such a search stays keyless, as it was before, so its last query and column widths are not stored under a search
-    // the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
+    // Some searches, like My reports and Invoices, exist only for the flatNav beta, and Invoices only for users who see its
+    // section. Without them an invoice search stays keyless and the user's own reports stay a filtered Reports search, so the
+    // last query and column widths are not stored under a search the user doesn't have, and the tab bar doesn't highlight
+    // More for a section the More menu doesn't list. While the beta is unknown its keys are kept, so that a key in the route
+    // is not judged before the betas say whether the user has that search.
     const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => {
-        // Only the flat navigation bar lists My reports. Everywhere else its query is a filtered Reports search, so the
-        // Reports tab stays selected and the query can still be saved.
-        if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
-            return shouldUseFlatNavigationBar;
-        }
         if (!isFlatNavOnlySearchKey(searchKey)) {
             return true;
         }
-        return isFlatNavEnabled && (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
+        return (isFlatNavEnabled || isFlatNavBetaUnknown) && (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
     });
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
+    const isQueryOfSuggestedSearch = (queryJSON: SearchQueryJSON | undefined, searchKey: SearchKey) => {
+        const lastSearchFilterQuery = getLastSearchQuery(searchFilters, searchKey);
+        const lastSearchFilter = lastSearchFilterQuery ? buildSearchQueryJSON(lastSearchFilterQuery) : undefined;
+        const isSimilarSearch = suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
+        if (searchKey !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
+            return isSimilarSearch;
+        }
+        // The similar-search hash ignores the value of from:, which is what tells My reports from Reports.
+        return isSimilarSearch && doesQueryMatchSearchContext(queryJSON, suggestedSearches[searchKey]?.searchQueryJSON, searchKey);
+    };
+
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
-        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => {
-            const lastSearchFilterQuery = getLastSearchQuery(searchFilters, searchKey);
-            const lastSearchFilter = lastSearchFilterQuery ? buildSearchQueryJSON(lastSearchFilterQuery) : undefined;
-            const isSimilarSearch = suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
-            if (searchKey !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
-                return isSimilarSearch;
-            }
-            // The similar-search hash ignores the value of from:, which is what tells My reports from Reports.
-            return isSimilarSearch && doesQueryMatchSearchContext(queryJSON, suggestedSearches[searchKey]?.searchQueryJSON, searchKey);
-        });
+        // My reports goes first, because a last Reports query with a from: filter is similar to every query that has one,
+        // whoever the submitter is, and Reports would take the user's own reports.
+        const hasMyReportsSearch = suggestedSearchKeys.includes(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+        if (hasMyReportsSearch && isQueryOfSuggestedSearch(queryJSON, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)) {
+            return CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+        }
+
+        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => isQueryOfSuggestedSearch(queryJSON, searchKey));
         if (suggestedSearchKey) {
             return suggestedSearchKey;
         }
@@ -140,11 +146,13 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const currentDefaultSearchQueryJSON = isSearchKeyFromParamValid ? paramDefaultSearchQueryJSON : getDefaultSearchQueryJSON(currentSearchKey);
 
     useEffect(() => {
-        if (!isSearchScreenFocused || isSearchKeyFromParamValid) {
+        // A generic key like Reports is valid for any query of its type, so one written while the beta is unknown would
+        // stay in the route after the betas load and hide the flatNav search the query belongs to.
+        if (!isSearchScreenFocused || isSearchKeyFromParamValid || isFlatNavBetaUnknown) {
             return;
         }
         Navigation.setParams({searchKey: currentSearchKey});
-    }, [isSearchScreenFocused, isSearchKeyFromParamValid, currentSearchKey]);
+    }, [isSearchScreenFocused, isSearchKeyFromParamValid, isFlatNavBetaUnknown, currentSearchKey]);
 
     return {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery};
 }

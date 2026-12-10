@@ -31,8 +31,8 @@ type FocusedScreen = {name: string; params: {searchKey?: string}};
 
 let mockFocusedScreen: FocusedScreen | undefined;
 let mockAccountID = 1;
-let mockShouldUseFlatNavigationBar = false;
-let mockIsFlatNavBetaEnabled = true;
+// `undefined` stands for betas that are not loaded yet
+let mockIsFlatNavBetaEnabled: boolean | undefined = true;
 let mockCanSendInvoice = true;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
 
@@ -69,7 +69,7 @@ jest.mock('@hooks/useOnyx', () => ({
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     // The hook checks only the flatNav beta
-    default: () => ({isBetaEnabled: () => mockIsFlatNavBetaEnabled}),
+    default: () => ({isBetaEnabledOrUnknown: () => mockIsFlatNavBetaEnabled}),
 }));
 
 jest.mock('@hooks/useCanSendInvoice', () => ({
@@ -80,11 +80,6 @@ jest.mock('@hooks/useCanSendInvoice', () => ({
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: () => ({accountID: mockAccountID}),
-}));
-
-jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => ({
-    __esModule: true,
-    default: () => mockShouldUseFlatNavigationBar,
 }));
 
 function mockSearchScreenFocused({searchKey}: {searchKey?: string} = {}) {
@@ -125,7 +120,7 @@ describe('useSearchKeyParam', () => {
     beforeEach(() => {
         mockFocusedScreen = undefined;
         mockAccountID = 1;
-        mockShouldUseFlatNavigationBar = false;
+        mockIsFlatNavBetaEnabled = true;
         mockUseOnyx.mockReset();
         // `mockClear`, not `mockReset`: the latter would strip the merge implementation.
         mockSetParams.mockClear();
@@ -221,8 +216,7 @@ describe('useSearchKeyParam', () => {
         });
 
         it('resolves reports from the user to My reports and reports from anyone else to Reports', () => {
-            // Given the flat navigation bar, which lists My reports, and the suggested searches of a signed in user
-            mockShouldUseFlatNavigationBar = true;
+            // Given a user with the flatNav beta, who has the My reports search
             const suggestedSearches = getSuggestedSearches(42);
             mockSearchScreenFocused();
 
@@ -231,15 +225,36 @@ describe('useSearchKeyParam', () => {
                 initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
             });
             const keyForUser = result.current.currentSearchKey;
+            const defaultQueryHashForUser = result.current.currentDefaultSearchQueryJSON?.hash;
             rerender(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:7`);
 
             // Then only the user's own reports carry the My reports name, since the similar-search hash ignores the submitter
             expect(keyForUser).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(defaultQueryHashForUser).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS].hash);
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
         });
 
-        it('resolves reports from the user to Reports where no menu lists My reports', () => {
-            // Given a layout without the flat navigation bar, whose Spend menu and type tabs have no My reports
+        it('resolves reports from the user to My reports when the last Reports query has a submitter filter', () => {
+            // Given a user with the flatNav beta who last filtered Reports by another submitter, which makes the last Reports query similar to any query with a from: filter
+            mockOnyx({[ONYXKEYS.SEARCH_FILTERS]: {[CONST.SEARCH.SEARCH_KEYS.REPORTS]: mockSearchFilter(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:7`)}});
+            const suggestedSearches = getSuggestedSearches(42);
+            mockSearchScreenFocused();
+
+            // When the current search lists reports from the user, then reports from a third submitter
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+            const keyForUser = result.current.currentSearchKey;
+            rerender(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:9`);
+
+            // Then the user's own reports are My reports, because it is matched ahead of Reports, and the other submitter's reports stay Reports
+            expect(keyForUser).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
+        it('resolves reports from the user to Reports without the flatNav beta', () => {
+            // Given a user without the flatNav beta, for whom no menu lists My reports
+            mockIsFlatNavBetaEnabled = false;
             const suggestedSearches = getSuggestedSearches(42);
             mockSearchScreenFocused();
 
@@ -253,8 +268,9 @@ describe('useSearchKeyParam', () => {
             expect(result.current.currentDefaultSearchQueryJSON?.hash).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS].hash);
         });
 
-        it('replaces a My reports key in the route where no menu lists My reports', () => {
-            // Given a link to My reports opened on a layout without the flat navigation bar
+        it('replaces a My reports key in the route without the flatNav beta', () => {
+            // Given a link to My reports opened by a user without the flatNav beta
+            mockIsFlatNavBetaEnabled = false;
             const suggestedSearches = getSuggestedSearches(42);
             mockSearchScreenFocused({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
 
@@ -263,7 +279,47 @@ describe('useSearchKeyParam', () => {
                 initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
             });
 
-            // Then the key no menu can select is dropped for Reports, in the hook and in the route
+            // Then the key of a search the user doesn't have is dropped for Reports, in the hook and in the route
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
+        it('keeps a My reports key in the route while the flatNav beta is unknown, and after it turns out enabled', () => {
+            // Given a link to My reports that signs the user in, so the search renders before the betas are loaded
+            mockIsFlatNavBetaEnabled = undefined;
+            const suggestedSearches = getSuggestedSearches(42);
+            const query = `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`;
+            mockSearchScreenFocused({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {initialProps: query});
+            const routeKeyWhileUnknown = getRouteSearchKey();
+
+            // When the betas load and the user has the flatNav beta
+            mockIsFlatNavBetaEnabled = true;
+            rerender(query);
+
+            // Then the search is still My reports and Reports was never written to the route, because Reports is valid for any
+            // expense report query and would stay there for good
+            expect(routeKeyWhileUnknown).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(mockSetParams).not.toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS});
+        });
+
+        it('writes no key to the route while the flatNav beta is unknown, and writes Reports once it turns out disabled', () => {
+            // Given reports of the user opened without a key in the route, before the betas are loaded
+            mockIsFlatNavBetaEnabled = undefined;
+            const suggestedSearches = getSuggestedSearches(42);
+            const query = `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`;
+            mockSearchScreenFocused();
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {initialProps: query});
+            const setParamsCallsWhileUnknown = mockSetParams.mock.calls.length;
+
+            // When the betas load and the user does not have the flatNav beta
+            mockIsFlatNavBetaEnabled = false;
+            rerender(query);
+
+            // Then nothing was written while the answer could still change, and the route gets Reports, since the user has no My reports search
+            expect(setParamsCallsWhileUnknown).toBe(0);
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
             expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
         });

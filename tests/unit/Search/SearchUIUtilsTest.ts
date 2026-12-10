@@ -10882,7 +10882,8 @@ describe('SearchUIUtils', () => {
                 session: undefined,
             }).flatMap((section) => section.menuItems);
 
-            expect(menuItems).toHaveLength(2);
+            // Then My reports is listed too, since this menu is built for the flat nav and omitFlatNavOnlyMenuItems drops it for users without the FlatNav beta
+            expect(menuItems).toHaveLength(3);
             expect(menuItems).toStrictEqual(
                 expect.arrayContaining([
                     expect.objectContaining({
@@ -10892,6 +10893,11 @@ describe('SearchUIUtils', () => {
                     }),
                     expect.objectContaining({
                         translationPath: 'search.tabs.reports',
+                        type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                        icon: 'Document',
+                    }),
+                    expect.objectContaining({
+                        translationPath: 'search.tabs.myReports',
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
                         icon: 'Document',
                     }),
@@ -12282,7 +12288,7 @@ describe('SearchUIUtils', () => {
                 session: undefined,
             }).flatMap((section) => section.menuItems);
 
-            const expectedQueries = ['type:expense sortBy:date sortOrder:desc', 'type:expense-report sortBy:date sortOrder:desc'];
+            const expectedQueries = ['type:expense sortBy:date sortOrder:desc', 'type:expense-report sortBy:date sortOrder:desc', 'type:expense-report from:0'];
 
             for (const [index, item] of menuItems.entries()) {
                 expect(item.searchQuery).toStrictEqual(expectedQueries.at(index));
@@ -12509,6 +12515,22 @@ describe('SearchUIUtils', () => {
                 // When looking for the Invoices section in the Spend menu
                 // Then it is gone, and the old invoices stay reachable only through a type:invoice search
                 expect(getInvoicesSection(sections)).toBeUndefined();
+            });
+
+            it('should list My reports right after Reports and drop it for users without the FlatNav beta', () => {
+                // Given a member who cannot send invoices, so My reports is the only search added for the flat nav
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false});
+                const getMenuKeys = (menuSections: SearchUIUtils.SearchTypeMenuSection[]) => menuSections.flatMap((section) => section.menuItems.map((item) => item.key));
+                const menuKeys = getMenuKeys(sections);
+
+                // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off
+                const menuKeysWithoutBeta = getMenuKeys(SearchUIUtils.omitFlatNavOnlyMenuItems(sections));
+
+                // Then My reports sits next to the search it narrows, and without the beta the menu is the same list without it, so the classic Spend menu is unchanged
+                expect(menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.REPORTS) + 1);
+                expect(menuKeysWithoutBeta).toEqual(menuKeys.filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS));
+                expect(SearchUIUtils.isFlatNavOnlySearchKey(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(true);
+                expect(SearchUIUtils.isFlatNavOnlySearchKey(CONST.SEARCH.SEARCH_KEYS.REPORTS)).toBe(false);
             });
 
             it('should remove the Invoices section for users without the FlatNav beta', () => {

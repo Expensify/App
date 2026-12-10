@@ -10,7 +10,7 @@ import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKe
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
-import {formatBadgeText, getItemBadgeText, getSuggestedSearches, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
+import {formatBadgeText, getItemBadgeText, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -99,35 +99,12 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
     },
 ];
 
-/**
- * Searches the Spend menu does not list, each shown whenever the Spend menu shows the search it narrows. My reports
- * narrows all reports to the ones the user submitted.
- */
-const FLAT_NAV_ONLY_SEARCHES: ReadonlyArray<{searchKey: FlatNavCannedSearchKey; narrowedSearchKey: FlatNavCannedSearchKey}> = [
-    {searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, narrowedSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS},
-];
-
-let lastFlatNavOnlySearchesAccountID: number | undefined;
-let lastFlatNavOnlySearches: Record<SearchKey, SearchTypeMenuItem> | undefined;
-
-/** The sections are rebuilt on many writes while the searches only change with the user, so they are built once per user. */
-function getFlatNavOnlySuggestedSearches(currentUserAccountID: number | undefined): Record<SearchKey, SearchTypeMenuItem> {
-    if (!lastFlatNavOnlySearches || lastFlatNavOnlySearchesAccountID !== currentUserAccountID) {
-        lastFlatNavOnlySearches = getSuggestedSearches(currentUserAccountID);
-        lastFlatNavOnlySearchesAccountID = currentUserAccountID;
-    }
-    return lastFlatNavOnlySearches;
-}
-
 type BuildFlatNavSectionsParams = {
     /** The Spend sections with insights omitted and travel gated by the travelApproval beta, ensuring all Spend visibility rules apply */
     typeMenuSections: SearchTypeMenuSection[];
 
     /** Already sorted */
     savedSearchItems: FlatNavSavedSearchItem[];
-
-    /** The submitter of the searches the Spend menu does not list, such as My reports */
-    currentUserAccountID?: number;
 
     /** Left out by consumers that do not show badges */
     todoCounts?: TodoCounts;
@@ -182,20 +159,13 @@ function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: Sear
  * it, so flat nav never disagrees with it. The sections carry no badges unless `todoCounts` is given, in which case
  * `applyFlatNavTodoCounts` adds them.
  */
-function buildFlatNavSections({typeMenuSections, savedSearchItems, currentUserAccountID, todoCounts}: BuildFlatNavSectionsParams): FlatNavSection[] {
+function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: BuildFlatNavSectionsParams): FlatNavSection[] {
     const menuItemsByKey = new Map<SearchKey, SearchTypeMenuItem>();
     let hasSavedSearchesSection = false;
     for (const typeMenuSection of typeMenuSections) {
         hasSavedSearchesSection ||= typeMenuSection.translationPath === SAVED_SEARCHES_TRANSLATION_PATH;
         for (const menuItem of typeMenuSection.menuItems) {
             menuItemsByKey.set(menuItem.key, menuItem);
-        }
-    }
-    const flatNavOnlySearches = FLAT_NAV_ONLY_SEARCHES.filter(({narrowedSearchKey}) => menuItemsByKey.has(narrowedSearchKey));
-    if (flatNavOnlySearches.length > 0) {
-        const suggestedSearches = getFlatNavOnlySuggestedSearches(currentUserAccountID);
-        for (const {searchKey} of flatNavOnlySearches) {
-            menuItemsByKey.set(searchKey, suggestedSearches[searchKey]);
         }
     }
 

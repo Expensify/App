@@ -7,7 +7,6 @@ import useOnyx from '@hooks/useOnyx';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import {accountIDSelector} from '@src/selectors/Session';
 
 import type {FlatNavSection} from './types';
 
@@ -21,7 +20,6 @@ function useFlatNavSectionRows(isSearchFocused: boolean): FlatNavSection[] {
     const {localeCompare} = useLocalize();
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
 
     // Sorting by name avoids resolving titles, so for never renamed searches the Saved row may not open the first one the subnav lists.
     return buildFlatNavSections({
@@ -30,7 +28,6 @@ function useFlatNavSectionRows(isSearchFocused: boolean): FlatNavSection[] {
             savedSearches,
             localeCompare,
         }),
-        currentUserAccountID,
     });
 }
 

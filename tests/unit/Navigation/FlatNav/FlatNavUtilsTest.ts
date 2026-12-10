@@ -39,12 +39,15 @@ const createTodoCounts = (overrides: Partial<TodoCounts> = {}): TodoCounts => ({
     ...overrides,
 });
 
-/** Mirrors what the Spend menu hands over: one section per group, holding only the searches the user can see. */
+/**
+ * Mirrors what the Spend menu hands over with the flatNav beta: one section per group, holding only the searches the user
+ * can see. My reports follows Reports, since the menu lists it wherever it lists Reports.
+ */
 function createTypeMenuSections(keys: SearchKey[], {hasSavedSearchesSection = false}: {hasSavedSearchesSection?: boolean} = {}): SearchTypeMenuSection[] {
     const sections: SearchTypeMenuSection[] = [
         {
             translationPath: 'search.tabs.expenseReports',
-            menuItems: keys.map((key) => suggestedSearches[key]),
+            menuItems: keys.flatMap((key) => (key === SEARCH_KEYS.REPORTS ? [SEARCH_KEYS.REPORTS, SEARCH_KEYS.MY_REPORTS] : [key])).map((key) => suggestedSearches[key]),
         },
     ];
     if (hasSavedSearchesSection) {
@@ -376,19 +379,19 @@ describe('FlatNavUtils', () => {
         });
 
         it('should list My reports as the reports the user submitted while the Reports row opens all reports', () => {
-            // Given the Spend menu of an approver, which lists all reports but not My reports
+            // Given the Spend menu of an approver, which lists My reports right after all reports
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE]);
 
-            // When we build the sections for the signed in user
+            // When we build the sections
             const params: BuildFlatNavSectionsParams = {
                 typeMenuSections,
                 savedSearchItems: [],
-                currentUserAccountID: ACCOUNT_ID,
                 todoCounts: createTodoCounts(),
             };
             const reportsSection = getRequiredSection(buildFlatNavSections(params), FLAT_NAV.SECTION.REPORTS);
 
-            // Then My reports leads the list and keeps only the reports from the user
+            // Then My reports leads the list, followed by the to-do search, and keeps only the reports from the user
+            expect(reportsSection.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.APPROVE]);
             const myReports = reportsSection.items.at(0);
             expect(myReports?.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH && myReports.translationPath).toBe('search.tabs.myReports');
             expect(myReports?.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH && myReports.searchQuery).toBe(suggestedSearches[SEARCH_KEYS.MY_REPORTS].searchQuery);
@@ -401,13 +404,13 @@ describe('FlatNavUtils', () => {
         });
 
         it('should leave out My reports when the Spend menu does not show all reports', () => {
-            // Given a Spend menu without the reports search
+            // Given a Spend menu without the reports search, which then has no My reports either
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.SUBMIT]);
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], currentUserAccountID: ACCOUNT_ID});
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: []});
 
-            // Then My reports follows the search it narrows, and the row has no search of its own to open
+            // Then no search is added that the Spend menu does not show, and the row has no search of its own to open
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.SUBMIT]);
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.rowItem).toBeUndefined();
         });
