@@ -45,6 +45,7 @@ import {
     buildOptimisticClosedReportAction,
     buildOptimisticCreatedReportAction,
     buildOptimisticCreatedReportForUnapprovedAction,
+    buildOptimisticDismissedViolationReportAction,
     buildOptimisticEmptyReport,
     buildOptimisticExpenseReport,
     buildOptimisticGroupChatReport,
@@ -162,6 +163,7 @@ import {
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getReportActionWithSmartscanError,
+    getReportDescription,
     getReportFieldMaps,
     getReportFieldOptionExternalID,
     getReportFieldsByPolicyID,
@@ -2137,6 +2139,19 @@ describe('ReportUtils', () => {
             const participants = getDisplayNamesWithTooltips(participantsPersonalDetails, false, localeCompare, formatPhoneNumber, translateLocal);
             const lagertha = participants.find((p) => p.accountID === 3);
             expect(lagertha?.pronouns).toBe('She/her');
+        });
+
+        test('should show the translation path for a saved pronouns key that has no translation', () => {
+            // Given a participant whose saved pronouns key is not in the translations
+            const personalDetailsWithUnknownPronouns: PersonalDetailsList = {
+                3: {accountID: 3, login: 'lagertha@vikings.net', displayName: 'Lagertha Lothbrok', pronouns: `${CONST.PRONOUNS.PREFIX}notAPronounsKey`},
+            };
+
+            // When the tooltips are built
+            const participants = getDisplayNamesWithTooltips(personalDetailsWithUnknownPronouns, false, localeCompare, formatPhoneNumber, translateLocal);
+
+            // Then the pronouns show the translation path, which production showed before for a missing phrase, instead of throwing
+            expect(participants.at(0)?.pronouns).toBe('pronouns.notAPronounsKey');
         });
     });
 
@@ -11352,6 +11367,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then only users with the beta get the bill in the list
@@ -11381,6 +11397,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: false,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then the chat is shown without reading its actions for replies, because that check only matters for empty chats
@@ -11408,6 +11425,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then the bill stays out, so other lists keep hiding bills
@@ -11434,6 +11452,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then the invoice stays out, so the receiver sees only the bill
@@ -11459,6 +11478,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11486,6 +11506,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11518,6 +11539,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11585,6 +11607,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11611,6 +11634,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11637,6 +11661,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11663,6 +11688,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11702,6 +11728,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11736,6 +11763,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11770,6 +11798,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11798,6 +11827,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11828,6 +11858,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11853,6 +11884,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then it is excluded, because there would be nothing to render in the option item
@@ -11880,6 +11912,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then it is kept, because a workspace chat renders its name and icon from its policy
@@ -11908,6 +11941,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11964,6 +11998,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11987,6 +12022,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12018,6 +12054,7 @@ describe('ReportUtils', () => {
                     conciergeReportID,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
         });
@@ -12048,6 +12085,7 @@ describe('ReportUtils', () => {
                     hasGuidesEmails: false,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
         });
@@ -12077,6 +12115,7 @@ describe('ReportUtils', () => {
                     hasGuidesEmails: false,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeNull();
         });
@@ -12106,6 +12145,7 @@ describe('ReportUtils', () => {
                 hasGuidesEmails: false,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             };
 
             // When the param identifies this report as Concierge, the empty chat is kept in the option list...
@@ -12135,6 +12175,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12184,6 +12225,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12207,6 +12249,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12245,6 +12288,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12280,8 +12324,166 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.IS_UNREAD);
+        });
+
+        describe('in focus mode with a one-expense report whose second expense is pending deletion', () => {
+            const readTime = '2024-01-01 10:00:00.000';
+
+            // The expense report itself is read, so whether it shows as unread depends only on its one-transaction thread
+            function buildExpenseReportWithPendingDeletedExpense() {
+                const expenseReport: Report = {
+                    ...LHNTestUtils.getFakeReport([1, 2]),
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    lastReadTime: readTime,
+                    lastVisibleActionCreated: '2024-01-01 09:00:00.000',
+                    lastActorAccountID: 2,
+                };
+                const transactionThread: Report = {
+                    ...LHNTestUtils.getFakeReport([1, 2]),
+                    parentReportID: expenseReport.reportID,
+                    lastReadTime: '2024-01-01 09:00:00.000',
+                    lastVisibleActionCreated: '2024-01-01 11:00:00.000',
+                    lastActorAccountID: 2,
+                };
+                const liveExpenseAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                    ...LHNTestUtils.getFakeReportAction(),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    childReportID: transactionThread.reportID,
+                    pendingAction: null,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'liveTransaction', amount: 100, currency: CONST.CURRENCY.USD},
+                    message: [{type: 'COMMENT', html: '$1.00 expense', text: '$1.00 expense'}],
+                    previousMessage: undefined,
+                };
+                const pendingDeletedExpenseAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                    ...LHNTestUtils.getFakeReportAction(),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'deletedTransaction', amount: 200, currency: CONST.CURRENCY.USD},
+                    message: [{type: 'COMMENT', html: '', text: '', deleted: readTime}],
+                    previousMessage: undefined,
+                };
+                transactionThread.parentReportActionID = liveExpenseAction.reportActionID;
+                return {expenseReport, transactionThread, liveExpenseAction, pendingDeletedExpenseAction};
+            }
+
+            async function setUpExpenseReport() {
+                const fixtures = buildExpenseReportWithPendingDeletedExpense();
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.expenseReport.reportID}`, fixtures.expenseReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.transactionThread.reportID}`, fixtures.transactionThread);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${fixtures.expenseReport.reportID}`, {
+                    [fixtures.liveExpenseAction.reportActionID]: fixtures.liveExpenseAction,
+                    [fixtures.pendingDeletedExpenseAction.reportActionID]: fixtures.pendingDeletedExpenseAction,
+                });
+                await waitForBatchedUpdates();
+                return fixtures;
+            }
+
+            function getReasonInFocusMode(expenseReport: Report, isOffline: boolean) {
+                return reasonForReportToBeInOptionList({
+                    report: expenseReport,
+                    chatReport: mockedChatReport,
+                    currentReportId: '',
+                    isInFocusMode: true,
+                    isDefaultRoomsBetaEnabled: true,
+                    doesReportHaveViolations: false,
+                    excludeEmptyChats: false,
+                    hasDraftComment: false,
+                    isReportArchived: undefined,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    requiresAttention: false,
+                    derivedIsEmptyReport: false,
+                    pendingExpenseActionMetadata: undefined,
+                    isOffline,
+                });
+            }
+
+            it('shows the report as unread while online, because the pending deletion is ignored and the unread thread counts', async () => {
+                // Given a read expense report with one live expense whose thread has a newer message, and a second expense pending deletion
+                const {expenseReport} = await setUpExpenseReport();
+
+                // When the app is online
+                const reason = getReasonInFocusMode(expenseReport, false);
+
+                // Then the pending deletion is skipped, the report is a one-expense report, and its unread thread keeps it in the focus-mode list
+                expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.IS_UNREAD);
+            });
+
+            it('hides the report while offline, because the expense pending deletion still counts and there is no single thread to read from', async () => {
+                // Given the same read expense report with one live expense and one expense pending deletion
+                const {expenseReport} = await setUpExpenseReport();
+
+                // When the app is offline
+                const reason = getReasonInFocusMode(expenseReport, true);
+
+                // Then the expense pending deletion still counts while offline, so the report has two expenses, its thread's unread
+                // message is not used, and the read report stays out of the focus-mode list. This shows the passed isOffline is
+                // used instead of the global network state.
+                expect(reason).toBeNull();
+            });
+
+            it('uses isOffline to decide whether the expense thread is hidden as a one-transaction thread', async () => {
+                // Given the transaction thread of the live expense, on a report that also has an expense pending deletion
+                const {transactionThread} = await setUpExpenseReport();
+                const params = {
+                    report: transactionThread,
+                    chatReport: mockedChatReport,
+                    currentReportId: '',
+                    isInFocusMode: false,
+                    isDefaultRoomsBetaEnabled: true,
+                    doesReportHaveViolations: false,
+                    excludeEmptyChats: false,
+                    hasDraftComment: false,
+                    isReportArchived: undefined,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    requiresAttention: false,
+                    derivedIsEmptyReport: false,
+                    pendingExpenseActionMetadata: undefined,
+                };
+
+                // When the reason is computed online and offline
+                const reasonOnline = reasonForReportToBeInOptionList({...params, isOffline: false});
+                const reasonOffline = reasonForReportToBeInOptionList({...params, isOffline: true});
+
+                // Then online the parent is a one-expense report, so its thread is hidden because the parent row already shows it.
+                // Offline the expense pending deletion still counts, the parent has two expenses, and the thread gets its own row.
+                expect(reasonOnline).toBeNull();
+                expect(reasonOffline).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
+            });
+
+            it('passes isOffline through shouldReportBeInOptionList', async () => {
+                // Given the same read expense report with one live expense and one expense pending deletion
+                const {expenseReport} = await setUpExpenseReport();
+                const params = {
+                    report: expenseReport,
+                    chatReport: mockedChatReport,
+                    currentReportId: '',
+                    isInFocusMode: true,
+                    isDefaultRoomsBetaEnabled: true,
+                    doesReportHaveViolations: false,
+                    excludeEmptyChats: false,
+                    hasDraftComment: false,
+                    isReportArchived: undefined,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    requiresAttention: false,
+                    derivedIsEmptyReport: false,
+                    pendingExpenseActionMetadata: undefined,
+                };
+
+                // When the wrapper is called online and offline
+                const shouldShowOnline = shouldReportBeInOptionList({...params, isOffline: false});
+                const shouldShowOffline = shouldReportBeInOptionList({...params, isOffline: true});
+
+                // Then the result follows the isOffline it was given, the same as reasonForReportToBeInOptionList
+                expect(shouldShowOnline).toBe(true);
+                expect(shouldShowOffline).toBe(false);
+            });
         });
 
         it('should return false in focus mode when the report is unread but muted', async () => {
@@ -12313,6 +12515,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12348,6 +12551,7 @@ describe('ReportUtils', () => {
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
                 requiresAttention: false,
+                isOffline: false,
             });
 
             // Then the report is hidden without the transaction thread lookup, because a muted report is never shown as unread
@@ -12378,6 +12582,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_ADD_WORKSPACE_ROOM_ERRORS);
         });
@@ -12426,6 +12631,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12481,6 +12687,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.PINNED_BY_USER);
         });
@@ -12507,6 +12714,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeNull();
         });
@@ -12532,6 +12740,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -12557,6 +12766,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12582,6 +12792,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12607,6 +12818,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12627,6 +12839,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12698,6 +12911,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             expect(reason).not.toBe(CONST.REPORT_IN_LHN_REASONS.HAS_IOU_VIOLATIONS);
@@ -12949,6 +13163,7 @@ describe('ReportUtils', () => {
     describe('getWorkspaceNameUpdatedMessage', () => {
         it('return the encoded workspace name updated message', () => {
             const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME,
                 originalMessage: {
                     newName: '&#104;&#101;&#108;&#108;&#111;',
                     oldName: 'workspace 1',
@@ -13776,6 +13991,145 @@ describe('ReportUtils', () => {
             expect(isUnread(report, undefined, false, false)).toBe(false);
         });
 
+        it('returns true when lastReadTime is exactly 1ms before the newest message and the last actor is the current user', async () => {
+            // Given a report another device marked unread from the inbox: the server stores lastReadTime exactly
+            // 1ms before the newest visible message, but this device still has the current user as the last actor
+            // because the actor rewrite is client-only
+            const lastVisibleActionCreated = '2026-10-09 06:36:10.802';
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: '1',
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(lastVisibleActionCreated, 1),
+                lastVisibleActionCreated,
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is unread, because the gap is 1ms before the newest message and no loaded action sits on lastReadTime
+            expect(isUnread(report, undefined, false, false)).toBe(true);
+        });
+
+        it('returns true when lastReadTime is exactly 1ms before a loaded action and the last actor is the current user', async () => {
+            // Given a report another device marked unread before an older message from the other user, so the stored
+            // lastReadTime is 1ms before that action rather than before the newest message
+            const scanReportID = 'manual-mark-scan';
+            const boundaryActionCreated = '2026-10-09 06:36:10.802';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${scanReportID}`, {
+                'boundary-action': {
+                    reportActionID: 'boundary-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID + 1,
+                    created: boundaryActionCreated,
+                    message: [{type: 'COMMENT', text: 'Boundary', html: 'Boundary'}],
+                },
+            });
+            await waitForBatchedUpdates();
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: scanReportID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(boundaryActionCreated, 1),
+                lastVisibleActionCreated: '2026-10-20 10:00:00.000',
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is unread, because the loaded action pins the gap to a deliberate mark even though the newest message is the user's
+            expect(isUnread(report, undefined, false, false)).toBe(true);
+        });
+
+        it('returns false when the only action at the 1ms boundary is deleted or a whisper', async () => {
+            // Given a report whose lastReadTime sits 1ms before actions that never move lastVisibleActionCreated,
+            // so they cannot anchor a manual mark
+            const scanReportID = 'manual-mark-exclusions';
+            const boundaryActionCreated = '2026-10-09 06:36:10.802';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${scanReportID}`, {
+                'deleted-action': {
+                    reportActionID: 'deleted-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID + 1,
+                    created: boundaryActionCreated,
+                    message: [{type: 'COMMENT', text: '', html: '', deleted: '2026-10-09 07:00:00.000'}],
+                },
+                'whisper-action': {
+                    reportActionID: 'whisper-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID + 1,
+                    created: boundaryActionCreated,
+                    message: [{type: 'COMMENT', text: 'Whisper', html: 'Whisper'}],
+                    originalMessage: {whisperedTo: [currentUserAccountID]},
+                },
+            });
+            await waitForBatchedUpdates();
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: scanReportID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(boundaryActionCreated, 1),
+                lastVisibleActionCreated: '2026-10-20 10:00:00.000',
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is read, because neither a deleted action nor a whisper can be the boundary of a manual mark
+            expect(isUnread(report, undefined, false, false)).toBe(false);
+        });
+
+        it('returns false when the gap is a second rather than a millisecond', () => {
+            // Given a report where the user replied to the other user's message a second after reading it, the case
+            // the self-authored suppression exists for
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: '1',
+                lastReadTime: '2024-03-01 12:00:00.000',
+                lastVisibleActionCreated: '2024-03-01 12:00:01.000',
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is read, because a one-second gap is an ordinary read followed by a reply, not a manual mark
+            expect(isUnread(report, undefined, false, false)).toBe(false);
+        });
+
+        it('returns false when lastReadTime lands on a loaded action 1ms before the newest message', async () => {
+            // Given a reject: the reject action is at T, the comment is at T+1ms, and lastReadTime is T.
+            // That is the same 1ms gap as a manual mark, but it is the user's own write, so the row must stay read
+            const rejectReportID = 'reject-pair-not-unread';
+            const rejectActionCreated = '2026-10-09 06:36:10.802';
+            const commentCreated = DateUtils.addMillisecondsFromDateTime(rejectActionCreated, 1);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rejectReportID}`, {
+                'reject-action': {
+                    reportActionID: 'reject-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID,
+                    created: rejectActionCreated,
+                    message: [{type: 'COMMENT', text: 'Rejected', html: 'Rejected'}],
+                },
+                'reject-comment': {
+                    reportActionID: 'reject-comment',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID,
+                    created: commentCreated,
+                    message: [{type: 'COMMENT', text: 'Reason', html: 'Reason'}],
+                },
+            });
+            await waitForBatchedUpdates();
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: rejectReportID,
+                lastReadTime: rejectActionCreated,
+                lastVisibleActionCreated: commentCreated,
+                lastMessageText: 'Reason',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is read, because a read time that equals a loaded action is a paired write, not a manual mark
+            expect(isUnread(report, undefined, false, false)).toBe(false);
+        });
+
         it('returns true when the current user manually marked their own message as unread', () => {
             // Given a thread where only the current user has written, so markCommentAsUnread keeps them as the last actor,
             // and the user marked their message as unread, which rolls lastReadTime back and sets the manual marker
@@ -14524,6 +14878,17 @@ describe('ReportUtils', () => {
 
     describe('parseReportRouteParams', () => {
         const testReportID = '123456789';
+
+        it('returns no reportID when the route repeats reportID in its query', () => {
+            // Given a report link with an unknown sub-path, so its reportID comes from the query, where it is repeated
+            const route = 'r/123/unknown/path?reportID=123&reportID=456';
+
+            // When the route params are parsed
+            const params = parseReportRouteParams(route);
+
+            // Then the repeated reportID, which parses to a list instead of one ID, is not used as a reportID
+            expect(params.reportID).toBe('');
+        });
 
         it('should return empty reportID and isSubReportPageRoute as false if the route is not a report route', () => {
             const result = parseReportRouteParams('/concierge');
@@ -23624,6 +23989,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -23687,6 +24053,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
@@ -23888,6 +24255,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             expect(reasonForOptionList).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -23943,6 +24311,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             expect(reasonForOptionList).toBe(null);
@@ -25248,6 +25617,7 @@ describe('ReportUtils', () => {
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
             currentUserAccountID: adminAccountID,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -25433,6 +25803,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
@@ -25639,6 +26010,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonBeforeDelete).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -25665,6 +26037,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonAfterDelete).toBe(CONST.REPORT_IN_LHN_REASONS.IS_ARCHIVED);
@@ -25769,6 +26142,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonBeforeRemoval).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -25813,6 +26187,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonAfterRemoval).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -27778,6 +28153,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
@@ -27835,6 +28211,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
 
@@ -30807,6 +31184,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
@@ -30881,6 +31259,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
@@ -34061,6 +34440,44 @@ describe('ReportUtils', () => {
                 // Then it is rejected, because admin-only merges must not be granted on the basis of absent data
                 expect(result).toBe(false);
             });
+        });
+    });
+
+    describe('getDefaultGroupAvatar', () => {
+        it.each(['notANumber', '-1', '1.5'])('uses the avatar of a missing reportID when the reportID %s has no avatar bucket', (reportID) => {
+            // Given a reportID that does not map to one of the numbered group avatars
+            // When the default group avatar is read for it
+            const avatar = getDefaultGroupAvatar(reportID);
+
+            // Then the chat still gets an avatar, the same one a chat without a reportID gets
+            expect(avatar).toBe(getDefaultGroupAvatar(undefined));
+        });
+    });
+
+    describe('buildOptimisticDismissedViolationReportAction', () => {
+        it.each([
+            ['an unknown violation', {violationName: 'unknownViolation', reason: 'manual'}],
+            ['an unknown reason', {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'}],
+        ])('builds the action with empty text for %s', (_, originalMessage) => {
+            // Given a dismissed violation that has no dismissal text
+            // When the optimistic action is built
+            const action = buildOptimisticDismissedViolationReportAction(originalMessage);
+
+            // Then it is built instead of throwing, so the dismissal can still be saved, and its text is empty rather than undefined
+            expect(action.message).toEqual([expect.objectContaining({text: ''})]);
+        });
+    });
+
+    describe('getReportDescription', () => {
+        it('returns the stored description when its JSON html is not a string', () => {
+            // Given a report whose description is JSON with an html value that is not text
+            const report: Report = {reportID: '1', description: '{"html":7}'};
+
+            // When the description is read
+            const description = getReportDescription(report);
+
+            // Then the stored description is shown, because a number is not a description
+            expect(description).toBe('{"html":7}');
         });
     });
 });

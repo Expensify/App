@@ -437,7 +437,7 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
     /** An expense checked on its own, carrying the violation it is grouped by. */
     const makeLooseExpense = (key: string, violationName: ViolationName): SelectedTransactions[string] => ({
         ...makeTransaction(),
-        transaction: buildTransactionRow(3, key, {violations: [{name: violationName, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+        transaction: buildTransactionRow(3, key, {violationNames: [violationName]}),
     });
 
     beforeEach(() => {
