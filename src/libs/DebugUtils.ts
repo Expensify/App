@@ -1824,6 +1824,6 @@ const DebugUtils = {
     TRANSACTION_REQUIRED_PROPERTIES,
 };
 
-export type {ObjectType, OnyxDataType};
+export type {ObjectType};
 
 export default DebugUtils;
