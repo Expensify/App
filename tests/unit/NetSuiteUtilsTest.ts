@@ -17,12 +17,12 @@ describe('getNetSuiteCustomFieldMappingLabel', () => {
         // When the custom field view builds its "Displayed as" row, because users should read a label and not the stored code
         const label = getNetSuiteCustomFieldMappingLabel(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD, translateLocal);
 
-        // Then the row shows the translated "Report fields" label for that code
+        // Then the row shows the same translated "Report fields" label as the picker so users can recognize their saved choice
         expect(label).toBe(translateLocal('workspace.netsuite.import.importTypes.REPORT_FIELD.label'));
     });
 
     it('matches a lowercase mapping to its import type label', () => {
-        // Given a mapping saved in lowercase, because the view has always matched the code without regard to case
+        // Given a mapping saved in lowercase, because the view already matched the code without regard to case
         // When the custom field view builds its "Displayed as" row
         const label = getNetSuiteCustomFieldMappingLabel('tag', translateLocal);
 
