@@ -55,8 +55,29 @@ On the Digits connection, select **Export** to configure:
 - **Export company card expenses as** is always **Transactions**. Each transaction uses the expense date.
 - **Default vendor for all company cards** is the Digits vendor used for company card expenses that don't have a vendor.
 - **Company card account** is the Digits credit card or bank account that company card expenses post to. Until you choose one, Expensify uses your first active Digits credit card account.
+- **Configure exporting to multiple accounts** sends different card programs or individual cards to different Digits accounts. This setting is off by default.
 
 If a company card expense has no vendor and you haven't chosen a **Default vendor for all company cards**, Expensify uses a vendor named **Credit Card Misc**, and creates it in Digits if it doesn't exist.
+
+---
+
+## How to configure Digits advanced settings
+
+Advanced settings control automatic syncing, bill payments, and settlements.
+
+On the Digits connection, select **Advanced** to configure:
+
+- **Auto-sync** syncs Digits and Expensify every day and exports reports automatically. Expensify enables it after the first successful sync.
+- **Export method** sets when reports export automatically. It only appears when **Auto-sync** is on.
+  - **Accrual** exports out-of-pocket expenses when they're final approved. This is the default.
+  - **Cash** exports out-of-pocket expenses when they're paid.
+- **Sync reimbursed reports** creates a bill payment in Digits for the exported vendor bill once the report is paid via ACH or marked as paid. Choose the **Bill payment account** the payment comes from. This setting is on by default.
+- **Sync Expensify Card settlements** creates Expensify Card settlement payments in Digits. Choose the **Expensify Card settlement account** the settlement is paid from. This option only appears when the Expensify Card is set up on the workspace.
+- **Sync Consolidated Travel Billing settlements** creates Consolidated Travel Billing settlement payments in Digits. Choose a **Consolidated Travel Billing settlement account** and a **Consolidated Travel Billing payable account**. This option only appears when Consolidated Travel Billing is enabled.
+
+Company card expenses export when the report is final approved, whichever export method you choose. If **Payments** is disabled on the workspace's **Workflows** page, **Cash** also exports out-of-pocket expenses when the report is final approved.
+
+Until you choose a **Bill payment account** or a settlement account, Expensify uses your first active Digits bank account. The **Consolidated Travel Billing payable account** has no default, so travel settlements don't sync until you choose one.
 
 ---
 
@@ -82,26 +103,6 @@ An account the card inherits shows **(default)**. You need permission to manage 
 If you disable **Configure exporting to multiple accounts**, Expensify keeps the accounts you chose but stops using them, and company card expenses export to the **Company card account** again.
 
 **Note:** **Configure exporting to multiple accounts** only appears when the workspace has at least one assigned company card.
-
----
-
-## How to configure Digits advanced settings
-
-Advanced settings control automatic syncing, bill payments, and settlements.
-
-On the Digits connection, select **Advanced** to configure:
-
-- **Auto-sync** syncs Digits and Expensify every day and exports reports automatically. Expensify enables it after the first successful sync.
-- **Export method** sets when reports export automatically. It only appears when **Auto-sync** is on.
-  - **Accrual** exports out-of-pocket expenses when they're final approved. This is the default.
-  - **Cash** exports out-of-pocket expenses when they're paid.
-- **Sync reimbursed reports** creates a bill payment in Digits for the exported vendor bill once the report is paid via ACH or marked as paid. Choose the **Bill payment account** the payment comes from. This setting is on by default.
-- **Sync Expensify Card settlements** creates Expensify Card settlement payments in Digits. Choose the **Expensify Card settlement account** the settlement is paid from. This option only appears when the Expensify Card is set up on the workspace.
-- **Sync Consolidated Travel Billing settlements** creates Consolidated Travel Billing settlement payments in Digits. Choose a **Consolidated Travel Billing settlement account** and a **Consolidated Travel Billing payable account**. This option only appears when Consolidated Travel Billing is enabled.
-
-Company card expenses export when the report is final approved, whichever export method you choose. If **Payments** is disabled on the workspace's **Workflows** page, **Cash** also exports out-of-pocket expenses when the report is final approved.
-
-Until you choose a **Bill payment account** or a settlement account, Expensify uses your first active Digits bank account. The **Consolidated Travel Billing payable account** has no default, so travel settlements don't sync until you choose one.
 
 ---
 
