@@ -94,6 +94,7 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
         view: isChartView(view) ? view : CONST.SEARCH.VIEW.BAR,
         data: chartData.data,
         comparison: chartData.comparison,
+        isEveryItemExcluded: chartData.isEveryItemExcluded,
         state: hasFailedToLoad ? INSIGHTS_CHART_STATE.ERROR : chartData.state,
         shouldShowRunningTotal: isShowingRunningTotal(filters) && view === CONST.SEARCH.VIEW.LINE,
         trackedFrom: getTrackedFrom(snapshot),

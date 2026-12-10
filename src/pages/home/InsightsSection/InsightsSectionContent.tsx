@@ -18,6 +18,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
 
+import InsightsAllExcludedState from '@pages/Insights/charts/InsightsAllExcludedState';
 import useShouldShowInsightsWorkspaceControl from '@pages/Insights/controls/useShouldShowInsightsWorkspaceControl';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import getInsightsDateLabel from '@pages/Insights/getInsightsDateLabel';
@@ -60,7 +61,7 @@ function InsightsSectionContent() {
 
     // The persisted key can name an insight the user is no longer eligible for, so fall back to the first option.
     const chart = insightConfigs.find((insightConfig) => insightConfig.chart.graphKey === selectedKey)?.chart ?? INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].headlineChart;
-    const {queryJSON, groupBy, view, data, comparison, state, shouldShowRunningTotal, trackedFrom, today, retry} = useInsightData(chart, filters);
+    const {queryJSON, groupBy, view, data, comparison, isEveryItemExcluded, state, shouldShowRunningTotal, trackedFrom, today, retry} = useInsightData(chart, filters);
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl();
 
     const onSelectInsight = (key: InsightsGraphKey) => {
@@ -109,7 +110,8 @@ function InsightsSectionContent() {
             }
         >
             {state === INSIGHTS_CHART_STATE.OFFLINE && <ChartOfflineState />}
-            {state === INSIGHTS_CHART_STATE.EMPTY && (
+            {state === INSIGHTS_CHART_STATE.EMPTY && !!chart.rankedItems && isEveryItemExcluded && <InsightsAllExcludedState rankedItems={chart.rankedItems} />}
+            {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
                 <ChartEmptyState
                     testID="insightsSectionEmptyState"
                     title={translate(chart.emptyTitleKey)}
