@@ -1,20 +1,14 @@
+import FilterSearchInput from '@components/SearchBar/FilterSearchInput';
 import {useTableContext} from '@components/Table/TableContext';
-import TextInput from '@components/TextInput';
 import isTextInputFocused from '@components/TextInput/BaseTextInput/isTextInputFocused';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import usePrevious from '@hooks/usePrevious';
-import useTheme from '@hooks/useTheme';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {getShouldSuppressBackgroundInputFocus, subscribeToShouldSuppressBackgroundInputFocus} from '@libs/ModalFocusManager';
 
-import variables from '@styles/variables';
-
-import CONST from '@src/CONST';
-
-import React, {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useSyncExternalStore} from 'react';
 
 /**
  * Renders a search input that filters table data.
@@ -25,10 +19,7 @@ type TableSearchBarProps = ForwardedFSClassProps & {
 };
 
 function TableSearchBar({label, forwardedFSClass}: TableSearchBarProps) {
-    const theme = useTheme();
-    const styles = useThemeStyles();
     const inputRef = useRef<BaseTextInputRef>(null);
-    const [inputFocused, setInputFocused] = useState(false);
     const shouldSuppressPopoverFocus = useSyncExternalStore(subscribeToShouldSuppressBackgroundInputFocus, getShouldSuppressBackgroundInputFocus, getShouldSuppressBackgroundInputFocus);
     const wasSuppressingPopoverFocus = usePrevious(shouldSuppressPopoverFocus);
 
@@ -91,41 +82,17 @@ function TableSearchBar({label, forwardedFSClass}: TableSearchBarProps) {
         onSearchStringChange?.(text);
     };
 
-    const containerStyles = shouldUseNarrowTableLayout && styles.flex1;
-
-    const touchableInputWrapperStyle = [styles.mnw200, !shouldUseNarrowTableLayout ? styles.h8 : styles.h11];
-
-    const textInputContainerStyles = [styles.border, styles.borderRadiusComponentNormal, styles.appBG, styles.p2, inputFocused && styles.borderColorFocus];
-
     return (
-        <TextInput
+        <FilterSearchInput
             ref={inputRef}
-            hideFocusedState
-            multiline={false}
-            spellCheck={false}
-            autoCorrect={false}
-            editable={!shouldSuppressPopoverFocus}
-            placeholder={label}
+            label={label}
             value={activeSearchString}
-            role={CONST.ROLE.SEARCHBOX}
-            inputMode={CONST.INPUT_MODE.TEXT}
-            placeholderTextColor={theme.textSupporting}
-            inputStyle={styles.textLabel}
-            containerStyles={containerStyles}
-            textInputContainerStyles={textInputContainerStyles}
-            touchableInputWrapperStyle={touchableInputWrapperStyle}
-            accessibilityLabel={label}
-            forwardedFSClass={forwardedFSClass}
-            shouldHideClearButton={false}
-            clearButtonStyle={shouldUseNarrowTableLayout ? undefined : styles.mr0}
-            clearButtonIconSize={shouldUseNarrowTableLayout ? undefined : variables.iconSizeSmall}
-            onBlur={() => setInputFocused(false)}
-            onFocus={() => {
-                setInputFocused(true);
-                // Keep the input visible above the keyboard when it is focused inside the scrolling table list.
-                scrollInputIntoView(inputRef.current);
-            }}
             onChangeText={handleSearchStringChange}
+            shouldUseNarrowSize={shouldUseNarrowTableLayout}
+            editable={!shouldSuppressPopoverFocus}
+            forwardedFSClass={forwardedFSClass}
+            // Keep the input visible above the keyboard when it is focused inside the scrolling table list.
+            onFocus={() => scrollInputIntoView(inputRef.current)}
         />
     );
 }
