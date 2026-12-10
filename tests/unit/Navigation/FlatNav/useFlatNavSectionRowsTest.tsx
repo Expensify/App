@@ -1,0 +1,182 @@
+import {act, renderHook} from '@testing-library/react-native';
+
+import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
+import type {SearchKey} from '@libs/SearchKeyUtils';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy, Report, Transaction} from '@src/types/onyx';
+
+import Onyx from 'react-native-onyx';
+
+import createRandomPolicy from '../../../utils/collections/policies';
+import {createRandomReport} from '../../../utils/collections/reports';
+import createRandomTransaction from '../../../utils/collections/transaction';
+import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
+import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
+
+jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
+
+const {SEARCH_KEYS} = CONST.SEARCH;
+const CURRENT_USER_ACCOUNT_ID = 1;
+const CURRENT_USER_EMAIL = 'tester@mail.com';
+const OTHER_APPROVER_EMAIL = 'approver@mail.com';
+const SUBMITTER_ACCOUNT_ID = 2;
+const POLICY_ID = 'policy123';
+const AWAITING_REPORT_ID = 'awaiting';
+
+// The workspace has approvals on. Its approver decides whether the workflow alone lists "Needs approval" for the user.
+const createPolicy = (approver: string): Policy => ({
+    ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+    id: POLICY_ID,
+    role: CONST.POLICY.ROLE.USER,
+    owner: OTHER_APPROVER_EMAIL,
+    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+    approver,
+    employeeList: {},
+});
+
+// A submitted report whose manager is the current user, which is how a manually assigned approver gets one.
+const createReportAwaitingCurrentUser = (): Report => ({
+    ...createRandomReport(1),
+    reportID: AWAITING_REPORT_ID,
+    chatReportID: `chat_${AWAITING_REPORT_ID}`,
+    policyID: POLICY_ID,
+    type: CONST.REPORT.TYPE.EXPENSE,
+    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+    ownerAccountID: SUBMITTER_ACCOUNT_ID,
+    managerID: CURRENT_USER_ACCOUNT_ID,
+});
+
+// A posted transaction, since a scanning or pending one would keep the report out of the approvals.
+const createPostedTransaction = (): Transaction => ({
+    ...createRandomTransaction(1),
+    transactionID: 'transaction1',
+    reportID: AWAITING_REPORT_ID,
+    status: CONST.TRANSACTION.STATUS.POSTED,
+    receipt: {},
+    comment: {},
+});
+
+async function seed({approver, rememberedReportsSearchKey}: {approver: string; rememberedReportsSearchKey: SearchKey}) {
+    await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
+    // The approval rules are loaded once the app has started, so a later write is a change and not a first load.
+    await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {});
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, createPolicy(approver));
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${AWAITING_REPORT_ID}`, createReportAwaitingCurrentUser());
+    await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}transaction1`, createPostedTransaction());
+    await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: rememberedReportsSearchKey});
+    await waitForBatchedUpdates();
+}
+
+// Renders the rows the way a consumer on another tab does, and counts the renders to prove which writes reach them.
+async function renderRowsOffSearch() {
+    let renderCount = 0;
+    const hook = renderHook(() => {
+        renderCount++;
+        return useFlatNavSectionRows(false);
+    });
+    await waitForBatchedUpdatesWithAct();
+    return {
+        getRenderCount: () => renderCount,
+        getReportsItemKeys: () => hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key),
+    };
+}
+
+async function writeUnrelatedReports(count: number) {
+    for (let index = 0; index < count; index++) {
+        const reportID = `unrelated${index}`;
+        // Each write is flushed alone, the way separate server updates reach the rows.
+        // eslint-disable-next-line no-await-in-loop
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {...createRandomReport(index + 10), reportID});
+            await waitForBatchedUpdates();
+        });
+    }
+}
+
+describe('useFlatNavSectionRows', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        await waitForBatchedUpdates();
+    });
+
+    it('should not re-render on report writes while Reports remembers Needs approval for a workflow approver', async () => {
+        // Given a user who approves in the workspace approval workflow and last had Needs approval open in Reports
+        await seed({approver: CURRENT_USER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.APPROVE});
+        const {getRenderCount, getReportsItemKeys} = await renderRowsOffSearch();
+        const renderCountAfterMount = getRenderCount();
+
+        // When reports are written while another tab is on screen
+        await writeUnrelatedReports(20);
+
+        // Then the rows did not re-render, because the workflow lists Needs approval without watching the reports
+        expect(getRenderCount()).toBe(renderCountAfterMount);
+        expect(getReportsItemKeys()).toContain(SEARCH_KEYS.APPROVE);
+    });
+
+    it('should list Needs approval off Search for a manually assigned approver who last had it open', async () => {
+        // Given a user outside the approval workflow with a report awaiting their approval, who last had Needs approval
+        // open in Reports
+        await seed({approver: OTHER_APPROVER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.APPROVE});
+
+        // When the rows mount while another tab is on screen, as they do after a reload
+        const {getReportsItemKeys} = await renderRowsOffSearch();
+
+        // Then Reports lists Needs approval, so its row opens it instead of falling back to My reports
+        expect(getReportsItemKeys()).toContain(SEARCH_KEYS.APPROVE);
+    });
+
+    it('should stay idle off Search for a manually assigned approver who last had another search open', async () => {
+        // Given a user outside the approval workflow with a report awaiting their approval, who last had My reports
+        // open in Reports
+        await seed({approver: OTHER_APPROVER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
+        const {getRenderCount, getReportsItemKeys} = await renderRowsOffSearch();
+        const renderCountAfterMount = getRenderCount();
+
+        // When reports are written while another tab is on screen
+        await writeUnrelatedReports(5);
+
+        // Then the rows did not re-render and Needs approval is not listed, since no row depends on it
+        expect(getRenderCount()).toBe(renderCountAfterMount);
+        expect(getReportsItemKeys()).not.toContain(SEARCH_KEYS.APPROVE);
+    });
+
+    it('should drop Needs approval off Search once the last report awaiting a manually assigned approver is approved', async () => {
+        // Given a manually assigned approver whose Reports section lists the remembered Needs approval off Search
+        await seed({approver: OTHER_APPROVER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.APPROVE});
+        const {getReportsItemKeys} = await renderRowsOffSearch();
+        expect(getReportsItemKeys()).toContain(SEARCH_KEYS.APPROVE);
+
+        // When their only report awaiting approval is approved
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${AWAITING_REPORT_ID}`, {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED});
+            await waitForBatchedUpdates();
+        });
+
+        // Then Reports no longer lists Needs approval, so its row falls back to My reports
+        expect(getReportsItemKeys()).not.toContain(SEARCH_KEYS.APPROVE);
+    });
+
+    it('should not re-render on a draft transaction write while Reports remembers Needs approval', async () => {
+        // Given a manually assigned approver whose approvals are watched off Search
+        await seed({approver: OTHER_APPROVER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.APPROVE});
+        const {getRenderCount} = await renderRowsOffSearch();
+        const renderCountAfterMount = getRenderCount();
+
+        // When a draft transaction is created, as starting a Create expense flow does
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, amount: 100});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the rows did not re-render, because the draft IDs only serve a button of the focused Search page
+        expect(getRenderCount()).toBe(renderCountAfterMount);
+    });
+});

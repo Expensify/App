@@ -22,13 +22,14 @@ const isNeedsApprovalRememberedSelector = (lastSearchKeyBySection: OnyxEntry<Fla
 
 /**
  * While Search is not focused, the approval and draft watching stays idle, so Reports may lack "Needs approval". The
- * Reports row opens the search the user last had open in it, so while that search is "Needs approval" the approvals are
- * watched anyway, and an idle Reports section never falls back from a "Needs approval" that is still there.
+ * Reports row opens the search the user last had open in it, so while that search is "Needs approval" the section must
+ * not fall back from a "Needs approval" that is still there. An approval workflow keeps it listed without any watching,
+ * so the approvals are then watched only for a user who sees it through a report awaiting them alone.
  */
 function useFlatNavSectionRows(isSearchFocused: boolean): FlatNavSection[] {
     const {localeCompare} = useLocalize();
     const [isNeedsApprovalRemembered = false] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: isNeedsApprovalRememberedSelector});
-    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused || isNeedsApprovalRemembered, true);
+    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true, isNeedsApprovalRemembered);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     // Sorting by name avoids resolving titles, so for never renamed searches the Saved row may not open the first one the subnav lists.
