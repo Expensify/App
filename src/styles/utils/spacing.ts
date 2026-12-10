@@ -711,10 +711,6 @@ export default {
         paddingLeft: 24,
     },
 
-    pl7: {
-        paddingLeft: 28,
-    },
-
     pl8: {
         paddingLeft: 32,
     },
