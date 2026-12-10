@@ -11,6 +11,7 @@ import type {
     RequestContactMethodValidateCodeParams,
     ResendValidateCodeParams,
     RevokeDeviceParams,
+    SetAlertContactMethodParams,
     SetContactMethodAsDefaultParams,
     SetNameValuePairParams,
     SetPersonalExpenseRulesParams,
@@ -25,6 +26,8 @@ import type {
 } from '@libs/API/parameters';
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {doServersShareDatabase} from '@libs/ApiUtils';
+import type {Server} from '@libs/ApiUtils';
 import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
@@ -45,12 +48,11 @@ import playSound, {SOUNDS} from '@libs/Sound';
 import {getLoginKey} from '@libs/UserUtils';
 import Visibility from '@libs/Visibility';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ExpenseRuleForm, FlagForReviewRuleForm, MerchantRuleForm, MerchantTypeRuleForm, RequireFieldsRuleForm, SpendRuleForm} from '@src/types/form';
-import type {AppReview, Beta, BlockedFromConcierge, CustomStatusDraft, ExpenseRule, NewLogin, ReportAttributesDerivedValue, Session} from '@src/types/onyx';
+import type {AppReview, Beta, BlockedFromConcierge, Credentials, CustomStatusDraft, ExpenseRule, NewLogin, ReportAttributesDerivedValue, Session} from '@src/types/onyx';
 import type {AccountingIntegrationWaitlistConnectionName} from '@src/types/onyx/AccountingIntegrationWaitlist';
 import type Login from '@src/types/onyx/Login';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -65,8 +67,8 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {OnyxKey} from 'react-native-onyx/dist/types';
 import type {ValueOf} from 'type-fest';
 
-import HybridAppModule from '@expensify/react-native-hybrid-app';
 import {isBefore} from 'date-fns';
+import {Str} from 'expensify-common';
 import debounce from 'lodash/debounce';
 import Onyx from 'react-native-onyx';
 
@@ -75,7 +77,7 @@ import applyOnyxUpdatesReliably from './applyOnyxUpdatesReliably';
 import {getDeviceInfoWithID} from './Device';
 import {openOldDotLink} from './Link';
 import {showReportActionNotification} from './Report';
-import {isAnonymousUser, resendValidateCode as sessionResendValidateCode} from './Session';
+import {isAnonymousUser, resendValidateCode as sessionResendValidateCode, signOutForServerSwitch, storeActiveServer} from './Session';
 import redirectToSignIn from './SignInRedirect';
 
 function getExpensifyLoginKey(contactMethod: string) {
@@ -345,9 +347,8 @@ function requestEmailUnblock() {
 /**
  * Delete a specific contact method
  * @param contactMethod - the contact method being deleted
- * @param loginList
  */
-function deleteContactMethod(contactMethod: string, loginList: Record<string, Login>, backTo?: string) {
+function deleteContactMethod(contactMethod: string, loginList: Record<string, Login>) {
     const oldLoginData = loginList[contactMethod];
     const loginKey = getExpensifyLoginKey(contactMethod);
 
@@ -396,7 +397,6 @@ function deleteContactMethod(contactMethod: string, loginList: Record<string, Lo
     const parameters: DeleteContactMethodParams = {partnerUserID: contactMethod};
 
     API.write(WRITE_COMMANDS.DELETE_CONTACT_METHOD, parameters, {optimisticData, successData, failureData});
-    Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path, backTo));
 }
 
 /**
@@ -438,6 +438,17 @@ function clearContactMethodErrors(contactMethod: string, fieldName: string) {
             pendingFields: {
                 [fieldName]: null,
             },
+        },
+    });
+}
+
+/**
+ * Dismisses a contact method's errors for the given fields, leaving any pending request on those fields in place.
+ */
+function dismissContactMethodError(contactMethod: string, fieldNames: readonly string[]) {
+    Onyx.merge(ONYXKEYS.LOGINS, {
+        [getExpensifyLoginKey(contactMethod)]: {
+            errorFields: Object.fromEntries(fieldNames.map((fieldName) => [fieldName, null])),
         },
     });
 }
@@ -725,6 +736,13 @@ function isBlockedFromConcierge(blockedFromConciergeNVP: OnyxEntry<BlockedFromCo
     return isBefore(new Date(), new Date(blockedFromConciergeNVP.expiresAt));
 }
 
+/** Reads the report actions a server push update writes under a reportActions_ key. */
+function getReportActionsFromServerUpdate<TKey extends OnyxKey>(update: OnyxServerUpdate<TKey>): Array<ReportAction | null | undefined> {
+    // The server sends push updates untyped, and only the reportActions_ key says that the value is a report actions collection. A deleted action is null.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return Object.values((update.value as OnyxCollection<ReportAction | null>) ?? {});
+}
+
 function triggerNotifications<TKey extends OnyxKey>(
     onyxUpdates: Array<OnyxServerUpdate<TKey>>,
     currentUserAccountID: number,
@@ -739,7 +757,7 @@ function triggerNotifications<TKey extends OnyxKey>(
         }
 
         const reportID = update.key.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, '');
-        const reportActions = Object.values((update.value as OnyxCollection<ReportAction>) ?? {});
+        const reportActions = getReportActionsFromServerUpdate(update);
 
         for (const action of reportActions) {
             if (action) {
@@ -791,17 +809,14 @@ function playSoundForMessageType<TKey extends OnyxKey>(pushJSON: Array<OnyxServe
         }
 
         try {
-            const flatten = reportActionsOnly.flatMap((update) => {
-                const value = update.value as OnyxCollection<ReportAction>;
-
-                if (!value) {
-                    return [];
-                }
-
-                return Object.values(value);
-            }) as ReportAction[];
+            const flatten = reportActionsOnly.flatMap((update) => getReportActionsFromServerUpdate(update));
 
             for (const data of flatten) {
+                // A deleted action (null) has always ended this check without a sound.
+                if (!data) {
+                    return;
+                }
+
                 // Someone completes a task
                 if (data.actionName === CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED) {
                     return playSound(SOUNDS.SUCCESS);
@@ -1035,11 +1050,20 @@ function updateChatPriorityMode(mode: ValueOf<typeof CONST.PRIORITY_MODE>, autom
     }
 }
 
-function setActiveServer(server: ValueOf<typeof CONST.SERVER>) {
-    if (CONFIG.IS_HYBRID_APP) {
-        HybridAppModule.shouldUseStaging(server === CONST.SERVER.STAGING);
+/**
+ * Switches the server the app sends requests to, and signs the user out when the new server doesn't share the current
+ * one's database.
+ */
+function setActiveServer(server: Server, currentServer: Server, session: OnyxEntry<Session>, credentials: OnyxEntry<Credentials>) {
+    if (doServersShareDatabase(currentServer, server)) {
+        storeActiveServer(server);
+        return;
     }
-    Onyx.set(ONYXKEYS.ACTIVE_SERVER, server);
+
+    // LogOut goes to the active server, so the new one is only stored once the sign-out has reached the server being left
+    signOutForServerSwitch(session, credentials, server).catch((error: unknown) => {
+        Log.warn('[setActiveServer] The server switch did not finish', {error});
+    });
 }
 
 function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<Platform, true>>) {
@@ -1068,6 +1092,80 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
         optimisticData,
         failureData,
     });
+}
+
+/**
+ * Sets the contact method that gets action-required notifications, once the server has checked the magic code sent to the default contact method.
+ *
+ * @param contactMethod - partnerUserID of a validated contact method on the account
+ * @param validateCode - the magic code sent to the default contact method
+ * @param defaultContactMethod - the account's default contact method
+ * @param previousAlertContactMethod - the contact method that gets alerts now
+ */
+function setAlertContactMethod(contactMethod: string, validateCode: string, defaultContactMethod: string | undefined, previousAlertContactMethod: string | undefined) {
+    const loginKey = getExpensifyLoginKey(contactMethod);
+    // Logins match case-insensitively, the same way Auth matches them
+    const isSameLogin = (login: string | undefined) => !!login && Str.caseInsensitiveEquals(login, contactMethod);
+    // Pattern C: only set a pending indicator optimistically, because the server can reject the magic code
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                [loginKey]: {
+                    pendingFields: {
+                        alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    },
+                    errorFields: {
+                        alertLogin: null,
+                    },
+                },
+            },
+        },
+    ];
+
+    // The default contact method is never flagged, so alerts keep following the default if it changes later
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                ...(previousAlertContactMethod && !isSameLogin(previousAlertContactMethod)
+                    ? {[getExpensifyLoginKey(previousAlertContactMethod)]: {additionalData: {isAlertLogin: null}}}
+                    : {}),
+                [loginKey]: {
+                    additionalData: {
+                        isAlertLogin: isSameLogin(defaultContactMethod) ? null : true,
+                    },
+                    pendingFields: {
+                        alertLogin: null,
+                    },
+                },
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                [loginKey]: {
+                    pendingFields: {
+                        alertLogin: null,
+                    },
+                    errorFields: {
+                        // The lowest key, so a specific error from the server, like an incorrect magic code, is the one shown
+                        alertLogin: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('contacts.genericFailureMessages.setAlertContactMethod', 0),
+                    },
+                },
+            },
+        },
+    ];
+
+    const parameters: SetAlertContactMethodParams = {partnerUserID: contactMethod, validateCode};
+
+    API.write(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD, parameters, {optimisticData, successData, failureData});
 }
 
 /**
@@ -1157,6 +1255,10 @@ function setContactMethodAsDefault(
                 [loginKey]: {
                     pendingFields: {
                         defaultLogin: null,
+                    },
+                    // Auth clears the flag on a login that becomes the default, since alerts follow the default when nothing is flagged
+                    additionalData: {
+                        isAlertLogin: null,
                     },
                 },
             },
@@ -1511,6 +1613,7 @@ function lockAccount(currentUserAccountID: number, accountID: number | undefined
     let domainSuccessData: DomainOnyxUpdate[] = [];
     if (accountID && domainAccountID) {
         const userLockKey = `${CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX}${accountID}`;
+        const userUnlockRequestedKey = `${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`;
 
         domainOptimisticData = [
             {
@@ -1518,7 +1621,9 @@ function lockAccount(currentUserAccountID: number, accountID: number | undefined
                 key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
                 value: {
                     [userLockKey]: true,
-                } as PrefixedRecord<typeof CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX, boolean>,
+                    // A new lock must not inherit a previously submitted unlock request.
+                    [userUnlockRequestedKey]: false,
+                } as PrefixedRecord<typeof CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX | typeof CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX, boolean>,
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -1648,12 +1753,67 @@ function lockAccount(currentUserAccountID: number, accountID: number | undefined
     return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.LOCK_ACCOUNT, params, {optimisticData, successData, failureData});
 }
 
-function requestUnlockAccount(accountID: number) {
+function requestUnlockAccount(accountID: number, domainAccountID?: number, domainName?: string) {
+    const optimisticData: DomainOnyxUpdate[] = [];
+    const successData: DomainOnyxUpdate[] = [];
+    const failureData: DomainOnyxUpdate[] = [];
+
+    if (domainAccountID) {
+        optimisticData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`,
+                value: {member: {[accountID]: {unlockAccount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`,
+                value: {memberErrors: {[accountID]: {unlockAccountErrors: null}}},
+            },
+        );
+
+        successData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
+                value: {
+                    [`${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`]: true,
+                } as PrefixedRecord<typeof CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX, boolean>,
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`,
+                value: {member: {[accountID]: {unlockAccount: null}}},
+            },
+        );
+
+        failureData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`,
+                value: {member: {[accountID]: {unlockAccount: null}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`,
+                value: {memberErrors: {[accountID]: {unlockAccountErrors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}}},
+            },
+        );
+    }
+
     const params: LockAccountParams = {
         accountID,
+        domainAccountID,
+        domainName,
     };
 
-    API.write(WRITE_COMMANDS.REQUEST_UNLOCK_ACCOUNT, params);
+    API.write(WRITE_COMMANDS.REQUEST_UNLOCK_ACCOUNT, params, {optimisticData, successData, failureData});
+}
+
+function clearUnlockAccountError(domainAccountID: number, accountID: number) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`, {
+        memberErrors: {[accountID]: {unlockAccountErrors: null}},
+    });
 }
 
 type RespondToProactiveAppReviewParams = {
@@ -2123,6 +2283,7 @@ export {
     requestEmailUnblock,
     deleteContactMethod,
     clearContactMethodErrors,
+    dismissContactMethodError,
     clearContactMethod,
     addNewContactMethod,
     validateSecondaryLogin,
@@ -2133,6 +2294,7 @@ export {
     updateChatPriorityMode,
     setActiveServer,
     togglePlatformMute,
+    setAlertContactMethod,
     joinScreenShare,
     clearScreenShareRequest,
     generateStatementPDF,
@@ -2164,6 +2326,7 @@ export {
     clearBetaOverrides,
     lockAccount,
     requestUnlockAccount,
+    clearUnlockAccountError,
     respondToProactiveAppReview,
     verifyAddSecondaryLoginCode,
     updateIsVerifiedValidateActionCode,

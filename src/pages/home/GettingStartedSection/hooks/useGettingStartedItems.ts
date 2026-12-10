@@ -16,7 +16,7 @@ import {
     hasAccountingFeatureConnection,
     hasConfiguredRules,
     hasCustomApprovalWorkflow,
-    hasCustomCategories,
+    hasSetUpCategories,
     isConnectPageConnectionName,
     isPaidGroupPolicy,
     isPendingDeletePolicy,
@@ -102,7 +102,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${activePolicyID}`);
 
     // The checklist reads the rules collection, and nothing on Home opens a workspace to populate it.
-    useRulesPrefetch(arePolicyRulesEnabled(policy, policyCategories));
+    useRulesPrefetch(activePolicyID, arePolicyRulesEnabled(policy, policyCategories));
     const [allCardFeeds] = useCardFeeds(activePolicyID);
     const workspaceAccountID = useWorkspaceAccountID(activePolicyID);
 
@@ -196,7 +196,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeExpenseCategories',
                 label: translate('homePage.gettingStartedSection.customizeExpenseCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeExpenseCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
             });
         }
@@ -232,7 +232,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeSpendCategories',
                 label: translate('homePage.gettingStartedSection.customizeSpendCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeSpendCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
                 isFeatureEnabled: true,
             });
@@ -257,7 +257,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeCategories',
                 label: translate('homePage.gettingStartedSection.customizeCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
             });
         }
@@ -335,7 +335,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
             key: 'customizeCategories',
             label: translate('homePage.gettingStartedSection.customizeCategories'),
             subText: translate('homePage.gettingStartedSection.customizeCategoriesSubText'),
-            isComplete: hasCustomCategories(policyCategories),
+            isComplete: hasSetUpCategories(policyCategories),
             route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
         });
     }

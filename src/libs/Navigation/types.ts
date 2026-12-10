@@ -520,28 +520,6 @@ type MoneyRequestNavigatorParamList = {
         shouldSubmitExpense?: boolean;
         shouldReturnToConfirmation?: boolean;
     };
-    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION]: {
-        action: IOUAction;
-        iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
-        transactionID: string;
-        reportID: string;
-        backToReport?: string;
-    };
-    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME]: {
-        action: IOUAction;
-        iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
-        transactionID: string;
-        reportID: string;
-        backToReport?: string;
-    };
-    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SUBRATE]: {
-        iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
-        reportID: string;
-        backToReport?: string;
-        action: IOUAction;
-        pageIndex: string;
-        transactionID: string;
-    };
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT]: {
         action: IOUAction;
         iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
@@ -1630,8 +1608,14 @@ type InsightsDetailsParamList = {
         /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
+        /** First day of a period the panel covers instead of the dashboard's Date range */
+        start?: string;
+
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
         end?: string;
+
+        /** Whether the panel summarizes a day, week, month, quarter or year */
+        period?: string;
 
         /** Tag level of the clicked tag, absent when the chart groups by every level of the tag together */
         level?: string;
@@ -1644,6 +1628,12 @@ type InsightsDetailsParamList = {
 
         /** Whether the clicked chart counted the submitters' or the approvers' violations, absent for charts without a violation stage control */
         stage?: string;
+    };
+    [SCREENS.INSIGHTS_EXCLUDE]: {
+        dashboardID: string;
+
+        /** Ranking chart whose excluded items the panel edits */
+        graphKey: string;
     };
 };
 
@@ -1738,6 +1728,9 @@ type TestToolsModalModalNavigatorParamList = {
 
 type MultifactorAuthenticationParamList = {
     [SCREENS.MULTIFACTOR_AUTHENTICATION.AUTHORIZE_TRANSACTION]: {
+        transactionID: string;
+    };
+    [SCREENS.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION]: {
         transactionID: string;
     };
     [SCREENS.MULTIFACTOR_AUTHENTICATION.REVOKE]: undefined;

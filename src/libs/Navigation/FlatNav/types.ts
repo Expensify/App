@@ -34,6 +34,24 @@ type FlatNavSectionDefinition = {
     searchKeys: readonly FlatNavCannedSearchKey[];
 };
 
+type AccountingSubtabID = ValueOf<typeof FLAT_NAV.ACCOUNTING_SUBTAB>;
+
+/** A group of Accounting searches that share one subnav row and show as tabs on one page */
+type AccountingSubtabDefinition = {
+    id: AccountingSubtabID;
+    translationPath: TranslationPaths;
+    iconName: ExpensifyIconName;
+
+    /** In tab order */
+    searchKeys: readonly FlatNavCannedSearchKey[];
+};
+
+/** A subtab with only the searches the user can see, never empty */
+type AccountingSubtab = {
+    definition: AccountingSubtabDefinition;
+    items: FlatNavCannedSearchItem[];
+};
+
 type FlatNavCannedSearchItem = {
     type: typeof FLAT_NAV.ITEM_TYPE.CANNED_SEARCH;
     key: FlatNavCannedSearchKey;
@@ -42,8 +60,6 @@ type FlatNavCannedSearchItem = {
     /** Label as it reads inside its section, e.g. `reports` reads "My reports" under Reports */
     translationPath: TranslationPaths;
 
-    /** Label as the Spend column reads it, for lists that mirror the column */
-    spendColumnTranslationPath: TranslationPaths;
     iconName: SearchTypeMenuItem['icon'];
 
     /** Default query. Navigation prefers the last valid query the user left this search with. */
@@ -96,37 +112,15 @@ type ActiveFlatNavItem = {
     itemKey: SearchKey | undefined;
 };
 
-type FlatNavSubnavGroupID = ValueOf<typeof FLAT_NAV.SUBNAV_GROUP>;
-
-/** Static description of a subnav header: which sections list their items under it, and how their rows are labelled there. */
-type FlatNavSubnavGroupDefinition = {
-    id: FlatNavSubnavGroupID;
-
-    /** Translation key of the header label */
-    translationPath: TranslationPaths;
-
-    /** Sections whose items are listed under the header, in render order */
-    sectionIDs: readonly FlatNavSectionID[];
-
-    /** Whether canned searches read as in the Spend column, where the wording of their own section would not fit */
-    shouldUseSpendColumnLabels?: boolean;
-};
-
-/** A header with the searches under it, as the subnav draws them */
-type FlatNavSubnavGroup = {
-    id: FlatNavSubnavGroupID;
-    translationPath: TranslationPaths;
-    items: FlatNavItem[];
-};
-
 /** Heights of the subnav's rows, which are fixed so the marker's position can be worked out without measuring */
 type FlatNavSubnavRowHeights = {
-    header: number;
     item: number;
     marker: number;
 };
 
 export type {
+    AccountingSubtab,
+    AccountingSubtabDefinition,
     ActiveFlatNavItem,
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
@@ -136,7 +130,5 @@ export type {
     FlatNavSection,
     FlatNavSectionDefinition,
     FlatNavSectionID,
-    FlatNavSubnavGroup,
-    FlatNavSubnavGroupDefinition,
     FlatNavSubnavRowHeights,
 };

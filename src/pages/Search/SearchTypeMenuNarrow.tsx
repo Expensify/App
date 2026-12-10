@@ -20,6 +20,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useTodoCounts from '@hooks/useTodoCounts';
 
 import {setSearchContext} from '@libs/actions/Search';
+import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
@@ -108,6 +109,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const {counts: reportCounts} = useTodoCounts(isFocused);
     const {currentSearchKey} = useSearchQueryContext();
+    const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
 
     const savedSearchTitles = useResolvedSavedSearchTitles(savedSearches, !!queryJSON);
 
@@ -152,11 +154,21 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
               .sort((a, b) => localeCompare(a?.title ?? '', b?.title ?? ''))
         : [];
 
+    // A subtab page lists only its own searches, the way the wide layout shows them as its tabs. A link can open a search
+    // the user cannot see, and then the full list stays, since no pill could be selected.
+    const isOnVisibleSearch = typeMenuSections.some((section) => section.menuItems.some((item) => item.key === currentSearchKey));
+    const scopedSubtabDefinition = isOnVisibleSearch ? accountingSubtabDefinition : undefined;
+
     for (const section of typeMenuSections) {
         if (section.translationPath === 'search.savedSearchesMenuItemTitle') {
-            tabItems.push(...savedSearchesTabItems);
+            if (!scopedSubtabDefinition) {
+                tabItems.push(...savedSearchesTabItems);
+            }
         } else {
             for (const item of section.menuItems) {
+                if (scopedSubtabDefinition && !scopedSubtabDefinition.searchKeys.some((searchKey) => searchKey === item.key)) {
+                    continue;
+                }
                 const badgeText = getItemBadgeText(item.key, reportCounts);
                 const title = translate(item.translationPath);
 

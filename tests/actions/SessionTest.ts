@@ -1,6 +1,6 @@
 /*  eslint-disable rulesdir/no-multiple-api-calls */
 // cspell:ignore SOMESECRETKEY
-import {beforeEach, jest, test} from '@jest/globals';
+import {afterEach, beforeEach, jest, test} from '@jest/globals';
 
 import {openApp, reconnectApp} from '@libs/actions/App';
 import * as DelegateActions from '@libs/actions/Delegate';
@@ -13,11 +13,13 @@ import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
 import {forgetClassicSignOut, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
 import {clearExperienceCookie, isSharedProductHost} from '@libs/ExperienceCookie';
+import FraudProtection from '@libs/FraudProtection';
 import getPlatform from '@libs/getPlatform';
 import Growl from '@libs/Growl';
 import HttpUtils from '@libs/HttpUtils';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import * as NetworkStore from '@libs/Network/NetworkStore';
+import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as NetworkState from '@libs/NetworkState';
 import {setHasRadio} from '@libs/NetworkState';
 import PushNotification from '@libs/Notification/PushNotification';
@@ -26,7 +28,7 @@ import openExternalLink from '@libs/openExternalLink';
 import reauthenticate from '@libs/Reauthentication';
 
 import CONFIG from '@src/CONFIG';
-import CONST from '@src/CONST';
+import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
 // This lib needs to be imported, but it has nothing to export since all it contains is an Onyx connection
 import '@libs/Notification/PushNotification/subscribeToPushNotifications';
 
@@ -40,8 +42,9 @@ import type {StoredMarketingAttribution} from '@src/types/onyx/MarketingAttribut
 
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import HybridAppModule from '@expensify/react-native-hybrid-app';
 import {CONST as COMMON_CONST} from 'expensify-common';
-import {openAuthSessionAsync} from 'expo-web-browser';
+import {openAuthSessionAsync, WebBrowserResultType} from 'expo-web-browser';
 import {clearTokenRefresh, removeAllFromAutoprefetch} from 'react-native-nitro-fetch';
 import Onyx from 'react-native-onyx';
 
@@ -60,6 +63,7 @@ jest.mock('@libs/Notification/PushNotification');
 jest.mock('@libs/asyncOpenURL');
 
 jest.mock('expo-web-browser', () => ({
+    ...jest.requireActual<Record<string, unknown>>('expo-web-browser'),
     openAuthSessionAsync: jest.fn(() => Promise.resolve({type: 'success'})),
 }));
 
@@ -157,6 +161,34 @@ describe('Session', () => {
 
             // Then attachment query parameters do not bypass the existing sign-in requirement
             expect(canAccess).toBe(false);
+        });
+    });
+
+    describe('MergeIntoAccountAndLogin', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('switches to the work account token before waiting for queued requests', async () => {
+            // Given queued requests that have not finished when the merge succeeds
+            const queueIdle = Promise.withResolvers<void>();
+            jest.spyOn(SequentialQueue, 'waitForIdle').mockReturnValue(queueIdle.promise);
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                authToken: 'workAuthToken',
+                encryptedAuthToken: 'workEncryptedAuthToken',
+            });
+            jest.spyOn(API, 'waitForWrites').mockResolvedValue(undefined);
+            NetworkStore.setAuthToken('personalAuthToken');
+
+            // When the user merges in their work account
+            const result = SessionUtil.MergeIntoAccountAndLogin('work@example.com', '123456', 1);
+            await waitForBatchedUpdates();
+
+            // Then the queued requests go out with the work account token
+            expect(NetworkStore.getAuthToken()).toBe('workAuthToken');
+            queueIdle.resolve();
+            await expect(result).resolves.toMatchObject({didMerge: true});
         });
     });
 
@@ -755,7 +787,10 @@ describe('Session', () => {
                 jest.mocked(isSharedProductHost).mockReturnValue(true);
 
                 // When the session is cleared for a user that Classic is signing in
-                await signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldEndClassicBrowserSession: false});
+                await signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, undefined, undefined, {
+                    signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                    shouldEndClassicBrowserSession: false,
+                });
 
                 // Then no Classic sign-out page opens, since the Classic session belongs to the new user
                 expect(redirectToSignInSpy).toHaveBeenCalledTimes(1);
@@ -779,7 +814,7 @@ describe('Session', () => {
 
             const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
 
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS));
 
             await waitForBatchedUpdates();
 
@@ -813,7 +848,7 @@ describe('Session', () => {
             const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
 
             // When the session is stashed to come back to it later
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldStashSession: true});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, undefined, undefined, {shouldStashSession: true});
 
             await waitForBatchedUpdates();
 
@@ -831,7 +866,10 @@ describe('Session', () => {
             const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
 
             // When the session is cleared for a user that Classic is signing in
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldEndClassicBrowserSession: false});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, undefined, undefined, {
+                signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                shouldEndClassicBrowserSession: false,
+            });
 
             await waitForBatchedUpdates();
 
@@ -858,7 +896,7 @@ describe('Session', () => {
 
             await waitForBatchedUpdates();
 
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldForceUseStashedSession: true});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, testStashedSession, testStashedCredentials, {shouldForceUseStashedSession: true});
 
             await waitForBatchedUpdates();
 
@@ -892,7 +930,10 @@ describe('Session', () => {
 
             const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
 
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldResetToHome: true, shouldForceUseStashedSession: true});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, testStashedSession, testStashedCredentials, {
+                shouldResetToHome: true,
+                shouldForceUseStashedSession: true,
+            });
 
             await waitForBatchedUpdates();
 
@@ -923,7 +964,7 @@ describe('Session', () => {
             await waitForBatchedUpdates();
 
             // When the agent signs out
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldForceUseStashedSession: true});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, undefined, undefined, {shouldForceUseStashedSession: true});
             await waitForBatchedUpdates();
 
             // Then supportal opens, and the signed-out sign-in screen can't open the Classic sign-in page before it
@@ -1080,6 +1121,275 @@ describe('Session', () => {
             expect(mockedOpenAuthSessionAsync).not.toHaveBeenCalled();
             expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.objectContaining({authToken: 'testAuthToken', partnerUserID: 'testLogin'}), {});
             makeRequestSpy.mockRestore();
+        });
+    });
+
+    describe('signOutForServerSwitch', () => {
+        const mockedOpenAuthSessionAsync = jest.mocked(openAuthSessionAsync);
+
+        beforeEach(() => {
+            jest.restoreAllMocks();
+            jest.mocked(asyncOpenURL).mockClear();
+            jest.mocked(openExternalLink).mockClear();
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test('sends LogOut, then redirects to sign in', async () => {
+            // Given a signed-in user
+            await TestHelper.signInWithTestUser();
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When switching into QA
+            await SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.QA);
+
+            // Then the token is logged out and the app is cleared
+            expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.anything(), {});
+            expect(redirectToSignInSpy).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.SERVER_SWITCH);
+        });
+
+        test('clears a support session instead of restoring the stashed one', async () => {
+            // Given a support agent in a customer's account, with the agent's own session stashed
+            const supportSession: Session = {authToken: 'supportAuthToken', authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT, email: 'customer@example.com', accountID: 1};
+            await Onyx.set(ONYXKEYS.SESSION, supportSession);
+            await Onyx.set(ONYXKEYS.STASHED_CREDENTIALS, {login: 'agent@expensify.com', autoGeneratedLogin: 'agentLogin', autoGeneratedPassword: 'agentPassword'});
+            await Onyx.set(ONYXKEYS.STASHED_SESSION, {authToken: 'agentAuthToken', email: 'agent@expensify.com', accountID: 2});
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const sendEventSpy = jest.spyOn(FraudProtection, 'sendEvent');
+
+            // When switching into QA
+            await SessionUtil.signOutForServerSwitch(supportSession, undefined, CONST.SERVER.QA);
+            await waitForBatchedUpdates();
+
+            // Then the support token isn't logged out, as when an agent leaves the account normally, and both the
+            // session and the stashed one are gone
+            expect(makeRequestSpy).not.toHaveBeenCalled();
+            expect(await getOnyxValue(ONYXKEYS.SESSION)).toBeUndefined();
+            expect(await getOnyxValue(ONYXKEYS.STASHED_SESSION)).toBeUndefined();
+            expect(await getOnyxValue(ONYXKEYS.STASHED_CREDENTIALS)).toBeUndefined();
+            expect(openExternalLink).not.toHaveBeenCalled();
+
+            // And Fraud Protection learns that the support session ended, so it doesn't consider the agent suspicious
+            expect(sendEventSpy).toHaveBeenCalledWith(FRAUD_PROTECTION_EVENT.STOP_SUPPORT_SESSION);
+        });
+
+        test('clears an anonymous session instead of opening the sign-in modal', async () => {
+            // Given an anonymous session
+            const anonymousSession: Session = {authToken: 'anonymousAuthToken', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS};
+            await Onyx.set(ONYXKEYS.SESSION, anonymousSession);
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const navigateSpy = jest.spyOn(Navigation, 'navigate');
+
+            // When switching into QA
+            await SessionUtil.signOutForServerSwitch(anonymousSession, undefined, CONST.SERVER.QA);
+            await waitForBatchedUpdates();
+
+            // Then the session is gone, with no LogOut, as for any anonymous sign-out
+            expect(makeRequestSpy).not.toHaveBeenCalled();
+            expect(navigateSpy).not.toHaveBeenCalled();
+            expect(await getOnyxValue(ONYXKEYS.SESSION)).toBeUndefined();
+        });
+
+        test('sends LogOut for autogenerated credentials without a token', async () => {
+            // Given autogenerated credentials but no token, which LogOut still has to invalidate on the server being left
+            const credentials = {autoGeneratedLogin: 'autoLogin', autoGeneratedPassword: 'autoPassword'};
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When switching into QA
+            await SessionUtil.signOutForServerSwitch({email: 'user@example.com', accountID: 1}, credentials, CONST.SERVER.QA);
+
+            // Then LogOut is sent with the autogenerated login, so those credentials stop working there
+            expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.objectContaining({authToken: null, partnerUserID: 'autoLogin'}), {});
+        });
+
+        test('sends no LogOut when no one is signed in', async () => {
+            // Given no session, as when the server is switched from the test tools on the sign-in page
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When switching into QA
+            await SessionUtil.signOutForServerSwitch(undefined, undefined, CONST.SERVER.QA);
+
+            // Then there is no token to invalidate, but the app is still cleared
+            expect(makeRequestSpy).not.toHaveBeenCalled();
+            expect(redirectToSignInSpy).toHaveBeenCalled();
+        });
+
+        test('drops a half-finished two-factor sign-in', async () => {
+            // Given a user who entered the magic code and is waiting on the two-factor step, so there is a validate code but no token yet
+            await Onyx.set(ONYXKEYS.CREDENTIALS, {login: 'user@example.com', validateCode: '123456'});
+            await Onyx.set(ONYXKEYS.ACCOUNT, {requiresTwoFactorAuth: true});
+            await waitForBatchedUpdates();
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When switching into QA from the test tools on the sign-in page
+            await SessionUtil.signOutForServerSwitch(undefined, undefined, CONST.SERVER.QA);
+            await waitForBatchedUpdates();
+
+            // Then the sign-in starts over, because the clear keeps a half-finished sign-in for a page refresh, and the
+            // validate code belongs to the server being left, so the next two-factor submit would fail on QA
+            expect(makeRequestSpy).not.toHaveBeenCalled();
+            expect(await getOnyxValue(ONYXKEYS.CREDENTIALS)).toBeUndefined();
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.requiresTwoFactorAuth).toBeUndefined();
+        });
+
+        test('still clears the app when LogOut fails', async () => {
+            // Given a signed-in user on QA whose LogOut can't reach it, as when it is down or the user is offline
+            await TestHelper.signInWithTestUser();
+            await Onyx.set(ONYXKEYS.ACTIVE_SERVER, CONST.SERVER.QA);
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When switching out of QA
+            const switchPromise = SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.PRODUCTION);
+
+            // Then the app is cleared and switched anyway, so the user isn't left on a server their session doesn't work on
+            await expect(switchPromise).resolves.toBeUndefined();
+            expect(redirectToSignInSpy).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.SERVER_SWITCH);
+            expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.PRODUCTION);
+        });
+
+        test('keeps the user signed in when the SAML sign-out is cancelled', async () => {
+            // Given a user signed in with SAML who will close the identity provider's sign-out window
+            await TestHelper.signInWithTestUser();
+            mockedGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+            mockedOpenAuthSessionAsync.mockResolvedValueOnce({type: WebBrowserResultType.CANCEL});
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            const session = await Onyx.get(ONYXKEYS.SESSION);
+            await Onyx.set(ONYXKEYS.ACTIVE_SERVER, CONST.SERVER.PRODUCTION);
+
+            // When switching into QA
+            const switchPromise = SessionUtil.signOutForServerSwitch({...session, signedInWithSAML: true}, await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.QA);
+
+            // Then the sign-out is rejected and nothing is sent, cleared or switched, so the user stays where they were
+            await expect(switchPromise).rejects.toThrow('Logout cancelled');
+            expect(makeRequestSpy).not.toHaveBeenCalled();
+            expect(redirectToSignInSpy).not.toHaveBeenCalled();
+            expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.PRODUCTION);
+        });
+
+        test('signs out of OldDot when LogOut says its cookies are set', async () => {
+            // Given a signed-in user whose OldDot cookies are also set
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS, hasOldDotAuthCookies: true});
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When switching into QA
+            await SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.QA);
+
+            // Then OldDot's sign-out page opens too, as on a normal sign-out, so OldDot doesn't keep the old account
+            expect(asyncOpenURL).toHaveBeenCalledWith(expect.any(Promise), `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`, true, true);
+        });
+
+        test('on HybridApp, signs OldDot out once LogOut has its answer', async () => {
+            // Given a signed-in user on HybridApp, and a LogOut that hasn't answered yet
+            await TestHelper.signInWithTestUser();
+            jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', true);
+            const startSignOutSpy = jest.spyOn(HybridAppModule, 'startSignOut').mockImplementation(() => {});
+            const signOutFromOldDotSpy = jest.spyOn(HybridAppModule, 'signOutFromOldDot').mockImplementation(() => {});
+            jest.spyOn(HybridAppModule, 'shouldUseStaging').mockImplementation(() => {});
+            const logOutResponse = Promise.withResolvers<undefined>();
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockReturnValue(logOutResponse.promise);
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When switching from staging into QA
+            const switchPromise = SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.QA);
+            await waitForBatchedUpdates();
+
+            // Then OldDot stays signed in while LogOut is in flight, so the old server can still end the session
+            expect(startSignOutSpy).toHaveBeenCalled();
+            expect(makeRequestSpy).toHaveBeenCalled();
+            expect(signOutFromOldDotSpy).not.toHaveBeenCalled();
+
+            // When LogOut answers
+            logOutResponse.resolve(undefined);
+            await switchPromise;
+
+            // Then OldDot is signed out before the sign-out resolves, so it leaves the old server before the new one is stored
+            expect(signOutFromOldDotSpy).toHaveBeenCalled();
+        });
+
+        test('stores the new server only once the old session is cleared', async () => {
+            // Given a signed-in user on production, and a clear that hasn't finished yet
+            await TestHelper.signInWithTestUser();
+            await Onyx.set(ONYXKEYS.ACTIVE_SERVER, CONST.SERVER.PRODUCTION);
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            const clear = Promise.withResolvers<void>();
+            jest.spyOn(SignInRedirect, 'default').mockReturnValue(clear.promise);
+
+            // When switching into QA
+            const switchPromise = SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.QA);
+            await waitForBatchedUpdates();
+
+            // Then production stays while the old session is still there, so other tabs never pair QA with it
+            expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.PRODUCTION);
+
+            // When the clear finishes
+            clear.resolve();
+            await switchPromise;
+
+            // Then QA is stored
+            expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.QA);
+        });
+
+        test.each([
+            ['OldDot', true],
+            ['Expensify Classic', false],
+        ])('stores the new server before the %s sign-out page opens', async (_page, hasOldDotAuthCookies) => {
+            // Given a signed-in user, and a record of when the server write lands in storage and when the page would open
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS, hasOldDotAuthCookies});
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            const events: string[] = [];
+            const set = Onyx.set.bind(Onyx);
+            jest.spyOn(Onyx, 'set').mockImplementation((key, value) =>
+                set(key, value).then(() => {
+                    if (key !== ONYXKEYS.ACTIVE_SERVER) {
+                        return;
+                    }
+                    events.push('server stored');
+                }),
+            );
+
+            // The page opens when the promise handed to the opener resolves, so listen the moment it's handed over, as the real opener does
+            const recordPageOpening = (promise: Promise<unknown>) => {
+                promise.then(() => events.push('page opens'));
+            };
+            if (hasOldDotAuthCookies) {
+                jest.mocked(asyncOpenURL).mockImplementationOnce(recordPageOpening);
+            } else {
+                jest.mocked(openClassicSignOutAfter).mockImplementationOnce(recordPageOpening);
+            }
+
+            // When switching into QA
+            await SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.QA);
+            await waitForBatchedUpdates();
+
+            // Then the write is in storage before the page opens, since leaving the page would abort a write still in flight
+            expect(events).toEqual(['server stored', 'page opens']);
+        });
+
+        test('on HybridApp, moves OldDot off staging together with the stored server', async () => {
+            // Given a signed-in user on HybridApp
+            await TestHelper.signInWithTestUser();
+            jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', true);
+            jest.spyOn(HybridAppModule, 'startSignOut').mockImplementation(() => {});
+            jest.spyOn(HybridAppModule, 'signOutFromOldDot').mockImplementation(() => {});
+            const shouldUseStagingSpy = jest.spyOn(HybridAppModule, 'shouldUseStaging').mockImplementation(() => {});
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When switching from staging into QA
+            await SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), CONST.SERVER.QA);
+
+            // Then OldDot stops using staging, like the stored server
+            expect(shouldUseStagingSpy).toHaveBeenCalledWith(false);
+            expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.QA);
         });
     });
 
@@ -1759,7 +2069,7 @@ describe('Session', () => {
             const passedSession: Session = {authToken: 'passedAuthToken', email: 'passed@example.com', accountID: 2};
 
             // When the user signs out and asks to keep the session for later, as a supportal login does
-            signOutAndRedirectToSignIn(passedSession, {shouldStashSession: true});
+            signOutAndRedirectToSignIn(passedSession, undefined, undefined, undefined, {shouldStashSession: true});
             await waitForBatchedUpdates();
 
             // Then the passed session is the one stashed, so it is the one restored afterwards
@@ -1784,6 +2094,122 @@ describe('Session', () => {
             // When the check is made before the caller's session has loaded
             // Then it no longer falls back to the stored session
             expect(SessionUtil.isSupportAuthToken(undefined)).toBe(false);
+        });
+    });
+
+    describe('credentials passed by the caller instead of the module-level credentials', () => {
+        const passedSession: Session = {authToken: 'passedAuthToken', email: 'passed@example.com', accountID: 2};
+        const passedCredentials: Credentials = {login: 'passed@example.com', autoGeneratedLogin: 'passedAutoLogin', autoGeneratedPassword: 'passedAutoPassword'};
+
+        beforeEach(async () => {
+            jest.restoreAllMocks();
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // Store different credentials, so a test only passes when the function uses the ones its caller passed
+            await Onyx.set(ONYXKEYS.CREDENTIALS, {login: 'stored@example.com', autoGeneratedLogin: 'storedAutoLogin', autoGeneratedPassword: 'storedAutoPassword'});
+            await waitForBatchedUpdates();
+        });
+
+        test('signOutAndRedirectToSignIn invalidates the autogenerated login of the passed credentials', async () => {
+            // Given LogOut requests are captured
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When the user signs out with the credentials passed by the caller
+            signOutAndRedirectToSignIn(passedSession, passedCredentials);
+            await waitForBatchedUpdates();
+
+            // Then LogOut invalidates the passed autogenerated login, because the stored credentials are no longer read
+            expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.objectContaining({partnerUserID: 'passedAutoLogin'}), {});
+        });
+
+        test('signOutAndRedirectToSignIn stashes the passed credentials when asked to stash the session', async () => {
+            // Given Onyx writes are captured
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+
+            // When the user signs out and asks to keep the session for later, as a supportal login does
+            signOutAndRedirectToSignIn(passedSession, passedCredentials, undefined, undefined, {shouldStashSession: true});
+            await waitForBatchedUpdates();
+
+            // Then the passed credentials are stashed, so the original account can be restored after the supportal session
+            expect(onyxMultiSetSpy).toHaveBeenCalledWith(expect.objectContaining({[ONYXKEYS.STASHED_CREDENTIALS]: passedCredentials}));
+        });
+
+        test('signOutAndRedirectToSignIn stashes empty credentials when the caller has none', async () => {
+            // Given Onyx writes are captured
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+
+            // When the session is stashed before the caller's credentials have loaded
+            signOutAndRedirectToSignIn(passedSession, undefined, undefined, undefined, {shouldStashSession: true});
+            await waitForBatchedUpdates();
+
+            // Then an empty object is stashed, matching the old module-level default, instead of the stored credentials
+            expect(onyxMultiSetSpy).toHaveBeenCalledWith(expect.objectContaining({[ONYXKEYS.STASHED_CREDENTIALS]: {}}));
+        });
+    });
+
+    describe('stashed account passed by the caller instead of the module-level stash', () => {
+        const copilotSession: Session = {authToken: 'copilotAuthToken', email: 'copilot@example.com', accountID: 2};
+        const passedStashedSession: Session = {authToken: 'passedStashedAuthToken', email: 'agent@example.com', accountID: 3};
+        const passedStashedCredentials: Credentials = {login: 'agent@example.com', autoGeneratedLogin: 'passedStashedAutoLogin', autoGeneratedPassword: 'passedStashedAutoPassword'};
+        const storedStashedSession: Session = {authToken: 'storedStashedAuthToken', email: 'stored@example.com', accountID: 4};
+
+        beforeEach(async () => {
+            jest.restoreAllMocks();
+
+            // Store a different stashed account, so a test only passes when the function uses the one its caller passed
+            await Onyx.multiSet({
+                [ONYXKEYS.STASHED_SESSION]: storedStashedSession,
+                [ONYXKEYS.STASHED_CREDENTIALS]: {login: 'stored@example.com', autoGeneratedLogin: 'storedStashedAutoLogin', autoGeneratedPassword: 'storedStashedAutoPassword'},
+            });
+            await waitForBatchedUpdates();
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            jest.spyOn(Onyx, 'clear').mockResolvedValue(undefined);
+        });
+
+        // Later tests rely on Onyx.clear to reset the store between tests
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test('signOutAndRedirectToSignIn restores the passed stashed account when it is forced back', async () => {
+            // Given Onyx writes are captured
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+
+            // When a copilot whose access was removed is sent back to the account they came from
+            signOutAndRedirectToSignIn(copilotSession, undefined, passedStashedSession, passedStashedCredentials, {shouldForceUseStashedSession: true});
+            await waitForBatchedUpdates();
+
+            // Then the passed stashed account becomes the signed-in one, because the stored stash is no longer read
+            expect(onyxMultiSetSpy).toHaveBeenCalledWith({[ONYXKEYS.CREDENTIALS]: passedStashedCredentials, [ONYXKEYS.SESSION]: passedStashedSession});
+        });
+
+        test('signOutAndRedirectToSignIn keeps the passed stashed account when a supportal session is replaced by another one', async () => {
+            // Given Onyx writes are captured
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+
+            // When a supportal agent opens a supportal session for another customer, which stashes the session again
+            signOutAndRedirectToSignIn({...copilotSession, authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT}, undefined, passedStashedSession, passedStashedCredentials, {
+                shouldStashSession: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the agent's own account stays stashed, so ending the next supportal session still returns to it
+            expect(onyxMultiSetSpy).toHaveBeenCalledWith(
+                expect.objectContaining({[ONYXKEYS.STASHED_CREDENTIALS]: passedStashedCredentials, [ONYXKEYS.STASHED_SESSION]: passedStashedSession}),
+            );
+        });
+
+        test('signOutAndRedirectToSignIn signs out fully when the caller has no stashed account', async () => {
+            // Given Onyx writes are captured
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+
+            // When the stashed session is forced back but the caller passes no stashed account
+            signOutAndRedirectToSignIn(copilotSession, undefined, undefined, undefined, {shouldForceUseStashedSession: true});
+            await waitForBatchedUpdates();
+
+            // Then the user goes to the sign-in page instead of being restored to the stash stored in Onyx
+            expect(SignInRedirect.default).toHaveBeenCalled();
+            expect(onyxMultiSetSpy).not.toHaveBeenCalledWith(expect.objectContaining({[ONYXKEYS.SESSION]: storedStashedSession}));
         });
     });
 
@@ -2034,12 +2460,59 @@ describe('Session', () => {
             await TestHelper.signInWithTestUser();
 
             // When they open Supportal, which signs them out and stashes their session to come back to it
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldStashSession: true, shouldSignOutFromOldDot: false, signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), await Onyx.get(ONYXKEYS.CREDENTIALS), undefined, undefined, {
+                shouldStashSession: true,
+                shouldSignOutFromOldDot: false,
+                signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+            });
             await waitForBatchedUpdates();
 
             // Then their own cookie is left alone, because their session continues after Supportal
             expect(await getOnyxValue(ONYXKEYS.STASHED_SESSION)).toEqual(expect.objectContaining({email: 'test@user.com'}));
             expect(clearExperienceCookie).not.toHaveBeenCalled();
+        });
+
+        test('keeps the experience cookie when the redirect is a step of switching accounts', async () => {
+            // Given a signed in user
+            await TestHelper.signInWithTestUser();
+
+            // When the redirect runs for a switch to another account
+            await SignInRedirect.default(CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, undefined, undefined, true);
+            await waitForBatchedUpdates();
+
+            // Then a cookie written for the next account survives
+            expect(clearExperienceCookie).not.toHaveBeenCalled();
+        });
+
+        test('keeps the experience cookie when the full sign out is a step of switching accounts', async () => {
+            // Given a signed in user whose sign out request succeeds
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When they sign out to switch to another account
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, undefined, undefined, {
+                signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                shouldKeepExperienceCookie: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the session is cleared and a cookie written for the next account survives
+            expect(await getOnyxValue(ONYXKEYS.SESSION)).toBeUndefined();
+            expect(clearExperienceCookie).not.toHaveBeenCalled();
+        });
+
+        test('clears the experience cookie when the full sign out does not ask to keep it', async () => {
+            // Given a signed in user whose sign out request succeeds
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When they sign out the same way without asking to keep the cookie
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, undefined, undefined, {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER});
+            await waitForBatchedUpdates();
+
+            // Then the session and the cookie are both cleared
+            expect(await getOnyxValue(ONYXKEYS.SESSION)).toBeUndefined();
+            expect(clearExperienceCookie).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -2106,6 +2579,25 @@ describe('Session', () => {
             // Then the account stops loading, because there is no session to reauthenticate, so the transition page shows the expired session and not a spinner
             const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
             expect(account?.isLoading).toBe(false);
+        });
+    });
+
+    describe('authenticatePusher', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('gives Pusher an empty auth string when a successful reply has no auth field', async () => {
+            // Given a successful AuthenticatePusher reply without an auth field
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+            const callback = jest.fn();
+
+            // When the web Pusher client asks to authorize a channel
+            SessionUtil.authenticatePusher('socketID', 'private-encrypted-channel', callback);
+            await waitForBatchedUpdates();
+
+            // Then Pusher gets the reply with an empty auth string, the same value the error paths send
+            expect(callback).toHaveBeenCalledWith(null, {jsonCode: CONST.JSON_CODE.SUCCESS, auth: ''});
         });
     });
 

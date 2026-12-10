@@ -29,7 +29,6 @@ const item: FlatNavCannedSearchItem = {
     key: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     sectionID: FLAT_NAV.SECTION.EXPENSES,
     translationPath: 'search.tabs.expenses',
-    spendColumnTranslationPath: 'search.tabs.expenses',
     iconName: 'Receipt',
     searchQuery: 'type:expense',
 };

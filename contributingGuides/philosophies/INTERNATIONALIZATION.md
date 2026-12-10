@@ -36,7 +36,7 @@ Always prefer to use arrow functions and/or HTML to produce rich text in transla
 nameOfTheKey: ({amount, dateTime}) => `User has sent <strong>${amount}</strong> to you on <a>${datetime}</a>`,
 ```
 
-This is because the order of phrases might vary from one language to another, and LLMs will be able to produce better translations will the full context of the phrase. If rich formatting is needed, use HTML in the string and render it with react-native-render-html.
+This is because the order of phrases might vary from one language to another, and LLMs will be able to produce better translations will the full context of the phrase. If rich formatting is needed, use HTML in the string and render it with @native-html/render.
 
 ### - String concatenation SHOULD NOT be used for translations
 Always prefer whole phrases over string concatenation, even if the result is more verbose:
@@ -143,7 +143,7 @@ translate('common.messages', {count: 1});
 ## Translation Generation
 
 ### - `src/languages/en.ts` MUST be the source of truth for static strings
-`src/languages/en.ts` is the source of truth for static strings in the App. `src/languages/es.ts` is (for now) manually-curated. The remainder are AI-generated using `scripts/generateTranslations.ts`.
+`src/languages/en.ts` is the source of truth for static strings in the App. The other language files are AI-generated using `scripts/generateTranslations.ts`.
 
 ### - Translation script SHOULD be used for generating non-English translations
 The script is run automatically in GH and a diff with the translations is posted as a comment. See example: https://github.com/Expensify/App/pull/70702#issuecomment-3312988591

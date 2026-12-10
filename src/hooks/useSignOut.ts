@@ -50,11 +50,10 @@ function useSignOut() {
     const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {
         selector: isActingAsDelegateSelector,
     });
-    const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
-    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
 
     const showOfflineModal = () => {
         showConfirmModal({
+            settleOnSessionChange: true,
             title: translate('common.youAppearToBeOffline'),
             prompt: translate('common.offlinePrompt'),
             confirmText: translate('common.buttonConfirm'),
@@ -63,7 +62,13 @@ function useSignOut() {
     };
 
     const signOutImmediately = async () => {
-        signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
+        const [session, credentials, stashedSession, stashedCredentials] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.CREDENTIALS,
+            ONYXKEYS.STASHED_SESSION,
+            ONYXKEYS.STASHED_CREDENTIALS,
+        ]);
+        return signOutAndRedirectToSignIn(session, credentials, stashedSession, stashedCredentials);
     };
 
     const runSignOut = async ({shouldAlwaysConfirm = false}: SignOutOptions = {}) => {
@@ -72,7 +77,7 @@ function useSignOut() {
         const isOfflineReceiptsCase = isOffline && !isTrackingGPS && saveableReceipts.length > 0;
 
         if (!shouldAlwaysConfirm && !shouldWarnBeforeSignOut && saveableReceipts.length === 0) {
-            return signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
+            return signOutImmediately();
         }
 
         const confirmModalTitle = isTrackingGPS ? translate('gps.signOutWarningTripInProgress.title') : translate('common.areYouSure');
@@ -93,6 +98,7 @@ function useSignOut() {
 
         if (isOfflineReceiptsCase) {
             const result = await showConfirmModal({
+                settleOnSessionChange: true,
                 title: translate('initialSettingsPage.saveReceiptsAndSignOutConfirmation.title'),
                 prompt: translate('initialSettingsPage.saveReceiptsAndSignOutConfirmation.prompt', {
                     count: saveableReceipts.length,
@@ -110,6 +116,7 @@ function useSignOut() {
             const shouldShowOfflineOrGpsWarning = shouldWarnBeforeSignOut || shouldAlwaysConfirm;
             if (shouldShowOfflineOrGpsWarning) {
                 const result = await showConfirmModal({
+                    settleOnSessionChange: true,
                     title: confirmModalTitle,
                     prompt: confirmModalPrompt,
                     confirmText: confirmModalConfirmText,
@@ -124,6 +131,7 @@ function useSignOut() {
 
             if (saveableReceipts.length > 0) {
                 const result = await showConfirmModal({
+                    settleOnSessionChange: true,
                     title: translate('initialSettingsPage.saveReceiptsConfirmation.title'),
                     prompt: translate('initialSettingsPage.saveReceiptsConfirmation.prompt', {
                         count: saveableReceipts.length,
@@ -144,7 +152,7 @@ function useSignOut() {
             stopLocationUpdatesAsync(BACKGROUND_LOCATION_TRACKING_TASK_NAME).catch((error) => console.error('[GPS distance request] Failed to stop location tracking', error));
         }
 
-        return signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
+        return signOutImmediately();
     };
 
     const signOut = async ({shouldAlwaysConfirm = false}: SignOutOptions = {}) => {
@@ -165,6 +173,7 @@ function useSignOut() {
         }
 
         const result = await showConfirmModal({
+            settleOnSessionChange: true,
             title: translate('common.areYouSure'),
             prompt: translate('delegate.leaveAccountConfirmationText'),
             confirmText: translate('delegate.leaveAccount'),
@@ -176,10 +185,9 @@ function useSignOut() {
             return;
         }
 
-        const leaveAction = () => disconnect({stashedCredentials, stashedSession});
-
         if (isTrackingGPS) {
             const gpsResult = await showConfirmModal({
+                settleOnSessionChange: true,
                 title: translate('gps.switchAccountWarningTripInProgress.title'),
                 prompt: translate('gps.switchAccountWarningTripInProgress.prompt'),
                 confirmText: translate('gps.switchAccountWarningTripInProgress.confirm'),
@@ -191,7 +199,8 @@ function useSignOut() {
             await stopGpsTrip(false, getGpsPoints(gpsDraftDetailsRef?.current), true);
         }
 
-        leaveAction();
+        const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession] = await Onyx.multiGet([ONYXKEYS.STASHED_CREDENTIALS, ONYXKEYS.STASHED_SESSION]);
+        disconnect({stashedCredentials, stashedSession});
     };
 
     const leaveDelegateAccount = async ({gpsDraftDetailsRef}: LeaveDelegateAccountOptions = {}) => {
