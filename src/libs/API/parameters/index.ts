@@ -9,6 +9,7 @@ export type {default as ApproveDigitalWalletCardAdditionParams} from './ApproveD
 export type {default as AddNewContactMethodParams} from './AddNewContactMethodParams';
 export type {default as AddPaymentCardParams} from './AddPaymentCardParams';
 export type {default as VerifySetupIntentParams} from './VerifySetupIntentParams';
+export type {default as ClearOutstandingBalanceParams} from './ClearOutstandingBalanceParams';
 export type {default as VerifySetupIntentAndRequestPolicyOwnerChangeParams} from './VerifySetupIntentAndRequestPolicyOwnerChangeParams';
 export type {default as AddPersonalBankAccountParams} from './AddPersonalBankAccountParams';
 export type {default as CreateCollectOnlyDepositAccountParams} from './CreateCollectOnlyDepositAccountParams';
@@ -110,6 +111,7 @@ export type {default as UpdateCampfireExportToMultipleAccountsParams} from './Up
 export type {default as UpdateCampfireCardProgramAccountParams} from './UpdateCampfireCardProgramAccountParams';
 export type {default as UpdateCampfireAutoSyncParams} from './UpdateCampfireAutoSyncParams';
 export type {default as UpdateCampfireAccountingMethodParams} from './UpdateCampfireAccountingMethodParams';
+export type {default as UpdateCampfireAutoCreateVendorParams} from './UpdateCampfireAutoCreateVendorParams';
 export type {default as UpdateCampfireSyncReimbursedReportsParams} from './UpdateCampfireSyncReimbursedReportsParams';
 export type {default as UpdateCampfireBillPaymentAccountParams} from './UpdateCampfireBillPaymentAccountParams';
 export type {default as UpdateCampfireSyncExpensifyCardSettlementsParams} from './UpdateCampfireSyncExpensifyCardSettlementsParams';
