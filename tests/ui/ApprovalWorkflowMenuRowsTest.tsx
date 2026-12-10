@@ -196,7 +196,9 @@ describe('Approval workflow composed rows', () => {
                 onBack={jest.fn()}
             />,
         );
-        fireEvent.press(screen.getByRole('button', {name: 'Amy, Zed, First › Next (over $10.00)'}), pressEvent);
+        const workflowButton = screen.getByRole('button', {name: 'Amy, Zed, First › Next (over $10.00)'});
+        expect(workflowButton.props.accessibilityState?.checked).toBeUndefined();
+        fireEvent.press(workflowButton, pressEvent);
 
         // Then the whole workflow is selected immediately, with no card or secondary confirmation
         expect(onSelect).toHaveBeenCalledWith(workflow);
@@ -205,6 +207,10 @@ describe('Approval workflow composed rows', () => {
         expect(view.UNSAFE_getAllByType(InlineIcon).filter((icon) => icon.props.size === CONST.ICON_SIZE.SMALL)).toHaveLength(2);
         expect(screen.getByTestId('member-workflow-divider')).toBeOnTheScreen();
         expect(view.UNSAFE_getAllByType(RadioButton)).toHaveLength(2);
+        for (const radio of view.UNSAFE_getAllByType(RadioButton)) {
+            expect(radio.props.accessible).toBe(false);
+            expect(radio.props.tabIndex).toBe(-1);
+        }
         expect(workflow.members[0].displayName).toBe('Zed');
         fireEvent.press(screen.getByRole('button', {name: 'workspace.common.everyone, First › Next (over $10.00)'}), pressEvent);
         expect(onSelect).toHaveBeenLastCalledWith(defaultWorkflow);

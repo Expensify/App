@@ -63,7 +63,6 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
             onPress={selectWorkflow}
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_SELECT}
             accessibilityLabel={label}
-            accessibilityState={{checked: false}}
         >
             <MenuItem.Row>
                 <MenuItem.Content>
