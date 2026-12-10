@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
+import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import {ChartCaptureContext} from '@components/Charts/context/ChartCaptureContext';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import TabRootScrollViewMarker from '@components/Navigation/TabBarBottomContent/TabRootScrollViewMarker';
@@ -25,6 +26,7 @@ import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Accessibility from '@libs/Accessibility';
 import {getInsights} from '@libs/actions/Insights';
 import {rand64} from '@libs/NumberUtils';
 import {isPolicyEligibleForTopTags} from '@libs/SearchUIUtils';
@@ -44,7 +46,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
-import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
+import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
 import type {InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsCaptureRef} from './exportInsightsDashboard/types';
@@ -53,6 +55,7 @@ import type {InsightsChartQuery} from './insightsQueries';
 import type {InsightsTagLevelOption} from './insightsTagLevels';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
+import getInsightsAICardRowContent from './ai/getInsightsAICardRowContent';
 import InsightsAICardRow from './ai/InsightsAICardRow';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
@@ -83,6 +86,11 @@ import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
+
+const INSIGHTS_ROW_LAYOUT_TRANSITION = LinearTransition.duration(CONST.ANIMATED_TRANSITION);
+// Fades in while the charts slide down, so they don't cover the row as it appears.
+const INSIGHTS_ROW_ENTERING = FadeIn.duration(CONST.ANIMATED_TRANSITION);
+const LOADING_CONTENT_KEY = 'loading';
 
 type InsightsDashboardContentProps = {
     dashboardID: InsightsDashboardID;
@@ -178,6 +186,13 @@ function InsightsDashboardContent({
     const theme = useTheme();
     const {translate, numberFormat} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {isOffline} = useNetwork();
+    const isReducedMotionEnabled = Accessibility.useReducedMotion();
+    const aiRowContent = getInsightsAICardRowContent(aiInsights, hasFailedToLoad, isOffline);
+    const aiRowContentKey = aiRowContent?.map(({id}) => id).join(',') ?? LOADING_CONTENT_KEY;
+    const previousAIRowContentKey = usePrevious(aiRowContentKey);
+    // Only animate when the row's content changes, because a resize can also change the same cards' height.
+    const layoutTransition = !isReducedMotionEnabled && previousAIRowContentKey !== aiRowContentKey ? INSIGHTS_ROW_LAYOUT_TRANSITION : undefined;
     const icons = useMemoizedLazyExpensifyIcons(['OfflineCloud']);
     const triggerScrollEvent = useScrollEventEmitter();
     const shouldShowStandInView = state === INSIGHTS_DASHBOARD_STATE.NO_EXPENSES || state === INSIGHTS_DASHBOARD_STATE.EMPTY || state === INSIGHTS_DASHBOARD_STATE.UPSELL;
@@ -392,13 +407,26 @@ function InsightsDashboardContent({
                     collapsable={false}
                     style={[styles.insightsDashboardLayout(shouldUseNarrowLayout), shouldUseNarrowLayout && pageGutter]}
                 >
-                    <InsightsAICardRow
-                        insights={aiInsights}
-                        insightsScope={insightsScope}
-                        hasFailedToLoad={hasFailedToLoad}
-                    />
-                    {renderChart(headlineChart, true)}
-                    {getDashboardSections(supportingCharts, shouldUseNarrowLayout).map((section) => (Array.isArray(section) ? renderGrid(section) : renderChart(section)))}
+                    {aiRowContent?.length !== 0 && (
+                        <Animated.View
+                            layout={layoutTransition}
+                            entering={layoutTransition ? INSIGHTS_ROW_ENTERING : undefined}
+                        >
+                            <InsightsAICardRow
+                                insights={aiInsights}
+                                insightsScope={insightsScope}
+                                hasFailedToLoad={hasFailedToLoad}
+                            />
+                        </Animated.View>
+                    )}
+                    {/* Web layout transitions move each view visually, so the charts need their own transition when the row resizes. */}
+                    <Animated.View
+                        layout={layoutTransition}
+                        style={styles.insightsDashboardLayout(shouldUseNarrowLayout)}
+                    >
+                        {renderChart(headlineChart, true)}
+                        {getDashboardSections(supportingCharts, shouldUseNarrowLayout).map((section) => (Array.isArray(section) ? renderGrid(section) : renderChart(section)))}
+                    </Animated.View>
                 </View>
             </ScrollView>
         </TabRootScrollViewMarker>
@@ -684,7 +712,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     />
                 </View>
                 {!shouldUseNarrowLayout && dashboardControls}
-                <View style={styles.flex1}>
+                <ChartTooltipPortalHost style={styles.flex1}>
                     <Animated.View
                         key={state}
                         entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
@@ -714,7 +742,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             {shouldUseNarrowLayout && dashboardControls}
                         </InsightsDashboardContent>
                     </Animated.View>
-                </View>
+                </ChartTooltipPortalHost>
             </ScreenWrapper>
         </ChartCaptureContext.Provider>
     );
