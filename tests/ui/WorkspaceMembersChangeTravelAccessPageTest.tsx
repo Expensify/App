@@ -9,6 +9,7 @@ import {clearWorkspaceMembersSelectedForBulkEdit} from '@libs/actions/Policy/Mem
 import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
 import Navigation from '@libs/Navigation/Navigation';
 import {canChangeMemberTravelAccess} from '@libs/PolicyUtils';
+import {generateAccountID} from '@libs/UserUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import WorkspaceMembersChangeTravelAccessPage from '@pages/workspace/members/WorkspaceMembersChangeTravelAccessPage';
@@ -126,6 +127,23 @@ describe('WorkspaceMembersChangeTravelAccessPage', () => {
         chooseOption(false);
 
         // Then only the member is sent, since the server rejects the whole request when it holds an admin
+        expect(setPolicyTravelMemberAccess).toHaveBeenCalledWith(policy, [{email: memberLogin, accountID: memberAccountID}], false);
+    });
+
+    it('leaves out a member whose selected accountID was generated from their login', () => {
+        // Given a member still selected under the accountID the app generated for their invite, which the server doesn't know
+        const generatedAccountID = generateAccountID(adminLogin);
+        jest.mocked(useOnyx).mockReturnValue([{policyID, accountIDs: [memberAccountID, generatedAccountID]}, {status: 'loaded'}]);
+        jest.mocked(usePersonalDetailsByIDs).mockReturnValue([
+            createMock<PersonalDetailsList>({[memberAccountID]: {login: memberLogin}, [generatedAccountID]: {login: adminLogin}}),
+            {status: 'loaded'},
+        ]);
+        const policy = renderPage();
+
+        // When travel is turned off for the selection
+        chooseOption(false);
+
+        // Then only the member with a real accountID is sent, since the server would not match the generated one
         expect(setPolicyTravelMemberAccess).toHaveBeenCalledWith(policy, [{email: memberLogin, accountID: memberAccountID}], false);
     });
 
