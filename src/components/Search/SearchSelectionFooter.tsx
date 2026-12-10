@@ -448,8 +448,14 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const effectiveDefaultCurrency = defaultFooterCurrency ?? metadataCurrency ?? selectedTransactionDefaultCurrency;
     const hasCustomFooterCurrency = !!selectedCurrency && selectedCurrency !== effectiveDefaultCurrency;
 
-    // The most recent conversion request for this currency failed, so stop waiting on a converted value that isn't coming.
-    const hasConversionFailed = hasCustomFooterCurrency && !!selectedCurrency && !!failedConversionCurrencies?.[selectedCurrency];
+    // An expense's own failure, which holds until that expense is asked for again, unlike the currency's, which any later request in it clears
+    const hasTransactionConversionFailed = (transactionID: string) =>
+        hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedTransactions?.[transactionID]?.[selectedCurrency];
+    // The most recent conversion request for this currency failed, or one for an expense the footer converts did, so stop waiting on a converted value that isn't coming.
+    // An expense already asked for isn't asked for again, so once a later request clears the currency's failure, only the expense's own one is left.
+    const hasConversionFailed =
+        (hasCustomFooterCurrency && !!selectedCurrency && !!failedConversionCurrencies?.[selectedCurrency]) ||
+        [selectedTransactionIDs, excludedTransactionIDs, rowsCheckedInExcludedGroupsTransactionIDs].some((transactionIDs) => transactionIDs.some(hasTransactionConversionFailed));
     // The whole-search total's own failure, which a request for another figure in the currency can't clear
     const hasSearchTotalFailed = hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedSearchTotals?.[currentSearchHash]?.[selectedCurrency];
 
@@ -523,12 +529,9 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     // With no answer coming, the footer says how many groups are selected rather than a figure it can't know. That includes an answer it can't show yet
     // while offline, or once the conversion of an expense checked on its own failed, since the conversion it waits on can't arrive either.
     // Each expense's own failure is read, since the currency's failure is cleared by any later request in it, the union's included
-    const hasLooseEntryConversionFailed =
-        hasCustomFooterCurrency &&
-        !!selectedCurrency &&
-        !!sharedGroupUnion?.looseEntries.some(
-            (transaction) => !!transaction.transaction?.transactionID && !!footerConversion?.failedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency],
-        );
+    const hasLooseEntryConversionFailed = !!sharedGroupUnion?.looseEntries.some(
+        (transaction) => !!transaction.transaction?.transactionID && hasTransactionConversionFailed(transaction.transaction.transactionID),
+    );
     const shouldShowSelectedGroupCount =
         sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE ||
         (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && (isOffline || hasLooseEntryConversionFailed));

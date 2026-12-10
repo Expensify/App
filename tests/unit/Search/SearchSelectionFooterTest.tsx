@@ -1611,6 +1611,24 @@ describe('SearchSelectionFooter', () => {
             expect(mockSetParams.mock.calls.at(0)?.at(0)?.q).toContain('footerCurrency:EUR');
         });
 
+        it('stops waiting on an expense whose conversion failed after a later request in the currency clears the currency failure', async () => {
+            // Given the footer on EUR with two expenses checked, Z whose EUR conversion failed and Y asked for afterwards
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {
+                transactionZ: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionZ'})},
+                transactionY: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})},
+            };
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedTransactions: {transactionZ: {[CONST.CURRENCY.EUR]: true}}});
+
+            // When Y's request clears the currency's failure, while Z, already asked for, isn't sent again
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: null}});
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
+            await waitForBatchedUpdates();
+
+            // Then the footer shows the default-currency total instead of a skeleton, since Z's own failure still stands
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, currency: CONST.CURRENCY.USD}));
+        });
+
         it('leaves the default currency out of the query, so a Reset no longer offers to save the search', async () => {
             // Given a search whose footer was switched to EUR
             setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
