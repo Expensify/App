@@ -127,7 +127,7 @@ function getEligiblePlaceholderKeys({expenseCount, hasAccessibleReports, hasOwnE
     ];
 }
 
-// Hidden composers do not need eligibility, so background writes must not scan either collection.
+// Unfocused composers do not need fresh eligibility, so background writes must not scan either collection.
 const idleReportEligibilitySelector = (): undefined => undefined;
 const idleUnreportedExpenseCountSelector = (): number => 0;
 
@@ -141,7 +141,7 @@ function useConciergeComposerPlaceholder(isConciergeInboxDM: boolean, isScreenFo
         selector: shouldWatch ? (transactions) => getUnreportedExpenseCount(transactions, isConciergeInboxDM, accountID) : idleUnreportedExpenseCountSelector,
     });
 
-    // Retain the random seed, not a key that could become invalid when Onyx loads or expenses are removed.
+    // Keep the seed so focused eligibility changes can select a valid key without rerolling.
     const [randomSeed] = useState(() => Math.random());
     const eligibleKeys = getEligiblePlaceholderKeys({
         expenseCount: Math.min(EXPENSE_COUNT_CAP, (reportEligibility?.ownReportedExpenseCount ?? 0) + unreportedExpenseCount),
@@ -150,7 +150,15 @@ function useConciergeComposerPlaceholder(isConciergeInboxDM: boolean, isScreenFo
         hasOwnReports: !!reportEligibility?.hasOwnReports,
     });
 
-    return eligibleKeys[Math.floor(randomSeed * eligibleKeys.length)];
+    const placeholderKey = eligibleKeys[Math.floor(randomSeed * eligibleKeys.length)];
+    const [shownKey, setShownKey] = useState(placeholderKey);
+
+    // An unfocused composer can remain visible behind an RHP.
+    if (isScreenFocused && shownKey !== placeholderKey) {
+        setShownKey(placeholderKey);
+    }
+
+    return isScreenFocused ? placeholderKey : shownKey;
 }
 
 export default useConciergeComposerPlaceholder;

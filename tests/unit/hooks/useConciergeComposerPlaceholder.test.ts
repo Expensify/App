@@ -291,22 +291,28 @@ describe('useConciergeComposerPlaceholder', () => {
         if (initialFocus) {
             expect(reportPredicate).toHaveBeenCalled();
             expect(transactionPredicate).toHaveBeenCalled();
+        } else {
+            expect(reportPredicate).not.toHaveBeenCalled();
+            expect(transactionPredicate).not.toHaveBeenCalled();
         }
-        rerender({isFocused: false});
-        await waitForBatchedUpdates();
+        expect(result.current).toBe(getLastEligibleKey(initialFocus ? {...NO_ELIGIBILITY, hasAccessibleReports: true} : NO_ELIGIBILITY));
+        const shownKeyBeforeBlur = result.current;
         reportPredicate.mockClear();
         transactionPredicate.mockClear();
+        rerender({isFocused: false});
+        await waitForBatchedUpdates();
+        expect(result.current).toBe(shownKeyBeforeBlur);
 
-        // When both collections change while the mounted composer is hidden
+        // When both collections change while the unfocused composer can still be visible behind an RHP
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportName: 'Updated report'});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {merchant: 'Updated merchant'});
         });
 
-        // Then idle selectors skip the predicates, not merely the resulting re-render
+        // Then idle selectors skip the predicates without changing the displayed placeholder
         expect(reportPredicate).not.toHaveBeenCalled();
         expect(transactionPredicate).not.toHaveBeenCalled();
-        expect(result.current).toBe(getLastEligibleKey(NO_ELIGIBILITY));
+        expect(result.current).toBe(shownKeyBeforeBlur);
     });
 
     it('uses current collection data on refocus without reseeding the placeholder', async () => {
@@ -314,6 +320,7 @@ describe('useConciergeComposerPlaceholder', () => {
         jest.mocked(Math.random).mockReturnValue(0.55);
         const {result, rerender} = renderHook(({isFocused}) => useConciergeComposerPlaceholder(true, isFocused), {initialProps: {isFocused: false}});
         await waitForBatchedUpdates();
+        expect(result.current).toBe('reportActionCompose.askConciergeForHelp');
         jest.mocked(Math.random).mockReturnValue(0);
 
         // When an owned report and an unreported expense arrive while hidden, then the screen gains focus
@@ -321,6 +328,7 @@ describe('useConciergeComposerPlaceholder', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, expenseReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}2`, {...unreportedTransaction, transactionID: '2'});
         });
+        expect(result.current).toBe('reportActionCompose.askConciergeForHelp');
         rerender({isFocused: true});
 
         // Then the same seed selects from current eligibility without waiting for another Onyx write
@@ -328,12 +336,16 @@ describe('useConciergeComposerPlaceholder', () => {
 
         // When the report is deleted during another unfocused interval
         rerender({isFocused: false});
+        expect(result.current).toBe('common.concierge.composerPlaceholders.combineExpenses');
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, null);
         });
+        expect(result.current).toBe('common.concierge.composerPlaceholders.combineExpenses');
         rerender({isFocused: true});
 
         // Then only the remaining unreported expense unlocks prompts, rather than the stale report
+        expect(result.current).toBe('common.concierge.composerPlaceholders.travelSpendChange');
+        rerender({isFocused: false});
         expect(result.current).toBe('common.concierge.composerPlaceholders.travelSpendChange');
     });
 
