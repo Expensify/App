@@ -162,6 +162,7 @@ describe('FlatNavUtils', () => {
             [SEARCH_KEYS.STATEMENTS, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.RECONCILIATION, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.SECTION.ACCOUNTING],
+            [SEARCH_KEYS.OUT_OF_POLICY, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.TRIPS, FLAT_NAV.SECTION.TRAVEL],
         ])('should map %s to the %s section', (searchKey, expectedSectionID) => {
             // Given a canned search key
@@ -891,13 +892,16 @@ describe('FlatNavUtils', () => {
             expect(getAccountingSubtabDefinition(SEARCH_KEYS.EXPENSES)).toBeUndefined();
         });
 
-        it('should map Missing receipt to Exceptions', () => {
-            // Given the Missing receipt search
+        it.each([
+            [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS],
+            [SEARCH_KEYS.OUT_OF_POLICY, FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT],
+        ])('should map %s to the %s subtab', (searchKey, expectedSubtabID) => {
+            // Given a search of one of the newer subtabs
             // When it is looked up
-            const subtabID = getAccountingSubtabDefinition(SEARCH_KEYS.MISSING_RECEIPT)?.id;
+            const subtabID = getAccountingSubtabDefinition(searchKey)?.id;
 
-            // Then a link to it opens Exceptions
-            expect(subtabID).toBe(FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS);
+            // Then a link to it opens its subtab
+            expect(subtabID).toBe(expectedSubtabID);
         });
 
         it('should keep the Accounting section searches in subtab order', () => {
@@ -915,6 +919,7 @@ describe('FlatNavUtils', () => {
                 SEARCH_KEYS.STATEMENTS,
                 SEARCH_KEYS.RECONCILIATION,
                 SEARCH_KEYS.MISSING_RECEIPT,
+                SEARCH_KEYS.OUT_OF_POLICY,
             ]);
         });
 
@@ -967,18 +972,19 @@ describe('FlatNavUtils', () => {
             expect(activeItemKey).toBe(SEARCH_KEYS.EXPORT);
         });
 
-        it('should list Exceptions below Month end close and highlight it on Missing receipt', () => {
-            // Given a user who sees Awaiting export and Missing receipt, and is on Missing receipt
-            const accountingSection = buildAccountingSection([SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.EXPORT]);
+        it('should list Exceptions and Audit below Month end close and highlight Audit on Out of policy', () => {
+            // Given a user who sees Awaiting export, Missing receipt and Out of policy, and is on Out of policy
+            const accountingSection = buildAccountingSection([SEARCH_KEYS.OUT_OF_POLICY, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.EXPORT]);
 
             // When the subnav is built with subtabs
-            const {section, activeItemKey} = getFlatNavSubnavContent(accountingSection, SEARCH_KEYS.MISSING_RECEIPT, true);
+            const {section, activeItemKey} = getFlatNavSubnavContent(accountingSection, SEARCH_KEYS.OUT_OF_POLICY, true);
 
-            // Then Exceptions follows Month end close, opens Missing receipt, and is the active row
-            expect(section.items).toHaveLength(2);
+            // Then the subtabs follow the spec order, each opens its first search, and Audit is the active row
+            expect(section.items).toHaveLength(3);
             expect(section.items.at(0)).toMatchObject({key: SEARCH_KEYS.EXPORT, translationPath: 'search.tabs.monthEndClose'});
             expect(section.items.at(1)).toMatchObject({key: SEARCH_KEYS.MISSING_RECEIPT, translationPath: 'search.tabs.exceptions'});
-            expect(activeItemKey).toBe(SEARCH_KEYS.MISSING_RECEIPT);
+            expect(section.items.at(2)).toMatchObject({key: SEARCH_KEYS.OUT_OF_POLICY, translationPath: 'search.tabs.audit'});
+            expect(activeItemKey).toBe(SEARCH_KEYS.OUT_OF_POLICY);
         });
 
         it('should leave the subnav unchanged without the beta', () => {

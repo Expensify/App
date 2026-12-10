@@ -12498,7 +12498,7 @@ describe('SearchUIUtils', () => {
             });
         });
 
-        describe('Missing receipt search', () => {
+        describe('Missing receipt and Out of policy searches', () => {
             const createSections = (role: ValueOf<typeof CONST.POLICY.ROLE>) =>
                 SearchUIUtils.createTypeMenuSections({
                     currentUserEmail: adminEmail,
@@ -12524,16 +12524,16 @@ describe('SearchUIUtils', () => {
             const getAccountingKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) =>
                 sections.find((section) => section.translationPath === 'search.tabs.accounting')?.menuItems.map((item) => item.key) ?? [];
 
-            it('should list Missing receipt last in Accounting for a user who sees another Accounting search', () => {
+            it('should list Missing receipt and Out of policy last in Accounting for a user who sees another Accounting search', () => {
                 // Given an admin of a workspace with the Expensify Card, who sees Bank reconciliation
                 const sections = createSections(CONST.POLICY.ROLE.ADMIN);
 
                 // When reading the Accounting section of the Spend menu
                 const accountingKeys = getAccountingKeys(sections);
 
-                // Then Missing receipt is listed after the Month end close searches, because it adds no visibility rule of its own
+                // Then they follow the Month end close searches in subtab order, because they add no visibility rule of their own
                 expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
-                expect(accountingKeys.at(-1)).toBe(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(accountingKeys.slice(-2)).toEqual([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
             });
 
             it('should not show Missing receipt to a user who sees no other Accounting search', () => {
@@ -12543,8 +12543,9 @@ describe('SearchUIUtils', () => {
                 // When looking for Missing receipt in the Spend menu
                 const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
 
-                // Then it is hidden along with the rest of Accounting, so the search gives no new access
+                // Then it is hidden along with the rest of Accounting, so the search gives no new access, and so is Out of policy
                 expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
             });
 
             it('should remove Missing receipt for users without the accountingWorkflows beta', () => {
@@ -12554,8 +12555,9 @@ describe('SearchUIUtils', () => {
                 // When the menu drops the items behind the accountingWorkflows beta, as it does when the beta is off
                 const accountingKeys = getAccountingKeys(SearchUIUtils.omitAccountingWorkflowsMenuItems(sections));
 
-                // Then Missing receipt is gone and the other Accounting searches stay
+                // Then Missing receipt and Out of policy are gone and the other Accounting searches stay
                 expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
                 expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
             });
 
@@ -12567,6 +12569,17 @@ describe('SearchUIUtils', () => {
                 // Then it matches the spec, newest card expenses without a receipt first, with the spec's columns
                 expect(searchQuery).toBe(
                     'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,card,from,amount,action expenseType:card -has:receipt status:drafts,outstanding',
+                );
+            });
+
+            it('should build the Out of policy query from the existing filters and columns', () => {
+                // Given the Out of policy suggested search
+                const {searchQuery} = SearchUIUtils.getSuggestedSearches(adminAccountID)[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY];
+
+                // When it is read as a query
+                // Then it matches the spec, expenses approved in the last 30 days with one of the 34 policy violations, with the spec's columns
+                expect(searchQuery).toBe(
+                    'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,description,from,to,category,violations,amount,action violationName:allTagLevelsRequired,overLimit,overLimitAttendee,overTripLimit,receiptGeneratedWithAI,duplicatedTransaction,prohibitedExpense,customUnitOutOfPolicy,customUnitRateOutOfDateRange,receiptNotSmartScanned,receiptRequired,smartscanFailed,fieldRequired,taxOutOfPolicy,inactiveVendor,someTagLevelsRequired,tagOutOfPolicy,perDayLimit,overCategoryLimit,noRoute,taxRequired,missingTag,missingCategory,itemizedReceiptRequired,futureDate,increasedDistance,missingComment,maxAge,companyCardRequired,categoryNotAllowed,categoryOutOfPolicy,billableExpense,rter,missingAttendees has:approved-violation status:approved,paid approved:last-30-days',
                 );
             });
         });

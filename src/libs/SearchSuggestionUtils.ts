@@ -44,6 +44,7 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'CreditCardHourglass',
     'Bank',
     'ReceiptSlash',
+    'Flag',
     'User',
     'UserEye',
     'Folder',
@@ -59,6 +60,47 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'Plane',
     'Invoice',
 ] as const satisfies readonly ExpensifyIconName[];
+
+/**
+ * The violations that mean an expense broke a workspace rule. Notices such as a modified amount, a hold or a conversion
+ * surcharge are left out, because an expense approved with only those was not out of policy.
+ */
+const OUT_OF_POLICY_VIOLATIONS = [
+    CONST.VIOLATIONS.ALL_TAG_LEVELS_REQUIRED,
+    CONST.VIOLATIONS.OVER_LIMIT,
+    CONST.VIOLATIONS.OVER_LIMIT_ATTENDEE,
+    CONST.VIOLATIONS.OVER_TRIP_LIMIT,
+    CONST.VIOLATIONS.RECEIPT_GENERATED_WITH_AI,
+    CONST.VIOLATIONS.DUPLICATED_TRANSACTION,
+    CONST.VIOLATIONS.PROHIBITED_EXPENSE,
+    CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+    CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE,
+    CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED,
+    CONST.VIOLATIONS.RECEIPT_REQUIRED,
+    CONST.VIOLATIONS.SMARTSCAN_FAILED,
+    CONST.VIOLATIONS.FIELD_REQUIRED,
+    CONST.VIOLATIONS.TAX_OUT_OF_POLICY,
+    CONST.VIOLATIONS.INACTIVE_VENDOR,
+    CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
+    CONST.VIOLATIONS.TAG_OUT_OF_POLICY,
+    CONST.VIOLATIONS.PER_DAY_LIMIT,
+    CONST.VIOLATIONS.OVER_CATEGORY_LIMIT,
+    CONST.VIOLATIONS.NO_ROUTE,
+    CONST.VIOLATIONS.TAX_REQUIRED,
+    CONST.VIOLATIONS.MISSING_TAG,
+    CONST.VIOLATIONS.MISSING_CATEGORY,
+    CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED,
+    CONST.VIOLATIONS.FUTURE_DATE,
+    CONST.VIOLATIONS.INCREASED_DISTANCE,
+    CONST.VIOLATIONS.MISSING_COMMENT,
+    CONST.VIOLATIONS.MAX_AGE,
+    CONST.VIOLATIONS.COMPANY_CARD_REQUIRED,
+    CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED,
+    CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY,
+    CONST.VIOLATIONS.BILLABLE_EXPENSE,
+    CONST.VIOLATIONS.RTER,
+    CONST.VIOLATIONS.MISSING_ATTENDEES,
+] as const;
 
 type SearchTypeMenuItem = {
     key: SearchKey;
@@ -481,6 +523,50 @@ function getSuggestedSearches(
                         CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
                         CONST.SEARCH.TABLE_COLUMNS.CARD,
                         CONST.SEARCH.TABLE_COLUMNS.FROM,
+                        CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
+                        CONST.SEARCH.TABLE_COLUMNS.ACTION,
+                    ],
+                },
+                {
+                    sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                    sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                },
+            ),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: {
+            key: CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY,
+            translationPath: 'search.tabs.outOfPolicy',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'Flag',
+            searchQuery: buildQueryStringFromFilterFormValues(
+                {
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    violationName: [...OUT_OF_POLICY_VIOLATIONS],
+                    has: [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION],
+                    status: [CONST.SEARCH.STATUS.EXPENSE.APPROVED, CONST.SEARCH.STATUS.EXPENSE.PAID],
+                    approvedOn: CONST.SEARCH.DATE_PRESETS.LAST_30_DAYS,
+                    columns: [
+                        CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
+                        CONST.SEARCH.TABLE_COLUMNS.DATE,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION,
+                        CONST.SEARCH.TABLE_COLUMNS.FROM,
+                        CONST.SEARCH.TABLE_COLUMNS.TO,
+                        CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
+                        CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS,
                         CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
                         CONST.SEARCH.TABLE_COLUMNS.ACTION,
                     ],

@@ -10,6 +10,7 @@ const FLAT_NAV = {
     ACCOUNTING_SUBTAB: {
         MONTH_END_CLOSE: 'monthEndClose',
         EXCEPTIONS: 'exceptions',
+        AUDIT: 'audit',
     },
     ITEM_TYPE: {
         CANNED_SEARCH: 'cannedSearch',
