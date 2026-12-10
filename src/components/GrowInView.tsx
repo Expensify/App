@@ -4,9 +4,9 @@
  */
 import type {ReactNode} from 'react';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
-import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
+import Animated, {Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 
 const ANIMATION_CONFIG = {duration: 250, easing: Easing.out(Easing.quad)};
 
@@ -14,11 +14,15 @@ type GrowInViewProps = {
     /** Whether the content grows in when it mounts. Read once, on mount. */
     shouldAnimate: boolean;
 
+    /** Called when the content first lays out. Returns how many milliseconds to wait before growing in. */
+    getDelay?: () => number;
+
     children: ReactNode;
 };
 
-function GrowInView({shouldAnimate, children}: GrowInViewProps) {
+function GrowInView({shouldAnimate, getDelay, children}: GrowInViewProps) {
     const [isAnimated] = useState(shouldAnimate);
+    const hasLaidOutRef = useRef(false);
     const height = useSharedValue(0);
     const opacity = useSharedValue(0);
 
@@ -36,8 +40,10 @@ function GrowInView({shouldAnimate, children}: GrowInViewProps) {
         <Animated.View style={animatedStyle}>
             <View
                 onLayout={(event) => {
-                    height.set(withTiming(event.nativeEvent.layout.height, ANIMATION_CONFIG));
-                    opacity.set(withTiming(1, ANIMATION_CONFIG));
+                    const delay = hasLaidOutRef.current ? 0 : (getDelay?.() ?? 0);
+                    hasLaidOutRef.current = true;
+                    height.set(withDelay(delay, withTiming(event.nativeEvent.layout.height, ANIMATION_CONFIG)));
+                    opacity.set(withDelay(delay, withTiming(1, ANIMATION_CONFIG)));
                 }}
             >
                 {children}

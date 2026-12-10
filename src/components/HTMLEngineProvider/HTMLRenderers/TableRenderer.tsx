@@ -3,7 +3,7 @@ import variables from '@styles/variables';
 import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 
 import {useContentWidth} from '@native-html/render';
-import {useContext} from 'react';
+import {useContext, useState} from 'react';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
@@ -13,6 +13,9 @@ import TableColumnAlignmentContext from './TableColumnAlignmentContext';
 import TableContentWidthContext from './TableContentWidthContext';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getLinkColumnIndex} from './TableRowLink';
+import TableRowStaggerContext from './TableRowStaggerContext';
+
+const ROW_STAGGER_MS = 120;
 
 /**
  * Derives the horizontal alignment for each column from the table body. Concierge expense tables put the amount in
@@ -44,15 +47,27 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
     const columnsWidth = columnAlignments.length * variables.htmlTableColumnMaxWidth + 2 * variables.tableRowPaddingHorizontal + chevronWidth;
     const contentWidth = Math.max(viewportWidth, columnsWidth);
 
+    const [getRowDelay] = useState(() => {
+        let nextRowStartTime = 0;
+        return () => {
+            const now = Date.now();
+            const startTime = Math.max(now, nextRowStartTime);
+            nextRowStartTime = startTime + ROW_STAGGER_MS;
+            return startTime - now;
+        };
+    });
+
     return (
         <TableColumnAlignmentContext.Provider value={columnAlignments}>
             <TableLinkColumnContext.Provider value={linkColumnIndex}>
-                <HTMLTableScroll
-                    viewportWidth={viewportWidth}
-                    contentWidth={contentWidth}
-                >
-                    <TableChildrenRenderer tnode={tnode} />
-                </HTMLTableScroll>
+                <TableRowStaggerContext.Provider value={getRowDelay}>
+                    <HTMLTableScroll
+                        viewportWidth={viewportWidth}
+                        contentWidth={contentWidth}
+                    >
+                        <TableChildrenRenderer tnode={tnode} />
+                    </HTMLTableScroll>
+                </TableRowStaggerContext.Provider>
             </TableLinkColumnContext.Provider>
         </TableColumnAlignmentContext.Provider>
     );

@@ -26,6 +26,7 @@ import ConciergeDraftStreamingContext from './ConciergeDraftStreamingContext';
 import TableChildrenRenderer, {getElementChildren} from './TableChildrenRenderer';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getRowLinkURL, getTextContent} from './TableRowLink';
+import TableRowStaggerContext from './TableRowStaggerContext';
 
 function isLastRowOfTable(tnode: TNode): boolean {
     const section = tnode.parent;
@@ -110,12 +111,16 @@ function TableRow({tnode}: CustomRendererProps<TBlock>) {
     );
 }
 
-/** While a Concierge reply streams, each new row grows in as it is revealed. */
+/** While a Concierge reply streams, new rows grow in one after another. */
 function TableRowRenderer(props: CustomRendererProps<TBlock>) {
     const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
+    const getRowDelay = useContext(TableRowStaggerContext);
 
     return (
-        <GrowInView shouldAnimate={isStreamingDraft}>
+        <GrowInView
+            shouldAnimate={isStreamingDraft}
+            getDelay={getRowDelay}
+        >
             <TableRow {...props} />
         </GrowInView>
     );
