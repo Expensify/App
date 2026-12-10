@@ -41,6 +41,7 @@ function HeaderTitleText({children, style, numberOfLines = 2, shouldShowTooltip 
         <TextWithTooltip
             key={children}
             shouldShowTooltip
+            isSelectable
             text={children}
             numberOfLines={numberOfLines}
             style={[styles.headerText, styles.textLarge, styles.lineHeightXLarge, style]}

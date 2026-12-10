@@ -89,6 +89,7 @@ describe('HeaderTitleText', () => {
 
         // Then the tooltip contains the entire title without losing heading semantics
         expect(screen.getByTestId('title-tooltip')).toHaveProp('accessibilityLabel', title);
+        expect(heading).toHaveProp('selectable', true);
         expect(screen.getByRole('header', {name: title})).toBeOnTheScreen();
 
         // When the layout expands so the title fits again
