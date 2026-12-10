@@ -65,7 +65,6 @@ function AttachmentModalBaseContent({
     shouldShowNotFoundPage = false,
     shouldShowCarousel = true,
     shouldDisableSendButton = false,
-    shouldMinimizeMenuButton = true,
     submitRef,
     onDownloadAttachment,
     shouldAllowDownloadOutsideReportContext = false,
@@ -263,7 +262,6 @@ function AttachmentModalBaseContent({
     }
 
     const threeDotsMenuItems = getThreeDotsMenuItems?.({file: fileToDisplay, source, isLocalSource}) ?? [];
-    const singleThreeDotsMenuItem = threeDotsMenuItems.length === 1 && shouldMinimizeMenuButton ? threeDotsMenuItems.at(0) : undefined;
 
     return (
         <GestureHandlerRootView style={styles.flex1}>
@@ -274,25 +272,17 @@ function AttachmentModalBaseContent({
                     subtitleLink={currentAttachmentLink ?? ''}
                 />
                 {shouldShowDownloadButton && <Header.DownloadButton onPress={() => onDownloadAttachment?.({file: fileToDisplay, source})} />}
-                {!!threeDotsMenuItems.length &&
-                    (singleThreeDotsMenuItem ? (
-                        <Header.IconButton
-                            tooltipText={singleThreeDotsMenuItem.text ?? ''}
-                            onPress={singleThreeDotsMenuItem.onSelected}
-                            iconSrc={singleThreeDotsMenuItem.icon}
-                            sentryLabel={singleThreeDotsMenuItem.sentryLabel ?? CONST.SENTRY_LABEL.HEADER.MORE_BUTTON}
-                        />
-                    ) : (
-                        <Header.ThreeDotsMenu
-                            items={threeDotsMenuItems}
-                            shouldOverlay
-                            shouldSetModalVisibility={false}
-                            anchorAlignment={{
-                                horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-                                vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
-                            }}
-                        />
-                    ))}
+                {!!threeDotsMenuItems.length && (
+                    <Header.ThreeDotsMenu
+                        items={threeDotsMenuItems}
+                        shouldOverlay
+                        shouldSetModalVisibility={false}
+                        anchorAlignment={{
+                            horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
+                            vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                        }}
+                    />
+                )}
                 {!shouldUseNarrowLayout && <Header.CloseButton onPress={onClose} />}
             </Header>
             {/* The modal renders outside the chat's masked views, so attachments opened from a masked chat take its class here */}

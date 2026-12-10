@@ -91,7 +91,6 @@ type AttachmentModalBaseContentProps = {
     shouldShowDownloadButton?: boolean;
 
     shouldDisableSendButton?: boolean;
-    shouldMinimizeMenuButton?: boolean;
     attachmentLink?: string;
 
     /** Ref to the submit button */

@@ -771,7 +771,6 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         pdfRotation,
         onDownloadAttachment: allowDownload ? undefined : onDownloadAttachment,
         transaction,
-        shouldMinimizeMenuButton: false,
         footerActionButtons,
         customAttachmentContent,
         attachmentViewContainerStyles: [styles.pv5, styles.ph2],
