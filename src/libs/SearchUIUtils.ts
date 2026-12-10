@@ -106,6 +106,7 @@ import type {
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -164,6 +165,7 @@ import {
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
     isControlPolicy,
+    hasApprovalFlow,
     isGroupPolicy,
     isPaidGroupPolicy,
     getPolicyRole,
@@ -238,7 +240,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -790,7 +792,7 @@ type GetSectionsParams = {
  * changes the sort order.  Every other search key requires the current
  * sortBy/sortOrder to match the menu item's defaults for it to be active.
  */
-const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS]);
 
 const SKIPPED_SEARCH_FILTERS = new Set([
     FILTER_KEYS.GROUP_BY,
@@ -865,6 +867,8 @@ function getSuggestedSearchesVisibility(
     hasReportAwaitingApproval = false,
     isTrackIntentUser = false,
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
+    shouldShowRejectedSuggestion = false,
+    shouldShowHeldSuggestion = false,
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
@@ -882,6 +886,8 @@ function getSuggestedSearchesVisibility(
     let hasEligibleGroupPolicies = false;
     let shouldShowSpendOverTimeSuggestion = false;
     let shouldShowTripsSuggestion = false;
+    let isSubmitter = false;
+    let isApprover = false;
 
     const hasCardFeed = Object.values(cardFeedsByPolicy ?? {}).some((feeds) => feeds.length > 0);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -932,6 +938,10 @@ function getSuggestedSearchesVisibility(
             arePolicyRulesEnabled(policy, policy.id ? policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`] : undefined) &&
             memberCount >= 2;
 
+        // Same rule as isSubmitterAndApprover, folded into this loop so the policies are not scanned a second time.
+        // Both use hasApprovalFlow and a test keeps their results equal, so change them together.
+        isSubmitter ||= isGroupPolicyEligible;
+        isApprover ||= hasApprovalFlow(policy) && isUserApprover;
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion;
@@ -958,10 +968,14 @@ function getSuggestedSearchesVisibility(
     return {
         visibility: {
             [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: true,
+            // The same users the saved search of this name was seeded for
+            [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: shouldShowApproveSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.REJECTED]: shouldShowRejectedSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.HELD]: shouldShowHeldSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: shouldShowExportSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.STATEMENTS]: shouldShowStatementsSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
@@ -5164,6 +5178,47 @@ function getCustomColumnDefault(value?: SearchDataTypes | SearchGroupBy): Search
     }
 }
 
+type ExportCurrencyColumn = {
+    key: ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>;
+    translationKey: TranslationPaths;
+};
+
+/**
+ * Returns the export column that holds the currency code of the given amount column, or undefined when the column is not an amount.
+ */
+function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn | undefined {
+    switch (column) {
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY, translationKey: 'common.currency'};
+        case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.PURCHASE_CURRENCY, translationKey: 'search.filters.purchaseCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CONVERTED_CURRENCY, translationKey: 'export.convertedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.TAX_CURRENCY, translationKey: 'export.taxCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.TOTAL_PER_ATTENDEE_CURRENCY, translationKey: 'export.totalPerAttendeeCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REPORT_CURRENCY, translationKey: 'export.reportCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REIMBURSABLE_CURRENCY, translationKey: 'export.reimbursableCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.NON_REIMBURSABLE_CURRENCY, translationKey: 'export.nonReimbursableCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.AMOUNT_DEBITED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.DEBITED_CURRENCY, translationKey: 'export.debitedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.AMOUNT_REIMBURSED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.REIMBURSED_CURRENCY, translationKey: 'export.reimbursedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY, translationKey: 'common.groupCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_DEBITED_CURRENCY, translationKey: 'export.debitedCurrency'};
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED:
+            return {key: CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_REIMBURSED_CURRENCY, translationKey: 'export.reimbursedCurrency'};
+        default:
+            return undefined;
+    }
+}
+
 /** Expense reports and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
     return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.TASK;
@@ -5382,10 +5437,13 @@ function isSavedSearchKey(key: SearchKey): key is SavedSearchKey {
 
 const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchKey>, SentryLabel> = {
     [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.EXPENSES,
+    [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MY_EXPENSES,
     [CONST.SEARCH.SEARCH_KEYS.REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.REPORTS,
     [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.SUBMIT,
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.APPROVE,
     [CONST.SEARCH.SEARCH_KEYS.PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.PAY,
+    [CONST.SEARCH.SEARCH_KEYS.REJECTED]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.REJECTED,
+    [CONST.SEARCH.SEARCH_KEYS.HELD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.HELD,
     [CONST.SEARCH.SEARCH_KEYS.EXPORT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.EXPORT,
     [CONST.SEARCH.SEARCH_KEYS.STATEMENTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.STATEMENTS,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CASH,
@@ -5411,10 +5469,13 @@ function getSearchTypeMenuTabSentryLabel(key: SearchKey): SentryLabel {
 
 const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchKey>, SentryLabel> = {
     [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.EXPENSES,
+    [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MY_EXPENSES,
     [CONST.SEARCH.SEARCH_KEYS.REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.REPORTS,
     [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.SUBMIT,
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.APPROVE,
     [CONST.SEARCH.SEARCH_KEYS.PAY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.PAY,
+    [CONST.SEARCH.SEARCH_KEYS.REJECTED]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.REJECTED,
+    [CONST.SEARCH.SEARCH_KEYS.HELD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.HELD,
     [CONST.SEARCH.SEARCH_KEYS.EXPORT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.EXPORT,
     [CONST.SEARCH.SEARCH_KEYS.STATEMENTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.STATEMENTS,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CASH,
@@ -5562,8 +5623,8 @@ function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Rec
     };
 }
 
-function isTodoSearch(recentSearchHash: number, suggestedSearches: Record<string, SearchTypeMenuItem>) {
-    const matchedSearchKey = Object.values(suggestedSearches).find((search) => search.recentSearchHash === recentSearchHash)?.key;
+function isTodoSearch(recentSearchHash: number, suggestedSearches: Partial<Record<string, SearchTypeMenuItem>>) {
+    const matchedSearchKey = Object.values(suggestedSearches).find((search) => search?.recentSearchHash === recentSearchHash)?.key;
     return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
 }
 
@@ -5578,8 +5639,6 @@ const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SE
 
 const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
 
-const flatNavOnlyMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
-
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
     currentUserAccountID: number | undefined;
@@ -5593,6 +5652,8 @@ type TypeMenuSectionsParams = {
     draftTransactionIDs: string[] | undefined;
     isTrackIntentUser: boolean;
     hasReportAwaitingApproval?: boolean;
+    shouldShowRejectedSuggestion?: boolean;
+    shouldShowHeldSuggestion?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
 };
@@ -5611,6 +5672,8 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         draftTransactionIDs,
         isTrackIntentUser,
         hasReportAwaitingApproval = false,
+        shouldShowRejectedSuggestion = false,
+        shouldShowHeldSuggestion = false,
         policyCategories,
         session,
     } = params;
@@ -5620,7 +5683,17 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         visibility: suggestedSearchesVisibility,
         hasEligibleGroupPolicies,
         shouldShowExpensifyCard,
-    } = getSuggestedSearchesVisibility(currentUserEmail, cardFeedsByPolicy, policies, defaultExpensifyCard, hasReportAwaitingApproval, isTrackIntentUser, policyCategories);
+    } = getSuggestedSearchesVisibility(
+        currentUserEmail,
+        cardFeedsByPolicy,
+        policies,
+        defaultExpensifyCard,
+        hasReportAwaitingApproval,
+        isTrackIntentUser,
+        policyCategories,
+        shouldShowRejectedSuggestion,
+        shouldShowHeldSuggestion,
+    );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
     const isTrackIntentWithWorkflowsDisabled = isTrackIntentUser && !hasAnyPolicyWithWorkflowsEnabled;
@@ -5634,6 +5707,9 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
 
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.EXPENSES]) {
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]);
         }
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REPORTS]) {
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]);
@@ -5681,6 +5757,13 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                     },
                 });
             }
+        }
+
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REJECTED]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REJECTED]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.HELD]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.HELD]);
         }
 
         if (expenseReportsSection.menuItems.length > 0) {
@@ -5837,12 +5920,24 @@ function omitTravelApprovalMenuItems(sections: SearchTypeMenuSection[]): SearchT
 
 /** Removes the items that exist only for the flatNav beta */
 function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
-    return omitMenuItems(sections, flatNavOnlyMenuKeys);
+    return omitMenuItems(sections, FLAT_NAV_ONLY_SEARCH_KEYS);
 }
 
-/** Whether the search exists only for the flatNav beta */
-function isFlatNavOnlySearchKey(searchKey: SearchKey): boolean {
-    return flatNavOnlyMenuKeys.has(searchKey);
+/**
+ * Removes the suggested searches that exist only for the flatNav beta (or a subset of them). The searches keep their
+ * lazy getters, because only the top level is copied.
+ */
+function omitFlatNavOnlySuggestedSearches(
+    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>,
+    keysToOmit: ReadonlySet<SearchKey> = FLAT_NAV_ONLY_SEARCH_KEYS,
+): Partial<Record<SearchKey, SearchTypeMenuItem>> {
+    const availableSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = {};
+    for (const searchKey of ObjectUtils.typedKeys(suggestedSearches)) {
+        if (!keysToOmit.has(searchKey)) {
+            availableSearches[searchKey] = suggestedSearches[searchKey];
+        }
+    }
+    return availableSearches;
 }
 
 /**
@@ -8933,7 +9028,7 @@ export {
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
-    isFlatNavOnlySearchKey,
+    omitFlatNavOnlySuggestedSearches,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,
@@ -8975,6 +9070,7 @@ export {
     getSettlementStatus,
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
+    getExportCurrencyColumn,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,
