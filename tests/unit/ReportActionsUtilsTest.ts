@@ -14,6 +14,8 @@ import ROUTES from '@src/ROUTES';
 
 import type {ValueOf} from 'type-fest';
 
+import {de} from 'date-fns/locale/de';
+import {enUS} from 'date-fns/locale/en-US';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
@@ -495,6 +497,129 @@ describe('ReportActionsUtils', () => {
         it('returns false if IOUTransactionID does not match any provided reportTransactionIDs', () => {
             expect(isIOUActionMatchingTransactionList(mockIOUAction, ['123', '124'])).toBeFalsy();
         });
+
+        it('returns the same result for a Set of reportTransactionIDs as for the array', () => {
+            // Given the same transaction IDs as an array and as a Set, because callers that loop over many actions pass a Set
+            const matchingIDs = ['123', mockOriginalMessage.IOUTransactionID];
+            const otherIDs = ['123', '124'];
+
+            // When matching the IOU action against both forms
+            const matchesArray = isIOUActionMatchingTransactionList(mockIOUAction, matchingIDs);
+            const matchesSet = isIOUActionMatchingTransactionList(mockIOUAction, new Set(matchingIDs));
+            const otherArray = isIOUActionMatchingTransactionList(mockIOUAction, otherIDs);
+            const otherSet = isIOUActionMatchingTransactionList(mockIOUAction, new Set(otherIDs));
+
+            // Then the Set gives the same answer as the array in both the matching and the non-matching case
+            expect(matchesSet).toBe(matchesArray);
+            expect(matchesSet).toBe(true);
+            expect(otherSet).toBe(otherArray);
+            expect(otherSet).toBe(false);
+        });
+    });
+
+    describe('getIOUActionsByTransactionID', () => {
+        const iouOriginalMessage = getOriginalMessage<typeof CONST.REPORT.ACTIONS.TYPE.IOU>(mockIOUAction);
+        if (!iouOriginalMessage) {
+            throw new Error('Expected the IOU mock action to have an original message');
+        }
+        const deletedMessage = [{deleted: '2025-11-27 09:06:16.568', type: 'COMMENT', text: ''}];
+
+        const buildIOUAction = (
+            reportActionID: string,
+            IOUTransactionID: string,
+            overrides: Partial<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> = {},
+        ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> => ({
+            ...mockIOUAction,
+            reportActionID,
+            originalMessage: {...iouOriginalMessage, IOUTransactionID},
+            ...overrides,
+        });
+
+        const commentAction = createMock<ReportAction>({
+            reportActionID: 'comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            originalMessage: {html: 'Hello', whisperedTo: [], IOUTransactionID: 't1'},
+        });
+
+        // t1 has a deleted action before a live one, t2 has two live duplicates, t3 has only deleted actions,
+        // t4 has a pending delete action before a live one.
+        const actions: ReportAction[] = [
+            commentAction,
+            buildIOUAction('1', 't1', {message: deletedMessage}),
+            buildIOUAction('2', 't2'),
+            buildIOUAction('3', 't1'),
+            buildIOUAction('4', 't2'),
+            buildIOUAction('5', 't3', {message: deletedMessage}),
+            buildIOUAction('6', 't3', {message: deletedMessage}),
+            buildIOUAction('7', 't4', {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}),
+            buildIOUAction('8', 't4'),
+        ];
+        const transactionIDs = ['t1', 't2', 't3', 't4', 'missing'];
+
+        it.each([false, true])('matches getIOUActionForTransactionID for every transaction when shouldPreferLiveAction is %s', (shouldPreferLiveAction) => {
+            // Given actions with duplicates, deleted and pending delete actions, and a comment carrying an IOUTransactionID,
+            // because the index must be a drop-in replacement for looking up each transaction separately
+
+            // When indexing the actions once
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(actions, shouldPreferLiveAction);
+
+            // Then every transaction maps to the same action the per-transaction lookup returns
+            for (const transactionID of transactionIDs) {
+                expect(actionsByTransactionID.get(transactionID)).toBe(ReportActionsUtils.getIOUActionForTransactionID(actions, transactionID, shouldPreferLiveAction));
+            }
+        });
+
+        it('keeps the first matching action when shouldPreferLiveAction is false', () => {
+            // Given two actions for t1 where the first one is deleted, because getIOUActionForTransactionID uses find
+
+            // When indexing without preferring live actions
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(actions);
+
+            // Then the first action wins for each transaction, even the deleted one
+            expect(actionsByTransactionID.get('t1')?.reportActionID).toBe('1');
+            expect(actionsByTransactionID.get('t2')?.reportActionID).toBe('2');
+            expect(actionsByTransactionID.get('t4')?.reportActionID).toBe('7');
+        });
+
+        it('prefers the first live action and falls back to the first match when none is live', () => {
+            // Given t1 with a deleted then a live action, t3 with only deleted actions and t4 with a pending delete then a live action,
+            // because after an undelete a live action and a deleted one can claim the same transaction
+
+            // When indexing with shouldPreferLiveAction
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(actions, true);
+
+            // Then the live action wins, a pending delete action is not treated as live, and t3 falls back to its first action
+            expect(actionsByTransactionID.get('t1')?.reportActionID).toBe('3');
+            expect(actionsByTransactionID.get('t2')?.reportActionID).toBe('2');
+            expect(actionsByTransactionID.get('t3')?.reportActionID).toBe('5');
+            expect(actionsByTransactionID.get('t4')?.reportActionID).toBe('8');
+        });
+
+        it('ignores actions that are not money requests', () => {
+            // Given only a comment whose original message has an IOUTransactionID, because only IOU actions create expenses
+
+            // When indexing it
+            const actionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID([commentAction]);
+
+            // Then nothing is indexed
+            expect(actionsByTransactionID.size).toBe(0);
+        });
+
+        it('gives the same result for a ReportActions object as for an array', () => {
+            // Given the same actions keyed by reportActionID, because callers pass Onyx report actions directly
+            const actionsObject: ReportActions = {};
+            for (const action of actions) {
+                actionsObject[action.reportActionID] = action;
+            }
+
+            // When indexing the object and the array of its values
+            const fromObject = ReportActionsUtils.getIOUActionsByTransactionID(actionsObject, true);
+            const fromArray = ReportActionsUtils.getIOUActionsByTransactionID(Object.values(actionsObject), true);
+
+            // Then both indexes are equal, and an empty input gives an empty index
+            expect(fromObject).toEqual(fromArray);
+            expect(ReportActionsUtils.getIOUActionsByTransactionID(undefined).size).toBe(0);
+        });
     });
 
     describe('getOneTransactionThreadReportAction', () => {
@@ -623,6 +748,35 @@ describe('ReportActionsUtils', () => {
                 false,
             );
             expect(result).toEqual(linkedActionWithChildReportID);
+        });
+
+        it('should return undefined when the report has more than one visible transaction, even with a single IOU action', () => {
+            // Given a single linked IOU action but two visible transactions, because legacy imports can create transactions without IOU actions
+
+            // When looking for the one-transaction thread action
+            const result = ReportActionsUtils.getOneTransactionThreadReportAction(mockedReports[IOUReportID], mockedReports[mockChatReportID], [linkedActionWithChildReportID], false, [
+                IOUTransactionID,
+                IOUExpenseTransactionID,
+            ]);
+
+            // Then the report is not treated as a one-transaction report
+            expect(result).toBeUndefined();
+        });
+
+        it('should still return the send money action when there is more than one visible transaction', () => {
+            // Given a single Pay action in a DM, because the send money flow is resolved before transactions are counted
+            const sendMoneyChildReportID = 'sendMoneyChildReportID';
+            const sendMoneyAction = {...payAction, childReportID: sendMoneyChildReportID};
+            const dmChatReport = {...mockChatReport, chatType: undefined, parentReportID: undefined, parentReportActionID: undefined};
+
+            // When looking for the one-transaction thread action with two visible transactions
+            const result = ReportActionsUtils.getOneTransactionThreadReportAction(mockedReports[IOUReportID], dmChatReport, [sendMoneyAction], false, [
+                IOUTransactionID,
+                IOUExpenseTransactionID,
+            ]);
+
+            // Then the send money action is still returned
+            expect(result?.childReportID).toBe(sendMoneyChildReportID);
         });
 
         describe('getTransactionThreadReportIDFromAction', () => {
@@ -1418,6 +1572,19 @@ describe('ReportActionsUtils', () => {
             );
         });
 
+        it('keeps the first action when timestamps and IDs tie', () => {
+            // Given two distinct stored actions with equal ordering fields
+            const first = {...LHNTestUtils.getFakeReportAction('first@test.com', 3), reportID: 'tie', reportActionID: 'same', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT};
+            const second = {...first, actorAccountID: 123};
+            const actions = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}tie`]: {first, second}};
+
+            // When selecting the newest visible action in insertion order
+            const result = ReportActionsUtils.getLastVisibleAction('tie', true, {}, actions);
+
+            // Then the original first-match tie behavior is preserved
+            expect(result).toBe(first);
+        });
+
         it('should skip a whisper that targets somebody else when picking the last visible action', async () => {
             const reportID = '90210';
             const comment: ReportAction = {
@@ -1492,6 +1659,18 @@ describe('ReportActionsUtils', () => {
         beforeEach(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[comment.reportActionID]: comment, [whisper.reportActionID]: whisper});
             await waitForBatchedUpdates();
+        });
+
+        it.each([WHISPER_TARGET_ACCOUNT_ID, WHISPER_TARGET_ACCOUNT_ID + 1])('reuses the last visible action for the rollback preview of account %s', (accountID) => {
+            // Given a newer whisper that only the targeted account can see
+            const expectedMessage = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, undefined, {}, undefined, undefined, accountID);
+
+            // When sending passes the action it already resolved for the same account
+            const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(REPORT_ID, undefined, {}, undefined, undefined, accountID);
+            const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, undefined, {}, lastVisibleAction, undefined, accountID);
+
+            // Then the rollback preview matches a fresh lookup, so the second scan is unnecessary
+            expect(result).toEqual(expectedMessage);
         });
 
         it('should take the message from the whisper when the user is the one it targets', () => {
@@ -1590,6 +1769,21 @@ describe('ReportActionsUtils', () => {
                 {text: `exported to ${CONST.EXPORT_LABELS.DIGITS}`, url: ''},
                 {text: 'and successfully created a record for', url: ''},
                 {text: 'company card expenses', url: 'https://my.digits.com/@acme/transactions/ledger'},
+            ]);
+        });
+
+        it('links several Odoo card journal entries to their Odoo journal entries list', () => {
+            // Given an Odoo export that created a journal entry for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, ['https://acme.odoo.com/odoo/journal-entries/101', 'https://acme.odoo.com/odoo/journal-entries/102']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the Odoo journal entries list instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.ODOO}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://acme.odoo.com/odoo/journal-entries'},
             ]);
         });
 
@@ -2464,6 +2658,48 @@ describe('ReportActionsUtils', () => {
 
             // Then the employee sees it in the report
             expect(isVisible).toBe(true);
+        });
+
+        it('should write the delivery estimate the way the language does', async () => {
+            // cspell:ignore Zahlung freigegeben werden voraussichtlich eingehen
+            // Given a Wise release action with a delivery estimate, read by a German user
+            await IntlStore.load(CONST.LOCALES.DE);
+            const action: Parameters<typeof ReportActionsUtils.getMessageOfOldDotReportAction>[1] = {
+                reportActionID: '1',
+                created: '2026-08-10 00:00:00.000',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED,
+                originalMessage: {expectedDate: '2026-08-20'},
+            };
+
+            // When the message is built
+            const message = ReportActionsUtils.getMessageOfOldDotReportAction(translateLocal, action);
+
+            // Then the date puts the day first and names the month in German, instead of the English "August 20, 2026"
+            expect(message).toBe('Zahlung freigegeben, die Gelder werden voraussichtlich bis zum 20. August 2026 eingehen.');
+        });
+    });
+
+    describe('getActionableCardFraudAlertMessage', () => {
+        const fraudAlertAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT> = {
+            reportActionID: '1',
+            created: '2026-10-05 15:45:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT,
+            originalMessage: {cardID: 1, maskedCardNumber: 'XXXXXXXXXXXX1234', triggerAmount: 4200, triggerMerchant: 'Coffee Shop', currency: CONST.CURRENCY.USD},
+        };
+
+        // The tests run in UTC, so reading `created` as UTC keeps the shown time the same as the stored one
+        const getLocalDateFromDatetime = (datetime?: string) => new Date(`${datetime ?? ''}Z`);
+
+        it.each([
+            ['English', enUS, 'Oct 5, 2026, 3:45 PM'],
+            ['German', de, '5. Okt. 2026 15:45'],
+        ])('should write the charge date and time the way %s does', (_, dateFnsLocale, expectedDate) => {
+            // Given a card fraud alert for a charge made on October 5, 2026 at 15:45
+            // When the alert message is built with the language's date-fns locale
+            const message = ReportActionsUtils.getActionableCardFraudAlertMessage(translateLocal, dateFnsLocale, fraudAlertAction, getLocalDateFromDatetime, convertToDisplayString);
+
+            // Then the date and time follow the language's own order and clock, instead of the US order and 12-hour clock for everyone
+            expect(message).toContain(`Coffee Shop - ${expectedDate}`);
         });
     });
 
@@ -5950,6 +6186,67 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceUpdateFieldMessage', () => {
+        it.each([
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: undefined,
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 'lastDayOfMonth',
+                newValue: '20',
+                expected: 'updated the second semi-monthly report submission date to "20th" (previously "Last day of the month")',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 20,
+                newValue: 'lastBusinessDayOfMonth',
+                expected: 'updated the second semi-monthly report submission date to "Last business day of the month" (previously "20th")',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'establecer la segunda fecha de envío del informe semimensual a "Último día del mes"',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: 'lastDayOfMonth',
+                newValue: 20,
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'actualizar la segunda fecha de envío del informe semimensual a "20º" (previamente "Último día del mes")',
+            },
+        ])('localizes the second submission date in $locale from $oldValue to $newValue', async ({locale, oldValue, newValue, expected}) => {
+            // Given a second-date action whose server message contains untranslated internal keys
+            await IntlStore.load(locale);
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FIELD,
+                reportActionID: '1',
+                created: '',
+                message: [{type: 'COMMENT', text: 'set autoReportingOffsetSecondSemiMonthly to "lastDayOfMonth"'}],
+                originalMessage: {
+                    updatedField: CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY,
+                    oldValue,
+                    newValue,
+                },
+            } as ReportAction;
+
+            // When formatting the admins-room entry in the selected language
+            const result = getWorkspaceUpdateFieldMessage(translateLocal, action);
+
+            // Then the second date and any previous date are localized rather than using server text
+            expect(result).toBe(expected);
+        });
+
         describe.each([
             [1, '1st'],
             [2, '2nd'],
@@ -7154,6 +7451,58 @@ describe('ReportActionsUtils', () => {
             };
             const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
             expect(actual).toBe('updated the distance rate "Default Rate" to apply for all dates (previously March 1, 2026 - April 30, 2026)');
+        });
+
+        it('should show the tax rate names instead of their codes when the log has them', () => {
+            // Given a rate moved from an integration tax rate to one created in Expensify, with both names stored
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: 'INPUT2',
+                    newValue: 'id_STANDARD_VAT__20__',
+                    oldTaxPercentage: '5%',
+                    newTaxPercentage: '20%',
+                    oldTaxRateName: 'Reduced',
+                    newTaxRateName: 'Standard VAT (20%)',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the names are shown, each with its percentage once
+            expect(actual).toBe('changed the tax rate on the distance rate "Default Rate" to "Standard VAT (20%)" (previously "Reduced (5%)")');
+        });
+
+        it('should show the tax rate code when the stored name is empty', () => {
+            // Given a log whose old tax rate name is empty, which the backend stores when it can't find the tax rate's name
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: 'INPUT2',
+                    newValue: 'id_VAT_20',
+                    oldTaxPercentage: '5%',
+                    newTaxPercentage: '20%',
+                    oldTaxRateName: '',
+                    newTaxRateName: 'VAT 20',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the old tax rate falls back to its code, because an empty name would leave nothing to show
+            expect(actual).toBe('changed the tax rate on the distance rate "Default Rate" to "VAT 20 (20%)" (previously "INPUT2 (5%)")');
         });
 
         it('should not repeat the percentage when a tax rate added to a rate already ends with it', () => {
@@ -9101,16 +9450,6 @@ describe('ReportActionsUtils', () => {
             ).toEqual(['newest', 0]);
         });
 
-        it('skips the concierge greeting action during a forward scan', () => {
-            const visibleReportActions = [makeAction({reportActionID: CONST.CONCIERGE_GREETING_ACTION_ID}), makeAction({reportActionID: 'real-unread'})];
-            expect(
-                getUnreadMarkerReportAction({
-                    ...baseScanParams,
-                    visibleReportActions,
-                }),
-            ).toEqual(['real-unread', 1]);
-        });
-
         it('starts the forward scan at earliestReceivedOfflineMessageIndex', () => {
             const visibleReportActions = [makeAction({reportActionID: 'before-offline'}), makeAction({reportActionID: 'offline-anchor'})];
             expect(
@@ -9947,23 +10286,6 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([newer, older], persisted([newer, older]))).toBe('200');
         });
 
-        it('shows nothing when the newest Concierge comment is the client-built greeting', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            const real = conciergeComment('200', '2026-09-02 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting, real], persisted([real]))).toBeUndefined();
-        });
-
-        it('uses the real comment when the greeting sits below it, as the session list orders them', () => {
-            const real = conciergeComment('200', '2026-09-04 00:00:00.000');
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([real, greeting], persisted([real]))).toBe('200');
-        });
-
-        it('returns undefined when the greeting is the only Concierge comment', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting], persisted([]))).toBeUndefined();
-        });
-
         it('shows nothing while a Concierge draft streams, then moves to it once it lands in Onyx', () => {
             const draft = conciergeComment('300', '2026-09-04 00:00:00.000');
             const previous = conciergeComment('200', '2026-09-02 00:00:00.000');
@@ -10050,6 +10372,19 @@ describe('ReportActionsUtils', () => {
 
             // Then the older agent comment does not stand in for the unsaved one, which would ask the user to rate an older reply
             expect(actionIDs).toEqual(['200']);
+        });
+
+        it('returns the same empty list for every report without a comment to rate', () => {
+            // Given two renders of a chat where only a person wrote, so no comment can carry the prompt
+            const sorted = [conciergeComment('100', '2026-09-01 00:00:00.000', {actorAccountID: 12345})];
+
+            // When the comments that show the prompt are picked on each render
+            const firstActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+            const secondActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+
+            // Then both renders get the same empty list, because a new list on each render makes the report list re-render every row
+            expect(firstActionIDs).toHaveLength(0);
+            expect(secondActionIDs).toBe(firstActionIDs);
         });
 
         it('picks the newest comment of the given author out of a report actions collection', () => {
@@ -10443,6 +10778,24 @@ describe('ReportActionsUtils', () => {
             // When the trip room message is built
             // Then it still reads as a booking instead of falling through to the generic "was updated" copy
             expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
+        });
+    });
+
+    describe('getDismissedViolationMessageText', () => {
+        it('returns the key path without translating a dismissal pair that has no text', () => {
+            // Given a dismissal reason that no language has text for, and a translator that counts its calls
+            let translateCalls = 0;
+            const countingTranslate: LocalizedTranslate = (path, ...parameters) => {
+                translateCalls += 1;
+                return translateLocal(path, ...parameters);
+            };
+
+            // When the message is built for that pair
+            const message = ReportActionsUtils.getDismissedViolationMessageText(countingTranslate, {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'});
+
+            // Then it shows the same key path production showed before, without asking for a translation that does not exist
+            expect(message).toBe('violationDismissal.rter.unknownReason');
+            expect(translateCalls).toBe(0);
         });
     });
 });

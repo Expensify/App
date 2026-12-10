@@ -1,4 +1,4 @@
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 import {Linking} from 'react-native';
@@ -15,7 +15,7 @@ import {getReportIDFromLink} from './libs/ReportUtils';
 import {endSpan} from './libs/telemetry/activeSpans';
 import {hasSecureLinkKey} from './libs/Url';
 import ONYXKEYS from './ONYXKEYS';
-import {guidedSetupAndTourStatusSelector} from './selectors/Onboarding';
+import {guidedSetupAndTourStatusWithStoredFlagSelector} from './selectors/Onboarding';
 import {isEmptyObject} from './types/utils/EmptyObject';
 
 type DeepLinkHandlerProps = {
@@ -29,7 +29,7 @@ type DeepLinkHandlerProps = {
  * entire navigation tree on every report change.
  */
 function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
-    const linkingChangeListener = useRef<NativeEventSubscription | null>(null);
+    const linkingChangeListener = useRef<EventSubscription | null>(null);
     const initialUrlProcessed = useRef(false);
     const pendingPublicRoomReportID = useRef('');
     const hasRefetchedPublicRoom = useRef(false);
@@ -42,7 +42,8 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
+    // The stored flag is passed on, so openReport keeps its own fallback when the NVP has no flag instead of skipping the guided setup
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
     // Only Concierge's personal detail is needed to create the Concierge chat when a deep link points to a missing report.
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     // Read through a ref so a Concierge personal detail update (e.g. OpenApp loading it) does not re-run deep link handling.
@@ -123,7 +124,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                         conciergeReportID,
                         introSelected,
                         guidedSetupAndTourStatus?.isSelfTourViewed,
-                        guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                        guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
                         session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                         reportNameValuePairsRef.current,
                         conciergePersonalDetailsRef.current,
@@ -171,7 +172,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 conciergeReportID,
                 introSelected,
                 guidedSetupAndTourStatus?.isSelfTourViewed,
-                guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
                 session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                 reportNameValuePairsRef.current,
                 conciergePersonalDetailsRef.current,
@@ -229,7 +230,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
             hasReportActions: false,
             currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
-            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
         });
     }, [
         isLoadingApp,
@@ -239,7 +240,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
         conciergeChat,
         session?.accountID,
         guidedSetupAndTourStatus?.isSelfTourViewed,
-        guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+        guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
     ]);
 
     return null;
