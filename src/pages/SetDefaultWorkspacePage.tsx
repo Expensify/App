@@ -18,7 +18,7 @@ import useWorkspaceList from '@hooks/useWorkspaceList';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canCreateExpensesOnPolicy, isGroupPolicy} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy} from '@libs/PolicyUtils';
 
 import type {MoneyRequestNavigatorParamList} from '@navigation/types';
 
@@ -40,7 +40,7 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const {translate, localeCompare} = useLocalize();
 
-    const [policies, fetchStatus] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const isAppLoadPending = useIsAppLoadPending();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
@@ -78,7 +78,7 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
         shouldSortSelectedToTop: false,
         searchTerm: debouncedSearchTerm,
         localeCompare,
-        additionalFilter: (newPolicy) => isGroupPolicy(newPolicy) && canCreateExpensesOnPolicy(newPolicy),
+        additionalFilter: (newPolicy) => canCreateReportOnPolicy(newPolicy, session?.email),
     });
 
     const confirmButtonOptions = {
@@ -120,7 +120,7 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
                             textInputOptions={textInputOptions}
                             onSelectRow={(option) => setDraftPolicyID(option.policyID)}
                             confirmButtonOptions={confirmButtonOptions}
-                            shouldShowLoadingPlaceholder={fetchStatus.status === 'loading' || !didScreenTransitionEnd}
+                            shouldShowLoadingPlaceholder={!didScreenTransitionEnd}
                             disableMaintainingScrollPosition
                             addBottomSafeAreaPadding
                             shouldFooterBeInsideList={shouldFooterBeInsideList}

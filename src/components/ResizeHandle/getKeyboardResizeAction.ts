@@ -1,0 +1,36 @@
+/** Turns key presses on a focused resize handle into what they do to the pane or column it sizes. */
+import {hasKeyModifier} from '@libs/RangeInputUtils';
+import type {KeyPress} from '@libs/RangeInputUtils';
+
+import CONST from '@src/CONST';
+
+/**
+ * The arrows move the edge, so which way widens depends on its side. Up and down move it like right and left, matching a
+ * range input and a screen reader's increase and decrease commands. Enter and Space stand in for a click.
+ */
+type KeyboardResizeAction = {type: 'step'; step: number} | {type: 'activate'};
+
+/** `undefined` for keys a handle leaves alone. */
+function getKeyboardResizeAction(event: KeyPress): KeyboardResizeAction | undefined {
+    if (hasKeyModifier(event)) {
+        return undefined;
+    }
+
+    const {key} = event;
+
+    if (key === CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey) {
+        return {type: 'step', step: -CONST.RESIZE_HANDLE.KEYBOARD_STEP};
+    }
+
+    if (key === CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey) {
+        return {type: 'step', step: CONST.RESIZE_HANDLE.KEYBOARD_STEP};
+    }
+
+    if (key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.SPACE.trigger.DEFAULT.input) {
+        return {type: 'activate'};
+    }
+
+    return undefined;
+}
+
+export default getKeyboardResizeAction;

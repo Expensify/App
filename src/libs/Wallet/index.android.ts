@@ -1,33 +1,131 @@
-import {createDigitalGoogleWallet} from '@libs/actions/Wallet';
+import {createDigitalGoogleWallet, createGoogleOpaquePaymentCard} from '@libs/actions/Wallet';
+import {isUkEuExpensifyCard} from '@libs/CardUtils';
+import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 
+import CONST from '@src/CONST';
 import type {Card} from '@src/types/onyx';
 
-import type {AndroidCardData, AndroidWalletData, CardStatus, TokenizationStatus} from '@expensify/react-native-wallet';
+import type {AndroidPaymentCredentialsResponse, AndroidWalletData, CardStatus, onPaymentCredentialsRequestPayload, TokenizationStatus} from '@expensify/react-native-wallet';
 
-import {addCardToGoogleWallet, checkWalletAvailability, getCardStatusBySuffix, getSecureWalletInfo} from '@expensify/react-native-wallet';
+import {addCardToGoogleWallet, checkWalletAvailability, getCardStatusBySuffix, getSecureWalletInfo, listTokens, resumeAddCardToGoogleWallet} from '@expensify/react-native-wallet';
 
 import type {AddCardToWalletOptions} from './types';
+
+import isCardStatusInWallet from './isCardStatusInWallet';
+
+// The backend accepts a token requestor ID of up to 15 digits
+const TOKEN_REQUESTOR_ID_REGEX = /^\d{1,15}$/;
+
+// Google sends this value for every phone, so only other dropped IDs are worth logging
+const PHONE_TOKEN_REQUESTOR_ID = 'androidpay';
+
+/** Google only asks for the Google OPC when isGoogleOpaquePaymentCardSupported is set, so this guards the handler the library requires */
+function rejectPaymentCredentials(): Promise<AndroidPaymentCredentialsResponse> {
+    return Promise.reject(new Error('Google OPC is not supported for this card'));
+}
+
+/** Answers Google's request for the Google OPC with a second CreateDigitalWallet call tied to Google's server session */
+function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletData, signal?: AbortSignal, walletProvisioningToken?: string) {
+    // Hermes resolves the first await in an async arrow with destructured params as undefined, so destructure in the body
+    return async (request: onPaymentCredentialsRequestPayload): Promise<AndroidPaymentCredentialsResponse> => {
+        const {serverSessionId, walletId, tokenRequestorId} = request;
+        try {
+            if (signal?.aborted) {
+                throw new Error('Wallet attempt canceled');
+            }
+            const isTokenRequestorIDSupported = !!tokenRequestorId && TOKEN_REQUESTOR_ID_REGEX.test(tokenRequestorId);
+
+            // The backend tracks token requestor IDs it can't accept through this log, the ID itself is left out
+            if (tokenRequestorId && !isTokenRequestorIDSupported && tokenRequestorId !== PHONE_TOKEN_REQUESTOR_ID) {
+                Log.info('[GoogleUPP] Dropped an unsupported tokenRequestorID', false, {length: tokenRequestorId.length});
+            }
+            const credentials = await createGoogleOpaquePaymentCard({
+                cardID: card.cardID,
+                serverSessionID: serverSessionId,
+                ...(isTokenRequestorIDSupported ? {tokenRequestorID: tokenRequestorId} : {}),
+                ...walletData,
+
+                // Google's wallet ID identifies the device the card is added to, the first call's ID covers an empty one.
+                // A UK/EU token is bound to the first call's wallet account ID, so it has to be sent unchanged.
+                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId || walletData.walletAccountID}),
+            });
+            if (signal?.aborted) {
+                throw new Error('Wallet attempt canceled');
+            }
+            return credentials;
+        } catch (error) {
+            Log.warn(`createPaymentCredentialsHandler error: ${getErrorMessage(error)}`);
+            throw error;
+        }
+    };
+}
 
 function checkIfWalletIsAvailable(): Promise<boolean> {
     return checkWalletAvailability();
 }
 
-function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDescription: string, {authentication, signal}: AddCardToWalletOptions = {}): Promise<TokenizationStatus> {
-    if (signal?.aborted) {
-        return Promise.resolve('canceled');
+/** Returns the reference ID of the card's Google Wallet token when it still waits for identity verification (yellow path) */
+async function getTokenReferenceIDAwaitingVerification(card: Card): Promise<string | undefined> {
+    const lastFourPAN = card.lastFourPAN;
+    if (!lastFourPAN) {
+        return undefined;
     }
-    return getSecureWalletInfo().then((walletData: AndroidWalletData) => {
-        if (signal?.aborted) {
-            return 'canceled';
+    try {
+        const status = await getCardStatusBySuffix(lastFourPAN);
+        if (status !== 'requireActivation') {
+            return undefined;
         }
-        return createDigitalGoogleWallet({cardID: card.cardID, cardHolderName, ...walletData}, authentication).then((cardData: AndroidCardData) => {
-            if (signal?.aborted) {
-                return 'canceled';
-            }
-            return addCardToGoogleWallet(cardData);
-        });
-    });
+
+        // getCardStatusBySuffix reads the first token matching the suffix, so pick the same one here
+        const tokens = await listTokens();
+        const matchingTokens = tokens.filter((token) => token.lastDigits === lastFourPAN);
+
+        // Two cards with the same last four digits on one device can't be told apart by suffix, rare enough to only log it
+        if (matchingTokens.length > 1) {
+            Log.warn(`getTokenReferenceIDAwaitingVerification found ${matchingTokens.length} tokens with the same suffix, resuming the first one`);
+        }
+        return matchingTokens.at(0)?.identifier;
+    } catch (error) {
+        Log.warn(`getTokenReferenceIDAwaitingVerification error: ${getErrorMessage(error)}`);
+        return undefined;
+    }
+}
+
+async function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDescription: string, options: AddCardToWalletOptions = {}): Promise<TokenizationStatus> {
+    const {authentication, signal, isUnifiedPushProvisioningEnabled = false} = options;
+    if (signal?.aborted) {
+        return 'canceled';
+    }
+    const tokenReferenceID = await getTokenReferenceIDAwaitingVerification(card);
+    if (signal?.aborted) {
+        return 'canceled';
+    }
+
+    // Resume verification of the existing token instead of provisioning the card again
+    if (tokenReferenceID) {
+        return resumeAddCardToGoogleWallet({network: CONST.COMPANY_CARDS.CARD_TYPE.VISA, tokenReferenceID, cardHolderName, lastDigits: card.lastFourPAN});
+    }
+    const walletData = await getSecureWalletInfo();
+    if (signal?.aborted) {
+        return 'canceled';
+    }
+    const isUkEuCard = isUkEuExpensifyCard(card);
+    const {cardData, walletProvisioningToken} = await createDigitalGoogleWallet(
+        {cardID: card.cardID, cardHolderName, ...walletData},
+        authentication,
+        isUkEuCard && isUnifiedPushProvisioningEnabled,
+    );
+    if (signal?.aborted) {
+        return 'canceled';
+    }
+
+    // A UK/EU card can only answer Google with the token from the verified call, without one it stays on the legacy flow
+    const isGoogleOpaquePaymentCardSupported = isUkEuCard ? !!walletProvisioningToken : isUnifiedPushProvisioningEnabled;
+    return addCardToGoogleWallet(
+        {...cardData, isGoogleOpaquePaymentCardSupported},
+        isGoogleOpaquePaymentCardSupported ? createPaymentCredentialsHandler(card, walletData, signal, walletProvisioningToken) : rejectPaymentCredentials,
+    );
 }
 
 function isCardInWallet(card: Card): Promise<boolean> {
@@ -37,7 +135,9 @@ function isCardInWallet(card: Card): Promise<boolean> {
     return getCardStatusBySuffix(card.lastFourPAN)
         .then((status: CardStatus) => {
             Log.info(`Card status: ${status}`);
-            return status === 'active';
+
+            // A token awaiting identity verification keeps the Add button, which resumes the verification
+            return status !== 'requireActivation' && isCardStatusInWallet(status);
         })
         .catch((error) => {
             Log.warn(`getCardTokenStatus error: ${error}`);

@@ -1,7 +1,10 @@
 import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
+import {useSession} from '@components/OnyxListItemProvider';
 import {PressableWithFeedback} from '@components/Pressable';
 import RadioButton from '@components/RadioButton';
+import {usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
+import PinnedGroup from '@components/Search/PinnedGroup';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell';
@@ -24,21 +27,20 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getBase62ReportID from '@libs/getBase62ReportID';
-import {getVendorDisplayName, isTaxCodeCustomized} from '@libs/PolicyUtils';
+import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
-import {getReimbursableTotal, isExpenseReport} from '@libs/ReportUtils';
+import {getReimbursableTotal, isCurrentUserSubmitter, isExpenseOrBillReport} from '@libs/ReportUtils';
 import {getViolationsForTransaction} from '@libs/SearchUIUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 import {
-    getAmount,
-    getConvertedAmount,
     getCurrency,
     getMCCForDisplay,
     getOriginalAmountForDisplay,
     getOriginalCurrencyForDisplay,
     getReimbursable,
     getTaxName,
+    getTotalForDisplay,
     isDeletedTransaction as isDeletedTransactionUtil,
     isExpenseUnreported,
     isOnHold,
@@ -47,12 +49,14 @@ import {
     isTimeRequest,
 } from '@libs/TransactionUtils';
 import getFormattedPostedDate from '@libs/TransactionUtils/getFormattedPostedDate';
+import {getTaxCodeForDisplay} from '@libs/TransactionUtils/tax';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -63,6 +67,7 @@ import type {TransactionItemRowProps, TransactionItemRowRBRDeferControlProps, Tr
 
 import CategoryCell from './DataCells/CategoryCell';
 import CategoryGLCodeCell from './DataCells/CategoryGLCodeCell';
+import ConvertedAmountCell from './DataCells/ConvertedAmountCell';
 import DeferredChatBubbleCell from './DataCells/DeferredChatBubbleCell';
 import MerchantOrDescriptionCell from './DataCells/MerchantCell';
 import ReceiptCell from './DataCells/ReceiptCell';
@@ -75,9 +80,11 @@ import DeferredTransactionItemRowRBR from './DeferredTransactionItemRowRBR';
 
 type TransactionItemRowWideProps = Omit<
     TransactionItemRowProps,
-    'shouldUseNarrowLayout' | 'isAttendeesEnabledForMovingPolicy' | 'isLargeScreenWidth' | 'shouldShowCheckbox' | 'shouldSkipDeferRBR'
-> &
-    TransactionItemRowWideComputedData &
+    'shouldUseNarrowLayout' | 'isAttendeesEnabledForMovingPolicy' | 'isLargeScreenWidth' | 'shouldShowCheckbox' | 'shouldSkipDeferRBR' | 'checkboxSentryLabel'
+> & {
+    /** A wide row shows its checkbox unless it shows a radio button, so it always needs the label. */
+    checkboxSentryLabel: SentryLabel;
+} & TransactionItemRowWideComputedData &
     TransactionItemRowRBRDeferControlProps;
 
 function searchHasFilterSelector(form: OnyxEntry<SearchAdvancedFiltersForm>) {
@@ -142,6 +149,7 @@ function TransactionItemRowWide({
     bgActiveStyles,
     merchant,
     description,
+    selectionAccessibilityLabel,
     missingFieldError,
     exchangeRateMessage,
     cardName,
@@ -156,12 +164,15 @@ function TransactionItemRowWide({
     const {translate} = useLocalize();
     const StyleUtils = useStyleUtils();
     const getSearchColumnStyles = useSearchColumnStyles();
+    // The row's `ph3` padding, which the pinned group covers and the error line starts after.
+    const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
+    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal);
     const theme = useTheme();
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const isDeletedTransaction = isDeletedTransactionUtil(transactionItem);
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
-    const reportPolicyID = [report?.policyID, transactionItem.report?.policyID, transactionItem.policyID, transactionItem.policy?.id].find((policyID): policyID is string => !!policyID);
+    const reportPolicyID = [report?.policyID, transactionItem.report?.policyID, transactionItem.policy?.id].find((policyID): policyID is string => !!policyID);
     const effectivePolicyID = reportPolicyID ?? (isExpenseUnreported(transactionItem) ? policyForMovingExpensesID : undefined);
 
     const isDateColumnWide = dateColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
@@ -173,7 +184,32 @@ function TransactionItemRowWide({
     const isExportedColumnWide = exportedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isAmountColumnWide = amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isTaxAmountColumnWide = taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
+    // How every cell is sized, so the pinned group's basis and its cells can't disagree.
+    const columnStyleOptions = {
+        isDateColumnWide,
+        isDateColumnCreated,
+        isSubmittedColumnWide,
+        isApprovedColumnWide,
+        isPaidColumnWide,
+        isPostedColumnWide,
+        isExportedColumnWide,
+        isAmountColumnWide,
+        isTaxAmountColumnWide,
+        shouldRemoveTotalColumnFlex,
+        isActionColumnWide: isActionColumnWideProp ?? isDeletedTransaction,
+    };
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit({
+        columns: columns ?? [],
+        getColumnName: (column) => column,
+        edgeInset: rowPaddingHorizontal,
+        hasCheckbox: !shouldShowRadioButton,
+        columnStyleOptions,
+    });
     const reportForCustomColumns = transactionItem.report ?? report;
+    const session = useSession();
+    const isOwnExpense = isExpenseUnreported(transactionItem) || isCurrentUserSubmitter(transactionItem.report ?? report, session?.accountID);
+    const categoryOwnerAccountID = isOwnExpense ? session?.accountID : undefined;
+    const categorySubmitterAccountID = isOwnExpense ? undefined : (transactionItem.report ?? report)?.ownerAccountID;
     const submitterUserID = reportForCustomColumns?.submitterUserID;
     const submitterPayrollID = reportForCustomColumns?.submitterPayrollID;
     const orderDealNumbers = reportForCustomColumns?.orderDealNumbers;
@@ -186,20 +222,21 @@ function TransactionItemRowWide({
     const renderYesNoCell = (columnName: SearchColumnType, value: boolean) => (
         <View
             key={columnName}
-            style={[getSearchColumnStyles(columnName)]}
+            style={[getSearchColumnStyles(columnName, columnStyleOptions)]}
         >
             <YesNoCell value={value} />
         </View>
     );
 
     const renderColumn = (column: SearchColumnType): React.ReactNode => {
+        const columnStyle = getSearchColumnStyles(column, columnStyleOptions);
         const shouldHideTaxValueByRequestType = isTimeRequest(transactionItem) || isPerDiemRequest(transactionItem);
         switch (column) {
             case CONST.SEARCH.TABLE_COLUMNS.TYPE:
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TYPE)]}
+                        style={[columnStyle]}
                     >
                         <TypeCell
                             transactionItem={transactionItem}
@@ -212,7 +249,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.RECEIPT)]}
+                        style={[columnStyle]}
                     >
                         <ReceiptCell
                             transactionItem={transactionItem}
@@ -225,7 +262,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TAG), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <TagCell
                             transactionItem={transactionItem}
@@ -242,16 +279,16 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS)]}
+                        style={[columnStyle]}
                     >
-                        <TextCell text={getViolationsForTransaction(reportActions, transactionItem.transactionID, hasFilterValues, translate)} />
+                        <TextCell text={transactionItem.formattedViolations ?? getViolationsForTransaction(reportActions, transactionItem.transactionID, hasFilterValues, translate)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE:
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <TagGLCodeCell
                             transactionItem={transactionItem}
@@ -268,7 +305,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DATE, {isDateColumnWide, isDateColumnCreated}), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <DateCell
                             canEdit={canEditDate}
@@ -283,7 +320,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.SUBMITTED, {isDateColumnWide, isSubmittedColumnWide})]}
+                        style={[columnStyle]}
                     >
                         <DateCell
                             date={transactionItem.submitted ?? report?.submitted ?? ''}
@@ -297,7 +334,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.APPROVED, {isApprovedColumnWide})]}
+                        style={[columnStyle]}
                     >
                         <DateCell
                             date={transactionItem.approved ?? report?.approved ?? ''}
@@ -311,7 +348,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.PAID, {isPaidColumnWide})]}
+                        style={[columnStyle]}
                     >
                         <DateCell
                             date={paidDate}
@@ -325,7 +362,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.POSTED, {isPostedColumnWide})]}
+                        style={[columnStyle]}
                     >
                         <DateCell
                             date={getFormattedPostedDate(transactionItem.posted)}
@@ -338,7 +375,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPORTED, {isExportedColumnWide})]}
+                        style={[columnStyle]}
                     >
                         <DateCell
                             date={transactionItem.exported ?? ''}
@@ -352,7 +389,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.CATEGORY), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <CategoryCell
                             transactionItem={transactionItem}
@@ -361,6 +398,8 @@ function TransactionItemRowWide({
                             canEdit={canEditCategory}
                             onSave={onEditCategory}
                             policyID={effectivePolicyID}
+                            ownerAccountID={categoryOwnerAccountID}
+                            submitterAccountID={categorySubmitterAccountID}
                         />
                     </View>
                 );
@@ -368,7 +407,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <CategoryGLCodeCell
                             transactionItem={transactionItem}
@@ -377,6 +416,8 @@ function TransactionItemRowWide({
                             onSave={onEditCategory}
                             policyID={effectivePolicyID}
                             policyCategories={policyCategories}
+                            ownerAccountID={categoryOwnerAccountID}
+                            submitterAccountID={categorySubmitterAccountID}
                         />
                     </View>
                 );
@@ -392,7 +433,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.ACTION, {isActionColumnWide: isActionColumnWideProp ?? isDeletedTransaction})]}
+                        style={[columnStyle]}
                         dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
                     >
                         {!!transactionItem.action && (
@@ -418,7 +459,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.MERCHANT), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <MerchantOrDescriptionCell
                             merchantOrDescription={merchant ?? ''}
@@ -433,7 +474,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.VENDOR)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={getVendorDisplayName(policy, transactionItem.comment?.vendor)} />
                     </View>
@@ -442,7 +483,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <MerchantOrDescriptionCell
                             merchantOrDescription={description}
@@ -458,7 +499,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TO)]}
+                        style={[columnStyle]}
                     >
                         {!!transactionItem.to && (
                             <UserInfoCell
@@ -474,7 +515,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.FROM)]}
+                        style={[columnStyle]}
                     >
                         {!!transactionItem.from && (
                             <UserInfoCell
@@ -490,7 +531,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.CARD)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={cardName} />
                     </View>
@@ -499,7 +540,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.ATTENDEES)]}
+                        style={[columnStyle]}
                     >
                         {shouldShowAttendees && (
                             <AttendeesCell
@@ -514,7 +555,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.COMMENTS)]}
+                        style={[columnStyle]}
                     >
                         <DeferredChatBubbleCell
                             transaction={transactionItem}
@@ -526,7 +567,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={exchangeRateMessage} />
                     </View>
@@ -535,7 +576,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT, {isAmountColumnWide, shouldRemoveTotalColumnFlex}), styles.editableCellColumn]}
+                        style={[columnStyle, styles.editableCellColumn]}
                     >
                         <TotalCell
                             transactionItem={transactionItem}
@@ -552,7 +593,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE, {isAmountColumnWide, shouldRemoveTotalColumnFlex})]}
+                        style={[columnStyle]}
                     >
                         {shouldShowAttendees && (
                             <AmountCell
@@ -567,11 +608,24 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT, {isAmountColumnWide, shouldRemoveTotalColumnFlex})]}
+                        style={[columnStyle]}
                     >
                         <AmountCell
-                            total={getOriginalAmountForDisplay(transactionItem, isExpenseReport(transactionItem.report))}
+                            total={getOriginalAmountForDisplay(transactionItem, isExpenseOrBillReport(transactionItem.report))}
                             currency={getOriginalCurrencyForDisplay(transactionItem)}
+                        />
+                    </View>
+                );
+            case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
+                return (
+                    <View
+                        key={column}
+                        style={[columnStyle]}
+                    >
+                        <ConvertedAmountCell
+                            transactionItem={transactionItem}
+                            report={report}
+                            policy={policy}
                         />
                     </View>
                 );
@@ -579,7 +633,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.REPORT_ID)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={transactionItem.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? '' : transactionItem.reportID} />
                     </View>
@@ -588,34 +642,43 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={transactionItem.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? '' : getBase62ReportID(Number(transactionItem.reportID))} />
+                    </View>
+                );
+            case CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID:
+                return (
+                    <View
+                        key={column}
+                        style={[columnStyle]}
+                    >
+                        <TextCell text={transactionItem.transactionID} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAX_RATE:
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TAX_RATE)]}
+                        style={[columnStyle]}
                     >
-                        <TextCell text={shouldHideTaxValueByRequestType ? '' : (getTaxName(policy, transactionItem) ?? transactionItem.taxValue ?? '')} />
+                        <TextCell text={shouldHideTaxValueByRequestType ? '' : (getTaxName(translate, policy, transactionItem) ?? transactionItem.taxValue ?? '')} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAX_CODE:
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TAX_CODE)]}
+                        style={[columnStyle]}
                     >
-                        <TextCell text={shouldHideTaxValueByRequestType || !isTaxCodeCustomized(transactionItem.taxCode, policy) ? '' : (transactionItem.taxCode ?? '')} />
+                        <TextCell text={getTaxCodeForDisplay(transactionItem, policy)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.MCC:
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.MCC)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={getMCCForDisplay(transactionItem.mcc)} />
                     </View>
@@ -624,7 +687,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT, {isTaxAmountColumnWide})]}
+                        style={[columnStyle]}
                     >
                         {shouldHideTaxValueByRequestType ? null : (
                             <TaxCell
@@ -638,7 +701,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME)]}
+                        style={[columnStyle]}
                     >
                         <WorkspaceCell
                             policyID={transactionItem.report?.policyID}
@@ -650,7 +713,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TITLE)]}
+                        style={[columnStyle]}
                     >
                         <TextCell
                             text={getReportName(transactionItem.report) || (transactionItem.report?.reportName ?? '')}
@@ -662,7 +725,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.STATUS), styles.userSelectText]}
+                        style={[columnStyle, styles.userSelectText]}
                         // Treat the visible status as a row value while keeping the badge presentation unchanged.
                         dataSet={COPYABLE_TEXT_DATA_SET}
                     >
@@ -678,24 +741,18 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPORTED_TO)]}
+                        style={[columnStyle]}
                     >
                         <ExportedIconCell reportActions={reportActions} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TOTAL: {
-                const isFromExpenseReport = isExpenseReport(transactionItem.report ?? report);
-                const hasConvertedAmount = transactionItem.convertedAmount != null;
-                // Offline expenses don't have a BE-computed convertedAmount yet — fall back to the unconverted
-                // amount in the transaction's own currency so users don't see a misleading $0.00 placeholder.
-                // Pass isFromExpenseReport so IOU reports stay positive while expense reports get NewDot's signed display.
-                const totalAmount = hasConvertedAmount ? getConvertedAmount(transactionItem, isFromExpenseReport) : getAmount(transactionItem, isFromExpenseReport);
-                // When converted, display in the report's output currency; otherwise use the transaction's own currency.
-                const totalCurrency = hasConvertedAmount ? (report?.currency ?? policy?.outputCurrency ?? getCurrency(transactionItem)) : getCurrency(transactionItem);
+                const isFromExpenseReport = isExpenseOrBillReport(transactionItem.report ?? report);
+                const {amount: totalAmount, currency: totalCurrency} = getTotalForDisplay(transactionItem, report?.currency ?? policy?.outputCurrency, isFromExpenseReport);
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT, {isAmountColumnWide, shouldRemoveTotalColumnFlex})]}
+                        style={[columnStyle]}
                     >
                         <AmountCell
                             total={totalAmount}
@@ -708,7 +765,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={transactionItem.withdrawalID} />
                     </View>
@@ -717,7 +774,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={submitterUserID} />
                     </View>
@@ -726,7 +783,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_PAYROLL_ID)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={submitterPayrollID} />
                     </View>
@@ -735,7 +792,7 @@ function TransactionItemRowWide({
                 return (
                     <View
                         key={column}
-                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.ORDER_DEAL_NUMBERS)]}
+                        style={[columnStyle]}
                     >
                         <TextCell text={orderDealNumbers} />
                     </View>
@@ -744,6 +801,9 @@ function TransactionItemRowWide({
                 return null;
         }
     };
+
+    const pinnedCells = pinnedColumns.map(renderColumn);
+    const otherCells = otherColumns.map(renderColumn);
 
     return (
         <>
@@ -761,27 +821,33 @@ function TransactionItemRowWide({
                 testID="transaction-item-row"
             >
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle]}>
-                    {!shouldShowRadioButton && (
-                        <Checkbox
-                            disabled={isDisabled}
-                            onPress={(event) => {
-                                onCheckboxPress(transactionItem.transactionID, getShiftKeyFromEvent(event));
-                            }}
-                            accessibilityLabel={CONST.ROLE.CHECKBOX}
-                            isChecked={isSelected}
-                            containerStyle={styles.m0}
-                            wrapperStyle={styles.justifyContentCenter}
-                            sentryLabel={checkboxSentryLabel}
-                        />
-                    )}
-                    {columns?.map(renderColumn)}
+                    <PinnedGroup
+                        edgeInset={rowPaddingHorizontal}
+                        style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
+                    >
+                        {!shouldShowRadioButton && (
+                            <Checkbox
+                                disabled={isDisabled}
+                                onPress={(event) => {
+                                    onCheckboxPress(transactionItem.transactionID, getShiftKeyFromEvent(event));
+                                }}
+                                accessibilityLabel={selectionAccessibilityLabel}
+                                isChecked={isSelected}
+                                containerStyle={styles.m0}
+                                wrapperStyle={styles.justifyContentCenter}
+                                sentryLabel={checkboxSentryLabel}
+                            />
+                        )}
+                        {pinnedCells}
+                    </PinnedGroup>
+                    {otherCells}
                     {shouldShowRadioButton && (
                         <View style={[styles.ml1, styles.justifyContentCenter, radioButtonContainerStyle]}>
                             <RadioButton
                                 isChecked={isSelected}
                                 disabled={isDisabled}
                                 onPress={() => onRadioButtonPress?.(transactionItem.transactionID)}
-                                accessibilityLabel={CONST.ROLE.RADIO}
+                                accessibilityLabel={selectionAccessibilityLabel}
                                 shouldStopMouseDownPropagation={shouldStopRadioButtonMouseDownPropagation}
                             />
                         </View>
@@ -792,7 +858,7 @@ function TransactionItemRowWide({
                             onPress={onArrowRightPress}
                             style={[styles.pv2, styles.justifyContentCenter, styles.alignItemsEnd]}
                             accessibilityRole={CONST.ROLE.BUTTON}
-                            accessibilityLabel={CONST.ROLE.BUTTON}
+                            accessibilityLabel={translate('iou.viewDetails')}
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_ITEM_ROW.ARROW_RIGHT}
                         >
                             <Icon
@@ -815,7 +881,8 @@ function TransactionItemRowWide({
                         report={report}
                         missingFieldError={missingFieldError}
                         transactionThreadReportID={transactionThreadReportID}
-                        containerStyles={shouldUseFullHeightEditableCellHoverTarget ? [styles.pb2] : undefined}
+                        // While pins hold, the error line sticks beside the checkbox and ends where the group does.
+                        containerStyles={[shouldUseFullHeightEditableCellHoverTarget && styles.pb2, pinnedLineStyle]}
                     />
                 )}
             </View>

@@ -1,7 +1,8 @@
 import {getExpenseHeaders} from '@components/Search/SearchTableHeader';
 import SortableTableHeader from '@components/Search/SortableTableHeader';
-import type {SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from '@components/Search/types';
+import type {SearchColumnConfig, SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from '@components/Search/types';
 
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isSortableColumnName} from '@libs/ReportUtils';
@@ -22,6 +23,9 @@ type SearchTableHeaderProps = {
     shouldShowSorting: boolean;
     columns: SearchColumnType[];
     shouldRemoveTotalColumnFlex?: boolean;
+
+    /** Replaces each column's heading. See `SortableTableHeader`. */
+    children?: React.ReactNode;
 };
 function MoneyRequestReportTableHeader({
     sortBy,
@@ -34,11 +38,13 @@ function MoneyRequestReportTableHeader({
     amountColumnSize,
     taxAmountColumnSize,
     shouldRemoveTotalColumnFlex,
+    children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
+    const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
 
-    const columnConfig = [
-        ...getExpenseHeaders().map((header) => ({
+    const columnConfig: SearchColumnConfig[] = [
+        ...getExpenseHeaders(icons).map((header) => ({
             ...header,
             isColumnSortable: isSortableColumnName(header.columnName),
         })),
@@ -73,7 +79,7 @@ function MoneyRequestReportTableHeader({
     };
 
     return (
-        <View style={[styles.dFlex, styles.flex5]}>
+        <View style={[styles.dFlex, styles.flex5, styles.alignSelfStretch]}>
             <SortableTableHeader
                 columns={orderedColumnConfig}
                 shouldShowColumn={shouldShowColumn}
@@ -86,7 +92,9 @@ function MoneyRequestReportTableHeader({
                 sortOrder={sortOrder}
                 onSortPress={onSortPress}
                 shouldRemoveTotalColumnFlex={shouldRemoveTotalColumnFlex}
-            />
+            >
+                {children}
+            </SortableTableHeader>
         </View>
     );
 }

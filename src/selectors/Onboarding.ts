@@ -50,11 +50,10 @@ function tryNewDotOnyxSelector(tryNewDotData: OnyxValue<typeof ONYXKEYS.NVP_TRY_
 /**
  * Selector to get the value of selfTourViewed from the Onyx store
  *
- * `undefined` means the value is not loaded yet
  * `true` means the user has completed the NewDot onboarding flow
  * `false` means the user has not completed the NewDot onboarding flow
  */
-function hasSeenTourSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): boolean | undefined {
+function hasSeenTourSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): boolean {
     if (isEmptyObject(onboarding)) {
         return false;
     }
@@ -78,10 +77,26 @@ function wasInvitedToNewDotSelector(introSelected: OnyxValue<typeof ONYXKEYS.NVP
  * completion flag from a single NVP_ONBOARDING read, avoiding two subscriptions
  * to the same key from callers that need both.
  */
-function guidedSetupAndTourStatusSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): {isSelfTourViewed: boolean | undefined; hasCompletedGuidedSetupFlow: boolean | undefined} {
+function guidedSetupAndTourStatusSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): {isSelfTourViewed: boolean; hasCompletedGuidedSetupFlow: boolean} {
     return {
         isSelfTourViewed: hasSeenTourSelector(onboarding),
         hasCompletedGuidedSetupFlow: hasCompletedGuidedSetupFlowSelector(onboarding),
+    };
+}
+
+/**
+ * Same as guidedSetupAndTourStatusSelector, plus the stored hasCompletedGuidedSetupFlow as-is (`undefined` when the NVP
+ * has no flag). Pass the stored flag to openReport, so its own fallback still applies when the flag is missing instead of
+ * the `true` that hasCompletedGuidedSetupFlowSelector answers for a missing flag, which would skip the guided setup.
+ */
+function guidedSetupAndTourStatusWithStoredFlagSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): {
+    isSelfTourViewed: boolean;
+    hasCompletedGuidedSetupFlow: boolean;
+    storedHasCompletedGuidedSetupFlow: boolean | undefined;
+} {
+    return {
+        ...guidedSetupAndTourStatusSelector(onboarding),
+        storedHasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
     };
 }
 
@@ -99,12 +114,23 @@ function isLookingAroundUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NV
     return introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
 }
 
+/**
+ * Accounts that never get onboarding: a member of a group workspace, invited to NewDot, or migrated from OldDot.
+ * The onboarding guard and router skip these accounts, and AuthScreens uses it to pick ReconnectApp, so all three have to agree.
+ * Sessions that skip onboarding for any account are checked separately, in isOnboardingSkippedForSession.
+ */
+function isExemptFromOnboarding(hasNonPersonalPolicy: boolean | undefined, wasInvitedToNewDot: boolean | undefined, hasBeenAddedToNudgeMigration: boolean | undefined): boolean {
+    return !!hasNonPersonalPolicy || !!wasInvitedToNewDot || !!hasBeenAddedToNudgeMigration;
+}
+
 export {
     hasCompletedGuidedSetupFlowSelector,
+    isExemptFromOnboarding,
     tryNewDotOnyxSelector,
     hasSeenTourSelector,
     wasInvitedToNewDotSelector,
     guidedSetupAndTourStatusSelector,
+    guidedSetupAndTourStatusWithStoredFlagSelector,
     isTrackIntentUserSelector,
     isLookingAroundUserSelector,
 };

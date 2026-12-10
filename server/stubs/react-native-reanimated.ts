@@ -1,7 +1,7 @@
 // Minimal `react-native-reanimated` stub for the headless Bun renderer.
 //
 // `victory-native`'s `CartesianChart` calls `useSharedValue` while rendering,
-// and `@shopify/react-native-skia`'s `ReanimatedProxy` reads arbitrary
+// and `react-native-skia`'s `ReanimatedProxy` reads arbitrary
 // properties off the module at load (`Rea.createWorkletRuntime`,
 // `Rea.runOnRuntime`, etc.). Both must keep working without a real Reanimated
 // runtime mounted.
@@ -53,16 +53,14 @@ const namedExports = {
     ScrollView: passThroughComponent,
 };
 
-type NamedExports = typeof namedExports;
-
 const proxy = new Proxy(namedExports, {
-    get(target, prop: string | symbol) {
+    get(target, prop: string | symbol): unknown {
         if (typeof prop === 'string' && prop in target) {
-            return target[prop as keyof NamedExports];
+            return Reflect.get(target, prop);
         }
         return noopFn;
     },
-}) as NamedExports & Record<string, NoopFn>;
+});
 
 namedExports.default = proxy;
 

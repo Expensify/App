@@ -7,8 +7,8 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
 
 import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootStackNavigator';
-import {ACTIVE_PRODUCT_MARKETING_ANNOUNCEMENT} from '@libs/ProductMarketingWindowUtils';
 
+import CONST from '@src/CONST';
 import en from '@src/languages/en';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -23,15 +23,12 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const USER_EMAIL = 'user@example.com';
 const USER_ACCOUNT_ID = 7;
+const POLICY_ID = 'product-marketing-policy';
 const FIRST_SCREEN_TEXT = 'First screen content';
 const SECOND_SCREEN_TEXT = 'Second screen content';
 const MODAL_SCREEN_TEXT = 'Centered modal screen content';
 
-const announcement = ACTIVE_PRODUCT_MARKETING_ANNOUNCEMENT;
-if (!announcement) {
-    throw new Error('These tests require an active product marketing announcement; update them if the active announcement is removed.');
-}
-const windowHeading = en.productMarketingWindow.heading;
+const windowHeading = en.productMarketingWindow.insights.heading;
 
 type TestRootParamList = {
     [SCREENS.CONCIERGE]: undefined;
@@ -91,22 +88,32 @@ describe('ProductMarketingWindow across navigation', () => {
     });
 
     it('stays visible when the user navigates to another route, and hides under a screen-based centered modal', async () => {
+        // Given an eligible admin who has not dismissed Insights
         await act(async () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
                 [USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'User'),
             });
             await Onyx.merge(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                id: POLICY_ID,
+                name: 'Test Workspace',
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                owner: USER_EMAIL,
+                outputCurrency: 'USD',
+            });
             await waitForBatchedUpdatesWithAct();
         });
 
         renderRootNavigator();
         await waitForBatchedUpdatesWithAct();
 
-        // The window is visible alongside the first screen.
+        // Then the window is visible alongside the first screen
         expect(screen.getByText(FIRST_SCREEN_TEXT)).toBeTruthy();
         expect(screen.getByText(windowHeading)).toBeTruthy();
 
+        // When navigating to another page
         await act(async () => {
             testNavigationRef.current?.navigate(SCREENS.NOT_FOUND);
             await waitForBatchedUpdatesWithAct();

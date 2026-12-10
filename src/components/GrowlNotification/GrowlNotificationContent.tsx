@@ -1,8 +1,11 @@
+import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
+import ConfirmationPageIllustration from '@components/ConfirmationPage/primitives/ConfirmationPageIllustration';
 import Icon from '@components/Icon';
 import * as Pressables from '@components/Pressable';
 import Text from '@components/Text';
 
+import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
@@ -25,8 +28,8 @@ import GrowlNotificationContainer from './GrowlNotificationContainer';
 import GrowlNotificationPortal from './GrowlNotificationPortal';
 import shouldUseExplicitBottomPosition from './shouldUseExplicitBottomPosition';
 
-const INACTIVE_OFFSET = CONST.GROWL.OFFSCREEN_OFFSET;
-const INACTIVE_POSITION_Y = -INACTIVE_OFFSET;
+/** Skips most of the first rocket's climb in the fireworks, so the first burst (frame 17 at 24 fps) comes right after the growl appears */
+const CELEBRATION_FIREWORKS_START_FRAME = 12;
 
 const PressableWithoutFeedback = Pressables.PressableWithoutFeedback;
 
@@ -39,21 +42,30 @@ type GrowlNotificationContentProps = {
     /** Position where the growl is anchored */
     position?: GrowlPosition;
 
+    /** Heading shown above the body text, used by the celebration growl */
+    title?: string;
+
     /** Identifies this growl instance; passed back through onDismissed so the parent can ignore stale dismissals. */
     nonce: number;
+
+    /** Slides the growl out. Set when `Growl.hide` is called for this growl. */
+    shouldDismiss?: boolean;
+
+    /** Shows a loading spinner instead of the icon of the growl type */
+    shouldShowSpinner?: boolean;
     onDismissed: (dismissedNonce: number) => void;
 };
 
 // Every growl variant must have an icon mapping; keeping this map exhaustive over GrowlType.
 type GrowlIconTypes = Record<
-    GrowlType,
+    Exclude<GrowlType, typeof CONST.GROWL.CELEBRATION>,
     {
         icon: React.FC<SvgProps> | IconAsset;
         iconColor: string;
     }
 >;
 
-function GrowlNotificationContent({bodyText, type, duration, action, position, nonce, onDismissed}: GrowlNotificationContentProps) {
+function GrowlNotificationContent({bodyText, type, duration, action, position, title, nonce, shouldDismiss, shouldShowSpinner, onDismissed}: GrowlNotificationContentProps) {
     // Normalized: 0 = fully offscreen for the current anchor, 1 = fully visible. The container
     // multiplies this against the live `inactiveY`, so the offscreen position stays correct
     // even when the responsive layout flips after the growl is dismissed.
@@ -67,9 +79,17 @@ function GrowlNotificationContent({bodyText, type, duration, action, position, n
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Exclamation', 'Checkmark']);
 
+    // The growl shows away from focus and hides itself, so it is announced; the parent remounts it per growl, so each is read once
+    useAccessibilityAnnouncement(bodyText, true, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+        politeness: type === CONST.GROWL.SUCCESS ? 'polite' : 'assertive',
+    });
+
     // Derived live so that resizing the window flips position + slide direction during display.
     const useBottomPosition = shouldUseExplicitBottomPosition(position) || (!!action && !shouldUseNarrowLayout);
-    const inactiveY = useBottomPosition ? INACTIVE_OFFSET : INACTIVE_POSITION_Y;
+    const inactiveOffset = type === CONST.GROWL.CELEBRATION ? CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET : CONST.GROWL.OFFSCREEN_OFFSET;
+    const inactiveY = useBottomPosition ? inactiveOffset : -inactiveOffset;
 
     const types: GrowlIconTypes = {
         [CONST.GROWL.SUCCESS]: {
@@ -115,17 +135,26 @@ function GrowlNotificationContent({bodyText, type, duration, action, position, n
         fling(0, () => onDismissed(nonce));
     };
 
+    // The parent remounts this component for every new growl (key=nonce), so the slide-in runs once per growl
     useEffect(() => {
         fling(1);
+    }, [fling]);
 
+    // No timer for an infinite duration (setTimeout would fire right away): the growl stays until the user or shouldDismiss dismisses it
+    useEffect(() => {
+        if (!Number.isFinite(duration)) {
+            return;
+        }
         const autoDismissTimeoutId = setTimeout(triggerDismiss, duration);
         return () => clearTimeout(autoDismissTimeoutId);
-        // Mount-only: the parent remounts this component (key=nonce) for every new growl, so the
-        // slide-in + auto-dismiss timer must arm exactly once per growl. Re-running on dep identity
-        // changes (e.g. theme/layout re-renders recreating `fling`/`triggerDismiss`) would replay
-        // the slide-in and reset the timer.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [duration, triggerDismiss]);
+
+    useEffect(() => {
+        if (!shouldDismiss) {
+            return;
+        }
+        triggerDismiss();
+    }, [shouldDismiss, triggerDismiss]);
 
     // GestureDetector by default runs callbacks on UI thread using Reanimated. In this
     // case we want to trigger an RN's Animated animation, which needs to be done on JS thread.
@@ -137,48 +166,79 @@ function GrowlNotificationContent({bodyText, type, duration, action, position, n
 
     return (
         <GrowlNotificationPortal>
-            <View style={styles.growlNotificationWrapper}>
+            <View
+                style={[styles.growlNotificationWrapper, useBottomPosition && styles.fullScreen]}
+                pointerEvents={useBottomPosition ? 'box-none' : undefined}
+            >
                 <GrowlNotificationContainer
                     progress={progress}
                     inactiveY={inactiveY}
                     useBottomPosition={useBottomPosition}
                 >
                     <GestureDetector gesture={flingGesture}>
-                        <View style={[styles.growlNotificationBox, action ? styles.growlNotificationBoxWithAction : styles.growlNotificationBoxWithoutAction]}>
-                            {/* The dismiss target covers only the icon + text; the action Button is a sibling
+                        {type === CONST.GROWL.CELEBRATION ? (
+                            <PressableWithoutFeedback
+                                accessibilityLabel={title ? `${title} ${bodyText}` : bodyText}
+                                sentryLabel={CONST.SENTRY_LABEL.GROWL_NOTIFICATION.DISMISS}
+                                onPress={triggerDismiss}
+                                style={[
+                                    styles.growlNotificationBox,
+                                    styles.growlNotificationCelebrationBox,
+                                    useBottomPosition && !shouldUseNarrowLayout ? styles.alignSelfEnd : styles.alignSelfCenter,
+                                ]}
+                            >
+                                {/* Falls back to a still image with reduce motion on */}
+                                <ConfirmationPageIllustration
+                                    illustrationStyle={styles.growlNotificationCelebrationAnimation}
+                                    initialFrame={CELEBRATION_FIREWORKS_START_FRAME}
+                                />
+                                {!!title && <Text style={[styles.growlNotificationText, styles.textStrong, styles.textAlignCenter, styles.flex0]}>{title}</Text>}
+                                <Text style={[styles.growlNotificationText, styles.growlNotificationSupportingText, styles.textAlignCenter, styles.flex0]}>{bodyText}</Text>
+                            </PressableWithoutFeedback>
+                        ) : (
+                            <View style={[styles.growlNotificationBox, action ? styles.growlNotificationBoxWithAction : styles.growlNotificationBoxWithoutAction]}>
+                                {/* The dismiss target covers only the icon + text; the action Button is a sibling
                                 (not nested inside a pressable) so it stays independently focusable for screen
                                 readers and its press can't bubble into a dismiss. */}
-                            <PressableWithoutFeedback
-                                accessibilityLabel={bodyText}
-                                sentryLabel="GrowlNotification-Dismiss"
-                                onPress={triggerDismiss}
-                                style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}
-                            >
-                                <Icon
-                                    src={types[type].icon}
-                                    fill={types[type].iconColor}
-                                />
-                                <Text style={styles.growlNotificationText}>{bodyText}</Text>
-                            </PressableWithoutFeedback>
-                            {!!action && (
-                                <Button
-                                    accessibilityLabel={action.label}
-                                    sentryLabel="GrowlNotification-Action"
-                                    onPress={() => {
-                                        if (isActionPressedRef.current) {
-                                            return;
-                                        }
-                                        isActionPressedRef.current = true;
-                                        triggerDismiss();
-                                        action.onPress();
-                                    }}
-                                    innerStyles={styles.bgTransparent}
-                                    hoverStyles={styles.growlNotificationActionHovered}
+                                <PressableWithoutFeedback
+                                    accessibilityLabel={bodyText}
+                                    sentryLabel={CONST.SENTRY_LABEL.GROWL_NOTIFICATION.DISMISS}
+                                    onPress={triggerDismiss}
+                                    style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}
                                 >
-                                    <Button.Text style={styles.growlNotificationActionText}>{action.label}</Button.Text>
-                                </Button>
-                            )}
-                        </View>
+                                    {shouldShowSpinner ? (
+                                        <ActivityIndicator
+                                            size="small"
+                                            color={types[type].iconColor}
+                                        />
+                                    ) : (
+                                        <Icon
+                                            src={types[type].icon}
+                                            fill={types[type].iconColor}
+                                        />
+                                    )}
+                                    <Text style={styles.growlNotificationText}>{bodyText}</Text>
+                                </PressableWithoutFeedback>
+                                {!!action && (
+                                    <Button
+                                        accessibilityLabel={action.label}
+                                        sentryLabel={CONST.SENTRY_LABEL.GROWL_NOTIFICATION.ACTION}
+                                        onPress={() => {
+                                            if (isActionPressedRef.current) {
+                                                return;
+                                            }
+                                            isActionPressedRef.current = true;
+                                            triggerDismiss();
+                                            action.onPress();
+                                        }}
+                                        innerStyles={styles.bgTransparent}
+                                        hoverStyles={styles.growlNotificationActionHovered}
+                                    >
+                                        <Button.Text style={styles.growlNotificationActionText}>{action.label}</Button.Text>
+                                    </Button>
+                                )}
+                            </View>
+                        )}
                     </GestureDetector>
                 </GrowlNotificationContainer>
             </View>

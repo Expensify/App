@@ -1,18 +1,17 @@
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DomainMemberBulkActionType, DropdownOption} from '@components/ButtonWithDropdownMenu/types';
-import DecisionModal from '@components/DecisionModal';
-import type {FeatureListItem} from '@components/FeatureList';
 import FeatureList from '@components/FeatureList';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import SectionSubtitleHTML from '@components/SectionSubtitleHTML';
-import type {DomainMemberRowData} from '@components/Tables/DomainMembersTable';
+import type {DomainMemberRowData, DomainMembersMergeRequestRowData} from '@components/Tables/DomainMembersTable';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useClearSelectedDomainMembersOnMoveComplete from '@hooks/useClearSelectedDomainMembersOnMoveComplete';
+import useCloseDomainAccountModal from '@hooks/useCloseDomainAccountModal';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDomainDocumentTitle from '@hooks/useDomainDocumentTitle';
 import useDomainGroupFilter from '@hooks/useDomainGroupFilter';
@@ -21,10 +20,12 @@ import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import usePermissions from '@hooks/usePermissions';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDomainMemberError, closeUserAccount, exportMembersToCSV, setDomainMembersSelectedForMove} from '@libs/actions/Domain';
@@ -41,15 +42,24 @@ import BaseDomainMembersPage from '@pages/domain/BaseDomainMembersPage';
 import DomainNotFoundPageWrapper from '@pages/domain/DomainNotFoundPageWrapper';
 
 import colors from '@styles/theme/colors';
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import {domainNameSelector, memberAccountIDsSelector, memberPendingActionSelector, selectSecurityGroupForAccount} from '@selectors/Domain';
-import React, {useState} from 'react';
+import {
+    domainIsLoadingMembersSelector,
+    domainNameSelector,
+    domainValidatedSelector,
+    memberAccountIDsSelector,
+    memberPendingActionSelector,
+    selectSecurityGroupForAccount,
+} from '@selectors/Domain';
+import {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type DomainMembersPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS>;
 
@@ -57,8 +67,9 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const {domainAccountID} = route.params;
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
+    const theme = useTheme();
     const illustrations = useMemoizedLazyIllustrations(['LaptopWithMembers', 'LockClosed', 'BuildingCross', 'Encryption']);
-    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer']);
+    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer', 'Exclamation']);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
     const clearSelectedMembers = () => {
@@ -73,37 +84,71 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const [domainErrors] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`);
     const [domainPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: memberPendingActionSelector});
-    const [isModalVisible, setIsModalVisible] = useState(false);
-    const [shouldForceCloseAccount, setShouldForceCloseAccount] = useState<boolean>();
     const {showConfirmModal} = useConfirmModal();
-    const [personalDetails] = useAllPersonalDetails();
-    const [domain] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`);
+    const {showCloseAccountModal: showCloseDomainAccountModal} = useCloseDomainAccountModal();
+    const [isDomainValidated] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainValidatedSelector});
     const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainNameSelector});
     useDomainDocumentTitle(domainName, 'domain.domainMembers');
-    // We need to use isSmallScreenWidth here because the DecisionModal is opening from RHP and ShouldUseNarrowLayout layout will not work in this place.
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
 
     const [memberIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
         selector: memberAccountIDsSelector,
     });
 
+    const {isBetaEnabled} = usePermissions();
+    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
+
+    const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
+    const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
+
+    // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
+    const personalDetailsAccountIDs = [
+        ...(memberIDs ?? []),
+        ...Object.values(mergeRequestsToReview ?? {})
+            .filter((request): request is NonNullable<typeof request> => !!request)
+            .flatMap((request) => [request.sourceAccountID, request.targetAccountID]),
+    ];
+    const [personalDetails] = usePersonalDetailsByIDs(personalDetailsAccountIDs);
+
+    // Merge-request account details arrive in the OpenDomainPage response, so block the page on that read instead of flashing "Hidden".
+    const [isLoadingMembers] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainIsLoadingMembersSelector});
+
     const {filterConfig, isItemInFilter, shouldShowGroupFilter, shouldShowGroupColumn, groups} = useDomainGroupFilter(domainAccountID);
 
-    const membersFeatureListItems: FeatureListItem[] = [
-        {
-            icon: illustrations.BuildingCross,
-            translationKey: 'domain.members.membersFeatureList.controlPolicyCreation',
-        },
-        {
-            icon: illustrations.LockClosed,
-            translationKey: 'domain.members.membersFeatureList.enableSamlSso',
-        },
-        {
-            icon: illustrations.Encryption,
-            translationKey: 'domain.members.membersFeatureList.enforce2FA',
-        },
-    ];
+    useClearSelectedDomainMembersOnMoveComplete(clearSelectedMembers);
+    useCleanupSelectedOptions(clearSelectedMembers);
+
+    useSearchBackPress({
+        onClearSelection: clearSelectedMembers,
+        onNavigationCallBack: () => Navigation.goBack(),
+    });
+
+    // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
+    const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
+    const isLoadingMergeRequests = canUseMergeDomainAccounts && isLoadingMembers && hasRequestMissingDetails;
+
+    if (isLoadingMergeRequests) {
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
+    }
+
+    const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
+        .filter((request): request is NonNullable<typeof request> => !!request)
+        .map((request) => {
+            const sourceDetails = personalDetails?.[request.sourceAccountID];
+            const sourceEmail = formatPhoneNumber(sourceDetails?.login ?? '');
+            const targetEmail = formatPhoneNumber(personalDetails?.[request.targetAccountID]?.login ?? '');
+
+            return {
+                keyForList: `merge-request-${request.requestID}`,
+                rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.MERGE_REQUEST,
+                groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MERGE_REQUESTS,
+                accountID: request.sourceAccountID,
+                name: temporaryGetDisplayNameOrDefault({passedPersonalDetails: sourceDetails, translate, formatPhoneNumber}),
+                email: `${sourceEmail} → ${targetEmail}`,
+                approve: () => {},
+                deny: () => {},
+                dismissError: () => {},
+            };
+        });
 
     const members: DomainMemberRowData[] = (memberIDs ?? [])
         .filter((accountID) => {
@@ -132,45 +177,23 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             };
         });
 
-    useClearSelectedDomainMembersOnMoveComplete(clearSelectedMembers);
-    useCleanupSelectedOptions(clearSelectedMembers);
+    // Requests can disappear in another session, so only count selections that still have a row.
+    const validKeys = new Set([...members, ...mergeRequests].map((row) => row.keyForList));
+    const visibleSelectedKeys = selectedMembers.filter((key) => validKeys.has(key));
 
-    useSearchBackPress({
-        onClearSelection: clearSelectedMembers,
-        onNavigationCallBack: () => Navigation.goBack(),
-    });
+    // Merge-request rows share the table's selection, but the bulk actions only apply to members, so split out the selected members
+    const memberKeys = new Set(members.map((member) => member.keyForList));
+    const selectedMemberIDs = visibleSelectedKeys.filter((key) => memberKeys.has(key));
+    const areAllSelectedRowsMembers = visibleSelectedKeys.length > 0 && selectedMemberIDs.length === visibleSelectedKeys.length;
 
-    const handleForceCloseAccount = () => {
-        setShouldForceCloseAccount(true);
-        setIsModalVisible(false);
-    };
-
-    const handleSafeCloseAccount = () => {
-        setShouldForceCloseAccount(false);
-        setIsModalVisible(false);
-    };
-
-    const handleCloseAccount = async () => {
+    const showCloseAccountModal = async () => {
+        const shouldForceCloseAccount = await showCloseDomainAccountModal(selectedMemberIDs.length);
         if (shouldForceCloseAccount === undefined) {
             return;
         }
 
-        const result = await showConfirmModal({
-            title: translate('domain.members.closeAccount', {count: selectedMembers.length}),
-            prompt: translate('domain.members.closeAccountPrompt'),
-            confirmText: translate('domain.members.closeAccount', {count: selectedMembers.length}),
-            cancelText: translate('common.cancel'),
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            shouldShowCancelButton: true,
-        });
-
-        if (result.action !== ModalActions.CONFIRM) {
-            setIsModalVisible(true);
-            setShouldForceCloseAccount(undefined);
-            return;
-        }
-
-        for (const accountIDString of selectedMembers) {
+        const domain = await Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`);
+        for (const accountIDString of selectedMemberIDs) {
             const accountID = Number(accountIDString);
             const memberLogin = personalDetails?.[accountID]?.login;
             if (!memberLogin || !domainName) {
@@ -180,29 +203,50 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             closeUserAccount(domainAccountID, domainName, memberLogin, accountID, securityGroupData, shouldForceCloseAccount);
         }
 
-        setShouldForceCloseAccount(undefined);
         clearSelectedMembers();
-        setIsModalVisible(false);
     };
 
-    const getBulkActionsButtonOptions: () => Array<DropdownOption<DomainMemberBulkActionType>> = () => [
-        {
-            text: translate('domain.members.closeAccount', {count: selectedMembers.length}),
-            value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT,
-            icon: icons.RemoveMembers,
-            shouldSkipFocusRestore: true,
-            onSelected: () => setIsModalVisible(true),
-        },
-        {
-            text: translate('domain.members.moveToGroup'),
-            value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.MOVE_TO_GROUP,
-            icon: icons.Transfer,
-            onSelected: () => {
-                setDomainMembersSelectedForMove(selectedMembers);
-                Navigation.navigate(ROUTES.DOMAIN_MEMBERS_MOVE_TO_GROUP.getRoute(domainAccountID));
+    const getBulkActionsButtonOptions: () => Array<DropdownOption<DomainMemberBulkActionType>> = () => {
+        if (!areAllSelectedRowsMembers) {
+            return [
+                {
+                    text: translate('domain.members.noBulkActionsAvailable'),
+                    value: undefined,
+                    sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_NO_OPTIONS_AVAILABLE,
+                    icon: icons.Exclamation,
+                    interactive: false,
+                    iconFill: theme.icon,
+                    iconHeight: variables.iconSizeLarge,
+                    iconWidth: variables.iconSizeLarge,
+                    numberOfLinesTitle: 2,
+                    titleStyle: [styles.colorMuted, styles.fontWeightNormal, styles.textWrap],
+                },
+            ];
+        }
+
+        return [
+            {
+                text: translate('domain.members.closeAccount', {count: selectedMemberIDs.length}),
+                value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT,
+                sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_MENU_CLOSE_ACCOUNT,
+                icon: icons.RemoveMembers,
+                shouldSkipFocusRestore: true,
+                onSelected: () => {
+                    showCloseAccountModal();
+                },
             },
-        },
-    ];
+            {
+                text: translate('domain.members.moveToGroup'),
+                value: CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.MOVE_TO_GROUP,
+                sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_MENU_MOVE_TO_GROUP,
+                icon: icons.Transfer,
+                onSelected: () => {
+                    setDomainMembersSelectedForMove(selectedMemberIDs);
+                    Navigation.navigate(ROUTES.DOMAIN_MEMBERS_MOVE_TO_GROUP.getRoute(domainAccountID));
+                },
+            },
+        ];
+    };
 
     const onDownloadCSV = () => {
         if (isOffline) {
@@ -232,23 +276,27 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const hasSettingsErrors = hasDomainMembersSettingsErrors(domainErrors);
     const getHeaderButtons = () => {
-        return (shouldUseNarrowLayout ? canSelectMultiple : selectedMembers.length > 0) ? (
+        // The wide layout offers these actions in the floating bar over the table instead, so its header keeps the
+        // page's own buttons no matter what is selected.
+        return shouldUseNarrowLayout && canSelectMultiple ? (
             <ButtonWithDropdownMenu<DomainMemberBulkActionType>
+                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_DROPDOWN}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 shouldAlwaysShowDropdownMenu
-                customText={translate('workspace.common.selected', {count: selectedMembers.length})}
+                customText={translate('workspace.common.selected', {count: visibleSelectedKeys.length})}
                 size={CONST.BUTTON_SIZE.MEDIUM}
                 onPress={() => null}
                 options={getBulkActionsButtonOptions()}
                 isSplitButton={false}
-                style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : undefined}
-                isDisabled={!selectedMembers.length}
+                style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
+                isDisabled={!visibleSelectedKeys.length}
                 testID="DomainMembersPage-header-dropdown-menu-button"
                 wrapperStyle={shouldDisplayButtonsInSeparateLine && styles.flexGrow1}
             />
         ) : (
             <View style={[styles.flexRow, styles.gap2]}>
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.ADD_MEMBER}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={() => Navigation.navigate(ROUTES.DOMAIN_ADD_MEMBER.getRoute(domainAccountID))}
                     innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
@@ -258,6 +306,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                     <Button.Text>{translate('domain.members.addMember')}</Button.Text>
                 </Button>
                 <ButtonWithDropdownMenu
+                    sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MORE_DROPDOWN}
                     onPress={() => {}}
                     shouldAlwaysShowDropdownMenu
                     customText={translate('common.more')}
@@ -265,6 +314,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                     options={[
                         {
                             value: CONST.DOMAIN.MEMBERS.SECONDARY_ACTIONS.SETTINGS,
+                            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MORE_MENU_SETTINGS,
                             text: translate('domain.common.settings'),
                             icon: icons.Gear,
                             onSelected: () => Navigation.navigate(ROUTES.DOMAIN_MEMBERS_SETTINGS.getRoute(domainAccountID)),
@@ -275,6 +325,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                             icon: icons.Download,
                             onSelected: onDownloadCSV,
                             value: CONST.DOMAIN.MEMBERS.SECONDARY_ACTIONS.SAVE_TO_CSV,
+                            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MORE_MENU_DOWNLOAD_CSV,
                         },
                     ]}
                     isSplitButton={false}
@@ -284,7 +335,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         );
     };
 
-    if (!domain?.validated) {
+    if (!isDomainValidated) {
         return (
             <DomainNotFoundPageWrapper domainAccountID={domainAccountID}>
                 <ScreenWrapper
@@ -293,13 +344,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                     shouldShowOfflineIndicatorInWideScreen
                     testID="DomainMembersPage"
                 >
-                    <HeaderWithBackButton
-                        title={translate('domain.domainMembers')}
-                        onBackButtonPress={Navigation.goBack}
-                        shouldShowBackButton={shouldUseNarrowLayout}
-                        shouldUseHeadlineHeader
-                        shouldDisplayHelpButton
-                    />
+                    <HeaderCentralPane title={translate('domain.domainMembers')} />
                     <ScrollView
                         keyboardShouldPersistTaps="handled"
                         addBottomSafeAreaPadding
@@ -307,7 +352,6 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                     >
                         <View style={shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection}>
                             <FeatureList
-                                menuItems={membersFeatureListItems}
                                 title={translate('domain.domainMembers')}
                                 renderSubtitle={() => (
                                     <SectionSubtitleHTML
@@ -325,7 +369,11 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                                 illustrationStyle={styles.emptyStateSamlIllustration}
                                 illustrationContainerStyle={[styles.cardSectionIllustrationContainer, styles.justifyContentCenter, styles.pv5]}
                                 titleStyles={styles.textHeadlineH1}
-                            />
+                            >
+                                <FeatureList.Item icon={illustrations.BuildingCross}>{translate('domain.members.membersFeatureList.controlPolicyCreation')}</FeatureList.Item>
+                                <FeatureList.Item icon={illustrations.LockClosed}>{translate('domain.members.membersFeatureList.enableSamlSso')}</FeatureList.Item>
+                                <FeatureList.Item icon={illustrations.Encryption}>{translate('domain.members.membersFeatureList.enforce2FA')}</FeatureList.Item>
+                            </FeatureList>
                         </View>
                     </ScrollView>
                 </ScreenWrapper>
@@ -334,45 +382,29 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     }
 
     return (
-        <>
-            <BaseDomainMembersPage
-                domainAccountID={domainAccountID}
-                members={members}
-                headerTitle={translate('domain.members.title')}
-                headerContent={getHeaderButtons()}
-                selectedMembers={selectedMembers}
-                setSelectedMembers={setSelectedMembers}
-                useSelectionModeHeader={selectionModeHeader}
-                filterConfig={filterConfig}
-                isItemInFilter={isItemInFilter}
-                shouldShowGroupFilter={shouldShowGroupFilter}
-                shouldShowGroupColumn={shouldShowGroupColumn}
-                onBackButtonPress={() => {
-                    if (isMobileSelectionModeEnabled) {
-                        clearSelectedMembers();
-                        turnOffMobileSelectionMode();
-                        return;
-                    }
-                    Navigation.popToSidebar();
-                }}
-            />
-            <DecisionModal
-                title={translate('domain.members.closeAccount', {count: selectedMembers.length})}
-                prompt={translate('domain.members.closeAccountInfo', {count: selectedMembers.length})}
-                isSmallScreenWidth={isSmallScreenWidth}
-                onFirstOptionSubmit={handleForceCloseAccount}
-                onSecondOptionSubmit={handleSafeCloseAccount}
-                secondOptionText={translate('domain.members.safeCloseAccount', {count: selectedMembers.length})}
-                firstOptionText={translate('domain.members.forceCloseAccount', {count: selectedMembers.length})}
-                isVisible={isModalVisible}
-                onClose={() => setIsModalVisible(false)}
-                onModalHide={() => {
-                    handleCloseAccount();
-                }}
-                isFirstOptionDanger
-                isSecondOptionSuccess
-            />
-        </>
+        <BaseDomainMembersPage
+            domainAccountID={domainAccountID}
+            members={members}
+            mergeRequests={mergeRequests}
+            headerTitle={translate('domain.members.title')}
+            headerContent={getHeaderButtons()}
+            selectedMembers={visibleSelectedKeys}
+            setSelectedMembers={setSelectedMembers}
+            useSelectionModeHeader={selectionModeHeader}
+            filterConfig={filterConfig}
+            isItemInFilter={isItemInFilter}
+            shouldShowGroupFilter={shouldShowGroupFilter}
+            shouldShowGroupColumn={shouldShowGroupColumn}
+            bulkActionOptions={getBulkActionsButtonOptions()}
+            onBackButtonPress={() => {
+                if (isMobileSelectionModeEnabled) {
+                    clearSelectedMembers();
+                    turnOffMobileSelectionMode();
+                    return;
+                }
+                Navigation.popToSidebar();
+            }}
+        />
     );
 }
 

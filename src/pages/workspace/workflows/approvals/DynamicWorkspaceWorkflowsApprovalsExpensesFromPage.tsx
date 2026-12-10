@@ -10,26 +10,28 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
 import useRunAfterTransitions from '@hooks/useRunAfterTransitions';
+import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearInviteDraft, setWorkspaceInviteMembersDraft} from '@libs/actions/Policy/Member';
 import {searchInServer} from '@libs/actions/Report';
-import {clearApprovalWorkflow, saveFastEditApprovalWorkflow, setApprovalWorkflowMembers} from '@libs/actions/Workflow';
+import {clearApprovalWorkflow, saveFastEditApprovalWorkflow, setApprovalWorkflowMembers, setApprovalWorkflowPendingInviteMembers} from '@libs/actions/Workflow';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {canMemberWrite, getDefaultApprover, getExcludedUsers, getMemberAccountIDsForWorkspace, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
+import {isExpensifyTeam, shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
+import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 import {
     getApproverChainKey,
-    getApprovalWorkflowRulesForPolicy,
+    getEligibleApprovalWorkflowEmployees,
     getRulesSubmitterToFirstApprover,
     getRulesSubmitterToWorkflowKey,
     includesEveryWorkspaceMember,
@@ -47,13 +49,18 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Member} from '@src/types/onyx/ApprovalWorkflow';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
+import {useFocusEffect} from '@react-navigation/native';
 import {Str} from 'expensify-common';
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 type DynamicWorkspaceWorkflowsApprovalsExpensesFromPageProps = WithPolicyAndFullscreenLoadingProps &
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM>;
+
+type MemberSelection = {
+    members: Member[];
+    inviteDraft: Record<string, number>;
+};
 
 // A user invited by phone is stored in the workflow with the raw login the admin typed, but the workspace
 // keys its members by the canonical SMS login (e164@expensify.sms). Normalize before any membership or
@@ -67,24 +74,23 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path);
-    const [approvalWorkflow, approvalWorkflowResults] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
+    const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [personalDetails] = useAllPersonalDetails();
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${route.params.policyID}`);
+    // Follow the shared draft until the first toggle, including when it loads after mount.
+    const [selectionOverride, setSelectionOverride] = useState<MemberSelection>();
+    const workflowMembers = selectionOverride?.members ?? approvalWorkflow?.members;
+    const inviteDraft = selectionOverride?.inviteDraft ?? invitedEmailsToAccountIDsDraft;
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const {showConfirmModal} = useConfirmModal();
-    const {isBetaEnabled} = usePermissions();
-    const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const firstApprover = approvalWorkflow?.originalApprovers?.[0]?.email ?? '';
-    const employeeAndApprovalMembersPersonalDetails = usePersonalDetailsByLogins([
-        ...Object.keys(policy?.employeeList ?? {}),
-        ...(approvalWorkflow?.members ?? []).map((member) => member.email),
-    ]);
+    const employeeAndApprovalMembersPersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {}), ...(workflowMembers ?? []).map((member) => member.email)]);
 
     const shouldInitializeSearch = useRunAfterTransitions(true);
 
-    const isLoadingApprovalWorkflow = isLoadingOnyxValue(approvalWorkflowResults);
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
     // Set true when nextStep navigates to the invite-message page so the cleanup
     // effect below knows to leave the draft intact for that page to consume.
@@ -92,6 +98,11 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     // Tracks whether we're still on the very first step of the create flow
     const isInitialCreationFlowRef = useRef(false);
     const isFastEditRef = useRef(false);
+
+    useFocusEffect(() => {
+        // Clearing invitation candidates also happens on success; only focus returns ownership to this picker.
+        isHandingOffToInviteRef.current = false;
+    });
 
     const excludedUsers = getExcludedUsers(policy?.employeeList);
 
@@ -112,6 +123,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         searchInServer(debouncedSearchTerm);
     }, [debouncedSearchTerm]);
 
+    const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
     const shouldShowNotFoundView =
         (isEmptyObject(policy) && !isLoadingReportData) ||
         !canWriteApprovals ||
@@ -119,19 +131,18 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         isApprovalWorkflowLockedByIntegration(policy) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
     const isInitialCreationFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow?.isInitialFlow;
-    const hasAnyEligibleMember = Object.values(policy?.employeeList ?? {}).some((employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-    const shouldShowListEmptyContent = !isLoadingApprovalWorkflow && !hasAnyEligibleMember;
+    const eligibleEmployees = getEligibleApprovalWorkflowEmployees(policy?.employeeList, shouldFilterOutExpensifyTeam);
     const isCreateAction = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeeAndApprovalMembersPersonalDetails);
 
-    const policyRules = isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(rulesCollection, route.params.policyID) : {};
+    const policyRules = shouldUseApprovalWorkflowRules ? getApprovalWorkflowRulesForPolicy(rulesCollection, route.params.policyID) : {};
 
     // Build a map of member emails to their existing workflow's first approver, covering non-default
     // workflows only.
     const membersInExistingWorkflows = (() => {
         const defaultApprover = getDefaultApprover(policy);
 
-        if (isMultipleApproversBetaEnabled) {
+        if (shouldUseApprovalWorkflowRules) {
             return new Map(Object.entries(getRulesSubmitterToFirstApprover(policyRules, policy?.employeeList ?? {}, defaultApprover)));
         }
 
@@ -150,24 +161,24 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         return map;
     })();
 
-    // Beta only: a key covering each submitter's full current approver chain, plus the same key for the
+    // Rules only: a key covering each submitter's full current approver chain, plus the same key for the
     // workflow being edited. Comparing whole chains rather than just first approvers lets us warn before
     // moving a member out of a workflow that merely shares its first approver with this one.
-    const submitterToWorkflowKey = isMultipleApproversBetaEnabled ? new Map(Object.entries(getRulesSubmitterToWorkflowKey(policyRules, policy?.employeeList ?? {}))) : undefined;
+    const submitterToWorkflowKey = shouldUseApprovalWorkflowRules ? new Map(Object.entries(getRulesSubmitterToWorkflowKey(policyRules, policy?.employeeList ?? {}))) : undefined;
     const currentWorkflowKey = getApproverChainKey(approvalWorkflow?.originalApprovers ?? []);
 
     const selectedMembers = ((): SelectionListApprover[] => {
-        if (!approvalWorkflow?.members) {
+        if (!workflowMembers) {
             return [];
         }
 
-        return approvalWorkflow.members
+        return workflowMembers
             .filter((member) => {
                 const isPolicyMember = !!policy?.employeeList?.[normalizeLogin(member.email)];
                 // Keep policy members. For non-policy members, only keep if they're
                 // in the invite draft (meaning an invite flow is actively in progress).
                 // This mirrors the card flow's handleBackButtonPress cleanup pattern.
-                return isPolicyMember || invitedEmailsToAccountIDsDraft?.[member.email] != null;
+                return isPolicyMember || inviteDraft?.[member.email] != null;
             })
             .map((member) => {
                 let accountID = Number(policyMemberEmailsToAccountIDs[normalizeLogin(member.email)] ?? '');
@@ -178,10 +189,10 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
                 // Fall back when getMemberAccountIDsForWorkspace can't resolve an accountID — for
                 // example a freshly invited user whose personal details haven't fully synced yet
                 // (the helper requires personalDetail.login). Without a real accountID,
-                // ReportActionAvatars renders the FallbackAvatar instead of the default avatar
+                // the avatar renders the FallbackAvatar instead of the default avatar
                 // assigned to that account.
                 if (!accountID) {
-                    const draftAccountID = invitedEmailsToAccountIDsDraft?.[member.email];
+                    const draftAccountID = inviteDraft?.[member.email];
                     if (personalDetail?.accountID) {
                         accountID = personalDetail.accountID;
                     } else if (draftAccountID) {
@@ -221,25 +232,25 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
             });
     })();
 
+    const shouldShowListEmptyContent = eligibleEmployees.length === 0 && selectedMembers.length === 0;
     const workflowApprovers = approvalWorkflow?.approvers;
 
     // Derive available members live from policy.employeeList instead of approvalWorkflow.availableMembers,
     // which is a snapshot taken once when the EditPage first mounts and never refreshed. Without this,
     // a member invited mid-flow won't appear in the picker when the user returns to expenses-from.
-    const employees = policy?.employeeList ?? {};
-    const liveAvailableMembers: Member[] = Object.values(employees)
-        .filter((employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-        .map((employee) => {
-            const personalDetail = employeeAndApprovalMembersPersonalDetails[employee.email ?? ''];
-            return {
-                email: employee.email ?? '',
-                displayName: personalDetail?.displayName ?? employee.email ?? '',
-                avatar: personalDetail?.avatar,
-            };
-        });
+    const liveAvailableMembers: Member[] = eligibleEmployees.map((employee) => {
+        const personalDetail = employeeAndApprovalMembersPersonalDetails[employee.email ?? ''];
+        return {
+            email: employee.email ?? '',
+            displayName: personalDetail?.displayName ?? employee.email ?? '',
+            avatar: personalDetail?.avatar,
+        };
+    });
 
     const allApprovers: SelectionListApprover[] = [...selectedMembers];
     const approversEmail = workflowApprovers?.map((member) => member?.email);
+    // Normalize each login once, so the list build stays linear when many members are selected.
+    const normalizedSelectedLogins = new Set(selectedMembers.map((member) => normalizeLogin(member.login)));
     const availableMembers = liveAvailableMembers
         .map((member) => {
             const accountID = Number(policyMemberEmailsToAccountIDs[member.email] ?? '');
@@ -268,17 +279,13 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
                 ),
             };
         })
-        .filter(
-            (member) =>
-                (!policy?.preventSelfApproval || !approversEmail?.includes(member.login)) &&
-                !selectedMembers.some((selectedOption) => normalizeLogin(selectedOption.login) === normalizeLogin(member.login)),
-        );
+        .filter((member) => (!policy?.preventSelfApproval || !approversEmail?.includes(member.login)) && !normalizedSelectedLogins.has(normalizeLogin(member.login)));
     allApprovers.push(...availableMembers);
 
     // Add search results for non-workspace members
     if (debouncedSearchTerm && areOptionsInitialized) {
         // Add userToInvite if available
-        if (availableOptions.userToInvite) {
+        if (availableOptions.userToInvite && !(shouldFilterOutExpensifyTeam && isExpensifyTeam(availableOptions.userToInvite.login))) {
             const userToInvite = availableOptions.userToInvite;
             const isAlreadySelected = selectedMembers.some((selectedOption) => selectedOption.login === userToInvite.login);
             if (!isAlreadySelected) {
@@ -295,7 +302,10 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         }
 
         // Add search results that aren't already in the list (selected approvers or userToInvite)
-        const searchResults = availableOptions.personalDetails.filter((option) => !allApprovers.some((m) => normalizeLogin(m.login) === normalizeLogin(option.login)));
+        const normalizedListedLogins = new Set(allApprovers.map((member) => normalizeLogin(member.login)));
+        const searchResults = availableOptions.personalDetails.filter(
+            (option) => !(shouldFilterOutExpensifyTeam && isExpensifyTeam(option.login)) && !normalizedListedLogins.has(normalizeLogin(option.login)),
+        );
         for (const option of searchResults) {
             allApprovers.push({
                 text: option.text ?? option.login ?? '',
@@ -393,10 +403,10 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
                 avatar: typeof user.avatar === 'string' ? user.avatar : undefined,
             })),
         ];
-        setApprovalWorkflowMembers(allMembers);
-
         // If there are users to invite, navigate to invite flow first
         if (usersToInvite.length > 0) {
+            // The invitation screen accepts these members only when the admin sends the invitations.
+            setApprovalWorkflowPendingInviteMembers(allMembers);
             const invitedEmailsToAccountIDs: Record<string, number> = {};
             for (const user of usersToInvite) {
                 if (!user.email) {
@@ -417,13 +427,15 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
             return;
         }
 
+        setApprovalWorkflowMembers(allMembers);
         if (isInitialCreationFlow) {
             Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(route.params.policyID, 0));
         } else if (approvalWorkflow?.isFastEdit) {
             const updatedApprovalWorkflow = {...approvalWorkflow, members: allMembers};
             Navigation.goBack(backPath, {
                 compareParams: false,
-                afterTransition: () => saveFastEditApprovalWorkflow({approvalWorkflow: updatedApprovalWorkflow, policy, rules: rulesCollection, isMultipleApproversBetaEnabled}),
+                afterTransition: () =>
+                    saveFastEditApprovalWorkflow({approvalWorkflow: updatedApprovalWorkflow, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules, currentUserLogin}),
             });
         } else {
             // Use goBack so we return to the existing parent (e.g. the workflow edit page) in the stack
@@ -439,6 +451,9 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     }
     const button = (
         <FormAlertWithSubmitButton
+            sentryLabel={
+                shouldShowListEmptyContent ? CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVALS_EXPENSES_FROM_CLOSE : CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVALS_EXPENSES_FROM_SUBMIT
+            }
             isDisabled={!shouldShowListEmptyContent && !selectedMembers.length}
             buttonText={buttonText}
             onSubmit={shouldShowListEmptyContent ? () => Navigation.goBack() : nextStep}
@@ -475,20 +490,15 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
 
     const toggleMember = (members: SelectionListApprover[]) => {
         const applySelection = (nextMembers: SelectionListApprover[]) => {
-            // Persist non-policy members to the invite draft AND to approvalWorkflow.members
-            // so they survive re-renders triggered by Onyx updates (e.g. personalDetails
-            // changes from search results). selectedMembers is derived from
-            // approvalWorkflow.members and only keeps non-policy members that are also in the
-            // invite draft, so both stores must stay in sync to avoid dropping the newly
-            // selected member.
+            // Retain invitee details locally across search updates without changing the parent before Save.
             const nextDraft: Record<string, number> = {};
-            const workflowMembers: Member[] = [];
+            const nextWorkflowMembers: Member[] = [];
             for (const member of nextMembers) {
                 if (!member.login) {
                     continue;
                 }
                 const iconSource = member.icons?.at(0)?.source;
-                workflowMembers.push({
+                nextWorkflowMembers.push({
                     displayName: member.text ?? member.login,
                     email: member.login,
                     avatar: typeof iconSource === 'string' ? iconSource : undefined,
@@ -497,17 +507,18 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
                     continue;
                 }
                 const iconId = member.icons?.at(0)?.id;
-                nextDraft[member.login] = typeof iconId === 'number' ? iconId : (invitedEmailsToAccountIDsDraft?.[member.login] ?? CONST.DEFAULT_NUMBER_ID);
+                nextDraft[member.login] = typeof iconId === 'number' ? iconId : (inviteDraft?.[member.login] ?? CONST.DEFAULT_NUMBER_ID);
             }
-            setWorkspaceInviteMembersDraft(route.params.policyID, nextDraft);
-            setApprovalWorkflowMembers(workflowMembers);
+            setSelectionOverride({members: nextWorkflowMembers, inviteDraft: nextDraft});
         };
 
         // Warn when selecting the last unselected workspace member: that moves everyone into this workflow,
         // which deletes every other workflow.
         const selectedLogins = selectedMembers.map((member) => member.login);
         const nextSelectedLogins = members.map((member) => member.login);
-        const isSelectingLastMember = !includesEveryWorkspaceMember(selectedLogins, policy?.employeeList) && includesEveryWorkspaceMember(nextSelectedLogins, policy?.employeeList);
+        const isSelectingLastMember =
+            !includesEveryWorkspaceMember(selectedLogins, policy?.employeeList, shouldFilterOutExpensifyTeam) &&
+            includesEveryWorkspaceMember(nextSelectedLogins, policy?.employeeList, shouldFilterOutExpensifyTeam);
         if (isSelectingLastMember) {
             showConfirmModal({
                 title: translate('workflowsExpensesFromPage.moveEveryoneToThisWorkflowTitle'),
@@ -523,18 +534,18 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
             return;
         }
 
-        // Warn when adding a member who already belongs to another workflow. With the beta on this
+        // Warn when adding a member who already belongs to another workflow. With rules this
         // applies to both create and edit (a submitter can only be in one workflow, so confirming
         // moves them); legacy keeps the create-only behavior.
-        const shouldCheckCrossWorkflow = isCreateAction || isMultipleApproversBetaEnabled;
+        const shouldCheckCrossWorkflow = isCreateAction || shouldUseApprovalWorkflowRules;
         if (shouldCheckCrossWorkflow && members.length > selectedMembers.length) {
             const newMember = members.find((m) => !selectedMembers.some((s) => s.login === m.login));
             const existingApproverEmail = newMember?.login ? membersInExistingWorkflows.get(newMember.login) : undefined;
 
-            // With the beta on, compare full workflow identities so a member that submits to the same
+            // With rules, compare full workflow identities so a member that submits to the same
             // first approver but through a different chain is still treated as a cross-workflow move.
             // Legacy has no diverging chains here, so first-approver comparison is enough.
-            const belongsToDifferentWorkflow = isMultipleApproversBetaEnabled
+            const belongsToDifferentWorkflow = shouldUseApprovalWorkflowRules
                 ? !!newMember?.login && !!submitterToWorkflowKey?.get(newMember.login) && submitterToWorkflowKey.get(newMember.login) !== currentWorkflowKey
                 : !!existingApproverEmail && existingApproverEmail !== firstApprover;
 
@@ -589,7 +600,6 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
                 shouldShowTextInput
                 onSelectApprover={toggleMember}
                 footerContent={button}
-                shouldShowLoadingPlaceholder={isLoadingApprovalWorkflow}
                 shouldEnableHeaderMaxHeight
                 onSearchChange={setSearchSelectorTerm}
                 shouldUpdateFocusedIndex={false}

@@ -9,6 +9,7 @@ import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import type {IOUAction} from '@src/CONST';
 import type {
+    BankAccountList,
     Login,
     PersonalDetails,
     PersonalDetailsList,
@@ -18,6 +19,7 @@ import type {
     ReportAction,
     ReportActions,
     ReportAttributesDerivedValue,
+    Transaction,
     TransactionViolation,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
@@ -206,7 +208,7 @@ type GetValidOptionsSharedConfig = {
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     action?: IOUAction;
     shouldBoldTitleByDefault?: boolean;
-    selectedOptions?: Option[];
+    selectedOptions?: readonly Option[];
 };
 
 type GetValidReportsConfig = {
@@ -214,6 +216,7 @@ type GetValidReportsConfig = {
     isDefaultRoomsBetaEnabled?: boolean;
     includeMultipleParticipantReports?: boolean;
     showChatPreviewLine?: boolean;
+    splitAndTrackTransactions?: Transaction[];
     forcePolicyNamePreview?: boolean;
     includeSelfDM?: boolean;
     includeOwnedWorkspaceChats?: boolean;
@@ -272,12 +275,13 @@ type IsValidReportsConfig = Pick<
     currentUserAccountID: number;
     currentUserLogin: string;
     conciergeReportID: string | undefined;
+    isOffline: boolean;
 };
 
 type GetOptionsConfig = {
     dateFnsLocale: DateFnsLocale | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     excludeLogins?: Record<string, boolean>;
     excludeFromSuggestionsOnly?: Record<string, boolean>;
     includeCurrentUser?: boolean;
@@ -296,11 +300,12 @@ type GetOptionsConfig = {
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     sortedActions?: Record<string, ReportAction[]>;
     transactionThreadIDs?: Record<string, string | undefined>;
-    lastActions?: Record<string, ReportAction>;
+    lastActions: Record<string, ReportAction> | undefined;
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
     isTrackIntentUser?: boolean;
+    bankAccountList?: OnyxEntry<BankAccountList>;
     /** The user's default workspace. Its expense chat is ranked first in the separated workspace chats so the result limit can't drop it */
     activePolicyID?: OnyxEntry<string>;
     /** TODO: Should be required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */

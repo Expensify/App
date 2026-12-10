@@ -33,6 +33,7 @@ import TextWithEmojiFragment from '@pages/inbox/report/comment/TextWithEmojiFrag
 
 import {clearPolicyRoomNameErrors} from '@userActions/Report';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
@@ -96,12 +97,11 @@ function CenteredReportNameContent({report, name}: CenteredReportNameContentProp
     const isReportArchived = useReportIsArchived(report.reportID);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const isWorkspaceChat = isWorkspaceChatUtil(report.chatType ?? '');
     let subtitle = '';
     if (!isGroupChatUtil(report)) {
-        const chatRoomSubtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived) ?? '';
+        const chatRoomSubtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived) ?? '';
         const isSubtitleBare = isExpenseReportUtil(report) || isPolicyExpenseChatUtil(report) || isInvoiceRoomUtil(report);
         subtitle = chatRoomSubtitle && (isSubtitleBare ? chatRoomSubtitle : `${translate('threads.in')} ${chatRoomSubtitle}`);
     }
@@ -155,6 +155,7 @@ function ReportDetailsNameSectionContent({report}: ReportDetailsNameSectionConte
         >
             <View style={[styles.flex1, canRename && styles.mt3]}>
                 <MenuItem.Root
+                    sentryLabel={CONST.SENTRY_LABEL.REPORT_DETAILS.NAME}
                     onPress={canRename ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_SETTINGS_NAME.path)) : undefined}
                     accessibilityLabel={isNameField ? `${fieldName}, ${name}` : name}
                 >

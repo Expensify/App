@@ -1,6 +1,12 @@
+import {isTextFieldElement} from './FormElementUtils';
+
 /** True when the user is keyboard-navigating; false when typing or using a mouse. Only Tab sets true; printable/typing keys clear it. */
 let hadTabNavigation = false;
 let teardown: (() => void) | null = null;
+
+function markHadTabNavigation(): void {
+    hadTabNavigation = true;
+}
 
 function setup(): void {
     if (teardown || typeof document === 'undefined') {
@@ -13,7 +19,7 @@ function setup(): void {
             return;
         }
         if (e.key === 'Tab') {
-            hadTabNavigation = true;
+            markHadTabNavigation();
             return;
         }
         // Cmd/Ctrl/Alt shortcuts preserve modality; AltGraph is excluded because it produces printable chars on international layouts.
@@ -27,7 +33,7 @@ function setup(): void {
         }
         // Typing inside an editable field is data entry, not a modality switch — preserves ring focus through form-submit Enter onto the next screen. Mouse-arrived users are already false via mousedown/pointerdown.
         const target = e.target as HTMLElement | null;
-        const isInEditable = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        const isInEditable = !!target && (isTextFieldElement(target) || target.isContentEditable);
         if (isInEditable) {
             return;
         }
@@ -63,4 +69,4 @@ function resetForTests(): void {
 }
 
 export default getHadTabNavigation;
-export {teardownHadTabNavigation, resetForTests, setup as setupHadTabNavigation};
+export {markHadTabNavigation, teardownHadTabNavigation, resetForTests, setup as setupHadTabNavigation};

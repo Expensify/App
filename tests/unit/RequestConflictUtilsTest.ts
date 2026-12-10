@@ -7,17 +7,58 @@ import {
     resolveOpenAppDuplicationConflictAction,
     resolveOpenReportDuplicationConflictAction,
     resolveReconnectDuplicationConflictAction,
+    resolveReplaceReceiptConflicts,
     resolveVacationDelegateDeletionConflicts,
 } from '@libs/actions/RequestConflictUtils';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
-import type {AnyRequest} from '@src/types/onyx/Request';
+import CONST from '@src/CONST';
+import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
 
 import type {OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 describe('RequestConflictUtils', () => {
+    describe('resolveReplaceReceiptConflicts', () => {
+        const replace = (transactionID: string, isRollback?: boolean): AnyRequest => ({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID}, isRollback});
+        const detach = (transactionID: string): AnyRequest => ({command: WRITE_COMMANDS.DETACH_RECEIPT, data: {transactionID}});
+
+        it.each<[string, AnyRequest[], ConflictActionData]>([
+            ['empty queue', [], {conflictAction: {type: 'push'}}],
+            ['another transaction', [replace('2')], {conflictAction: {type: 'push'}}],
+            [
+                'multiple replacements with dependencies',
+                [replace('1'), {command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '3'}}, replace('2'), replace('1')],
+                {conflictAction: {type: 'delete', indices: [0, 3], pushNewRequest: true}},
+            ],
+            ['same transaction detach', [replace('1'), detach('1'), replace('1')], {conflictAction: {type: 'delete', indices: [2], pushNewRequest: true}}],
+            ['another transaction detach', [replace('1'), detach('2'), replace('1')], {conflictAction: {type: 'delete', indices: [0, 2], pushNewRequest: true}}],
+            ['previously attempted replacement', [replace('1'), replace('1', true), replace('1')], {conflictAction: {type: 'delete', indices: [2], pushNewRequest: true}}],
+        ])('preserves receipt history and unrelated requests with %s', (_case, persistedRequests, expected) => {
+            // Given waiting requests that may include a receipt history boundary or another transaction
+            // When a new replacement for transaction 1 is prepared
+            const result = resolveReplaceReceiptConflicts(persistedRequests, '1');
+
+            // Then only eligible unsent uploads are removed and the new upload is appended after its dependencies
+            expect(result).toEqual(expected);
+        });
+
+        it('returns the same result without mutating requests when evaluated twice', () => {
+            // Given frozen requests, since preparation and insertion both evaluate the resolver
+            const persistedRequests = Object.freeze([Object.freeze(replace('1')), Object.freeze(replace('1'))]);
+
+            // When both phases resolve the same requests
+            const first = resolveReplaceReceiptConflicts([...persistedRequests], '1');
+            const second = resolveReplaceReceiptConflicts([...persistedRequests], '1');
+
+            // Then both phases agree without changing the queue or performing optimistic cleanup
+            expect(first).toEqual(second);
+            expect(first).toEqual({conflictAction: {type: 'delete', indices: [0, 1], pushNewRequest: true}});
+        });
+    });
+
     it.each([['OpenApp'], ['ReconnectApp']])('resolveDuplicationConflictAction when %s do not exist in the queue should push %i', (command) => {
         const persistedRequests = [{command: 'OpenReport'}, {command: 'AddComment'}, {command: 'CloseAccount'}];
         const result = resolveDuplicationConflictAction(persistedRequests, (request) => request.command === command);
@@ -61,6 +102,24 @@ describe('RequestConflictUtils', () => {
         const originalReportID = '1';
         const result = resolveCommentDeletionConflicts(persistedRequests, reportActionID, originalReportID);
         expect(result).toEqual({conflictAction: {type: 'delete', indices: [0], pushNewRequest: false}});
+    });
+
+    it('resolveCommentDeletionConflicts completes a pending Concierge turn when an unsent message is deleted offline', () => {
+        // Given a Concierge message queued offline with a pending optimistic turn.
+        const reportActionID = '2';
+        const originalReportID = '1';
+        AgentZeroOptimisticStore.addTurn(originalReportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-2',
+        });
+        const persistedRequests = [{command: WRITE_COMMANDS.ADD_COMMENT, data: {reportActionID}}];
+
+        // When the user deletes that message before the queued send reaches the server.
+        const result = resolveCommentDeletionConflicts(persistedRequests, reportActionID, originalReportID);
+
+        // Then the queued send is dropped and the local Concierge turn is cleared so thinking does not linger on reconnect.
+        expect(result).toEqual({conflictAction: {type: 'delete', indices: [0], pushNewRequest: false}});
+        expect(AgentZeroOptimisticStore.getEntry(originalReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
     });
 
     it.each([['AddComment'], ['AddAttachment'], ['AddTextAndAttachment']])(
@@ -152,7 +211,7 @@ describe('RequestConflictUtils', () => {
         const reportActionID = '2';
         const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local'}, attachmentID: '5'}}, {command: 'OpenReport'}];
         const parameters = {reportID: '1', reportActionID, reportComment: 'attachment removed'};
-        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, true);
+        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, ['5']);
         expect(result).toEqual({
             conflictAction: {
                 type: 'replace',
@@ -162,17 +221,71 @@ describe('RequestConflictUtils', () => {
         });
     });
 
+    it('resolveEditCommentWithNewAddCommentRequest should drop only the queued attachments the edit removed', () => {
+        // Given a queued message with three files and an attachment ID for each
+        const reportActionID = '2';
+        const persistedRequests = [
+            {
+                command: 'AddTextAndAttachment',
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- the API names extra files file_1, file_2, ...
+                data: {reportActionID, reportComment: 'test', file: {uri: 'blob:a'}, file_1: {uri: 'blob:b'}, file_2: {uri: 'blob:c'}, attachmentID: '5', attachmentIDs: '5,6,7'},
+            },
+        ];
+        const parameters = {reportID: '1', reportActionID, reportComment: 'b removed'};
+
+        // When the edit removes the middle file
+        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, ['6']);
+
+        // Then the request still sends the other two files, renumbered with their own IDs
+        expect(result.conflictAction).toEqual({
+            type: 'replace',
+            index: 0,
+            request: {
+                command: 'AddTextAndAttachment',
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- the API names extra files file_1, file_2, ...
+                data: {reportID: '1', reportActionID, reportComment: 'b removed', file: {uri: 'blob:a'}, file_1: {uri: 'blob:c'}, attachmentID: '5', attachmentIDs: '5,7'},
+            },
+        });
+    });
+
+    it('resolveEditCommentWithNewAddCommentRequest should move the remaining queued attachment into the first slot', () => {
+        // Given a queued message with three files
+        const reportActionID = '2';
+        const persistedRequests = [
+            {
+                command: 'AddTextAndAttachment',
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- the API names extra files file_1, file_2, ...
+                data: {reportActionID, reportComment: 'test', file: {uri: 'blob:a'}, file_1: {uri: 'blob:b'}, file_2: {uri: 'blob:c'}, attachmentID: '5', attachmentIDs: '5,6,7'},
+            },
+        ];
+        const parameters = {reportID: '1', reportActionID, reportComment: 'only b left'};
+
+        // When the edit removes the first and last files
+        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, ['5', '7']);
+
+        // Then the request sends the one file left as a single attachment
+        expect(result.conflictAction).toEqual({
+            type: 'replace',
+            index: 0,
+            request: {
+                command: 'AddTextAndAttachment',
+                data: {reportID: '1', reportActionID, reportComment: 'only b left', file: {uri: 'blob:b'}, attachmentID: '6'},
+            },
+        });
+    });
+
     it('resolveEditCommentWithNewAddCommentRequest should rename the queued attachment when the edit renamed it', () => {
         // Given a text-and-attachment request still queued, with the file picked on native as a plain object
         const reportActionID = '2';
+        const attachmentID = '5';
         const persistedRequests = [
-            {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local', name: 'data.csv'}, attachmentID: '5'}},
+            {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local', name: 'data.csv'}, attachmentID}},
             {command: 'OpenReport'},
         ];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When an edit renames the attachment before the request is sent
-        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, false, 'renamed.csv');
+        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
 
         // Then the queued request carries the edited text and the file under its new name, since the server names the attachment after the upload
         expect(result).toEqual({
@@ -181,7 +294,7 @@ describe('RequestConflictUtils', () => {
                 index: 0,
                 request: {
                     command: 'AddTextAndAttachment',
-                    data: {reportID: '1', reportActionID, reportComment: 'text edited', file: {uri: 'blob:local', name: 'renamed.csv'}, attachmentID: '5'},
+                    data: {reportID: '1', reportActionID, reportComment: 'text edited', file: {uri: 'blob:local', name: 'renamed.csv'}, attachmentID},
                 },
             },
         });
@@ -190,14 +303,15 @@ describe('RequestConflictUtils', () => {
     it('resolveEditCommentWithNewAddCommentRequest should keep the extension when the new name has none', () => {
         // Given a queued attachment the editor renames to a bare word
         const reportActionID = '2';
+        const attachmentID = '5';
         const persistedRequests = [
-            {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local', name: 'data.csv'}, attachmentID: '5'}},
+            {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local', name: 'data.csv'}, attachmentID}},
             {command: 'OpenReport'},
         ];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When the rename is applied to the queued file
-        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, false, 'report');
+        const result = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'report'});
 
         // Then the original extension travels with it, because the server names the stored file after the upload and
         // a download can only add back an extension the stored copy already has
@@ -207,7 +321,7 @@ describe('RequestConflictUtils', () => {
                 index: 0,
                 request: {
                     command: 'AddTextAndAttachment',
-                    data: {reportID: '1', reportActionID, reportComment: 'text edited', file: {uri: 'blob:local', name: 'report.csv'}, attachmentID: '5'},
+                    data: {reportID: '1', reportActionID, reportComment: 'text edited', file: {uri: 'blob:local', name: 'report.csv'}, attachmentID},
                 },
             },
         });
@@ -216,13 +330,14 @@ describe('RequestConflictUtils', () => {
     it('resolveEditCommentWithNewAddCommentRequest should rebuild a renamed File, whose name cannot be reassigned', () => {
         // Given a queued request whose attachment is a web File, where the name is read-only
         const reportActionID = '2';
+        const attachmentID = '5';
         const file = new File(['id,total\n1,2'], 'data.csv', {type: 'text/csv'});
-        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID: '5'}};
+        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}};
         const persistedRequests = [queuedRequest, {command: 'OpenReport'}];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When an edit renames the attachment before the request is sent
-        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, false, 'renamed.csv');
+        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
         const renamedFile = queuedRequest.data.file;
 
         // Then a new File under the new name replaces it and keeps the original type
@@ -234,14 +349,15 @@ describe('RequestConflictUtils', () => {
     it('resolveEditCommentWithNewAddCommentRequest should keep the native upload properties when it renames a File', () => {
         // Given a queued attachment shaped the way readFileAsync builds one for the native share flow
         const reportActionID = '2';
+        const attachmentID = '5';
         const localUri = 'file:///storage/emulated/0/Android/data/com.expensify.chat/files/Download/Receipts-Upload/data.csv';
         const file = Object.assign(new File(['id,total\n1,2'], 'data.csv', {type: 'text/csv'}), {uri: localUri, source: localUri});
-        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID: '5'}};
+        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}};
         const persistedRequests = [queuedRequest, {command: 'OpenReport'}];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When an offline edit renames it
-        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, false, 'renamed.csv');
+        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
         const renamedFile = queuedRequest.data.file;
 
         // Then the properties the native payload reads to find the file on disk survive the rename

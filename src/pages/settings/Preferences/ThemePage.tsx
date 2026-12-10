@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -10,8 +10,6 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import Navigation from '@libs/Navigation/Navigation';
-
 import {getBaseTheme, getContrastTheme, isHighContrastTheme} from '@styles/theme/utils';
 
 import {updateTheme as updateThemeUserAction} from '@userActions/User';
@@ -21,6 +19,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {ValueOf} from 'type-fest';
 
+import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
@@ -31,6 +30,7 @@ type ThemeEntry = ListItem & {
 const BASE_THEMES = [CONST.THEME.LIGHT, CONST.THEME.DARK, CONST.THEME.SYSTEM] as const;
 
 function ThemePage() {
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [preferredTheme] = useOnyx(ONYXKEYS.PREFERRED_THEME);
@@ -59,7 +59,7 @@ function ThemePage() {
     };
 
     const saveTheme = () => {
-        updateThemeUserAction(themeToStore);
+        updateThemeUserAction(themeToStore, true, session);
     };
 
     const confirmButtonOptions = {
@@ -74,10 +74,7 @@ function ThemePage() {
             enableEdgeToEdgeBottomSafeAreaPadding
             testID="ThemePage"
         >
-            <HeaderWithBackButton
-                title={translate('themePage.theme')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('themePage.theme')} />
             <Text style={[styles.mh5, styles.mv4]}>{translate('themePage.chooseThemeBelowOrSync')}</Text>
             <View style={styles.flex1}>
                 <SelectionList
@@ -98,6 +95,7 @@ function ThemePage() {
                                 <View style={[styles.flex1, styles.alignItemsEnd]}>
                                     <Switch
                                         accessibilityLabel={translate('themePage.highContrastMode')}
+                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.HIGH_CONTRAST_MODE_SWITCH}
                                         isOn={currentIsHighContrast}
                                         onToggle={onToggleHighContrast}
                                     />

@@ -2,7 +2,6 @@ import ConnectToMergeFlow from '@components/ConnectToMergeFlow';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import ScreenWrapper from '@components/ScreenWrapper';
 
-import useIsUnifiedConnectionsBetaEnabled from '@hooks/useIsUnifiedConnectionsBetaEnabled';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -51,11 +50,6 @@ type ConnectionsMergePageBaseContentProps = {
 
     /** Provider cards built by the category's `utils`. Only the connected one is shown. */
     cards: MergeProviderCardDescriptor[];
-};
-
-type ConnectionsMergePageBaseProps = ConnectionsMergePageBaseContentProps & {
-    /** Whether to block access to the page, e.g. when the category is still behind a beta. */
-    shouldBeBlocked?: boolean;
 };
 
 function ConnectionsMergePageBaseContent({policyID, category, cards}: ConnectionsMergePageBaseContentProps) {
@@ -124,9 +118,8 @@ function ConnectionsMergePageBaseContent({policyID, category, cards}: Connection
     );
 }
 
-function ConnectionsMergePageBase({policyID, category, cards, shouldBeBlocked}: ConnectionsMergePageBaseProps) {
+function ConnectionsMergePageBase({policyID, category, cards}: ConnectionsMergePageBaseContentProps) {
     const {featureName, openPage} = PAGE_CONFIG[category];
-    const isUnifiedConnectionsBetaEnabled = useIsUnifiedConnectionsBetaEnabled();
     const styles = useThemeStyles();
 
     useWorkspaceDocumentTitle(undefined, `workspace.common.${category}`);
@@ -148,7 +141,7 @@ function ConnectionsMergePageBase({policyID, category, cards, shouldBeBlocked}: 
             policyID={policyID}
             featureName={featureName}
             policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
-            shouldBeBlocked={(shouldBeBlocked ?? false) || !isUnifiedConnectionsBetaEnabled || (!isConnected && !isFetchingConnections)}
+            shouldBeBlocked={!isConnected && !isFetchingConnections}
             fullPageNotFoundViewProps={{onBackButtonPress: () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID))}}
         >
             {isFetchingConnections ? (

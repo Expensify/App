@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext';
 
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPaymentMethods} from '@libs/actions/PaymentMethods';
@@ -29,19 +30,28 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
     const [isLoading, setIsLoading] = useState(false);
     const styles = useThemeStyles();
     const {executeScenario} = useMultifactorAuthentication();
-    const {isInWallet, isLoading: isCardLoading, isCardAvailable, isWalletAvailable} = useIsCardInWallet(card);
+    const {isBetaEnabled} = usePermissions();
+    const {isInWallet, isCardAvailable, isWalletAvailable, refreshWalletStatus} = useIsCardInWallet(card);
 
     const handleOnPress = () => {
         if (isUkEuExpensifyCard(card)) {
-            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {card, cardHolderName, cardDescription});
+            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {
+                card,
+                cardHolderName,
+                cardDescription,
+                isUnifiedPushProvisioningEnabled: isBetaEnabled(CONST.BETAS.UK_GOOGLE_WALLET_UPP),
+            });
             return;
         }
         setIsLoading(true);
-        handleAddCardToWallet(card, cardHolderName, cardDescription)
+        handleAddCardToWallet(card, cardHolderName, cardDescription, {isUnifiedPushProvisioningEnabled: isBetaEnabled(CONST.BETAS.US_GOOGLE_WALLET_UPP)})
             .then((status: TokenizationStatus) => {
                 if (status === 'success') {
                     Log.info('Card added to wallet');
                     getPaymentMethods();
+
+                    // Keep the spinner until the new wallet status is known, so the Add button does not flash back in the meantime
+                    refreshWalletStatus().finally(() => setIsLoading(false));
                     if (isIOS) {
                         Navigation.navigate(ROUTES.SETTINGS_WALLET_CARD_ADDED_TO_WALLET.getRoute(String(card.cardID)));
                     }
@@ -60,7 +70,7 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
         return null;
     }
 
-    if (isLoading || isCardLoading) {
+    if (isLoading) {
         // The spinner takes the place of the button, so it needs the same outer spacing to avoid the surrounding rows shifting
         return (
             <ActivityIndicator

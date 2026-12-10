@@ -14,6 +14,7 @@ import useEnvironment from '@hooks/useEnvironment';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePolicy from '@hooks/usePolicy';
 import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -30,6 +31,7 @@ import {
     getChatRoomSubtitle,
     getDefaultWorkspaceAvatar,
     getDisplayNameForParticipant,
+    getInvoiceReceiverPolicyID,
     getParentNavigationSubtitle,
     getParticipantsAccountIDsForDisplay,
     getPolicyName,
@@ -79,7 +81,7 @@ function getLogoForWorkspace(report: OnyxEntry<Report>, policy?: OnyxEntry<Polic
         return undefined;
     }
 
-    return policy.avatarURL as ImageSourcePropType;
+    return {uri: policy.avatarURL};
 }
 
 /**
@@ -111,8 +113,8 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
+    const invoiceReceiverPolicy = usePolicy(getInvoiceReceiverPolicyID(parentReport));
     const reportForTitle = getReportForHeader(report, parentReport);
     const derivedReportNames = useDerivedReportNamesByReportIDs([report?.parentReportID, reportForTitle?.reportID]);
     const derivedParentReportName = getReportNameFromNames(derivedReportNames, report?.parentReportID);
@@ -142,8 +144,16 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
                 .join(' & ');
         } else {
             subtitle =
-                getParentNavigationSubtitle(report, policy, conciergeReportID, translate, formatPhoneNumber, derivedParentReportName, isParentReportArchived).workspaceName ??
-                getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
+                getParentNavigationSubtitle({
+                    report,
+                    policy,
+                    invoiceReceiverPolicy,
+                    translate,
+                    formatPhoneNumber,
+                    parentReportName: derivedParentReportName,
+                    isParentReportArchived,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                }).workspaceName ?? getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
         }
     } else {
         subtitle = currentUserPersonalDetails.login;
@@ -163,7 +173,13 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
     if (isReport) {
         logo = getLogoForWorkspace(report, policy);
     } else if (!LocalAvatarLogo) {
-        logo = getAvatarURL({avatarSource: currentUserPersonalDetails?.avatar, accountID: currentUserPersonalDetails?.accountID}) as ImageSourcePropType;
+        const avatarURL = getAvatarURL({avatarSource: currentUserPersonalDetails?.avatar, accountID: currentUserPersonalDetails?.accountID});
+        // A URL becomes an image source and an empty URL means no logo; an SVG component cannot be a QR logo image
+        if (typeof avatarURL === 'string') {
+            logo = avatarURL ? {uri: avatarURL} : undefined;
+        } else if (typeof avatarURL !== 'function') {
+            logo = avatarURL;
+        }
     }
 
     // Default logos (avatars) are SVG and they require some special logic to display correctly
@@ -193,7 +209,10 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
                 }}
                 shouldShowBackButton
             />
-            <ScrollView style={[themeStyles.flex1, themeStyles.pt3]}>
+            <ScrollView
+                style={[themeStyles.flex1, themeStyles.pt3]}
+                contentContainerStyle={themeStyles.pb5}
+            >
                 <View style={[themeStyles.workspaceSectionMobile, themeStyles.ph5]}>
                     <QRShareWithDownload
                         ref={qrCodeRef}
@@ -212,6 +231,7 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
                 {!shouldShowQRCodeOnly && (
                     <View style={themeStyles.mt9}>
                         <ContextMenuItem
+                            sentryLabel={CONST.SENTRY_LABEL.SHARE_CODE.COPY_BUTTON}
                             isAnonymousAction
                             text={translate('qrCodes.copy')}
                             icon={icons.Copy}
@@ -224,7 +244,10 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
                         We shouldn't introduce platform specific code in our codebase.
                         This is a temporary solution while Web is not supported for the QR code download feature */}
                         {shouldAllowDownloadQRCode && (
-                            <MenuItem.Root onPress={() => qrCodeRef.current?.download?.()}>
+                            <MenuItem.Root
+                                onPress={() => qrCodeRef.current?.download?.()}
+                                sentryLabel={CONST.SENTRY_LABEL.SHARE_CODE.DOWNLOAD_BUTTON}
+                            >
                                 <MenuItem.Row>
                                     <MenuItem.Leading>
                                         <MenuItem.Icon src={icons.Download} />
@@ -237,6 +260,7 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
                         )}
 
                         <MenuItemNavigation
+                            sentryLabel={CONST.SENTRY_LABEL.SHARE_CODE.REFERRAL_ITEM}
                             title={translate(`referralProgram.${CONST.REFERRAL_PROGRAM.CONTENT_TYPES.SHARE_CODE}.buttonText`)}
                             icon={icons.Cash}
                             onPress={() => {

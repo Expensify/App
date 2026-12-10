@@ -8,6 +8,7 @@ import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
+import useSubmitterWorkspaceChatActions from '@hooks/useSubmitterWorkspaceChatActions';
 
 import {openPersonalBankAccountSetupView, setPersonalBankAccountContinueKYCOnSuccess} from '@libs/actions/BankAccounts';
 import {completePaymentOnboarding, savePreferredPaymentMethod} from '@libs/actions/IOU/PayMoneyRequest';
@@ -21,7 +22,7 @@ import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNav
 import Navigation from '@libs/Navigation/Navigation';
 import {hasExpensifyPaymentMethod} from '@libs/PaymentUtils';
 import {getAccessiblePolicyBankAccount} from '@libs/PolicyPaymentUtils';
-import {getAllPolicyExpenseChatReportActions, getBankAccountRoute, getInvoiceReceiverPolicyID, isExpenseReport as isExpenseReportReportUtils, isIOUReport} from '@libs/ReportUtils';
+import {getBankAccountRoute, getInvoiceReceiverPolicyID, isExpenseReport as isExpenseReportReportUtils, isIOUReport} from '@libs/ReportUtils';
 import {getEligibleExistingBusinessBankAccounts, getOpenConnectedToPolicyBusinessBankAccounts} from '@libs/WorkflowUtils';
 
 import {createWorkspaceFromIOUPayment} from '@userActions/Policy/Policy';
@@ -38,7 +39,7 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
 import type {ComponentRef} from 'react';
-import type {EmitterSubscription, View} from 'react-native';
+import type {EventSubscription, View} from 'react-native';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -96,10 +97,9 @@ function KYCWall({
     const localCurrency = currentUserDetails.localCurrencyCode ?? CONST.CURRENCY.USD;
     const reportPreviewAction = useParentReportAction(iouReport);
     const reportTransactions = useReportTransactions(iouReport?.reportID);
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const anchorRef = useRef<HTMLDivElement | ComponentRef<typeof View>>(null);
-    const transferBalanceButtonRef = useRef<HTMLDivElement | ComponentRef<typeof View> | null>(null);
+    const submitterWorkspaceChatActions = useSubmitterWorkspaceChatActions(isIOUReport(iouReport) ? ownerAccountID : undefined);
+    const anchorRef = useRef<ComponentRef<typeof View>>(null);
+    const transferBalanceButtonRef = useRef<unknown>(null);
 
     const [shouldShowAddPaymentMenu, setShouldShowAddPaymentMenu] = useState(false);
     // Holds the fallback route while the add-payment menu is open. When the user picks "Personal bank account" from the menu,
@@ -144,7 +144,7 @@ function KYCWall({
         if (!transferBalanceButtonRef.current) {
             return;
         }
-        const buttonPosition = getClickedTargetLocation(transferBalanceButtonRef.current as HTMLDivElement);
+        const buttonPosition = getClickedTargetLocation(transferBalanceButtonRef.current);
         const position = getAnchorPosition(buttonPosition);
 
         setPositionAddPaymentMenu(position);
@@ -168,14 +168,13 @@ function KYCWall({
             } else if (paymentMethod === CONST.PAYMENT_METHODS.DEBIT_CARD) {
                 Navigation.navigate(addDebitCardRoute ?? ROUTES.INBOX);
             } else if (paymentMethod === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT || policy) {
-                const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
                 if (iouReport && isIOUReport(iouReport)) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`];
                     if (adminPolicy) {
                         const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
                             iouReport,
                             adminPolicy,
-                            filteredReportActions,
+                            submitterWorkspaceChatActions,
                             reportPreviewAction,
                             currentUserAccountID,
                             employeeLogin,
@@ -221,7 +220,7 @@ function KYCWall({
                             currentUserLocalCurrency: localCurrency,
                             lastWorkspaceNumber,
                             localeTranslate: translate,
-                            reportActionsList: filteredReportActions,
+                            reportActionsList: submitterWorkspaceChatActions,
                             doesEmployeePersonalDetailExist: doesSubmitterPersonalDetailExist ?? false,
                             getCurrencyDecimals,
                             reportTransactions,
@@ -332,8 +331,7 @@ function KYCWall({
             introSelected,
             translate,
             reportTransactions,
-            allReports,
-            allReportActions,
+            submitterWorkspaceChatActions,
             lastPaymentMethod,
             isSelfTourViewed,
             conciergeChat,
@@ -368,7 +366,7 @@ function KYCWall({
             }
 
             // Use event target as fallback if anchorRef is null for safety
-            const targetElement = anchorRef.current ?? (event?.currentTarget as HTMLDivElement);
+            const targetElement = anchorRef.current ?? event?.currentTarget;
 
             transferBalanceButtonRef.current = targetElement;
 
@@ -408,7 +406,7 @@ function KYCWall({
                     return;
                 }
 
-                const clickedElementLocation = getClickedTargetLocation(targetElement as HTMLDivElement);
+                const clickedElementLocation = getClickedTargetLocation(targetElement);
                 const position = getAnchorPosition(clickedElementLocation);
 
                 setPositionAddPaymentMenu(position);
@@ -466,7 +464,7 @@ function KYCWall({
     );
 
     useEffect(() => {
-        let dimensionsSubscription: EmitterSubscription | null = null;
+        let dimensionsSubscription: EventSubscription | null = null;
 
         if (shouldListenForResize) {
             dimensionsSubscription = Dimensions.addEventListener('change', setMenuPosition);

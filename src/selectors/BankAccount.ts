@@ -1,17 +1,14 @@
-import type {BankAccountList} from '@src/types/onyx/BankAccount';
+import type {BankAccountList} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-/**
- * Maps each bank account ID to its `accountData.state`.
- */
-const bankAccountStatesSelector = (bankAccountList: OnyxEntry<BankAccountList>): Record<string, string | undefined> => {
-    const states: Record<string, string | undefined> = {};
-    for (const [bankAccountID, bankAccount] of Object.entries(bankAccountList ?? {})) {
-        states[bankAccountID] = bankAccount?.accountData?.state;
-    }
-    return states;
-};
+const bankAccountByIDSelector = (bankAccountID: string | number | undefined) => (bankAccountList: OnyxEntry<BankAccountList>) =>
+    bankAccountID ? bankAccountList?.[bankAccountID] : undefined;
 
-// eslint-disable-next-line import/prefer-default-export
-export {bankAccountStatesSelector};
+/**
+ * Returns a selector that picks the methodID of the bank account connected to the given workspace.
+ */
+const connectedBankAccountIDSelector = (policyID: string | undefined) => (bankAccountList: OnyxEntry<BankAccountList>) =>
+    Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.accountData?.additionalData?.policyID === policyID)?.methodID;
+
+export {bankAccountByIDSelector, connectedBankAccountIDSelector};

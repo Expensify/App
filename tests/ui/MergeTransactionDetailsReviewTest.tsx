@@ -231,6 +231,7 @@ describe('Merging identical distance expenses without conflicts', () => {
                 MERGE_TRANSACTION_ID,
                 [firstExpense, secondExpense],
                 (a: string, b: string) => a.localeCompare(b),
+                TestHelper.translateLocal,
                 () => 2,
                 [report],
                 false,
@@ -292,6 +293,38 @@ describe('Merging identical distance expenses without conflicts', () => {
 
         // And the confirmation page renders the whole distance, with no distance deducted from it
         await renderConfirmationPage();
+        expect(screen.getByLabelText(/^Distance, 10\.20 (mi|miles)$/)).toBeOnTheScreen();
+    });
+
+    it("explains that the merge can't be sent when the expense being merged away was deleted", async () => {
+        // Given the confirm page of a merge started by selecting both expenses
+        const mergeTransaction = await setUpAndMerge(CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL);
+        await renderConfirmationPage();
+
+        // When the expense being merged away is deleted on another device
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${mergeTransaction?.sourceTransactionID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the details stay on screen with the reason, because the merge can't be sent
+        expect(screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.sourceExpenseDeleted'))).toBeOnTheScreen();
+        expect(screen.getByLabelText(/^Distance, 10\.20 (mi|miles)$/)).toBeOnTheScreen();
+    });
+
+    it("explains that the merge can't be sent when the expense being kept was deleted", async () => {
+        // Given the confirm page of a merge started by selecting both expenses
+        const mergeTransaction = await setUpAndMerge(CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL);
+        await renderConfirmationPage();
+
+        // When the expense being kept is deleted on another device
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${mergeTransaction?.targetTransactionID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the details stay on screen with the reason, because the merge can't be sent
+        expect(screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.sourceExpenseDeleted'))).toBeOnTheScreen();
         expect(screen.getByLabelText(/^Distance, 10\.20 (mi|miles)$/)).toBeOnTheScreen();
     });
 });

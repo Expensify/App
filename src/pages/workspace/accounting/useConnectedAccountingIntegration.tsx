@@ -8,7 +8,6 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useEnvironment from '@hooks/useEnvironment';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useHasReusablePoliciesConnectedTo from '@hooks/useHasReusablePoliciesConnectedTo';
-import useIsUnifiedConnectionsBetaEnabled from '@hooks/useIsUnifiedConnectionsBetaEnabled';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -34,7 +33,7 @@ import {
     hasAccountingConnections,
     hasSupportedOnlyOnOldDotIntegration,
     settingsPendingAction,
-    shouldShowQBOReimbursableExportDestinationAccountError,
+    shouldShowReimbursableExportDestinationAccountError,
     shouldShowSyncError,
 } from '@libs/PolicyUtils';
 
@@ -48,31 +47,35 @@ import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect} from 'react';
 
-import type {MenuItemData} from './types';
+import type {AccountingConfigurationRow, AccountingEntityRow} from './types';
 
 import {useAccountingActions, useAccountingState} from './AccountingContext';
 import {getCertiniaSelectedCompanyID, isCertiniaFFAConnection} from './certinia/utils';
-import {getAccountingIntegrationData, getAccountingIntegrationDisplayName, getSynchronizationErrorMessage, isIntuitEnterpriseSuiteConnection} from './utils';
+import {getNetSuiteOAuthMigrationSeverity, hasNetSuiteOAuthConnection, shouldShowNetSuiteOAuthMigrationOption} from './netsuite/utils';
+import {
+    getAccountingIntegrationData,
+    getAccountingIntegrationDisplayName,
+    getAvailableAccountingIntegrations,
+    getSynchronizationErrorMessage,
+    isIntuitEnterpriseSuiteConnectionOrSync,
+} from './utils';
 
 type UseConnectedAccountingIntegrationOptions = {
-    /** Style applied to the settings rows, which the Accounting page lays out as cards */
-    menuItemWrapperStyle?: StyleProp<ViewStyle>;
-
     /** Runs once the user confirms disconnecting and takes over calling `disconnect`, so the panel can close before the connection is removed */
     onDisconnectConfirmed?: (disconnect: () => void) => void;
 };
 
 /**
- * Everything the Accounting page and the Connections accounting panel derive for the workspace's connected accounting
- * integration: its status, the overflow menu, and the settings rows.
+ * Everything the Connections accounting panel derives for the workspace's connected accounting integration: its status,
+ * the overflow menu, and the settings rows.
  */
-function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemWrapperStyle, onDisconnectConfirmed}: UseConnectedAccountingIntegrationOptions = {}) {
+function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconnectConfirmed}: UseConnectedAccountingIntegrationOptions = {}) {
     const policyID = policy?.id;
     const hasReusablePoliciesConnectedToSageIntacct = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, policyID);
     const hasReusablePoliciesConnectedToQBD = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.QBD, policyID);
@@ -86,13 +89,12 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
     const {environment} = useEnvironment();
     const {isOffline} = useNetwork();
     const {isBetaEnabled} = usePermissions();
-    const isUnifiedConnectionsBetaEnabled = useIsUnifiedConnectionsBetaEnabled();
     const {showConfirmModal} = useConfirmModal();
     const {activeIntegration} = useAccountingState();
     const {startIntegrationFlow} = useAccountingActions();
     const workspaceAccountID = useWorkspaceAccountID(policyID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'CircularArrowBackwards', 'ExpensifyCard', 'Gear', 'Key', 'NewWindow', 'Pencil', 'Send', 'Sync', 'Trashcan']);
+    const icons = useMemoizedLazyExpensifyIcons(['CircularArrowBackwards', 'ExpensifyCard', 'Gear', 'Key', 'NewWindow', 'Pencil', 'Send', 'Sync', 'Trashcan']);
     const accountingIcons = useMemoizedLazyExpensifyIcons([
         'IntacctSquare',
         'IntuitSquare',
@@ -104,8 +106,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
         'RilletSquare',
         'DualEntrySquare',
         'CampfireSquare',
+        'DigitsSquare',
         'BusinessCentralSquare',
         'ZohoBooksSquare',
+        'OdooSquare',
+        'CountSquare',
     ]);
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardLists] = useCardsLists();
@@ -133,26 +138,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
 
     const isSyncInProgress = isConnectionInProgress(connectionSyncProgress, policy);
     const connectionSyncStage = connectionSyncProgress?.stageInProgress;
-    const canUseBusinessCentralIntegration = isBetaEnabled(CONST.BETAS.BUSINESS_CENTRAL) || !!policy?.connections?.businessCentral;
-    const canUseZohoBooksIntegration = isBetaEnabled(CONST.BETAS.ZOHO_BOOKS) || !!policy?.connections?.zohoBooks;
-    const canUseDigitsIntegration = isBetaEnabled(CONST.BETAS.DIGITS) || !!policy?.connections?.digits;
-    const accountingIntegrations = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => {
-        if (name === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
-            return canUseBusinessCentralIntegration;
-        }
-        if (name === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS) {
-            return canUseZohoBooksIntegration;
-        }
-        if (name === CONST.POLICY.CONNECTIONS.NAME.DIGITS) {
-            return canUseDigitsIntegration;
-        }
-        return true;
-    });
+    const accountingIntegrations = getAvailableAccountingIntegrations(policy, isBetaEnabled);
     const syncingAccountingIntegration = accountingIntegrations.find((integration) => integration === connectionSyncProgress?.connectionName);
     const connectedIntegration = getConnectedIntegration(policy, accountingIntegrations) ?? syncingAccountingIntegration;
-    const isIntuitEnterpriseSuiteSyncInProgress = isSyncInProgress && activeIntegration?.name === CONST.POLICY.CONNECTIONS.NAME.QBO && activeIntegration.isIntuitEnterpriseSuite === true;
     const isConnectedToIntuitEnterpriseSuite =
-        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && (isIntuitEnterpriseSuiteConnection(policy) || isIntuitEnterpriseSuiteSyncInProgress);
+        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, activeIntegration);
     const connectedIntegrationDisplayName = connectedIntegration ? getAccountingIntegrationDisplayName(policy, connectedIntegration, translate) : undefined;
     const hasAccountingConnection = hasAccountingConnections(policy);
     const synchronizationError = connectedIntegration && getSynchronizationErrorMessage(policy, connectedIntegration, isSyncInProgress, translate, styles);
@@ -164,7 +154,9 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
         connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && !synchronizationError && !isSyncInProgress ? getQBORefreshTokenExpiryStatus(policy) : undefined;
     const isQBOTokenExpiringSoon = !!qboTokenExpiryStatus;
     const qboTokenExpiryDate = isQBOTokenExpiringSoon ? getQBORefreshTokenExpiryDate(policy) : undefined;
-    const shouldShowEnterCredentials = !!connectedIntegration && (hasAuthError || isSageIntacct || isQBOTokenExpiringSoon);
+    const isNetSuiteOAuthConnection = connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.NETSUITE && hasNetSuiteOAuthConnection(policy);
+    // During the NetSuite OAuth rollout, an admin can use this menu item to move an OAuth connection back to token-based authentication (TBA).
+    const shouldShowEnterCredentials = !!connectedIntegration && (hasAuthError || isSageIntacct || isNetSuiteOAuthConnection || isQBOTokenExpiringSoon);
 
     // Get the last successful date of the integration. Then, if `connectionSyncProgress` is the same integration displayed and the state is 'jobDone', get the more recent update time of the two.
     const successfulDate = getIntegrationLastSuccessfulDate(
@@ -182,12 +174,20 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
     const shouldShowSynchronizationError = !!synchronizationError;
     const shouldShowReinstallConnectorMenuItem = shouldShowSynchronizationError && connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBD;
     const shouldShowCardReconciliationOption = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
-    const shouldShowReconnect = hasAuthError && connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA;
+    const shouldShowReconnect =
+        hasAuthError &&
+        (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.ODOO ||
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.COUNT ||
+            isNetSuiteOAuthConnection);
     let credentialsMenuTextKey: Parameters<typeof translate>[0] = 'workspace.accounting.enterCredentials';
+    let credentialsMenuSentryLabel: SentryLabel = CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_ENTER_CREDENTIALS;
     if (shouldShowReconnect || isQBOTokenExpiringSoon) {
         credentialsMenuTextKey = 'workspace.accounting.reconnect';
-    } else if (isSageIntacct && !hasAuthError) {
+        credentialsMenuSentryLabel = CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_RECONNECT;
+    } else if ((isSageIntacct || isNetSuiteOAuthConnection) && !hasAuthError) {
         credentialsMenuTextKey = 'workspace.accounting.updateCredentials';
+        credentialsMenuSentryLabel = CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_UPDATE_CREDENTIALS;
     }
 
     const overflowMenu: ThreeDotsMenuProps['menuItems'] = [
@@ -196,6 +196,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                   {
                       icon: icons.CircularArrowBackwards,
                       text: translate('workspace.accounting.reinstall'),
+                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_REINSTALL,
                       onSelected: () => startIntegrationFlow({name: CONST.POLICY.CONNECTIONS.NAME.QBD}),
                       shouldCallAfterModalHide: true,
                       disabled: isOffline,
@@ -208,6 +209,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                   {
                       icon: icons.Key,
                       text: translate(credentialsMenuTextKey),
+                      sentryLabel: credentialsMenuSentryLabel,
                       onSelected: () => {
                           if (isSageIntacct && policyID) {
                               Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_ENTER_CREDENTIALS.getRoute(policyID));
@@ -226,6 +228,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                   {
                       icon: icons.Sync,
                       text: translate('workspace.accounting.syncNow'),
+                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_SYNC_NOW,
                       onSelected: () => syncConnection(policy, connectedIntegration, connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBD),
                       disabled: isOffline,
                   },
@@ -234,6 +237,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
         {
             icon: icons.Trashcan,
             text: translate('workspace.accounting.disconnect'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_DISCONNECT,
             onSelected: () => {
                 showConfirmModal({
                     title: translate('workspace.accounting.disconnectTitle', connectedIntegrationDisplayName),
@@ -264,15 +268,17 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
         openPolicyExpensifyCardsPage(policyID, workspaceAccountID);
     }, [policyID, policy?.areExpensifyCardsEnabled, workspaceAccountID]);
 
-    const getIntegrationSpecificMenuItems = () => {
+    const getEntityRow = (): AccountingEntityRow | undefined => {
         const sageIntacctEntityList = policy?.connections?.intacct?.data?.entities ?? [];
         const netSuiteSubsidiaryList = policy?.connections?.netsuite?.options?.data?.subsidiaryList ?? [];
         const rilletSubsidiaryList = policy?.connections?.rillet?.data?.subsidiaries;
         const dualEntryCompanyList = policy?.connections?.dualEntry?.data?.companies;
         const campfireSubsidiaryList = policy?.connections?.campfire?.data?.subsidiaries;
+        const odooSubsidiaryList = policy?.connections?.odoo?.data?.subsidiaries;
         const businessCentralCompanyList = policy?.connections?.businessCentral?.data?.companies;
         const zohoBooksOrganizationList = policy?.connections?.zohoBooks?.data?.organizations;
         const currentZohoBooksOrganization = zohoBooksOrganizationList?.find((organization) => organization.id === policy?.connections?.zohoBooks?.config?.subsidiaryID);
+        const digitsCompanyName = policy?.connections?.digits?.data?.company?.name;
         const certiniaConfig = policy?.connections?.financialforce?.config;
         const certiniaCompanies = policy?.connections?.financialforce?.data?.companies ?? [];
         const certiniaCompanyID = getCertiniaSelectedCompanyID(certiniaConfig);
@@ -281,16 +287,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
         switch (connectedIntegration) {
             case CONST.POLICY.CONNECTIONS.NAME.XERO:
                 return !policy?.connections?.xero?.data?.tenants
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.xero.organization'),
-                          iconRight: icons.ArrowRight,
-                          title: getCurrentXeroOrganizationName(policy),
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting && tenants.length > 1,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.XERO,
+                          title: getCurrentXeroOrganizationName(policy) ?? '',
                           onPress:
                               canWriteAccounting && tenants.length > 1
                                   ? () => {
@@ -304,16 +305,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                       };
             case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
                 return !policy?.connections?.netsuite?.options?.config?.subsidiary
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.netsuite.subsidiary'),
-                          iconRight: icons.ArrowRight,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.NETSUITE,
                           title: policy?.connections?.netsuite?.options?.config?.subsidiary ?? '',
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting && netSuiteSubsidiaryList?.length > 1,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
                           pendingAction: policy?.connections?.netsuite?.options?.config?.pendingFields?.subsidiary,
                           brickRoadIndicator: policy?.connections?.netsuite?.options?.config?.errorFields?.subsidiary ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress:
@@ -325,32 +321,22 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                       };
             case CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT:
                 return !sageIntacctEntityList.length
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.intacct.entity'),
-                          iconRight: icons.ArrowRight,
-                          title: getCurrentSageIntacctEntityName(policy, translate('workspace.common.topLevel')),
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.SAGE_INTACCT,
+                          title: getCurrentSageIntacctEntityName(policy, translate('workspace.common.topLevel')) ?? '',
                           pendingAction: policy?.connections?.intacct?.config?.pendingFields?.entity,
                           brickRoadIndicator: policy?.connections?.intacct?.config?.errorFields?.entity ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress: canWriteAccounting ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_ENTITY.getRoute(policyID)) : undefined,
                       };
             case CONST.POLICY.CONNECTIONS.NAME.QBO:
                 return !policy?.connections?.quickbooksOnline?.config?.companyName
-                    ? {}
+                    ? undefined
                     : {
                           description: translate(isConnectedToIntuitEnterpriseSuite ? 'workspace.qbo.entity' : 'workspace.qbo.connectedTo'),
-                          iconRight: isConnectedToIntuitEnterpriseSuite ? icons.ArrowRight : undefined,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.QBO,
                           title: policy?.connections?.quickbooksOnline?.config?.companyName,
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: isConnectedToIntuitEnterpriseSuite && canWriteAccounting,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: isConnectedToIntuitEnterpriseSuite && canWriteAccounting,
                           pendingAction: policy?.connections?.quickbooksOnline?.config?.pendingFields?.realmId,
                           brickRoadIndicator: policy?.connections?.quickbooksOnline?.config?.errorFields?.realmId ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress:
@@ -360,32 +346,22 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                       };
             case CONST.POLICY.CONNECTIONS.NAME.CERTINIA:
                 return !isCertiniaFFAConnection(certiniaConfig)
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.certinia.company'),
-                          iconRight: icons.ArrowRight,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.CERTINIA,
                           title: selectedCertiniaCompany?.name ?? certiniaCompanyID ?? translate('common.none'),
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
                           pendingAction: settingsPendingAction([certiniaCompanyField], certiniaConfig?.pendingFields),
                           brickRoadIndicator: areSettingsInErrorFields([certiniaCompanyField], certiniaConfig?.errorFields) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress: canWriteAccounting ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_CERTINIA_COMPANY_SELECTOR.getRoute(policyID)) : undefined,
                       };
             case CONST.POLICY.CONNECTIONS.NAME.RILLET:
                 return !rilletSubsidiaryList?.length
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.rillet.entity'),
-                          iconRight: icons.ArrowRight,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.RILLET,
                           title: rilletSubsidiaryList?.find((subsidiary) => subsidiary.id === policy?.connections?.rillet?.config?.subsidiaryID)?.tradeName ?? '',
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting && rilletSubsidiaryList && rilletSubsidiaryList.length > 1,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
                           pendingAction: policy?.connections?.rillet?.config.pendingFields?.subsidiaryID,
                           brickRoadIndicator: policy?.connections?.rillet?.config.errorFields?.subsidiaryID ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress:
@@ -395,16 +371,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                       };
             case CONST.POLICY.CONNECTIONS.NAME.DUALENTRY:
                 return !dualEntryCompanyList?.length
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.dualEntry.company'),
-                          iconRight: icons.ArrowRight,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.DUAL_ENTRY,
                           title: dualEntryCompanyList?.find((company) => company.id === policy?.connections?.dualEntry?.config?.subsidiaryID)?.name ?? '',
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting && dualEntryCompanyList && dualEntryCompanyList.length > 1,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
                           pendingAction: policy?.connections?.dualEntry?.config.pendingFields?.subsidiaryID,
                           brickRoadIndicator: policy?.connections?.dualEntry?.config.errorFields?.subsidiaryID ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress:
@@ -414,16 +385,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                       };
             case CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE:
                 return !campfireSubsidiaryList?.length
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.campfire.entity'),
-                          iconRight: icons.ArrowRight,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.CAMPFIRE,
                           title: campfireSubsidiaryList?.find((subsidiary) => subsidiary.id === policy?.connections?.campfire?.config?.subsidiaryID)?.name ?? '',
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting && campfireSubsidiaryList && campfireSubsidiaryList.length > 1,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
                           pendingAction: policy?.connections?.campfire?.config.pendingFields?.subsidiaryID,
                           brickRoadIndicator: policy?.connections?.campfire?.config.errorFields?.subsidiaryID ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress:
@@ -431,18 +397,28 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                                   ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_CAMPFIRE_SUBSIDIARY_SELECTOR.getRoute(policyID))
                                   : undefined,
                       };
+            case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                // With one company there is nothing to choose, so the row only names it and the picker opens with two or more
+                return !odooSubsidiaryList?.length
+                    ? undefined
+                    : {
+                          description: translate('workspace.odoo.company'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.ODOO,
+                          title: odooSubsidiaryList.find((subsidiary) => subsidiary.id === policy?.connections?.odoo?.config?.subsidiaryID)?.name ?? '',
+                          pendingAction: policy?.connections?.odoo?.config?.pendingFields?.subsidiaryID,
+                          brickRoadIndicator: policy?.connections?.odoo?.config?.errorFields?.subsidiaryID ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
+                          onPress:
+                              policyID && canWriteAccounting && odooSubsidiaryList.length > 1
+                                  ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_SUBSIDIARY_SELECTOR.getRoute(policyID))
+                                  : undefined,
+                      };
             case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                 return !businessCentralCompanyList?.length
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.businessCentral.subsidiary'),
-                          iconRight: icons.ArrowRight,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.BUSINESS_CENTRAL,
                           title: businessCentralCompanyList.find((company) => company.id === policy?.connections?.businessCentral?.config?.companyID)?.displayName ?? '',
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting && businessCentralCompanyList.length > 1,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting,
                           pendingAction: policy?.connections?.businessCentral?.config.pendingFields?.companyID,
                           brickRoadIndicator: policy?.connections?.businessCentral?.config.errorFields?.companyID ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
                           onPress:
@@ -452,18 +428,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                       };
             case CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS:
                 return !zohoBooksOrganizationList?.length
-                    ? {}
+                    ? undefined
                     : {
                           description: translate('workspace.zohoBooks.organization'),
-                          iconRight: icons.ArrowRight,
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.ZOHO_BOOKS,
                           title: currentZohoBooksOrganization?.name ?? '',
-                          wrapperStyle: menuItemWrapperStyle,
-                          titleStyle: styles.fontWeightNormal,
-                          shouldShowRightIcon: canWriteAccounting && zohoBooksOrganizationList.length > 1,
-                          shouldShowDescriptionOnTop: true,
-                          interactive: canWriteAccounting && zohoBooksOrganizationList.length > 1,
-                          // Multi-location organizations are not supported yet, so explain why the connection doesn't work.
-                          errorText: currentZohoBooksOrganization?.isMultiLocation ? translate('workspace.zohoBooks.multiLocationNotSupported') : undefined,
                           pendingAction: policy?.connections?.zohoBooks?.config?.pendingFields?.subsidiaryID,
                           brickRoadIndicator:
                               !!policy?.connections?.zohoBooks?.config?.errorFields?.subsidiaryID || !!currentZohoBooksOrganization?.isMultiLocation
@@ -474,12 +443,22 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                                   ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_ORGANIZATION_SELECTOR.getRoute(policyID))
                                   : undefined,
                       };
+            case CONST.POLICY.CONNECTIONS.NAME.DIGITS:
+                // A Digits sign-in covers exactly one company, so there is nothing to pick here. Another company needs a new sign-in.
+                return !digitsCompanyName
+                    ? undefined
+                    : {
+                          description: translate('workspace.digits.entity'),
+                          title: digitsCompanyName,
+                      };
 
             default:
                 return undefined;
         }
     };
-    const integrationSpecificMenuItems = getIntegrationSpecificMenuItems();
+    const integrationEntityRow = getEntityRow();
+    // Zoho Books' organization row was built to stay through every failed sync, so the authentication rule below leaves it unchanged.
+    const shouldKeepEntityRowOnAuthError = connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS;
 
     const getConnectionDetails = () => {
         if (!connectedIntegration || !policyID) {
@@ -493,7 +472,6 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
             cardFeeds,
             cardList: cardLists,
             isIntuitEnterpriseSuiteOverride: isConnectedToIntuitEnterpriseSuite,
-            isUnifiedConnectionsBetaEnabled,
         });
         let connectionMessage;
         if (isSyncInProgress && connectionSyncStage) {
@@ -504,76 +482,77 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // Zoho Books import, export, and advanced screens are added in a later release, so hide their entry points until then.
-        const shouldShowConfigurationOptions = canWriteAccounting && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS;
-        const configurationOptions = shouldShowConfigurationOptions
-            ? [
-                  {
-                      icon: icons.Pencil,
-                      iconRight: icons.ArrowRight,
-                      shouldShowRightIcon: true,
-                      title: translate('workspace.accounting.import'),
-                      wrapperStyle: menuItemWrapperStyle,
-                      onPress: integrationData?.onImportPagePress,
-                      brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedImportSettings, integrationData?.errorFields)
-                          ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                          : undefined,
-                      pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
-                  },
-                  {
-                      icon: icons.Send,
-                      iconRight: icons.ArrowRight,
-                      shouldShowRightIcon: true,
-                      title: translate('workspace.accounting.export'),
-                      wrapperStyle: menuItemWrapperStyle,
-                      onPress: integrationData?.onExportPagePress,
-                      brickRoadIndicator:
-                          areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                          shouldShowQBOReimbursableExportDestinationAccountError(policy) ||
-                          integrationData?.externalSubscribedExportSettingsHasErrorFields
+        // The Odoo and COUNT Advanced pages and the COUNT Export page are added in later releases, so their rows stay hidden until then.
+        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        const shouldShowExportOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        const configurationRows: AccountingConfigurationRow[] =
+            canWriteAccounting && hasAccountingConnection && isConnectionVerified
+                ? [
+                      {
+                          icon: icons.Pencil,
+                          title: translate('workspace.accounting.import'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.IMPORT,
+                          onPress: integrationData?.onImportPagePress,
+                          brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedImportSettings, integrationData?.errorFields)
                               ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
                               : undefined,
-                      pendingAction:
-                          settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ?? integrationData?.externalSubscribedExportSettingsPendingAction,
-                  },
-                  ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
-                      ? [
-                            {
-                                icon: icons.ExpensifyCard,
-                                iconRight: icons.ArrowRight,
-                                shouldShowRightIcon: true,
-                                title: translate('workspace.accounting.cardReconciliation'),
-                                wrapperStyle: menuItemWrapperStyle,
-                                onPress: integrationData?.onCardReconciliationPagePress,
-                            },
-                        ]
-                      : []),
-                  {
-                      icon: icons.Gear,
-                      iconRight: icons.ArrowRight,
-                      shouldShowRightIcon: true,
-                      title: translate('workspace.accounting.advanced'),
-                      wrapperStyle: menuItemWrapperStyle,
-                      onPress: integrationData?.onAdvancedPagePress,
-                      brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
-                          ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                          : undefined,
-                      pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
-                  },
-              ]
-            : [];
+                          pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
+                      },
+                      ...(shouldShowExportOptions
+                          ? [
+                                {
+                                    icon: icons.Send,
+                                    title: translate('workspace.accounting.export'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                                    onPress: integrationData?.onExportPagePress,
+                                    brickRoadIndicator:
+                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
+                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                            : undefined,
+                                    pendingAction:
+                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                                        integrationData?.externalSubscribedExportSettingsPendingAction,
+                                },
+                            ]
+                          : []),
+                      ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
+                          ? [
+                                {
+                                    icon: icons.ExpensifyCard,
+                                    title: translate('workspace.accounting.cardReconciliation'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.CARD_RECONCILIATION,
+                                    onPress: integrationData?.onCardReconciliationPagePress,
+                                },
+                            ]
+                          : []),
+                      ...(shouldShowAdvancedOptions
+                          ? [
+                                {
+                                    icon: icons.Gear,
+                                    title: translate('workspace.accounting.advanced'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
+                                    onPress: integrationData?.onAdvancedPagePress,
+                                    brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
+                                        ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                        : undefined,
+                                    pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
+                                },
+                            ]
+                          : []),
+                  ]
+                : [];
 
-        const settingsMenuItems: MenuItemData[] = [
-            ...(isEmptyObject(integrationSpecificMenuItems) || shouldShowSynchronizationError || !hasAccountingConnection ? [] : [integrationSpecificMenuItems]),
-            ...(!hasAccountingConnection || !isConnectionVerified ? [] : configurationOptions),
-        ];
-        return {icon: integrationData?.icon, title: integrationData?.title, connectionMessage, settingsMenuItems};
+        // The selected subsidiary or entity can be what breaks a sync, so only an authentication error hides its row.
+        const entityRow = hasAccountingConnection && (!hasAuthError || shouldKeepEntityRowOnAuthError) ? integrationEntityRow : undefined;
+        return {icon: integrationData?.icon, title: integrationData?.title, connectionMessage, entityRow, configurationRows};
     };
     const connectionDetails = getConnectionDetails();
 
     let qboTokenExpiryHint;
     if (qboTokenExpiryDate && canWriteAccounting) {
-        const formattedExpiryDate = DateUtils.formatWithUTCTimeZone(qboTokenExpiryDate.toISOString(), CONST.DATE.MONTH_DAY_YEAR_FORMAT, dateFnsLocale);
+        const formattedExpiryDate = DateUtils.formatToLongDateInUTC(qboTokenExpiryDate.toISOString(), dateFnsLocale);
         qboTokenExpiryHint = (
             <>
                 {translate(
@@ -582,8 +561,31 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
                         : 'workspace.accounting.qboConnectionExpiring',
                     {date: formattedExpiryDate},
                 )}{' '}
-                <TextLink onPress={() => startIntegrationFlow({name: CONST.POLICY.CONNECTIONS.NAME.QBO, isIntuitEnterpriseSuite: isConnectedToIntuitEnterpriseSuite})}>
+                <TextLink
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.QBO_RECONNECT_LINK}
+                    onPress={() => startIntegrationFlow({name: CONST.POLICY.CONNECTIONS.NAME.QBO, isIntuitEnterpriseSuite: isConnectedToIntuitEnterpriseSuite})}
+                >
                     {translate('workspace.accounting.reconnect')}
+                </TextLink>
+            </>
+        );
+    }
+
+    let netSuiteOAuthMigrationHint;
+    const netSuiteAccountID = policy?.connections?.netsuite?.accountID;
+    if (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.NETSUITE && shouldShowNetSuiteOAuthMigrationOption(policy) && canWriteAccounting && netSuiteAccountID) {
+        const severity = getNetSuiteOAuthMigrationSeverity();
+        netSuiteOAuthMigrationHint = (
+            <>
+                {translate(severity === 'danger' ? 'workspace.accounting.netSuiteOAuthMigrationRequiredUrgent' : 'workspace.accounting.netSuiteOAuthMigrationRequired')}{' '}
+                <TextLink
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.NETSUITE_OAUTH_UPGRADE_LINK}
+                    style={styles.label}
+                    onPress={() =>
+                        Navigation.navigate(ROUTES.POLICY_ACCOUNTING_NETSUITE_TOKEN_INPUT.getRoute(policyID, CONST.NETSUITE_CONFIG.TOKEN_INPUT.PAGE_NAME.INSTALL, undefined, true))
+                    }
+                >
+                    {translate('workspace.accounting.netSuiteOAuthUpgradeNow')}
                 </TextLink>
             </>
         );
@@ -606,6 +608,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {menuItemW
         overflowMenu,
         connectionDetails,
         qboTokenExpiryHint,
+        netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
         getAvailableIntegrationData,
     };

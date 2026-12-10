@@ -10,6 +10,7 @@ import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import type BankInfoSubStepProps from '@pages/ReimbursementAccount/NonUSD/BankInfo/types';
 import {getBankInfoStepValues} from '@pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getInputKeysForBankInfoStep from '@pages/ReimbursementAccount/NonUSD/utils/getInputKeysForBankInfoStep';
+import putBankAddressBeforeBankCity from '@pages/ReimbursementAccount/NonUSD/utils/putBankAddressBeforeBankCity';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -19,6 +20,8 @@ import {SafeString} from 'expensify-common';
 import React from 'react';
 
 const {ACCOUNT_HOLDER_COUNTRY} = INPUT_IDS.ADDITIONAL_DATA.CORPAY;
+// The country code comes from form data, so read the names as a map where the code can be missing.
+const countryNames: Partial<Record<string, string>> = CONST.ALL_COUNTRIES;
 function Confirmation({onNext, onMove, isEditing, corpayFields}: BankInfoSubStepProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -26,14 +29,14 @@ function Confirmation({onNext, onMove, isEditing, corpayFields}: BankInfoSubStep
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
     const inputKeys = getInputKeysForBankInfoStep(corpayFields);
-    const formFields = corpayFields?.formFields;
+    const formFields = corpayFields?.formFields ? putBankAddressBeforeBankCity(corpayFields.formFields) : undefined;
     const values = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
 
     const summaryItems = (formFields ?? []).map((field) => {
-        let title = SafeString(values[field.id as keyof typeof values]);
+        let title: string | undefined = SafeString(values[inputKeys[field.id]]);
 
         if (field.id === ACCOUNT_HOLDER_COUNTRY) {
-            title = CONST.ALL_COUNTRIES[title as keyof typeof CONST.ALL_COUNTRIES];
+            title = countryNames[title];
         }
 
         return {

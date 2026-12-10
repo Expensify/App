@@ -1,6 +1,7 @@
 import type {MenuItemProps} from '@components/MenuItem';
 
 import type {MergeConnectionErrorFieldName} from '@libs/actions/connections/merge';
+import type {WaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import type {HRConnectionName} from '@libs/merge/HRUtils';
 import type {RecruitingConnectionName} from '@libs/merge/RecruitingUtils';
 
@@ -9,6 +10,7 @@ import type {Route} from '@src/ROUTES';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {PolicyConnectionSyncStage} from '@src/types/onyx/Policy';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ValueOf} from 'type-fest';
 
@@ -37,6 +39,9 @@ type MergeProviderConfigRow = {
 
     /** Route opened when the row is tapped. */
     route: Route;
+
+    /** Sentry label for the row, one variant per page and field */
+    sentryLabel: SentryLabel;
 
     /** Pending action for this field while an update is in progress. */
     pendingAction?: PendingAction;
@@ -67,6 +72,9 @@ type MergeProviderCardDescriptor = {
 
     /** URL to open to start the connection flow for this provider. */
     setupLink?: string;
+
+    /** Set when the provider is unreleased and the user can't connect it yet, so its card offers the waitlist instead. */
+    waitlistIntegration?: WaitlistIntegration;
 
     /** Whether this provider is currently connected to the workspace. */
     isConnected: boolean;

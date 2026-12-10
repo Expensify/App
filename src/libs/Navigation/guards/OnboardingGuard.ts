@@ -1,8 +1,11 @@
 import AccountUtils from '@libs/AccountUtils';
 import {setOnboardingErrorMessage} from '@libs/actions/Welcome';
+import {canDecideOnboarding} from '@libs/actions/Welcome/AppDataSync';
 import Log from '@libs/Log';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
+import {keepNativeShareForOnboardingExit} from '@libs/Navigation/helpers/pendingNativeShare';
 import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
+import {isOnboardingSkippedForSession} from '@libs/OnboardingUtils';
 
 import {getOnboardingInitialPath} from '@userActions/Welcome/OnboardingFlow';
 
@@ -22,7 +25,7 @@ import type {ValueOf} from 'type-fest';
 import {findFocusedRoute} from '@react-navigation/native';
 import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isSingleNewDotEntrySelector} from '@selectors/HybridApp';
-import {hasCompletedGuidedSetupFlowSelector, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
+import {hasCompletedGuidedSetupFlowSelector, isExemptFromOnboarding, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import Onyx from 'react-native-onyx';
 
 import type {GuardResult, NavigationGuard} from './types';
@@ -30,7 +33,12 @@ import type {GuardResult, NavigationGuard} from './types';
 type OnboardingCompanySize = ValueOf<typeof CONST.ONBOARDING_COMPANY_SIZE>;
 type OnboardingPurpose = ValueOf<typeof CONST.ONBOARDING_CHOICES>;
 
-const JOIN_WORKSPACE_TASK_SCREENS = new Set<string>([SCREENS.ONBOARDING.WORK_EMAIL, SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, SCREENS.ONBOARDING.WORKSPACES]);
+const JOIN_WORKSPACE_TASK_SCREENS = new Set<string>([
+    SCREENS.ONBOARDING.WORK_EMAIL,
+    SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION,
+    SCREENS.ONBOARDING.PRIVATE_DOMAIN,
+    SCREENS.ONBOARDING.WORKSPACES,
+]);
 
 /**
  * Module-level Onyx subscriptions for OnboardingGuard
@@ -45,6 +53,7 @@ let onboardingCompanySize: OnyxEntry<OnboardingCompanySize>;
 let onboardingInitialPath: OnyxEntry<string>;
 let hasNonPersonalPolicy: OnyxEntry<boolean>;
 let wasInvitedToNewDot: boolean | undefined;
+let hasFreshAppData = false;
 
 Onyx.connectWithoutView({
     key: ONYXKEYS.NVP_ONBOARDING,
@@ -92,6 +101,14 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.ONBOARDING_LAST_VISITED_PATH,
     callback: (value) => {
         onboardingInitialPath = value;
+    },
+});
+
+// The guard runs outside React during navigation and needs this synchronously, so it can't use useOnyx.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
+    callback: (value) => {
+        hasFreshAppData = !!value;
     },
 });
 
@@ -213,7 +230,7 @@ function isNavigatingToOnboardingFlow(action: NavigationAction): boolean {
 }
 
 function isNavigatingToJoinWorkspaceTask(action: NavigationAction): boolean {
-    if (!isNavigatingToOnboardingFlow(action)) {
+    if (!isNavigatingToOnboardingFlow(action) && !isNavigatingToOnboardingFlowWithReplaceAction(action)) {
         return false;
     }
 
@@ -263,16 +280,14 @@ const OnboardingGuard: NavigationGuard = {
 
         const isTransitioning = context.currentUrl?.includes(ROUTES.TRANSITION_BETWEEN_APPS);
         const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboarding) ?? false;
-        const isMigratedUser = tryNewDot?.hasBeenAddedToNudgeMigration ?? false;
-        const isSingleEntry = hybridApp?.isSingleNewDotEntry ?? false;
-        const isFirstTimeHybridAppTransition = (CONFIG.IS_HYBRID_APP && tryNewDot?.isHybridAppOnboardingCompleted !== true) ?? false;
-        const isInvitedOrGroupMember = (hasNonPersonalPolicy || wasInvitedToNewDot) ?? false;
+        const isExemptAccount = isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, tryNewDot?.hasBeenAddedToNudgeMigration);
 
         const isNavigatingToJoinWorkspaceTaskRoute = isNavigatingToJoinWorkspaceTask(action);
 
         // Redirect completed users who try to navigate to onboarding routes (e.g. via deep link), since onboarding
-        // is not something they should be able to re-enter once it is done.
-        if (onboarding && isOnboardingCompleted && isNavigatingToOnboardingFlow(action) && !isNavigatingToJoinWorkspaceTaskRoute) {
+        // is not something they should be able to re-enter once it is done. REPLACE is included because onboarding
+        // steps advance with forceReplace, so a flow left open when completion arrives would otherwise keep moving forward.
+        if (onboarding && isOnboardingCompleted && (isNavigatingToOnboardingFlow(action) || isNavigatingToOnboardingFlowWithReplaceAction(action)) && !isNavigatingToJoinWorkspaceTaskRoute) {
             Log.info('[OnboardingGuard] Redirecting user away from onboarding route to home');
             return {type: 'REDIRECT', route: ROUTES.HOME};
         }
@@ -292,23 +307,26 @@ const OnboardingGuard: NavigationGuard = {
             return {type: 'REDIRECT', route: ROUTES.HOME};
         }
 
-        const skipOnboardingConfig = CONFIG.SKIP_ONBOARDING;
-        const isLoading = context.isLoading;
+        // The onboarding navigator is registered for these sessions too, so keep them out of it here
+        const isActingAsDelegate = isActingAsDelegateSelector(account);
+        const isPromotionalUISuppressed = context.isSupportalSession || isActingAsDelegate;
         const isNavigatingWithReplace = isNavigatingToOnboardingFlowWithReplaceAction(action);
+        if (isPromotionalUISuppressed && (isNavigatingToOnboardingFlow(action) || isNavigatingWithReplace)) {
+            Log.info('[OnboardingGuard] Redirecting copilot or supportal session away from onboarding route to home');
+            return {type: 'REDIRECT', route: ROUTES.HOME};
+        }
 
-        const shouldSkipOnboarding =
-            skipOnboardingConfig ||
-            isLoading ||
-            isTransitioning ||
-            isOnboardingCompleted ||
-            isMigratedUser ||
-            isInvitedOrGroupMember ||
-            isSingleEntry ||
-            isFirstTimeHybridAppTransition ||
-            isNavigatingWithReplace ||
-            context.isSupportalSession ||
-            // Copilots should not be pushed through onboarding on behalf of the account they are accessing
-            isActingAsDelegateSelector(account);
+        const isSkippedForSession = isOnboardingSkippedForSession({
+            isSupportalSession: context.isSupportalSession,
+            isActingAsDelegate,
+            isSingleNewDotEntry: hybridApp?.isSingleNewDotEntry ?? false,
+            isHybridAppOnboardingCompleted: tryNewDot?.isHybridAppOnboardingCompleted,
+        });
+        // IS_LOADING_APP persists as false across reloads, so the cached onboarding NVP can be stale until this page load's own OpenApp or
+        // ReconnectApp lands. An account that could still get onboarding also waits for OpenApp, the only response that says whether it was invited.
+        const isLoading = context.isLoading || !hasFreshAppData || !canDecideOnboarding();
+
+        const shouldSkipOnboarding = isSkippedForSession || isLoading || isTransitioning || isOnboardingCompleted || isExemptAccount || isNavigatingWithReplace;
 
         if (shouldSkipOnboarding) {
             return {type: 'ALLOW'};
@@ -329,19 +347,22 @@ const OnboardingGuard: NavigationGuard = {
             return {type: 'ALLOW'};
         }
 
+        // The redirect drops the share flow (it is a dismissible modal), so keep the share for the onboarding exit.
+        const isShareFlowAffected = getActionTargetName(action) === NAVIGATORS.SHARE_MODAL_NAVIGATOR || state.routes.some((route) => route.name === NAVIGATORS.SHARE_MODAL_NAVIGATOR);
+        if (isShareFlowAffected) {
+            keepNativeShareForOnboardingExit();
+        }
+
         // User needs onboarding - calculate the correct step and redirect
         const onboardingRoute = getOnboardingRoute();
 
         Log.info('[OnboardingGuard] Redirecting to onboarding route', false, {
             onboardingRoute,
-            skipOnboardingConfig,
+            isSkippedForSession,
             isLoading,
             isTransitioning,
             isOnboardingCompleted,
-            isMigratedUser,
-            isSingleEntry,
-            isFirstTimeHybridAppTransition,
-            isInvitedOrGroupMember,
+            isExemptAccount,
             isNavigatingWithReplace,
         });
 

@@ -10,12 +10,15 @@ import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
+import usePermissions from '@hooks/usePermissions';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReportID from '@hooks/useTransactionThreadReportID';
+
+import Log from '@libs/Log';
 
 import useClearReportActionDraftsOnReportChange from '@pages/inbox/report/useClearReportActionDraftsOnReportChange';
 import SearchMoneyRequestReportPage from '@pages/Search/SearchMoneyRequestReportPage';
@@ -54,6 +57,7 @@ jest.mock('@hooks/useSubmitToDestinationVisible', () => jest.fn());
 jest.mock('@hooks/useReportIsArchived', () => jest.fn());
 jest.mock('@hooks/useIsReportReadyToDisplay', () => jest.fn());
 jest.mock('@hooks/useParentReportAction', () => jest.fn());
+jest.mock('@hooks/usePermissions', () => jest.fn());
 jest.mock('@components/WideRHPContextProvider/useRHPWidth', () => jest.fn());
 jest.mock('@hooks/useReportAttributes', () => ({useDerivedReportNameByReportID: jest.fn()}));
 jest.mock('@hooks/useDocumentTitle', () => jest.fn());
@@ -73,6 +77,7 @@ jest.mock('@userActions/Report', () => ({
     openReport: jest.fn(),
     updateLastVisitTime: jest.fn(),
     clearDeleteTransactionNavigateBackUrl: jest.fn(),
+    clearDeleteTransactionNavigateBackUrlAfterTransitions: jest.fn(),
 }));
 
 // All child components are mocked to null: none of them need to actually render for these tests,
@@ -96,6 +101,7 @@ const mockUseSubmitToDestinationVisible = useSubmitToDestinationVisible as jest.
 const mockUseReportIsArchived = useReportIsArchived as jest.MockedFunction<typeof useReportIsArchived>;
 const mockUseIsReportReadyToDisplay = useIsReportReadyToDisplay as jest.MockedFunction<typeof useIsReportReadyToDisplay>;
 const mockUseParentReportAction = useParentReportAction as jest.MockedFunction<typeof useParentReportAction>;
+const mockUsePermissions = usePermissions as jest.MockedFunction<typeof usePermissions>;
 const mockUseDerivedReportNameByReportID = useDerivedReportNameByReportID as jest.MockedFunction<typeof useDerivedReportNameByReportID>;
 const mockUseResponsiveLayout = useResponsiveLayout as jest.MockedFunction<typeof useResponsiveLayout>;
 const mockUseClearReportActionDraftsOnReportChange = useClearReportActionDraftsOnReportChange as jest.MockedFunction<typeof useClearReportActionDraftsOnReportChange>;
@@ -167,6 +173,8 @@ type RenderOptions = {
     transactionThreadReportID?: string;
     snapshotData?: Record<string, unknown>;
     report?: OnyxTypes.Report | undefined;
+    routeReportID?: string;
+    parentReportLoadingState?: OnyxTypes.ReportLoadingState;
 };
 
 /** Seeds the real REPORT_ACTIONS collection so getReportAction()/getIOUActionForTransactionID() (both real,
@@ -187,12 +195,13 @@ const pageProps = {
 } as unknown as React.ComponentProps<typeof SearchMoneyRequestReportPage>;
 
 function renderPage(options: RenderOptions) {
-    const {allReportTransactions = {}, reportActions = [], transactionThreadReportID = undefined, snapshotData} = options;
+    const {allReportTransactions = {}, reportActions = [], transactionThreadReportID = undefined, snapshotData, routeReportID, parentReportLoadingState} = options;
     // `'report' in options` distinguishes "not passed" (default to mockReport) from an explicit
     // `{report: undefined}` (the report-not-loaded-yet case) — a destructuring default would swallow the latter.
     const report = 'report' in options ? options.report : mockReport;
     mockUseTransactionsAndViolationsForReport.mockReturnValue({transactions: allReportTransactions, violations: {}, isLoaded: true});
     mockUseTransactionThreadReportID.mockReturnValue({
+        isSingleExpenseTableView: false,
         transactionThreadReportID,
         effectiveTransactionThreadReportID: transactionThreadReportID,
         reportActions,
@@ -201,6 +210,9 @@ function renderPage(options: RenderOptions) {
         currentSearchResults: snapshotData ? ({data: snapshotData, search: {}} as never) : undefined,
     } as ReturnType<typeof useSearchResultsContext>);
     mockUseOnyx.mockImplementation((key: string) => {
+        if (parentReportLoadingState && key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${report?.parentReportID}`) {
+            return [parentReportLoadingState, {status: 'loaded'}];
+        }
         if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`) {
             return [mockReportLoadingState, {status: 'loaded'}];
         }
@@ -216,7 +228,35 @@ function renderPage(options: RenderOptions) {
         return [undefined, {status: 'loaded'}];
     });
 
-    return render(<SearchMoneyRequestReportPage {...pageProps} />);
+    const props = routeReportID ? ({route: {...pageProps.route, params: {reportID: routeReportID, backTo: undefined}}} as unknown as typeof pageProps) : pageProps;
+    return render(<SearchMoneyRequestReportPage {...props} />);
+}
+
+function setUpDefaultMocks() {
+    mockUseNetwork.mockReturnValue({isOffline: false});
+    mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: 1, login: 'test@example.com', email: 'test@example.com'} as ReturnType<typeof useCurrentUserPersonalDetails>);
+    mockUsePersonalDetails.mockReturnValue({});
+    mockUseDismissOnMoneyRequestReportRemoval.mockReturnValue(undefined);
+    mockUseSubmitToDestinationVisible.mockReturnValue(jest.fn());
+    mockUseReportIsArchived.mockReturnValue(false);
+    mockUseIsReportReadyToDisplay.mockReturnValue({isEditingDisabled: false, isCurrentReportLoadedFromOnyx: true});
+    mockUseParentReportAction.mockReturnValue(undefined);
+    mockUsePermissions.mockReturnValue({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false});
+    mockUseDerivedReportNameByReportID.mockReturnValue(undefined);
+    mockUseResponsiveLayout.mockReturnValue({
+        shouldUseNarrowLayout: false,
+        isSmallScreenWidth: false,
+        isInNarrowPaneModal: false,
+        isExtraSmallScreenHeight: false,
+        isMediumScreenWidth: false,
+        isLargeScreenWidth: true,
+        isExtraLargeScreenWidth: false,
+        isExtraSmallScreenWidth: false,
+        isSmallScreen: false,
+        onboardingIsMediumOrLargerScreenWidth: true,
+        isInLandscapeMode: false,
+    });
+    mockUseClearReportActionDraftsOnReportChange.mockReturnValue(undefined);
 }
 
 describe('SearchMoneyRequestReportPage (legacy transaction self-heal)', () => {
@@ -227,29 +267,7 @@ describe('SearchMoneyRequestReportPage (legacy transaction self-heal)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
 
-        mockUseNetwork.mockReturnValue({isOffline: false});
-        mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: 1, login: 'test@example.com', email: 'test@example.com'} as ReturnType<typeof useCurrentUserPersonalDetails>);
-        mockUsePersonalDetails.mockReturnValue({});
-        mockUseDismissOnMoneyRequestReportRemoval.mockReturnValue(undefined);
-        mockUseSubmitToDestinationVisible.mockReturnValue(jest.fn());
-        mockUseReportIsArchived.mockReturnValue(false);
-        mockUseIsReportReadyToDisplay.mockReturnValue({isEditingDisabled: false, isCurrentReportLoadedFromOnyx: true});
-        mockUseParentReportAction.mockReturnValue(undefined);
-        mockUseDerivedReportNameByReportID.mockReturnValue(undefined);
-        mockUseResponsiveLayout.mockReturnValue({
-            shouldUseNarrowLayout: false,
-            isSmallScreenWidth: false,
-            isInNarrowPaneModal: false,
-            isExtraSmallScreenHeight: false,
-            isMediumScreenWidth: false,
-            isLargeScreenWidth: true,
-            isExtraLargeScreenWidth: false,
-            isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
-            onboardingIsMediumOrLargerScreenWidth: true,
-            isInLandscapeMode: false,
-        });
-        mockUseClearReportActionDraftsOnReportChange.mockReturnValue(undefined);
+        setUpDefaultMocks();
         // renderPage() sets the full useOnyx routing (including the report key, which some tests override).
     });
 
@@ -382,5 +400,147 @@ describe('SearchMoneyRequestReportPage (legacy transaction self-heal)', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+    });
+});
+
+describe('SearchMoneyRequestReportPage bill access', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        setUpDefaultMocks();
+    });
+
+    afterEach(async () => {
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.clear();
+    });
+
+    it.each([
+        {isBillPayBetaEnabled: false, shouldShowNotFoundPage: true},
+        {isBillPayBetaEnabled: true, shouldShowNotFoundPage: false},
+    ])(
+        'shows the not-found page for a bill only to users without the newDotBillPay beta (isBillPayBetaEnabled: $isBillPayBetaEnabled)',
+        async ({isBillPayBetaEnabled, shouldShowNotFoundPage}) => {
+            // Given a bill with one expense opened from Search by a user with or without the newDotBillPay beta
+            const logSpy = jest.spyOn(Log, 'info');
+            mockUsePermissions.mockReturnValue({
+                isBetaEnabled: (beta) => isBillPayBetaEnabled && beta === CONST.BETAS.NEW_DOT_BILL_PAY,
+                isBetaEnabledOrUnknown: (beta) => isBillPayBetaEnabled && beta === CONST.BETAS.NEW_DOT_BILL_PAY,
+            });
+            const transaction = buildTransaction('billTxn', REPORT_ID);
+
+            // When the page renders the bill
+            renderPage({
+                allReportTransactions: {[transaction.transactionID]: transaction},
+                report: {...mockReport, type: CONST.REPORT.TYPE.BILL},
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only users without the beta get the not-found page, because NewDot only shows bills behind the beta
+            const notFoundLogCalls = logSpy.mock.calls.filter(([message]) => message === '[SearchMoneyRequestReportPage] Displaying NotFound Page');
+            expect(notFoundLogCalls.length > 0).toBe(shouldShowNotFoundPage);
+            logSpy.mockRestore();
+        },
+    );
+});
+
+describe('SearchMoneyRequestReportPage not-found telemetry', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        setUpDefaultMocks();
+    });
+
+    afterEach(async () => {
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.clear();
+    });
+
+    function getReceiptNotFoundLogCalls(logSpy: jest.SpyInstance<void, Parameters<typeof Log.info>>) {
+        return logSpy.mock.calls.filter(([message]) => message === '[Receipt] not found page shown');
+    }
+
+    it('logs the not-found screen with a [Receipt] line so it reaches Sentry', async () => {
+        // Given a Search report with the placeholder ID -1, which the page shows as not found
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({allReportTransactions: {[transaction.transactionID]: transaction}, report: {...mockReport, reportID: '-1'}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then one [Receipt] line is logged, since the page's own [SearchMoneyRequestReportPage] line is never forwarded
+        const notFoundLogCalls = getReceiptNotFoundLogCalls(logSpy);
+        expect(notFoundLogCalls).toHaveLength(1);
+        expect(notFoundLogCalls.at(0)?.at(2)).toEqual(
+            expect.objectContaining({
+                event: 'notFound',
+                screen: 'searchReport',
+                reportID: '-1',
+                isInvalidReportPath: 'true',
+                hasDeleteTransactionNavigateBackUrl: 'false',
+                isParentActionDeleted: 'false',
+                isParentActionMissingAfterLoad: 'false',
+            }),
+        );
+        logSpy.mockRestore();
+    });
+
+    it('flags an invalid link as an invalid path when the report is not in Onyx', async () => {
+        // Given an invalid route ID with no report in Onyx, offline so the missing report check shows the not-found page
+        const logSpy = jest.spyOn(Log, 'info');
+        mockUseNetwork.mockReturnValue({isOffline: true});
+
+        // When the page renders
+        renderPage({report: undefined, routeReportID: '-1'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the line flags the invalid path, so Sentry doesn't count a bad link as a missing report
+        const notFoundLogCalls = getReceiptNotFoundLogCalls(logSpy);
+        expect(notFoundLogCalls).toHaveLength(1);
+        expect(notFoundLogCalls.at(0)?.at(2)).toEqual(expect.objectContaining({screen: 'searchReport', reportID: '-1', isInvalidReportPath: 'true'}));
+        logSpy.mockRestore();
+    });
+
+    it('keeps a parent action missing after load apart from a deleted one', async () => {
+        // Given a report whose parent actions have loaded without its parent action
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({
+            allReportTransactions: {[transaction.transactionID]: transaction},
+            report: {...mockReport, parentReportID: OTHER_REPORT_ID, parentReportActionID: 'missingParentActionID'},
+            parentReportLoadingState: mockReportLoadingState,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the missing flag is set, matching what the transaction thread screen sends
+        const notFoundLogCalls = getReceiptNotFoundLogCalls(logSpy);
+        expect(notFoundLogCalls).toHaveLength(1);
+        expect(notFoundLogCalls.at(0)?.at(2)).toEqual(expect.objectContaining({isParentActionDeleted: 'false', isParentActionMissingAfterLoad: 'true'}));
+        logSpy.mockRestore();
+    });
+
+    it('does not log a not-found line for a report that loads', async () => {
+        // Given a Search report with one expense
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({allReportTransactions: {[transaction.transactionID]: transaction}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is logged, so the Sentry count only holds screens the user actually saw
+        expect(getReceiptNotFoundLogCalls(logSpy)).toHaveLength(0);
+        logSpy.mockRestore();
     });
 });

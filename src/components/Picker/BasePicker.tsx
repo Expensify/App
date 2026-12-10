@@ -12,9 +12,8 @@ import {isMobile} from '@libs/Browser';
 
 import CONST from '@src/CONST';
 
-import type {ComponentRef, ReactElement, ReactNode, RefObject} from 'react';
-// eslint-disable-next-line no-restricted-imports
-import type {ScrollView} from 'react-native';
+import type {ComponentRef, ReactElement} from 'react';
+import type {PickerSelectProps} from 'react-native-picker-select';
 
 import lodashDefer from 'lodash/defer';
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -193,7 +192,7 @@ function BasePickerImpl({
                         {label}
                     </Text>
                 )}
-                <Text numberOfLines={1}>{value as ReactNode}</Text>
+                <Text numberOfLines={1}>{typeof value === 'string' || typeof value === 'number' ? value : null}</Text>
                 {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, styles.mt2]}>{hintText}</Text>}
             </View>
         );
@@ -259,7 +258,8 @@ function BasePickerImpl({
                             disableHighlight();
                         }),
                     }}
-                    scrollViewRef={context?.scrollViewRef as RefObject<ComponentRef<typeof ScrollView>>}
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the picker library types this prop as a ref to the ScrollView component type, not to its mounted instance, so no scroll view ref matches it; fixing it needs the picker library's type and scroll callback, then a version bump here (BasePicker is the only caller). The context ref is passed through unchanged as before
+                    scrollViewRef={context?.scrollViewRef as PickerSelectProps['scrollViewRef']}
                     scrollViewContentOffsetY={context?.contentOffsetY}
                 />
             </View>

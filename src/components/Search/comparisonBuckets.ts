@@ -76,6 +76,14 @@ function isTimeGroupBy(groupBy: SearchGroupBy): groupBy is TimeGroupBy {
     return groupBy in BUCKET_OFFSET;
 }
 
+/** A date-fns pattern naming a bucket, or a function for a name date-fns can't localize, like a month and day (see `DateUtils.formatToMonthDay`) */
+type CalendarNameFormat = string | ((date: Date, dateFnsLocale: LocaleContextProps['dateFnsLocale']) => string);
+
+/** Applies either kind of calendar name format, so callers don't need to check which one a bucket uses */
+function formatCalendarName(date: Date, calendarNameFormat: CalendarNameFormat, dateFnsLocale: LocaleContextProps['dateFnsLocale']): string {
+    return typeof calendarNameFormat === 'string' ? format(date, calendarNameFormat, {locale: dateFnsLocale}) : calendarNameFormat(date, dateFnsLocale);
+}
+
 /** A period's first and last day */
 type ChartPeriod = {start: string; end: string};
 
@@ -89,19 +97,24 @@ type ChartComparisonPeriods = {
 };
 
 /**
- * Returns date-fns patterns naming paired buckets by what they share, like "January" for January 2026 and January 2025, and each by what differs,
+ * Returns the formats naming paired buckets by what they share, like "January" for January 2026 and January 2025, and each by what differs,
  * like "2026" and "2025". Undefined when two buckets in the period would share a name, like "5th" for October 5 and November 5.
  */
-function getCalendarNamePatterns(groupBy: TimeGroupBy, periodStart: Date, periodEnd: Date) {
+function getCalendarNamePatterns(
+    groupBy: TimeGroupBy,
+    periodStart: Date,
+    periodEnd: Date,
+): {label: CalendarNameFormat; shortLabel: CalendarNameFormat; seriesLabel: CalendarNameFormat} | undefined {
     switch (groupBy) {
         case CONST.SEARCH.GROUP_BY.DAY:
             if (differenceInCalendarDays(periodEnd, periodStart) < DAYS_IN_WEEK) {
-                return {label: 'EEE', shortLabel: 'EEE', seriesLabel: 'MMM d, yyyy'};
+                // The series label only names a period for display, so it uses the app's abbreviated date format.
+                return {label: 'EEE', shortLabel: 'EEE', seriesLabel: CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT};
             }
             if (isSameMonth(periodStart, periodEnd)) {
                 return {label: 'do', shortLabel: 'do', seriesLabel: 'LLLL yyyy'};
             }
-            return periodEnd < addYears(periodStart, 1) ? {label: 'MMM d', shortLabel: 'MMM d', seriesLabel: 'yyyy'} : undefined;
+            return periodEnd < addYears(periodStart, 1) ? {label: DateUtils.formatToMonthDay, shortLabel: DateUtils.formatToMonthDay, seriesLabel: 'yyyy'} : undefined;
         case CONST.SEARCH.GROUP_BY.MONTH:
             return differenceInCalendarMonths(periodEnd, periodStart) < 12 ? {label: 'LLLL', shortLabel: 'LLL', seriesLabel: 'yyyy'} : undefined;
         case CONST.SEARCH.GROUP_BY.QUARTER:
@@ -127,25 +140,33 @@ function getBucketStart(groupBy: TimeGroupBy, date: Date, weekStart: Date): Date
     }
 }
 
+/** Returns the start of the bucket as far into the comparison period as a current bucket is into its own, even past the period's end */
+function getBucketAtSamePosition(bucketStart: Date, periods: ChartComparisonPeriods, groupBy: TimeGroupBy): Date {
+    const dateInBucket = BUCKET_ADD[groupBy](parseISO(periods.comparison.start), BUCKET_OFFSET[groupBy](bucketStart, parseISO(periods.primary.start)));
+    return getBucketStart(groupBy, dateInBucket, bucketStart);
+}
+
+/** Returns whether days pair with the same date in the compared period, rather than by their position in it */
+function isPairedByDate(periods: ChartComparisonPeriods, groupBy: TimeGroupBy): periods is ChartComparisonPeriods & {monthsApart: number} {
+    return groupBy === CONST.SEARCH.GROUP_BY.DAY && periods.monthsApart !== undefined;
+}
+
 /**
  * Returns the bucket a current bucket is compared with, or undefined when the comparison period has none, like October 31
  * against September, February 29 against a year without one, or a sixth week against a month of five.
  */
 function getCounterpartBucketRange(bucketRange: ChartBucketRange, periods: ChartComparisonPeriods, groupBy: TimeGroupBy): ChartBucketRange | undefined {
     const bucketStart = parseISO(bucketRange.start);
-    const primaryStart = parseISO(periods.primary.start);
-    const comparisonStart = parseISO(periods.comparison.start);
 
     let counterpartStart: Date;
-    if (groupBy === CONST.SEARCH.GROUP_BY.DAY && periods.monthsApart !== undefined) {
+    if (isPairedByDate(periods, groupBy)) {
         counterpartStart = subMonths(bucketStart, periods.monthsApart);
         // Going back a month turns October 31 into September 30, since September has no 31st, so that day has no counterpart.
         if (getDate(counterpartStart) !== getDate(bucketStart)) {
             return undefined;
         }
     } else {
-        const dateInBucket = BUCKET_ADD[groupBy](comparisonStart, BUCKET_OFFSET[groupBy](bucketStart, primaryStart));
-        counterpartStart = getBucketStart(groupBy, dateInBucket, bucketStart);
+        counterpartStart = getBucketAtSamePosition(bucketStart, periods, groupBy);
     }
 
     const start = format(counterpartStart, CONST.DATE.FNS_FORMAT_STRING);
@@ -170,7 +191,7 @@ function formatDates({start, end}: ChartPeriod, dateFnsLocale: LocaleContextProp
     const isWholeUnit = (toStart: (date: Date) => Date, toEnd: (date: Date) => Date) => isSameDay(startDate, toStart(startDate)) && isSameDay(endDate, toEnd(startDate));
 
     if (isSameDay(startDate, endDate)) {
-        return format(startDate, 'MMM d, yyyy', {locale: dateFnsLocale});
+        return format(startDate, CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT, {locale: dateFnsLocale});
     }
     if (isWholeUnit(startOfYear, endOfYear)) {
         return format(startDate, 'yyyy', {locale: dateFnsLocale});
@@ -200,10 +221,17 @@ function getComparedBucketLabels(
     const primaryStart = parseISO(periods.primary.start);
     const primaryEnd = parseISO(periods.primary.end);
     const patterns = getCalendarNamePatterns(groupBy, primaryStart, primaryEnd);
-    const sharedPatterns = patterns && (!counterpartRange || format(bucketDate, patterns.label) === format(parseISO(counterpartRange.start), patterns.label)) ? patterns : undefined;
+    // A bucket with no counterpart is named like its neighbors, by the bucket at its position. Days paired by date always share a name.
+    const comparedDate = counterpartRange ? parseISO(counterpartRange.start) : getBucketAtSamePosition(bucketDate, periods, groupBy);
+    // The names are only compared to see whether two buckets share one, so they are built without a language.
+    const sharedPatterns =
+        patterns &&
+        ((!counterpartRange && isPairedByDate(periods, groupBy)) || formatCalendarName(bucketDate, patterns.label, undefined) === formatCalendarName(comparedDate, patterns.label, undefined))
+            ? patterns
+            : undefined;
 
     const formatSeriesLabel = (range: ChartBucketRange, period: ChartPeriod) =>
-        sharedPatterns ? format(parseISO(range.start), sharedPatterns.seriesLabel, {locale: dateFnsLocale}) : formatDates(clipToPeriod(range, period), dateFnsLocale);
+        sharedPatterns ? formatCalendarName(parseISO(range.start), sharedPatterns.seriesLabel, dateFnsLocale) : formatDates(clipToPeriod(range, period), dateFnsLocale);
     const seriesLabels = {
         primary: formatSeriesLabel(bucketRange, periods.primary),
         comparison: counterpartRange && formatSeriesLabel(counterpartRange, periods.comparison),
@@ -211,8 +239,8 @@ function getComparedBucketLabels(
 
     if (sharedPatterns) {
         return {
-            label: format(bucketDate, sharedPatterns.label, {locale: dateFnsLocale}),
-            shortLabel: format(bucketDate, sharedPatterns.shortLabel, {locale: dateFnsLocale}),
+            label: formatCalendarName(bucketDate, sharedPatterns.label, dateFnsLocale),
+            shortLabel: formatCalendarName(bucketDate, sharedPatterns.shortLabel, dateFnsLocale),
             seriesLabels,
         };
     }
@@ -224,10 +252,9 @@ function getComparedBucketLabels(
 /** Returns the date in the current period a compared bucket lines up with, the counterpart lookup in reverse, so the two can be sorted together */
 function getPositionInPrimaryPeriod(range: ChartBucketRange, periods: ChartComparisonPeriods, groupBy: TimeGroupBy): string {
     const bucketStart = parseISO(range.start);
-    const position =
-        groupBy === CONST.SEARCH.GROUP_BY.DAY && periods.monthsApart !== undefined
-            ? addMonths(bucketStart, periods.monthsApart)
-            : BUCKET_ADD[groupBy](parseISO(periods.primary.start), BUCKET_OFFSET[groupBy](bucketStart, parseISO(periods.comparison.start)));
+    const position = isPairedByDate(periods, groupBy)
+        ? addMonths(bucketStart, periods.monthsApart)
+        : BUCKET_ADD[groupBy](parseISO(periods.primary.start), BUCKET_OFFSET[groupBy](bucketStart, parseISO(periods.comparison.start)));
     return format(position, CONST.DATE.FNS_FORMAT_STRING);
 }
 
@@ -245,12 +272,16 @@ function getUnpairedBucketLabels(
     const bucketDate = parseISO(range.start);
     const patterns = getCalendarNamePatterns(groupBy, parseISO(periods.primary.start), parseISO(periods.primary.end));
     // Days paired by date always share a name. Others take a calendar name only if it matches their spot, as paired buckets do.
-    const isPairedByDate = groupBy === CONST.SEARCH.GROUP_BY.DAY && periods.monthsApart !== undefined;
-    if (patterns && (isPairedByDate || format(bucketDate, patterns.label) === format(parseISO(getPositionInPrimaryPeriod(range, periods, groupBy)), patterns.label))) {
+    // That check only compares names, so they are built without a language.
+    if (
+        patterns &&
+        (isPairedByDate(periods, groupBy) ||
+            formatCalendarName(bucketDate, patterns.label, undefined) === formatCalendarName(parseISO(getPositionInPrimaryPeriod(range, periods, groupBy)), patterns.label, undefined))
+    ) {
         return {
-            label: format(bucketDate, patterns.label, {locale: dateFnsLocale}),
-            shortLabel: format(bucketDate, patterns.shortLabel, {locale: dateFnsLocale}),
-            seriesLabel: format(bucketDate, patterns.seriesLabel, {locale: dateFnsLocale}),
+            label: formatCalendarName(bucketDate, patterns.label, dateFnsLocale),
+            shortLabel: formatCalendarName(bucketDate, patterns.shortLabel, dateFnsLocale),
+            seriesLabel: formatCalendarName(bucketDate, patterns.seriesLabel, dateFnsLocale),
         };
     }
     const positionLabel = translate(BUCKET_LABEL[groupBy], BUCKET_OFFSET[groupBy](bucketDate, parseISO(periods.comparison.start)) + 1);

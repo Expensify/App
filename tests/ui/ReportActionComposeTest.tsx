@@ -40,6 +40,7 @@ jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
         translate: jest.fn((key: string) => key),
         numberFormat: jest.fn((num: number) => num.toString()),
+        formatPhoneNumber: jest.fn((text: string) => text),
     })),
 );
 
@@ -47,11 +48,17 @@ jest.mock('@hooks/usePaginatedReportActions', () => jest.fn(() => ({reportAction
 jest.mock('@hooks/useParentReportAction', () => jest.fn(() => null));
 jest.mock('@hooks/useReportTransactionsCollection', () => jest.fn(() => ({})));
 jest.mock('@hooks/useShortMentionsList', () => jest.fn(() => ({availableLoginsList: []})));
-jest.mock('@hooks/useSidePanelState', () => jest.fn(() => ({sessionStartTime: null})));
+jest.mock('@hooks/useSidePanelState', () => jest.fn(() => ({})));
 
 jest.mock('@pages/inbox/report/ReportActionCompose/useAttachmentPicker', () => jest.fn());
 
 jest.mock('@pages/Share/getFileSize', () => jest.fn(() => Promise.resolve(100)));
+// The real module goes through React Native's Image.getSize, whose native ImageLoader mock in jest-expo still uses the
+// old callback signature and throws, so pasted images get their dimensions from this stub instead.
+jest.mock('react-native-image-size', () => ({
+    __esModule: true,
+    default: {getSize: jest.fn(() => Promise.resolve({width: 320, height: 240}))},
+}));
 
 // The composer ref rendered by the test renderer has no native `setSelection` implementation
 jest.mock('@pages/inbox/report/ReportActionCompose/ReportActionComposeUtils', () => ({

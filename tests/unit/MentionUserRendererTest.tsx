@@ -18,8 +18,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {PersonalDetails, Report, ReportAction} from '@src/types/onyx';
 
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 import type {ComponentProps, ComponentType, ReactNode} from 'react';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -45,8 +45,8 @@ jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({
     showContextMenu: jest.fn(),
 }));
 
-// Simplify react-native-render-html children renderer to just echo the provided data
-jest.mock('react-native-render-html', () => {
+// Simplify @native-html/render children renderer to just echo the provided data
+jest.mock('@native-html/render', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {Text: TextComponent} = jest.requireActual<{Text: React.ComponentType}>('react-native');
     return {
@@ -112,6 +112,11 @@ jest.mock('@hooks/useOnyx', () => {
         return [undefined, loadedMetadata];
     };
 });
+
+jest.mock('@hooks/usePersonalDetails', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@hooks/usePersonalDetails'),
+    useAllPersonalDetailsWithoutSnapshots: (selector: (personalDetails: typeof mockPersonalDetails) => unknown) => [selector(mockPersonalDetails), {status: 'loaded'}],
+}));
 
 jest.mock('@libs/Log', () => ({
     info: jest.fn(),

@@ -65,15 +65,15 @@ describe('Created date scoped labels (#98148)', () => {
 
     describe('column builders (getExpenseHeaders is shared by expense, invoice, trip and the opened report)', () => {
         it('always keeps the DATE header on "Date" (expense, invoice, trip and the opened single-report table)', () => {
-            const dateColumn = getExpenseHeaders().find((column) => column.columnName === DATE);
+            const dateColumn = getExpenseHeaders({}).find((column) => column.columnName === DATE);
             expect(dateColumn?.translationKey).toBe('common.date');
         });
     });
 
     describe('getTableMinWidth (horizontal-scroll budget)', () => {
-        // 24 = leading checkbox; 80/62 = Created/Date column width
-        const CREATED_DATE_MIN_WIDTH = 24 + 80;
-        const DATE_MIN_WIDTH = 24 + 62;
+        // 20 = leading checkbox; 80/62 = Created/Date column width
+        const CREATED_DATE_MIN_WIDTH = 20 + 80;
+        const DATE_MIN_WIDTH = 20 + 62;
 
         it('gives the DATE column the wider "Created" budget in expense-report and task search', () => {
             expect(getTableMinWidth([DATE], EXPENSE_REPORT)).toBe(CREATED_DATE_MIN_WIDTH);

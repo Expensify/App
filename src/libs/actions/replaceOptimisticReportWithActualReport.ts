@@ -66,15 +66,54 @@ Onyx.connectWithoutView({
     },
 });
 
+/**
+ * Fetches the one-transaction parent report the user is already viewing, after its optimistic child report was replaced.
+ * Data refresh only: introSelected is undefined, so no guided setup data is built.
+ * The guided setup inputs are passed explicitly so the compiler flags this call once these params become required.
+ * Refactor issues: https://github.com/Expensify/App/issues/66424 and https://github.com/Expensify/App/issues/108342
+ */
+function refetchParentOneTransactionReport(parentReportID: string, hasReportActions: boolean, currentUserAccountID: number) {
+    openReport({
+        reportID: parentReportID,
+        introSelected: undefined,
+        conciergeChat: undefined,
+        hasCompletedGuidedSetupFlow: undefined,
+        // The parent report already exists, so no optimistic report is created and the personal details are never read.
+        personalDetails: undefined,
+        hasReportActions,
+        currentUserAccountID,
+    });
+}
+
+/**
+ * The main pane and Help can both show the optimistic report. Only the focused composer can have text newer than the saved draft,
+ * so the saved draft is copied first and the focused composer overwrites it. The callback runs once, after the last composer finishes.
+ */
+function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: string, reportToCopyDraftTo: string, callback: () => void) {
+    const eventName = `switchToPreExistingReport_${reportID}`;
+    let pendingComposerCount = DeviceEventEmitter.listenerCount(eventName);
+    const isSharedWithOtherComposer = pendingComposerCount > 1;
+    if (isSharedWithOtherComposer) {
+        saveReportDraftComment(reportToCopyDraftTo, allReportDraftComments[`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`] ?? null);
+    }
+    DeviceEventEmitter.emit(eventName, {
+        preexistingReportID,
+        reportToCopyDraftTo,
+        isSharedWithOtherComposer,
+        callback: () => {
+            pendingComposerCount -= 1;
+            if (pendingComposerCount !== 0) {
+                return;
+            }
+            callback();
+        },
+    });
+}
+
 function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined, currentUserAccountID: number) {
     const {reportID, preexistingReportID, parentReportID, parentReportActionID} = report;
 
     if (!reportID || !preexistingReportID) {
-        return;
-    }
-
-    // API sometimes returns the parent as the preexisting report, which would parent it to itself
-    if (preexistingReportID === parentReportID) {
         return;
     }
 
@@ -105,28 +144,33 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             // Or we optimistically created a thread report under a comment that already has an associated child chat report.
             // In this case, the API will let us know by returning a preexistingReportID.
             // We should clear out the optimistically created report and re-route the user to the preexisting report.
-            const existingReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`];
             const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`];
             let callback = () => {
+                // Read at call time, since this callback can run after the draft is saved
+                const existingReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`];
+                // Keep the existing report's server fields (e.g. type) and its own errors, so an optimistic "Report not found" error never lands on it
+                const mergedReport = {
+                    ...existingReport,
+                    ...report,
+                    reportID: preexistingReportID,
+                    preexistingReportID: null,
+                    errors: existingReport?.errors,
+                    errorFields: existingReport?.errorFields,
+                    pendingFields: existingReport?.pendingFields,
+                };
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
 
                 if (!parentReportActionID) {
                     // DMs and group-DMs don't have parent actions, so we only need to merge report data and preserve existing participants
                     Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, {
-                        ...report,
-                        reportID: preexistingReportID,
-                        preexistingReportID: null,
+                        ...mergedReport,
                         // Replacing the existing report's participants to avoid duplicates
                         participants: existingReport?.participants ?? report.participants,
                     });
                 } else {
                     // Thread reports have parent actions that need their childReportID updated to point to the preexisting thread
-                    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, {
-                        ...report,
-                        reportID: preexistingReportID,
-                        preexistingReportID: null,
-                    });
+                    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, mergedReport);
                     // Non-optimistic parent actions already exist, so we update their childReportID;
                     // optimistic actions were already cleaned up above
                     const parentReportAction = parentReportID ? allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`]?.[parentReportActionID] : null;
@@ -202,11 +246,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
 
                 // The report screen will listen to this event and transfer the draft comment to the existing report
                 // This will allow the newest draft comment to be transferred to the existing report
-                DeviceEventEmitter.emit(`switchToPreExistingReport_${reportID}`, {
-                    preexistingReportID,
-                    reportToCopyDraftTo,
-                    callback,
-                });
+                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
 
                 return;
             }
@@ -223,36 +263,20 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                         callback();
 
                         // We are already on the parent one expense report, so just call the API to fetch report data
-                        // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                        // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                        // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
-                        // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
-                        openReport({
-                            reportID: parentReportID,
-                            introSelected: undefined,
-                            conciergeChat: undefined,
-                            personalDetails: undefined,
-                            hasReportActions,
-                            currentUserAccountID,
-                        });
+                        refetchParentOneTransactionReport(parentReportID, hasReportActions, currentUserAccountID);
                     });
                 } else {
                     callback();
 
                     // We are already on the parent one expense report, so just call the API to fetch report data
-                    // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                    // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                    // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
-                    // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
-                    openReport({
-                        reportID: parentReportID,
-                        introSelected: undefined,
-                        conciergeChat: undefined,
-                        personalDetails: undefined,
-                        hasReportActions,
-                        currentUserAccountID,
-                    });
+                    refetchParentOneTransactionReport(parentReportID, hasReportActions, currentUserAccountID);
                 }
+                return;
+            }
+
+            // Help can still show the report with its composer, so that composer saves its live text first
+            if (DeviceEventEmitter.listenerCount(`switchToPreExistingReport_${reportID}`) > 0) {
+                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
                 return;
             }
 

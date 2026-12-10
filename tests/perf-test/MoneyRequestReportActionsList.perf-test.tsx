@@ -5,6 +5,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 
+import DateUtils from '@libs/DateUtils';
 import type Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {setHasRadio} from '@libs/NetworkState';
@@ -26,6 +27,7 @@ import type {OnyxMultiSetInput} from 'react-native-onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
 import Onyx from 'react-native-onyx';
+import {makeMutable} from 'react-native-reanimated';
 import {measureRenders} from 'reassure';
 
 import * as ReportTestUtils from '../utils/ReportTestUtils';
@@ -66,7 +68,15 @@ beforeAll(() => {
 
 const mockOnLayout = jest.fn();
 function buildActionListContextValue() {
-    return {scrollOffsetRef: {current: 0}, getScrollOffset: () => 0, registerListRef: () => {}, getListRef: () => null};
+    return {
+        scrollOffsetRef: {current: 0},
+        scrollMetricsSV: makeMutable({offset: 0, distanceToOldestEnd: 0, distanceToNewestEnd: 0, viewportHeight: 0}),
+        syncScrollSharedValues: () => {},
+        collapsedHeaderHeightSV: makeMutable(0),
+        getScrollOffset: () => 0,
+        registerListRef: () => {},
+        getListRef: () => null,
+    };
 }
 const actionListContextValue = buildActionListContextValue();
 const mockReactionListContextValue = {
@@ -115,6 +125,8 @@ function buildTransaction(index: number): Transaction {
 const transactions = Array.from({length: TRANSACTIONS_COUNT}, (unused, index) => buildTransaction(index));
 
 beforeEach(async () => {
+    // The list marks the report as read, which sends an API request. A real request finishes at a random time and adds renders to some runs only.
+    global.fetch = TestHelper.getGlobalFetchMock();
     setHasRadio(true);
     wrapOnyxWithWaitForBatchedUpdates(Onyx);
     await act(async () => {
@@ -212,11 +224,12 @@ test('[MoneyRequestReportActionsList] should re-render the unified list when a n
         // When a new report action arrives on this report
         const newAction = ReportTestUtils.getFakeReportAction(501 + run, {
             actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-            created: `2023-09-13 00:00:${String(run).padStart(2, '0')}.000`,
+            created: DateUtils.getDBTime(),
         });
         run++;
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[newAction.reportActionID]: newAction});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastVisibleActionCreated: newAction.created});
             await waitForBatchedUpdates();
         });
     };

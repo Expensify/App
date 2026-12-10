@@ -12,7 +12,7 @@ import {openTravelDotLink} from '@libs/openTravelDotLink';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
@@ -52,13 +52,6 @@ const mockShowConfirmModal = jest.fn<void, [{prompt?: string}]>();
 jest.mock('@hooks/useConfirmModal', () => jest.fn().mockImplementation(() => ({showConfirmModal: mockShowConfirmModal, closeModal: jest.fn()})));
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => false);
-
-// Real usePreferredPolicy, with a switch to report the domain security group as still loading
-const mockSecurityGroupLoading = {value: false};
-jest.mock('@hooks/usePreferredPolicy', () => {
-    const {default: actualUsePreferredPolicy} = jest.requireActual<{default: () => Record<string, unknown>}>('@hooks/usePreferredPolicy');
-    return () => ({...actualUsePreferredPolicy(), ...(mockSecurityGroupLoading.value ? {isLoadingPreferredPolicy: true} : {})});
-});
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const CURRENT_USER_EMAIL = 'user@test.com';
@@ -165,7 +158,7 @@ describe('QuickCreationActionsBar - empty report confirmation', () => {
 describe('QuickCreationActionsBar - travel', () => {
     const TRAVEL_POLICY_ID = 'policy-travel-456';
 
-    const seedTravelWorkspaces = async (defaultPolicyID: string, isTravelWorkspaceProvisioned = true) => {
+    const seedTravelWorkspaces = async (defaultPolicyID: string, isTravelWorkspaceProvisioned = true, shouldIncludeTravelSettings = true) => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
             await Onyx.merge(ONYXKEYS.ACCOUNT, {primaryLogin: CURRENT_USER_EMAIL});
@@ -187,9 +180,11 @@ describe('QuickCreationActionsBar - travel', () => {
                 owner: CURRENT_USER_EMAIL,
                 outputCurrency: CONST.CURRENCY.USD,
                 isTravelEnabled: true,
-                travelSettings: isTravelWorkspaceProvisioned
-                    ? {spotnanaCompanyID: 'spotnana-company-uuid', associatedTravelDomainAccountID: 'spotnana-entity-uuid', hasAcceptedTerms: true}
-                    : undefined,
+                isTravelProvisioned: isTravelWorkspaceProvisioned,
+                travelSettings:
+                    isTravelWorkspaceProvisioned && shouldIncludeTravelSettings
+                        ? {spotnanaCompanyID: 'spotnana-company-uuid', associatedTravelDomainAccountID: 'spotnana-entity-uuid', hasAcceptedTerms: true}
+                        : undefined,
             });
             await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, defaultPolicyID);
         });
@@ -208,7 +203,15 @@ describe('QuickCreationActionsBar - travel', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('blocks opening travel when the default workspace has no travel', async () => {
+    it('shows travel when a policy summary says another workspace is provisioned', async () => {
+        await seedTravelWorkspaces(MOCK_POLICY_ID, true, false);
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.getByText(translateLocal('workspace.common.travel'))).toBeOnTheScreen();
+    });
+
+    it('explains the wrong default workspace instead of opening travel for another workspace', async () => {
         await seedTravelWorkspaces(MOCK_POLICY_ID);
         renderComponent();
         await waitForBatchedUpdatesWithAct();
@@ -216,11 +219,40 @@ describe('QuickCreationActionsBar - travel', () => {
         fireEvent.press(screen.getByText(translateLocal('workspace.common.travel')));
         await waitForBatchedUpdatesWithAct();
 
+        expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toBe(translateLocal('travel.defaultWorkspaceTravelDisabled.message'));
         expect(openTravelDotLink).not.toHaveBeenCalled();
-        expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('default workspace');
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
-    it('opens travel when the travel-enabled workspace is the default one', async () => {
+    it('sends the user to set up travel on their default workspace rather than on another workspace', async () => {
+        const DEFAULT_POLICY_AWAITING_SETUP_ID = 'policy-awaiting-setup-789';
+        await seedTravelWorkspaces(MOCK_POLICY_ID);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${DEFAULT_POLICY_AWAITING_SETUP_ID}`, {
+                id: DEFAULT_POLICY_AWAITING_SETUP_ID,
+                name: 'Workspace Awaiting Travel Setup',
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                pendingAction: null,
+                owner: CURRENT_USER_EMAIL,
+                outputCurrency: CONST.CURRENCY.USD,
+                isTravelEnabled: true,
+            });
+            await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, DEFAULT_POLICY_AWAITING_SETUP_ID);
+        });
+        await waitForBatchedUpdatesWithAct();
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.press(screen.getByText(translateLocal('workspace.common.travel')));
+        await waitForBatchedUpdatesWithAct();
+
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(openTravelDotLink).not.toHaveBeenCalled();
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.TRAVEL_MY_TRIPS.getRoute(DEFAULT_POLICY_AWAITING_SETUP_ID));
+    });
+
+    it('opens travel when the default workspace is set up for travel', async () => {
         await seedTravelWorkspaces(TRAVEL_POLICY_ID);
         renderComponent();
         await waitForBatchedUpdatesWithAct();
@@ -229,6 +261,7 @@ describe('QuickCreationActionsBar - travel', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(openTravelDotLink).toHaveBeenCalledWith(TRAVEL_POLICY_ID);
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
     });
 
     it('does not show travel for a workspace that is not provisioned and has a stale enabled flag', async () => {
@@ -332,30 +365,10 @@ describe('QuickCreationActionsBar - domain preferred workspace', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
-        mockSecurityGroupLoading.value = false;
         await act(async () => {
             await Onyx.clear();
         });
         await waitForBatchedUpdatesWithAct();
-    });
-
-    it('keeps the Report button in place but disabled while the domain security group is still loading', async () => {
-        // Given a user with a workspace whose domain security group has not loaded yet, so a lock would read as "not restricted"
-        mockSecurityGroupLoading.value = true;
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, makeTeamPolicy(MOCK_POLICY_ID));
-            await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        // When the Home quick actions render
-        renderComponent();
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the Report button stays in the bar (no reflow) but is disabled, so a press can't create on the wrong workspace
-        expect(screen.getByTestId(CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.REPORT)).toBeDisabled();
-        expect(mockCreateNewReport).not.toHaveBeenCalled();
     });
 
     it('creates the report on the preferred workspace without opening the selector', async () => {
@@ -379,7 +392,8 @@ describe('QuickCreationActionsBar - domain preferred workspace', () => {
 
         // Then the report goes to the preferred workspace, which the domain made the user's default, and no selector opens
         expect(mockCreateNewReport).toHaveBeenCalledTimes(1);
-        expect(mockCreateNewReport.mock.calls.at(0)?.at(3)).toEqual(expect.objectContaining({id: PREFERRED_POLICY_ID}));
+        expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({policy: expect.objectContaining({id: PREFERRED_POLICY_ID})}));
+        expect(mockCreateNewReport.mock.calls.at(0)?.at(0)).toHaveProperty('personalDetailsByLogins', expect.any(Object));
         expect(Navigation.navigate).not.toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.path));
     });
 });

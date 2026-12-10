@@ -7,6 +7,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
+import type * as SingleExecution from '@hooks/useSingleExecution';
 
 import * as AgentActions from '@libs/actions/Agent';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -14,6 +15,7 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 import type {ProfileNavigatorParamList, SettingsSplitNavigatorParamList} from '@libs/Navigation/types';
 
 import PublicProfilePage from '@pages/ProfilePage';
+import StatusPage from '@pages/settings/Profile/CustomStatus/StatusPage';
 import ProfilePage from '@pages/settings/Profile/ProfilePage';
 
 import CONST from '@src/CONST';
@@ -36,6 +38,9 @@ import * as TestHelper from '../utils/TestHelper';
 import {isObject} from '../utils/typeGuards';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+// Web intentionally allows repeated navigation; exercise the native guard that these rows must preserve.
+jest.mock('@hooks/useSingleExecution', () => jest.requireActual<typeof SingleExecution>('@hooks/useSingleExecution/index.native'));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -78,33 +83,11 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-// The public options rows use the composable MenuItem API, where the indicator is a child leaf rather than
-// a prop, so expose its status as text the same way the MenuItemWithTopDescription double below does
+// Expose the indicator status so tests can distinguish phone errors from address reminders.
 jest.mock('@components/MenuItem/leaves/trailing/icons/MenuItemBrickRoadIndicator', () => {
     const ReactMock = jest.requireActual<typeof React>('react');
     const {Text} = jest.requireActual<{Text: typeof ReactNativeText}>('react-native');
     return ({status}: {status: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>}) => ReactMock.createElement(Text, null, `${status}-brickRoadIndicator`);
-});
-
-// Replace MenuItemWithTopDescription with a simple test double that exposes props in the tree
-jest.mock('@components/MenuItemWithTopDescription', () => {
-    const ReactMock = jest.requireActual<typeof React>('react');
-    const {Text} = jest.requireActual<{Text: typeof ReactNativeText}>('react-native');
-    return ({
-        pressableTestID,
-        brickRoadIndicator,
-        furtherDetails,
-    }: {
-        pressableTestID: string;
-        brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
-        furtherDetails?: string;
-    }) =>
-        ReactMock.createElement(
-            ReactMock.Fragment,
-            null,
-            ReactMock.createElement(Text, {testID: pressableTestID}, `${brickRoadIndicator ?? 'none'}-brickRoadIndicator`),
-            furtherDetails ? ReactMock.createElement(Text, {testID: `${pressableTestID}-further-details`}, furtherDetails) : null,
-        );
 });
 
 describe('ProfilePage contact method indicator', () => {
@@ -210,7 +193,7 @@ describe('ProfilePage contact method indicator', () => {
 
 const Stack = createPlatformStackNavigator<SettingsSplitNavigatorParamList>();
 
-const renderPageWithNavigation = (initialRouteName: typeof SCREENS.SETTINGS.PROFILE.ROOT) => {
+const renderPageWithNavigation = (initialRouteName: typeof SCREENS.SETTINGS.PROFILE.ROOT, page = ProfilePage) => {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
             <PortalProvider>
@@ -218,7 +201,7 @@ const renderPageWithNavigation = (initialRouteName: typeof SCREENS.SETTINGS.PROF
                     <Stack.Navigator initialRouteName={initialRouteName}>
                         <Stack.Screen
                             name={SCREENS.SETTINGS.PROFILE.ROOT}
-                            component={ProfilePage}
+                            component={page}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -268,6 +251,36 @@ describe('ProfilePage - agent account', () => {
         await waitForBatchedUpdatesWithAct();
     }
 
+    it('clears the Display name indicator after only a first name is saved', async () => {
+        // Given a loaded user without a first or last name.
+        await setupUser('user@expensify.com');
+        const accountID = 123;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {firstName: '', lastName: ''}});
+        });
+        renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByTestId('display-name-menu-item')).toHaveTextContent(/info-brickRoadIndicator/);
+
+        // When saving the required first name updates the record while the optional last name stays empty.
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {firstName: 'Ada', lastName: ''}});
+        });
+
+        // Then the Display name indicator clears reactively.
+        await waitFor(() => expect(screen.getByTestId('display-name-menu-item')).not.toHaveTextContent(/info-brickRoadIndicator/));
+    });
+
+    it('uses the translated name for the status message field', async () => {
+        // Given an English-speaking user whose status can be edited
+        await setupUser('user@expensify.com');
+        // When the actual Status page and its text input render
+        renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT, StatusPage);
+        await waitForBatchedUpdatesWithAct();
+        // Then the field is named by its visible label, not the internal form ID
+        expect(screen.getByLabelText('Message')).toBeOnTheScreen();
+    });
+
     it('shows contact methods and private section but hides pronouns and timezone for agent account', async () => {
         await setupUser('testbot_123@expensify.ai', true);
 
@@ -278,6 +291,21 @@ describe('ProfilePage - agent account', () => {
         expect(screen.queryByTestId('pronouns-menu-item')).toBeNull();
         expect(screen.queryByTestId('timezone-menu-item')).toBeNull();
         expect(screen.getByText('Private')).toBeDefined();
+    });
+
+    it('opens private details only once while navigation is pending', async () => {
+        // Given a signed-in user whose private rows can be edited.
+        await setupUser('user@expensify.com');
+        renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(Navigation.navigate).mockClear();
+
+        // When two private rows are pressed before the first navigation finishes.
+        fireEvent.press(screen.getByTestId('legal-name-menu-item'), {nativeEvent: {}, preventDefault: jest.fn()});
+        fireEvent.press(screen.getByTestId('address-menu-item'), {nativeEvent: {}, preventDefault: jest.fn()});
+
+        // Then a second private-details screen is not pushed on top of the first.
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
     });
 
     it('names the workspace that calculates commuter exclusions from the home address', async () => {
@@ -294,8 +322,8 @@ describe('ProfilePage - agent account', () => {
         renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
         await waitForBatchedUpdatesWithAct();
 
-        expect(screen.getByTestId('address-menu-item')).toHaveTextContent('info-brickRoadIndicator');
-        expect(screen.getByTestId('address-menu-item-further-details')).toHaveTextContent('Boulder Development uses this address for commuter exclusions.');
+        expect(screen.getByTestId('address-menu-item')).toHaveTextContent(/info-brickRoadIndicator/);
+        expect(screen.getByTestId('address-menu-item')).toHaveTextContent(/Boulder Development uses this address for commuter exclusions\./);
     });
 
     it('does not mention commuter exclusions when no workspace calculates them from the home address', async () => {
@@ -312,7 +340,7 @@ describe('ProfilePage - agent account', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(screen.getByTestId('address-menu-item')).toBeDefined();
-        expect(screen.queryByTestId('address-menu-item-further-details')).toBeNull();
+        expect(screen.queryByText('Boulder Development uses this address for commuter exclusions.')).toBeNull();
     });
 
     it('shows the commuter exclusion indicator when distance rates are disabled but the setting remains active', async () => {
@@ -329,8 +357,8 @@ describe('ProfilePage - agent account', () => {
         renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
         await waitForBatchedUpdatesWithAct();
 
-        expect(screen.getByTestId('address-menu-item')).toHaveTextContent('info-brickRoadIndicator');
-        expect(screen.getByTestId('address-menu-item-further-details')).toHaveTextContent('Boulder Development uses this address for commuter exclusions.');
+        expect(screen.getByTestId('address-menu-item')).toHaveTextContent(/info-brickRoadIndicator/);
+        expect(screen.getByTestId('address-menu-item')).toHaveTextContent(/Boulder Development uses this address for commuter exclusions\./);
     });
 
     it('shows contact methods, pronouns, timezone and private section for non-agent account', async () => {
@@ -354,7 +382,7 @@ describe('ProfilePage - agent account', () => {
 
         // When the vacation delegate row is pressed
         // MenuItem only forwards the press to onPress when it receives an event, so pass a minimal one.
-        fireEvent.press(screen.getByTestId('vacation-delegate-menu-item'), {nativeEvent: {}});
+        fireEvent.press(screen.getByTestId('vacation-delegate-menu-item'), {nativeEvent: {}, preventDefault: jest.fn()});
         await waitForBatchedUpdatesWithAct();
 
         // Then the form opens with Choose delegate unselected, so the member and the clear after date are picked on one screen
@@ -377,7 +405,7 @@ describe('ProfilePage - agent account', () => {
         expect(screen.getByText(/^Until /)).toBeDefined();
 
         // When the row is pressed
-        fireEvent.press(screen.getByTestId('vacation-delegate-menu-item'), {nativeEvent: {}});
+        fireEvent.press(screen.getByTestId('vacation-delegate-menu-item'), {nativeEvent: {}, preventDefault: jest.fn()});
         await waitForBatchedUpdatesWithAct();
 
         // Then the form opens, where the date can be changed or the delegate removed
@@ -412,6 +440,18 @@ describe('ProfilePage - agent account', () => {
 
         expect(screen.queryByTestId('ai-prompt-input')).toBeNull();
         expect(screen.queryByTestId('save-prompt-button')).toBeNull();
+    });
+
+    it('allows an AI prompt longer than a chat comment', async () => {
+        // Given an agent account, whose profile shows a markdown prompt input that otherwise falls back to the chat comment limit
+        await setupUser('testbot_123@expensify.ai', true);
+
+        // When the profile page renders
+        renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the prompt input uses the agent prompt limit, so a prompt longer than a chat comment is not cut off
+        expect(screen.getByTestId('ai-prompt-input').props.maxLength).toBe(CONST.AGENT_PROMPT_MAX_LENGTH);
     });
 
     it('calls openProfilePage on mount for agent account', async () => {
@@ -725,6 +765,147 @@ describe('ProfilePage - See chat history', () => {
 
         expect(screen.queryByText('See chat history')).not.toBeOnTheScreen();
         expect(screen.queryByText('View agent history')).not.toBeOnTheScreen();
+    });
+});
+
+describe('ProfilePage - own profile self DM', () => {
+    const STORED_SELF_DM_REPORT_ID = '9001';
+    const FOUND_SELF_DM_REPORT_ID = '9002';
+
+    beforeAll(async () => {
+        Onyx.init({
+            keys: ONYXKEYS,
+        });
+
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, 'en' as const);
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    async function setUpOwnProfile() {
+        await TestHelper.signInWithTestUser(CURRENT_USER_ACCOUNT_ID, CURRENT_USER_EMAIL);
+
+        const personalDetails: PersonalDetailsList = {
+            [CURRENT_USER_ACCOUNT_ID]: {
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                login: CURRENT_USER_EMAIL,
+                displayName: CURRENT_USER_EMAIL,
+            },
+        };
+
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
+        });
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    async function addSelfDMReport(reportID: string) {
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                reportID,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    async function setStoredSelfDMReportID(reportID: string) {
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, reportID);
+        });
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    function renderOwnProfilePage() {
+        return render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
+                <PortalProvider>
+                    <NavigationContainer>
+                        <PublicProfileStack.Navigator>
+                            <PublicProfileStack.Screen
+                                name={SCREENS.DYNAMIC_PROFILE}
+                                component={PublicProfilePage}
+                                initialParams={{accountID: String(CURRENT_USER_ACCOUNT_ID), reportID: ''}}
+                            />
+                        </PublicProfileStack.Navigator>
+                    </NavigationContainer>
+                </PortalProvider>
+            </ComposeProviders>,
+        );
+    }
+
+    async function pressMessage() {
+        // MenuItem only forwards the press to onPress when it receives an event, so pass a minimal one.
+        fireEvent.press(screen.getByText('Message'), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    it('opens the self DM from the stored self DM report ID', async () => {
+        // Given the current user's stored self DM report ID and its report, plus another self DM-like report in the collection
+        await setUpOwnProfile();
+        await addSelfDMReport(STORED_SELF_DM_REPORT_ID);
+        await addSelfDMReport(FOUND_SELF_DM_REPORT_ID);
+        await setStoredSelfDMReportID(STORED_SELF_DM_REPORT_ID);
+
+        // When the user opens their own profile and presses Message
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+        await pressMessage();
+
+        // Then the stored self DM opens, because the stored ID takes precedence over scanning the report collection
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(STORED_SELF_DM_REPORT_ID));
+    });
+
+    it('opens the self DM found in the report collection when no self DM report ID is stored', async () => {
+        // Given a self DM in the report collection but no stored self DM report ID
+        await setUpOwnProfile();
+        await addSelfDMReport(FOUND_SELF_DM_REPORT_ID);
+
+        // When the user opens their own profile and presses Message
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+        await pressMessage();
+
+        // Then the self DM from the collection opens, so accounts that loaded reports before the ID still reach their personal space
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(FOUND_SELF_DM_REPORT_ID));
+    });
+
+    it('hides the Message action when the user has no self DM', async () => {
+        // Given an account without a self DM
+        await setUpOwnProfile();
+
+        // When the user opens their own profile
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Message is hidden, because a self DM must not be created optimistically from the profile
+        expect(screen.queryByText('Message')).not.toBeOnTheScreen();
+    });
+
+    it('shows the Message action once the self DM report ID arrives after the page is open', async () => {
+        // Given the own profile is open before the self DM report ID is known
+        await setUpOwnProfile();
+        renderOwnProfilePage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText('Message')).not.toBeOnTheScreen();
+
+        // When the self DM report and its stored ID are loaded
+        await addSelfDMReport(STORED_SELF_DM_REPORT_ID);
+        await setStoredSelfDMReportID(STORED_SELF_DM_REPORT_ID);
+        await pressMessage();
+
+        // Then the stored self DM opens without remounting the page, because the self DM can finish loading after the profile is shown
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(STORED_SELF_DM_REPORT_ID));
     });
 });
 

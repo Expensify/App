@@ -19,8 +19,6 @@ const buildEntry = (item: TransactionListItemType): [string, SelectedTransaction
         originalItemTransaction: undefined,
         currentUserLogin: 'a@b.com',
         currentUserAccountID: 1,
-        reportNameValuePairs: undefined,
-        outstandingReportsByPolicyID: undefined,
         selfDMReport: undefined,
         allowNegativeAmount: true,
         parentReport: undefined,
@@ -77,6 +75,91 @@ describe('applyShiftRangeBatchToSelection', () => {
 
         // Then only the row still covered stays, which is what makes an overshoot recoverable in one click
         expect(Object.keys(updated)).toEqual(['t1']);
+    });
+
+    it('does not count a group as wholly selected once a range gives back its loaded row, though rows kept off the page make up the count', () => {
+        // Given a two-expense group with its loaded row selected and two rows kept off the page, one of them deleted elsewhere
+        const loaded = makeChild(1, 'c1');
+        const selection: SelectedTransactions = {
+            c1: {...buildEntry(loaded)[1], groupKey: 'groupA'},
+            c2: {...buildEntry(makeChild(2, 'c2'))[1], groupKey: 'groupA'},
+            c3: {...buildEntry(makeChild(3, 'c3'))[1], groupKey: 'groupA'},
+        };
+        const lookups = {...lookupsFor(new Map([['c1', 'groupA']]), new Map([['groupA', [loaded]]])), getGroupCount: () => 2};
+
+        // When a range gives back the loaded row
+        const updated = applyShiftRangeBatchToSelection(batchOf([], [loaded]), selection, false, lookups);
+
+        // Then the kept rows no longer stand for the whole group, so a bulk delete leaves the unchecked row on screen
+        expect(updated.c2?.isEntireGroupSelected).toBe(false);
+        expect(updated.c3?.isEntireGroupSelected).toBe(false);
+    });
+
+    it('recounts the group a shared row is stored under when a range gives it back through a group listed later', () => {
+        // Given group A wholly selected with a shared row and a row of its own, where the shared row is listed last under group B
+        const groupA = `${CONST.SEARCH.GROUP_PREFIX}A`;
+        const groupB = `${CONST.SEARCH.GROUP_PREFIX}B`;
+        const shared = makeChild(1, 's1');
+        const own = makeChild(2, 'a2');
+        const selection: SelectedTransactions = {
+            s1: {...buildEntry(shared)[1], groupKey: groupA, isSelectedViaGroup: true, isEntireGroupSelected: true, coveredGroupCount: 2, otherGroupChecks: {[groupB]: {}}},
+            a2: {...buildEntry(own)[1], groupKey: groupA, isSelectedViaGroup: true, isEntireGroupSelected: true, coveredGroupCount: 2},
+        };
+        const lookups = {
+            ...lookupsFor(
+                new Map([
+                    ['s1', groupB],
+                    ['a2', groupA],
+                ]),
+                new Map([
+                    [groupA, [shared, own]],
+                    [groupB, [shared]],
+                ]),
+            ),
+            getGroupCount: (groupKey: string) => (groupKey === groupA ? 2 : 1),
+            getSharedGroupKeys: () => [],
+        };
+
+        // When a range gives back the shared row
+        const updated = applyShiftRangeBatchToSelection(batchOf([], [shared]), selection, false, lookups);
+
+        // Then group A's remaining row no longer stands for the whole group, so a bulk delete leaves the unchecked shared row on screen
+        expect(updated.s1).toBeUndefined();
+        expect(updated.a2?.isSelectedViaGroup).toBe(false);
+        expect(updated.a2?.isEntireGroupSelected).toBe(false);
+    });
+
+    it('recounts the group a shared row is stored under when its rows were checked one by one and a range gives the row back through another group', () => {
+        // Given group A wholly selected through rows checked one by one, so none has a header claim, with its shared row listed last under group B
+        const groupA = `${CONST.SEARCH.GROUP_PREFIX}A`;
+        const groupB = `${CONST.SEARCH.GROUP_PREFIX}B`;
+        const shared = makeChild(1, 's1');
+        const own = makeChild(2, 'a2');
+        const selection: SelectedTransactions = {
+            s1: {...buildEntry(shared)[1], groupKey: groupA, isEntireGroupSelected: true, coveredGroupCount: 2},
+            a2: {...buildEntry(own)[1], groupKey: groupA, isEntireGroupSelected: true, coveredGroupCount: 2},
+        };
+        const lookups = {
+            ...lookupsFor(
+                new Map([
+                    ['s1', groupB],
+                    ['a2', groupA],
+                ]),
+                new Map([
+                    [groupA, [shared, own]],
+                    [groupB, [shared]],
+                ]),
+            ),
+            getGroupCount: (groupKey: string) => (groupKey === groupA ? 2 : 1),
+            getSharedGroupKeys: () => [],
+        };
+
+        // When a range gives back the shared row
+        const updated = applyShiftRangeBatchToSelection(batchOf([], [shared]), selection, false, lookups);
+
+        // Then group A's remaining row no longer stands for the whole group, so a bulk delete leaves the unchecked shared row on screen
+        expect(updated.s1).toBeUndefined();
+        expect(updated.a2?.isEntireGroupSelected).toBe(false);
     });
 
     it('returns the map it was given when the batch writes nothing, so the commit bails on identity', () => {
@@ -196,6 +279,58 @@ describe('applyShiftRangeBatchToSelection', () => {
         // Then both still claim the group, so an export keeps sending the group filter that reaches its unloaded rows
         expect(updated.c1?.isSelectedViaGroup).toBe(true);
         expect(updated.c2?.isSelectedViaGroup).toBe(true);
+    });
+
+    it('keeps the claim of a group whose header covers a shared row stored under another group when a range only re-covers it', () => {
+        // Given groups A and B both checked through their headers, with the shared row stored under A and listed last under B
+        const groupA = `${CONST.SEARCH.GROUP_PREFIX}A`;
+        const groupB = `${CONST.SEARCH.GROUP_PREFIX}B`;
+        const shared = makeChild(1, 's1');
+        const own = makeChild(2, 'b2');
+        const selection: SelectedTransactions = {
+            s1: {...buildEntry(shared)[1], groupKey: groupA, isSelectedViaGroup: true, otherGroupChecks: {[groupB]: {}}},
+            b2: {...buildEntry(own)[1], groupKey: groupB, isSelectedViaGroup: true},
+        };
+        const lookups = {
+            ...lookupsFor(
+                new Map([
+                    ['s1', groupB],
+                    ['b2', groupB],
+                ]),
+                new Map([[groupB, [shared, own]]]),
+            ),
+            getSharedGroupKeys: () => [],
+        };
+
+        // When a range covers the shared row again and gives nothing back
+        const updated = applyShiftRangeBatchToSelection(batchOf([shared]), selection, false, lookups);
+
+        // Then nothing changes, so B's header claim still reaches its unloaded expenses and Hold or Edit can't act on its loaded ones only
+        expect(updated).toBe(selection);
+    });
+
+    it('keeps the count a header check recorded on rows a range only re-covers', () => {
+        // Given a row selected through its group's header while the group held five expenses
+        const first = makeChild(1, 'c1');
+        const selection: SelectedTransactions = {...selectionOf(first)};
+        selection.c1 = {...selection.c1, groupKey: 'groupA', isSelectedViaGroup: true, claimedGroupCount: 5};
+
+        // When a range covers it again and gives nothing back
+        const updated = applyShiftRangeBatchToSelection(batchOf([first]), selection, false, lookupsFor(new Map([['c1', 'groupA']])));
+
+        // Then it keeps that count, so an expense that later raises the group's count still reads as new
+        expect(updated.c1?.claimedGroupCount).toBe(5);
+    });
+
+    it('returns the map it was given when a range re-covers a row with no count, so the commit bails on identity', () => {
+        // Given a row an earlier range selected through a report, which records no count
+        const first = makeChild(1, 'c1');
+        const selection: SelectedTransactions = {...selectionOf(first)};
+        selection.c1 = {...selection.c1, groupKey: 'groupA', isSelectedViaGroup: true, isEntireGroupSelected: false};
+
+        // When a range covers it again
+        // Then the same map comes back: an equal map would re-render every row in the list
+        expect(applyShiftRangeBatchToSelection(batchOf([first]), selection, false, lookupsFor(new Map([['c1', 'groupA']])))).toBe(selection);
     });
 
     it('drops the claim when the same batch re-covers one row of a group and gives another back', () => {

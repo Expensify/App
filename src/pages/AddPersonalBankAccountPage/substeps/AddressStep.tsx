@@ -7,7 +7,8 @@ import useOnyx from '@hooks/useOnyx';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {normalizeCountryCode} from '@libs/CountryUtils';
+import getAddressPartChange from '@libs/AddressUtils';
+import {getCountryCode, normalizeCountryCode} from '@libs/CountryUtils';
 import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import {setDraftValues} from '@userActions/FormActions';
@@ -36,16 +37,18 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const styles = useThemeStyles();
 
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const [defaultCountry] = useOnyx(ONYXKEYS.COUNTRY);
     const [bankAccountPersonalDetails] = useOnyx(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT);
     const [homeAddressFormDraft] = useOnyx(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT);
 
-    const normalizedAddress = normalizeCountryCode(getCurrentAddress(privatePersonalDetails)) as Address;
+    const normalizedAddress = normalizeCountryCode(getCurrentAddress(privatePersonalDetails));
     const address = {
         street: bankAccountPersonalDetails?.addressStreet ? `${bankAccountPersonalDetails?.addressStreet}\n${bankAccountPersonalDetails?.addressStreet2}` : (normalizedAddress?.street ?? ''),
         city: bankAccountPersonalDetails?.addressCity ?? normalizedAddress?.city ?? '',
         state: bankAccountPersonalDetails?.addressState ?? normalizedAddress?.state ?? '',
         zip: bankAccountPersonalDetails?.addressZipCode ?? normalizedAddress?.zip ?? '',
+        // Legacy saved country names reach this field, so only a lookup could narrow it, and that would clear them.
+        // A truthful type means widening the stored Address country, AddressForm's country prop and context, and CountrySelector's label lookup, for all four AddressForm callers.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         country: (bankAccountPersonalDetails?.country ?? normalizedAddress?.country ?? '') as Country | '',
     };
 
@@ -58,20 +61,20 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const [street1, street2] = street ? street.split('\n') : [undefined, undefined];
     // Store only user edits. Untouched fields are derived from the latest saved address and draft.
     const [addressEdits, setAddressEdits] = useState<Partial<Pick<Address, 'country' | 'state' | 'city' | 'zip'>>>({});
-    const currentCountry = addressEdits.country ?? draftCountry ?? address.country ?? defaultCountry ?? CONST.COUNTRY.US;
+    const currentCountry = addressEdits.country ?? draftCountry ?? address.country;
     const state = addressEdits.state ?? draftState ?? address.state;
     const city = addressEdits.city ?? address.city;
     const zipcode = addressEdits.zip ?? address.zip;
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPart = value as string;
-        const addressPartKey = key as keyof Address;
-
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
+        const addressPartChange = getAddressPartChange(value, key);
+        if (!addressPartChange) {
             return;
         }
+        const {key: addressPartKey, value: addressPart} = addressPartChange;
+
         if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
-            setAddressEdits((previousEdits) => ({...previousEdits, country: addressPart as Country | '', state: '', city: '', zip: ''}));
+            setAddressEdits((previousEdits) => ({...previousEdits, country: getCountryCode(addressPart) ?? '', state: '', city: '', zip: ''}));
             return;
         }
         if (addressPartKey === INPUT_IDS.STATE) {
@@ -106,10 +109,11 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
             </View>
             <AddressForm
                 formID={ONYXKEYS.FORMS.HOME_ADDRESS_FORM}
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                 onSubmit={updateAddress}
                 submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
                 city={city}
-                country={currentCountry as unknown as Country}
+                country={currentCountry}
                 onAddressChanged={handleAddressChange}
                 state={state}
                 street1={street1}

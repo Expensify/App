@@ -1,5 +1,8 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
 import * as PersistedRequests from '@libs/actions/PersistedRequests';
+import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
 import * as API from '@libs/API';
 import type {
     AuthenticatePusherParams,
@@ -20,12 +23,16 @@ import type {
 } from '@libs/API/parameters';
 import type SignInUserParams from '@libs/API/parameters/SignInUserParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import type {Server} from '@libs/ApiUtils';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
+import {forgetClassicSignOut, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
 import {hasAuthToken} from '@libs/CurrentUserStore';
 import * as ErrorUtils from '@libs/ErrorUtils';
+import {isSharedProductHost} from '@libs/ExperienceCookie';
 import FraudProtection from '@libs/FraudProtection';
 import getPlatform from '@libs/getPlatform';
+import Growl from '@libs/Growl';
 import HttpUtils from '@libs/HttpUtils';
 import Log from '@libs/Log';
 import {findMatchingDynamicSuffix} from '@libs/Navigation/helpers/dynamicRoutesUtils/findAllMatchingDynamicSuffixes';
@@ -36,6 +43,7 @@ import * as MainQueue from '@libs/Network/MainQueue';
 import * as NetworkStore from '@libs/Network/NetworkStore';
 import {getCurrentUserEmail} from '@libs/Network/NetworkStore';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
+import {getIsOffline} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import openExternalLink from '@libs/openExternalLink';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
@@ -53,12 +61,11 @@ import Timers from '@libs/Timers';
 
 import {hideContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 
-import {KEYS_TO_PRESERVE, openApp} from '@userActions/App';
+import {KEYS_TO_PRESERVE, openApp, openAppWithRefreshID} from '@userActions/App';
 import {clearCachedAttachments} from '@userActions/Attachment';
 import clearOnyxAndSeedFullReconnect from '@userActions/clearOnyxAndSeedFullReconnect';
 import {clearOnyxForDelegateTransition} from '@userActions/Delegate';
 import * as Device from '@userActions/Device';
-import {setErrorFields} from '@userActions/FormActions';
 import type HybridAppSettings from '@userActions/HybridApp/types';
 import {close} from '@userActions/Modal';
 import redirectToSignIn from '@userActions/SignInRedirect';
@@ -70,9 +77,8 @@ import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {DynamicRouteSuffix, Route} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import ADD_WORK_EMAIL_INPUT_IDS from '@src/types/form/AddWorkEmailForm';
 import type {Report, TryNewDot} from '@src/types/onyx';
 import type Credentials from '@src/types/onyx/Credentials';
 import type Locale from '@src/types/onyx/Locale';
@@ -81,13 +87,12 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type Session from '@src/types/onyx/Session';
 import type {AutoAuthState} from '@src/types/onyx/Session';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
-import type {ChannelAuthorizationData} from 'pusher-js/types/src/core/auth/options';
 import type {ChannelAuthorizationCallback} from 'pusher-js/with-encryption';
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import HybridAppModule from '@expensify/react-native-hybrid-app';
-import {isSupportalSessionSelector} from '@selectors/Session';
 import {openAuthSessionAsync} from 'expo-web-browser';
 import throttle from 'lodash/throttle';
 import Onyx from 'react-native-onyx';
@@ -98,46 +103,40 @@ import updateSessionAuthTokens from './updateSessionAuthTokens';
 
 const INVALID_TOKEN = 'pizza';
 
-let deprecatedSession: Session = {};
 let authPromiseResolver: ((value: boolean) => void) | null = null;
 
 let isHybridAppSetupFinished = false;
 let hasSwitchedAccountInHybridMode = false;
 
-Onyx.connect({
+let hasLoadedSession = false;
+let wasSignedIn = false;
+
+// Use connectWithoutView since this only reacts to session changes outside React: it stamps a missing creationDate, resolves waitForUserSignIn, hands the new auth token to OldDot in HybridApp
+// and forgets an unfinished Expensify Classic sign out once the user signs in again
+Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (value) => {
-        deprecatedSession = value ?? {};
-
-        if (!deprecatedSession.creationDate) {
-            deprecatedSession.creationDate = new Date().getTime();
+        if (value && !value.creationDate) {
+            // eslint-disable-next-line no-param-reassign -- Image's getImageSource needs creationDate to attach the auth token. Writes that don't set it rely on this in-memory stamp; it isn't persisted, so it resets to now on each launch.
+            value.creationDate = new Date().getTime();
         }
-        if (deprecatedSession.authToken && authPromiseResolver) {
+        const authToken = value?.authToken;
+        if (authToken && authPromiseResolver) {
             authPromiseResolver(true);
             authPromiseResolver = null;
         }
-        if (CONFIG.IS_HYBRID_APP && isHybridAppSetupFinished && deprecatedSession.authToken && !isAnonymousUser(value)) {
-            HybridAppModule.sendAuthToken({authToken: deprecatedSession.authToken});
+        if (CONFIG.IS_HYBRID_APP && isHybridAppSetupFinished && authToken && !isAnonymousUser(value)) {
+            HybridAppModule.sendAuthToken({authToken});
         }
+
+        // The session the page loaded with says nothing about a new sign-in, so only a later change from signed out to signed in counts
+        const isSignedIn = !!authToken && !isAnonymousUser(value);
+        if (hasLoadedSession && isSignedIn && !wasSignedIn) {
+            forgetClassicSignOut();
+        }
+        hasLoadedSession = true;
+        wasSignedIn = isSignedIn;
     },
-});
-
-let stashedSession: Session = {};
-Onyx.connectWithoutView({
-    key: ONYXKEYS.STASHED_SESSION,
-    callback: (value) => (stashedSession = value ?? {}),
-});
-
-let credentials: Credentials = {};
-Onyx.connect({
-    key: ONYXKEYS.CREDENTIALS,
-    callback: (value) => (credentials = value ?? {}),
-});
-
-let stashedCredentials: Credentials = {};
-Onyx.connectWithoutView({
-    key: ONYXKEYS.STASHED_CREDENTIALS,
-    callback: (value) => (stashedCredentials = value ?? {}),
 });
 
 let isUsingImportedState: boolean | undefined;
@@ -148,12 +147,8 @@ Onyx.connectWithoutView({
     },
 });
 
-function isSupportAuthToken(session: OnyxEntry<Session> = deprecatedSession): boolean {
+function isSupportAuthToken(session: OnyxEntry<Session>): boolean {
     return session?.authTokenType === CONST.AUTH_TOKEN_TYPES.SUPPORT;
-}
-
-function isSupportalSession(): boolean {
-    return isSupportalSessionSelector(deprecatedSession);
 }
 
 /**
@@ -300,7 +295,9 @@ async function signOut(params: {autoGeneratedLogin?: string; signedInWithSAML?: 
         skipReauthentication: true,
     };
 
-    if (params.signedInWithSAML && params.authToken) {
+    // On the shared product host the SAML pop-up ends on another origin and can't report back, so the sign out would never finish.
+    // The Expensify Classic sign-out page, which opens after this, signs the user out of the identity provider there.
+    if (params.signedInWithSAML && params.authToken && !isSharedProductHost()) {
         return callSAMLSignOut(logOutParams, params.authToken);
     }
 
@@ -308,6 +305,42 @@ async function signOut(params: {autoGeneratedLogin?: string; signedInWithSAML?: 
     return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, logOutParams, {});
 }
 
+async function revokeAllSessions(translate: LocaleContextProps['translate']): Promise<boolean> {
+    if (getIsOffline()) {
+        return false;
+    }
+
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Sign-out must wait for the server response and must never enter the persisted write queue.
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_ALL_SESSIONS, null);
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+            return false;
+        }
+
+        // Wait for session cleanup so the success toast appears on the sign-in screen.
+        const signInRedirect = redirectToSignIn(CONST.SIGN_OUT_REASON.USER_SIGN_OUT);
+
+        // Every device includes this browser's Expensify Classic session, which only its sign-out page can end.
+        // That page replaces this one, so the toast below only shows where Expensify Classic isn't on the same host.
+        openClassicSignOutAfter(signInRedirect);
+        await signInRedirect;
+        Growl.success({bodyText: translate('deviceManagementPage.signOutAllDevicesSuccess'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        return true;
+    } catch (error) {
+        Log.hmmm('Unable to sign out on all devices', {error});
+        return false;
+    }
+}
+
+/** Rejects a sign-out the user cancelled in the SAML identity provider's window, so callers can tell it from a failed LogOut */
+class SAMLSignOutCancelledError extends Error {
+    constructor() {
+        super('Logout cancelled');
+        this.name = 'SAMLSignOutCancelledError';
+    }
+}
+
+/** Signs out of the SAML identity provider in a browser session, then calls the LOG_OUT API. */
 function callSAMLSignOut(params: LogOutParams, authToken: string): Promise<void | Response<never>> {
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const queryString = isWeb ? `referer=ecash&authToken=${authToken}` : `appversion=${pkg.version}&referer=ecash&authToken=${authToken}`;
@@ -321,7 +354,7 @@ function callSAMLSignOut(params: LogOutParams, authToken: string): Promise<void 
                 if (CONFIG.IS_HYBRID_APP) {
                     HybridAppModule.cancelSignOut();
                 }
-                return Promise.reject(Error('Logout cancelled'));
+                return Promise.reject(new SAMLSignOutCancelledError());
             }
             // We always want to sign out the user from the app
             // eslint-disable-next-line rulesdir/no-api-side-effects-method
@@ -332,8 +365,7 @@ function callSAMLSignOut(params: LogOutParams, authToken: string): Promise<void 
 /**
  * Checks if the account is an anonymous account.
  */
-function isAnonymousUser(sessionParam?: OnyxEntry<Session>): boolean {
-    const session = sessionParam === undefined ? deprecatedSession : sessionParam;
+function isAnonymousUser(session: OnyxEntry<Session>): boolean {
     return session?.authTokenType === CONST.AUTH_TOKEN_TYPES.ANONYMOUS;
 }
 
@@ -379,17 +411,86 @@ const KEYS_TO_PRESERVE_SUPPORTAL = [
     ONYXKEYS.COLLECTION.DEVICE_BIOMETRICS,
 ];
 
+/**
+ * Opens OldDot's sign-out page in the same tab once the app has been cleared, so OldDot doesn't stay signed in to
+ * the account that just signed out.
+ */
+function openOldDotSignOut(clearPromise: Promise<void>) {
+    Log.info('Redirecting to OldDot sign out');
+    asyncOpenURL(clearPromise, `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`, true, true);
+}
+
+/** Runs at the end of every sign-out, whether or not LogOut was sent: HybridApp signs out of OldDot too, and Fraud Protection learns that a support session ended */
+function finishSignOut(session: OnyxEntry<Session>, shouldSignOutFromOldDot = true) {
+    if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
+        HybridAppModule.signOutFromOldDot();
+    }
+    if (isSupportAuthToken(session)) {
+        // Send event to Fraud Protection backend, otherwise it might consider the user as being suspicious
+        FraudProtection.sendEvent(FRAUD_PROTECTION_EVENT.STOP_SUPPORT_SESSION);
+    }
+}
+
+/**
+ * Whether OldDot's sign-out page has to open after LogOut. Classic's session cookies belong to the host that set them,
+ * so the host that serves both products ends the Classic session on its own sign-out page instead.
+ */
+function shouldOpenOldDotSignOut(response: void | Response<never>): boolean {
+    return !!response?.hasOldDotAuthCookies && !isSharedProductHost();
+}
+
+type SignOutAndRedirectToSignInOptions = {
+    /** Whether an anonymous user goes back to the home screen before the sign-in modal opens */
+    shouldResetToHome?: boolean;
+
+    /** Whether to keep the current session and credentials so they can be restored later, for example after a supportal action */
+    shouldStashSession?: boolean;
+
+    /** Whether HybridApp also signs out of Expensify Classic */
+    shouldSignOutFromOldDot?: boolean;
+
+    /** Whether to restore the stashed session instead of signing out completely */
+    shouldForceUseStashedSession?: boolean;
+
+    /** Why the user is signed out */
+    signOutReason?: SignOutReason;
+
+    /** Whether to also end the browser's Expensify Classic session on the host that serves both products */
+    shouldEndClassicBrowserSession?: boolean;
+
+    /** Whether to keep the experience cookie, as when the sign-out is a step of switching to another account */
+    shouldKeepExperienceCookie?: boolean;
+};
+
+/**
+ * Signs the current user out and redirects to the sign-in page.
+ *
+ * `credentials` is only read to invalidate the autogenerated login on a regular sign out, or to stash it before a supportal login.
+ * Callers that only sign out an anonymous user or restore a stashed session never reach those paths, so they can leave it undefined.
+ * `stashedSession` and `stashedCredentials` belong to the account signed in before a supportal or copilot session. They are only read
+ * when a supportal session ends or is replaced, or when the stashed session is forced back, so callers that only sign out an anonymous
+ * user can leave them undefined.
+ */
 function signOutAndRedirectToSignIn(
-    shouldResetToHome?: boolean,
-    shouldStashSession?: boolean,
-    shouldSignOutFromOldDot = true,
-    shouldForceUseStashedSession?: boolean,
-    signOutReason: SignOutReason = CONST.SIGN_OUT_REASON.USER_SIGN_OUT,
+    session: OnyxEntry<Session>,
+    credentials?: OnyxEntry<Credentials>,
+    stashedSession: OnyxEntry<Session> = {},
+    stashedCredentials?: OnyxEntry<Credentials>,
+    options: SignOutAndRedirectToSignInOptions = {},
 ) {
+    const {
+        shouldResetToHome,
+        shouldStashSession,
+        shouldSignOutFromOldDot = true,
+        shouldForceUseStashedSession,
+        signOutReason = CONST.SIGN_OUT_REASON.USER_SIGN_OUT,
+        shouldEndClassicBrowserSession = true,
+        shouldKeepExperienceCookie,
+    } = options;
     Log.info('Redirecting to Sign In because signOut() was called');
     hideContextMenu(false);
 
-    if (isAnonymousUser()) {
+    if (isAnonymousUser(session)) {
         if (!Navigation.isActiveRoute(ROUTES.SIGN_IN_MODAL)) {
             if (shouldResetToHome) {
                 Navigation.resetToHome();
@@ -399,7 +500,7 @@ function signOutAndRedirectToSignIn(
         return;
     }
 
-    const isSupportal = isSupportAuthToken();
+    const isSupportal = isSupportAuthToken(session);
     const shouldRestoreStashedSession = isSupportal || shouldForceUseStashedSession;
 
     if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
@@ -411,7 +512,7 @@ function signOutAndRedirectToSignIn(
     // session.
     const signOutPromise: Promise<void | Response<never>> =
         !shouldRestoreStashedSession && !shouldStashSession
-            ? signOut({autoGeneratedLogin: credentials?.autoGeneratedLogin, signedInWithSAML: !!deprecatedSession.signedInWithSAML, authToken: deprecatedSession.authToken})
+            ? signOut({autoGeneratedLogin: credentials?.autoGeneratedLogin, signedInWithSAML: !!session?.signedInWithSAML, authToken: session?.authToken})
             : Promise.resolve();
 
     // The function redirectToSignIn will clear the whole storage, so let's create our onyx params
@@ -423,8 +524,8 @@ function signOutAndRedirectToSignIn(
     // action. This needs to computed before we call `redirectToSignIn`
     if (!isSupportal && shouldStashSession) {
         onyxSetParams = {
-            [ONYXKEYS.STASHED_CREDENTIALS]: credentials,
-            [ONYXKEYS.STASHED_SESSION]: deprecatedSession,
+            [ONYXKEYS.STASHED_CREDENTIALS]: credentials ?? {},
+            [ONYXKEYS.STASHED_SESSION]: session,
         };
     }
 
@@ -446,7 +547,7 @@ function signOutAndRedirectToSignIn(
                 newDotCurrentAccountEmail: stashedSession.email ?? '',
                 authToken: stashedSession.authToken ?? '',
                 policyID: '',
-                accountID: deprecatedSession.accountID ? String(deprecatedSession.accountID) : '',
+                accountID: session?.accountID ? String(session.accountID) : '',
             });
             hasSwitchedAccountInHybridMode = true;
         }
@@ -465,23 +566,12 @@ function signOutAndRedirectToSignIn(
     // Wait for signOut (if called), then redirect and update Onyx.
     return signOutPromise
         .then((response) => {
-            // When signing out from the HybridApp, we need to sign out from the oldDot app as well
-            if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
-                HybridAppModule.signOutFromOldDot();
-            }
-            if (isSupportal) {
-                // Send event to Fraud Protection backend, otherwise it might consider the user as being suspicious
-                FraudProtection.sendEvent(FRAUD_PROTECTION_EVENT.STOP_SUPPORT_SESSION);
-            }
-            if (response?.hasOldDotAuthCookies) {
-                Log.info('Redirecting to OldDot sign out');
-                asyncOpenURL(
+            finishSignOut(session, shouldSignOutFromOldDot);
+            if (shouldOpenOldDotSignOut(response)) {
+                openOldDotSignOut(
                     redirectToSignIn(signOutReason).then(() => {
                         Onyx.multiSet(onyxSetParams);
                     }),
-                    `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`,
-                    true,
-                    true,
                 );
             } else if (isPerformingSupportalLogout && hasStashedSession(stashedSession, stashedCredentials)) {
                 // We have confirmed here that the supportal agent was logged in, so we can restore the stashed session
@@ -500,14 +590,15 @@ function signOutAndRedirectToSignIn(
             } else if (isPerformingSupportalLogout && !hasStashedSession(stashedSession, stashedCredentials)) {
                 // If the supportal agent was not logged in, we call `redirectToSignIn` to clear the Onyx DB
                 // and then redirect to supportal and restore the stashed session
-                redirectToSignIn(CONST.SIGN_OUT_REASON.SUPPORTAL_LOGOUT).then(() => {
-                    Onyx.multiSet(onyxSetParams).then(() => {
-                        buildOldDotURL(CONST.OLDDOT_URLS.SUPPORTAL_RESTORE_STASHED_LOGIN).then((oldDotURL) => {
+                preventClassicSignInDuring(
+                    redirectToSignIn(CONST.SIGN_OUT_REASON.SUPPORTAL_LOGOUT)
+                        .then(() => Onyx.multiSet(onyxSetParams))
+                        .then(() => buildOldDotURL(CONST.OLDDOT_URLS.SUPPORTAL_RESTORE_STASHED_LOGIN))
+                        .then((oldDotURL) => {
                             // Open the oldDot URL to restore the stashed session and go back to OD supportal page
                             openExternalLink(oldDotURL, undefined, true);
-                        });
-                    });
-                });
+                        }),
+                );
             } else if (shouldRestoreStashedSession && !shouldStashSession && hasStashedSession(stashedSession, stashedCredentials)) {
                 // Preserve SESSION during clear to avoid a login page flash, then restore the stashed session.
                 // Seed LAST_FULL_RECONNECT_TIME so subscribeToFullReconnect doesn't fire a duplicate
@@ -531,33 +622,96 @@ function signOutAndRedirectToSignIn(
                     });
                 });
             } else {
-                redirectToSignIn(signOutReason).then(() => {
+                const signInRedirect = redirectToSignIn(signOutReason, undefined, undefined, shouldStashSession || shouldKeepExperienceCookie).then(() => {
                     Onyx.multiSet(onyxSetParams);
 
                     if (hasSwitchedAccountInHybridMode) {
                         openApp();
                     }
                 });
+
+                // A stashed session is restored later, so the Expensify Classic session it came from has to stay
+                if (shouldEndClassicBrowserSession && !shouldStashSession) {
+                    openClassicSignOutAfter(signInRedirect);
+                }
             }
         })
         .catch((error: string) => Log.warn('Error during sign out process:', error));
 }
 
+/** Resolves once the server is stored, so a caller that leaves the page right after doesn't lose it */
+function storeActiveServer(server: Server): Promise<void> {
+    if (CONFIG.IS_HYBRID_APP) {
+        HybridAppModule.shouldUseStaging(server === CONST.SERVER.STAGING);
+    }
+    return Onyx.set(ONYXKEYS.ACTIVE_SERVER, server);
+}
+
+/**
+ * Signs out because the app is moving into or out of QA, whose database doesn't know the other servers' accounts.
+ * Unlike `signOutAndRedirectToSignIn`, it never restores a stashed session or keeps an anonymous one, because those
+ * belong to the server being left too. It resolves once Onyx is cleared and the new server is stored, and rejects when the
+ * user cancels the SAML sign-out, which keeps the server being left.
+ */
+function signOutForServerSwitch(session: OnyxEntry<Session>, credentials: OnyxEntry<Credentials>, newServer: Server): Promise<void> {
+    hideContextMenu(false);
+
+    if (CONFIG.IS_HYBRID_APP) {
+        HybridAppModule.startSignOut();
+    }
+
+    // A normal sign-out doesn't send LogOut for an anonymous or support session either. Without a token or
+    // autogenerated credentials there's nothing to invalidate, as when no one is signed in.
+    const shouldSendLogOut = (!!session?.authToken || !!credentials?.autoGeneratedLogin) && !isAnonymousUser(session) && !isSupportAuthToken(session);
+
+    const signOutPromise: Promise<void | Response<never>> = shouldSendLogOut
+        ? signOut({autoGeneratedLogin: credentials?.autoGeneratedLogin, signedInWithSAML: !!session?.signedInWithSAML, authToken: session?.authToken}).catch((error: unknown) => {
+              // A cancelled SAML sign-out is the user's choice to stay, so they keep their session and server
+              if (error instanceof SAMLSignOutCancelledError) {
+                  throw error;
+              }
+
+              // Stopping here would leave the user signed in to a server their session doesn't work on, with no way out for a tester who can't clear the app's data
+              Log.hmmm('[signOutForServerSwitch] LogOut failed, switching the server anyway', {error});
+          })
+        : Promise.resolve();
+
+    return signOutPromise.then((response) => {
+        finishSignOut(session);
+
+        // After the clear, so other tabs never pair the new server with the old session, and before the sign-out page opens, which would cut the write
+        const switchPromise = redirectToSignIn(CONST.SIGN_OUT_REASON.SERVER_SWITCH)
+            .then(clearSignInDataInStorage)
+            .then(() => storeActiveServer(newServer));
+        if (shouldOpenOldDotSignOut(response)) {
+            openOldDotSignOut(switchPromise);
+        } else {
+            openClassicSignOutAfter(switchPromise);
+        }
+        return switchPromise;
+    });
+}
+
 /**
  * @param callback The callback to execute if the action is allowed
- * @param isAnonymousAction The action is allowed for anonymous or not
+ * @param session The current session, used to check whether the user is anonymous
  * @returns same callback if the action is allowed, otherwise a function that signs out and redirects to sign in
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function callFunctionIfActionIsAllowed<TCallback extends ((...args: any[]) => any) | void>(callback: TCallback, isAnonymousAction = false): TCallback | (() => void) {
-    if (isAnonymousUser() && !isAnonymousAction) {
+function callIfAuthenticated<TCallback extends ((...args: any[]) => any) | void>(callback: TCallback, session: OnyxEntry<Session>): TCallback | (() => void) {
+    if (isAnonymousUser(session)) {
         return () => {
             close(() => {
-                signOutAndRedirectToSignIn();
+                signOutAndRedirectToSignIn(session);
             });
         };
     }
     return callback;
+}
+
+/** Returns the route only for a signed-in user, since opening it in a new tab would skip the sign-in prompt of `callIfAuthenticated` */
+function getLinkRouteIfAuthenticated(route: Route | undefined, session: OnyxEntry<Session>): Route | undefined {
+    return isAnonymousUser(session) ? undefined : route;
 }
 
 /**
@@ -604,6 +758,7 @@ function signInAttemptState(): OnyxData<typeof ONYXKEYS.ACCOUNT | typeof ONYXKEY
                     isLoading: true,
                     message: null,
                     loadingForm: CONST.FORMS.LOGIN_FORM,
+                    loginRequiringSAML: null,
                 },
             },
         ],
@@ -653,19 +808,31 @@ function beginSignIn(email: string) {
 /**
  * Create Onyx update to clean up anonymous user data
  */
-function buildOnyxDataToCleanUpAnonymousUser(): PersonalDetailsOnyxUpdate {
+function buildOnyxDataToCleanUpAnonymousUser(session: OnyxEntry<Session>): PersonalDetailsOnyxUpdate {
     const data: Record<string, null> = {};
-    if (deprecatedSession.authTokenType === CONST.AUTH_TOKEN_TYPES.ANONYMOUS && deprecatedSession.accountID) {
-        data[deprecatedSession.accountID] = null;
+    if (session?.authTokenType === CONST.AUTH_TOKEN_TYPES.ANONYMOUS && session.accountID) {
+        data[session.accountID] = null;
     }
     return buildPersonalDetailsUpdate(data);
 }
+
+/** The text message consents collected when someone signs up with a phone number */
+type SMSConsent = {
+    hasSMSTransactionalConsent: boolean;
+    hasSMSMarketingConsent: boolean;
+};
 
 /**
  * Creates an account for the new user and signs them into the application with the newly created account.
  * The marketing attribution captured from the landing URL is sent with the request and cleared once signup succeeds.
  */
-function signUpUser(login: string | undefined, preferredLocale: Locale | undefined, hasSMSMarketingConsent?: boolean, storedMarketingAttribution?: OnyxEntry<StoredMarketingAttribution>) {
+function signUpUser(
+    login: string | undefined,
+    preferredLocale: Locale | undefined,
+    smsConsent: SMSConsent | undefined,
+    storedMarketingAttribution: OnyxEntry<StoredMarketingAttribution>,
+    session: OnyxEntry<Session>,
+) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -677,7 +844,7 @@ function signUpUser(login: string | undefined, preferredLocale: Locale | undefin
         },
     ];
 
-    const onyxOperationToCleanUpAnonymousUser = buildOnyxDataToCleanUpAnonymousUser();
+    const onyxOperationToCleanUpAnonymousUser = buildOnyxDataToCleanUpAnonymousUser(session);
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.ACCOUNT | typeof ONYXKEYS.MARKETING_ATTRIBUTION> | PersonalDetailsOnyxUpdate> = [
         {
@@ -707,15 +874,27 @@ function signUpUser(login: string | undefined, preferredLocale: Locale | undefin
     ];
 
     Device.getDeviceInfoWithID().then((deviceInfo) => {
-        const params: SignUpUserParams = {email: login, preferredLocale: preferredLocale ?? null, deviceInfo, ...getFreshMarketingAttribution(storedMarketingAttribution)};
-        if (hasSMSMarketingConsent !== undefined) {
-            params.hasSMSMarketingConsent = hasSMSMarketingConsent;
+        const params: SignUpUserParams = {
+            email: login,
+            preferredLocale: preferredLocale ?? null,
+            deviceInfo,
+            ...getAdvertisingConsentParams(),
+            ...getFreshMarketingAttribution(storedMarketingAttribution),
+        };
+        if (smsConsent) {
+            params.hasSMSTransactionalConsent = smsConsent.hasSMSTransactionalConsent;
+            params.hasSMSMarketingConsent = smsConsent.hasSMSMarketingConsent;
         }
         API.write(WRITE_COMMANDS.SIGN_UP_USER, params, {optimisticData, successData, failureData});
     });
 }
 
-function setupNewDotAfterTransitionFromOldDot(hybridAppSettings: HybridAppSettings, tryNewDot: TryNewDot | undefined, credentialsParam: Credentials | undefined) {
+function setupNewDotAfterTransitionFromOldDot(
+    hybridAppSettings: HybridAppSettings,
+    tryNewDot: TryNewDot | undefined,
+    credentialsParam: Credentials | undefined,
+    session: OnyxEntry<Session>,
+) {
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- OldDot's handoff payload still carries the boolean, and this is where it gets converted to ACTIVE_SERVER
     const {hybridApp, [ONYXKEYS.SHOULD_USE_STAGING_SERVER]: shouldUseStagingServer, ...newDotOnyxValues} = hybridAppSettings;
 
@@ -757,7 +936,7 @@ function setupNewDotAfterTransitionFromOldDot(hybridAppSettings: HybridAppSettin
             const stashedData = hybridApp?.delegateAccessData?.isDelegateAccess
                 ? {
                       [ONYXKEYS.STASHED_CREDENTIALS]: credentialsParam,
-                      [ONYXKEYS.STASHED_SESSION]: deprecatedSession,
+                      [ONYXKEYS.STASHED_SESSION]: session ?? {},
                   }
                 : {
                       [ONYXKEYS.STASHED_CREDENTIALS]: {},
@@ -840,7 +1019,7 @@ function setupNewDotAfterTransitionFromOldDot(hybridAppSettings: HybridAppSettin
                 });
             }
 
-            for (const [key, value] of Object.entries(newDotOnyxValues)) {
+            for (const [key, value] of ObjectUtils.typedEntries(newDotOnyxValues)) {
                 if (value === undefined) {
                     continue;
                 }
@@ -849,7 +1028,7 @@ function setupNewDotAfterTransitionFromOldDot(hybridAppSettings: HybridAppSettin
                     onyxMethod: Onyx.METHOD.MERGE,
                     key,
                     value,
-                } as OnyxUpdate<keyof typeof newDotOnyxValues>);
+                });
             }
 
             // Batch all merges together so they're processed atomically by Onyx
@@ -890,7 +1069,13 @@ function beginAppleSignIn(idToken: string | undefined | null, preferredLocale: L
     const onyxData = getThirdPartySignInOnyxData();
 
     Device.getDeviceInfoWithID().then((deviceInfo) => {
-        const params: BeginAppleSignInParams = {idToken, preferredLocale: preferredLocale ?? null, deviceInfo, ...getFreshMarketingAttribution(storedMarketingAttribution)};
+        const params: BeginAppleSignInParams = {
+            idToken,
+            preferredLocale: preferredLocale ?? null,
+            deviceInfo,
+            ...getAdvertisingConsentParams(),
+            ...getFreshMarketingAttribution(storedMarketingAttribution),
+        };
         API.write(WRITE_COMMANDS.SIGN_IN_WITH_APPLE, params, onyxData);
     });
 }
@@ -904,7 +1089,13 @@ function beginGoogleSignIn(token: string | null, preferredLocale: Locale | undef
     const onyxData = getThirdPartySignInOnyxData();
 
     Device.getDeviceInfoWithID().then((deviceInfo) => {
-        const params: BeginGoogleSignInParams = {token, preferredLocale: preferredLocale ?? null, deviceInfo, ...getFreshMarketingAttribution(storedMarketingAttribution)};
+        const params: BeginGoogleSignInParams = {
+            token,
+            preferredLocale: preferredLocale ?? null,
+            deviceInfo,
+            ...getAdvertisingConsentParams(),
+            ...getFreshMarketingAttribution(storedMarketingAttribution),
+        };
         API.write(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, params, onyxData);
     });
 }
@@ -913,7 +1104,7 @@ function beginGoogleSignIn(token: string | null, preferredLocale: Locale | undef
  * Will create a temporary login for the user in the passed authenticate response which is used when
  * re-authenticating after an authToken expires.
  */
-function signInWithShortLivedAuthToken(authToken: string, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
+function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
     const {optimisticData, failureData, finallyData} = getShortLivedLoginParams(false, isSAML);
     const authMethod = isSAML ? CONST.AUTH_METHOD.SAML : CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN;
     // Set the in-flight guard synchronously, before awaiting device info. optimisticData below (which also sets this key)
@@ -922,18 +1113,26 @@ function signInWithShortLivedAuthToken(authToken: string, isSAML: boolean, exitT
     // re-fires and loops. This key is RAM-only (resets on reload), so setting it early carries no stuck-state risk; the
     // optimisticData re-sets it and finallyData reverts it exactly as before.
     Onyx.set(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN, true);
-    Device.getDeviceInfoWithID().then((deviceInfo) => {
-        API.read(READ_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, {authToken, skipReauthentication: true, authMethod, deviceInfo}, {optimisticData, failureData, finallyData});
-    });
     NetworkStore.setLastShortAuthToken(authToken);
+
+    const signInPromise = Device.getDeviceInfoWithID().then((deviceInfo) =>
+        // We use makeRequestWithSideEffects here because the caller needs to inspect the response to detect an ACCOUNT_MISMATCH error
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method
+        API.makeRequestWithSideEffects(
+            SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN,
+            {authToken, skipReauthentication: true, authMethod, deviceInfo, currentAuthToken},
+            {optimisticData, failureData, finallyData},
+        ),
+    );
+
     if (!exitTo) {
-        return;
+        return signInPromise;
     }
 
     // waitForUserSignIn keeps a single resolver that openReportFromDeepLink may already hold, so wait on the routes instead.
     Navigation.waitForProtectedRoutes().then(() => {
         // A failed sign-in leaves this waiting, so a later sign-in by another account must not land on this page.
-        if (!login || deprecatedSession.email?.toLowerCase() !== login.toLowerCase()) {
+        if (!login || getCurrentUserEmail()?.toLowerCase() !== login.toLowerCase()) {
             return;
         }
         try {
@@ -945,6 +1144,8 @@ function signInWithShortLivedAuthToken(authToken: string, isSAML: boolean, exitT
             Log.warn('Unable to return to the last visited path after SAML sign in', {error});
         }
     });
+
+    return signInPromise;
 }
 
 /**
@@ -975,7 +1176,8 @@ function signIn(
     twoFactorAuthCode: string | undefined,
     login: string | undefined,
     storedValidateCode: string | undefined,
-    storedAuthToken?: string,
+    storedAuthToken: string | undefined,
+    session: OnyxEntry<Session>,
 ) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ACCOUNT>> = [
         {
@@ -989,7 +1191,7 @@ function signIn(
         },
     ];
 
-    const onyxOperationToCleanUpAnonymousUser = buildOnyxDataToCleanUpAnonymousUser();
+    const onyxOperationToCleanUpAnonymousUser = buildOnyxDataToCleanUpAnonymousUser(session);
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.ACCOUNT | typeof ONYXKEYS.CREDENTIALS> | PersonalDetailsOnyxUpdate> = [
         {
@@ -1027,6 +1229,7 @@ function signIn(
             email: login,
             preferredLocale: preferredLocale ?? null,
             deviceInfo,
+            ...getAdvertisingConsentParams(),
         };
 
         // Conditionally pass a password or validateCode to command since we temporarily allow both flows
@@ -1044,11 +1247,19 @@ function signIn(
     });
 }
 
-function signInWithValidateCode(accountID: number, code: string, preferredLocale: Locale | undefined, twoFactorAuthCode = '', storedValidateCode?: string, storedAuthToken?: string) {
+function signInWithValidateCode(
+    accountID: number,
+    code: string,
+    preferredLocale: Locale | undefined,
+    session: OnyxEntry<Session>,
+    twoFactorAuthCode = '',
+    storedValidateCode?: string,
+    storedAuthToken?: string,
+) {
     // If this is called from the 2fa step, use the validateCode stored in Onyx (passed in as `storedValidateCode`)
     // instead of the one passed from the component state because the state is changing when this method is called.
     const validateCode = twoFactorAuthCode ? storedValidateCode : code;
-    const onyxOperationToCleanUpAnonymousUser = buildOnyxDataToCleanUpAnonymousUser();
+    const onyxOperationToCleanUpAnonymousUser = buildOnyxDataToCleanUpAnonymousUser(session);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ACCOUNT | typeof ONYXKEYS.SESSION>> = [
         {
@@ -1171,19 +1382,26 @@ function expireSessionWithDelay() {
     }, 15000);
 }
 
+/** Resolves once the sign-in data is cleared from storage, for callers that leave the page right after */
+function clearSignInDataInStorage(): Promise<void> {
+    return Promise.all([
+        Onyx.multiSet({
+            [ONYXKEYS.ACCOUNT]: null,
+            [ONYXKEYS.CREDENTIALS]: null,
+        }),
+        Onyx.merge(ONYXKEYS.HYBRID_APP, {signingInWithSAML: null}),
+    ]).then(() => {});
+}
+
 /**
  * Clear the credentials and partial sign in session so the user can taken back to first Login step
  */
 function clearSignInData() {
-    Onyx.multiSet({
-        [ONYXKEYS.ACCOUNT]: null,
-        [ONYXKEYS.CREDENTIALS]: null,
-    });
-    Onyx.merge(ONYXKEYS.HYBRID_APP, {signingInWithSAML: null});
+    clearSignInDataInStorage();
 }
 
 /**
- * Reset navigation to a brand new state with Home as the initial screen.
+ * Reset navigation to the shared authenticated and sign-in root.
  */
 function resetNavigationState() {
     Navigation.isNavigationReady().then(() => {
@@ -1192,7 +1410,7 @@ function resetNavigationState() {
             Log.hmmm('[src/libs/actions/Session/index.ts] NavigationRef is not ready. Returning undefined.');
             return undefined;
         }
-        navigationRef.resetRoot({index: 0, routes: [{name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}]});
+        navigationRef.resetRoot({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
     });
 }
 
@@ -1292,7 +1510,7 @@ function authenticatePusher(socketID: string, channelName: string, callback?: Ch
 
             Log.info('[PusherAuthorizer] Pusher authenticated successfully', false, {channelName});
             if (callback) {
-                callback(null, response as ChannelAuthorizationData);
+                callback(null, {...response, auth: response.auth ?? ''});
             } else {
                 return {
                     auth: response.auth,
@@ -1477,9 +1695,19 @@ function updateAuthToken(authToken?: string, encryptedAuthToken?: string) {
     NetworkStore.setAuthToken(authToken ?? null);
 }
 
+function openAppAndWaitForWrites() {
+    return openApp().then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP));
+}
+
+/** Resolves with the refresh ID that the OpenApp it sends writes only when it succeeds. */
+function openAppAndWaitForRefreshID() {
+    const {appDataRefreshID, request} = openAppWithRefreshID();
+    return request.then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP)).then(() => appDataRefreshID);
+}
+
 function updateAuthTokenAndOpenApp(authToken?: string, encryptedAuthToken?: string) {
     updateAuthToken(authToken, encryptedAuthToken);
-    return openApp().then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP));
+    return openAppAndWaitForWrites();
 }
 
 function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boolean, options: ValidateTwoFactorAuthOptions = {}) {
@@ -1637,7 +1865,7 @@ function clearTwoFactorAuthSecretKey() {
  */
 function waitForUserSignIn(): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
-        if (deprecatedSession.authToken) {
+        if (hasAuthToken()) {
             resolve(true);
         } else {
             authPromiseResolver = resolve;
@@ -1658,8 +1886,8 @@ function handleExitToNavigation(exitTo: Route) {
     });
 }
 
-function signInWithValidateCodeAndNavigate(accountID: number, validateCode: string, preferredLocale: Locale | undefined, exitTo?: Route) {
-    signInWithValidateCode(accountID, validateCode, preferredLocale);
+function signInWithValidateCodeAndNavigate(accountID: number, validateCode: string, preferredLocale: Locale | undefined, session: OnyxEntry<Session>, exitTo?: Route) {
+    signInWithValidateCode(accountID, validateCode, preferredLocale, session);
     if (exitTo) {
         handleExitToNavigation(exitTo);
     } else {
@@ -1667,7 +1895,7 @@ function signInWithValidateCodeAndNavigate(accountID: number, validateCode: stri
     }
 }
 
-const ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES = new Set<DynamicRouteSuffix>([DYNAMIC_ROUTES.REPORT_DETAILS.path, DYNAMIC_ROUTES.REPORT_DETAILS_SHARE_CODE.path]);
+const ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES = new Set<string>([DYNAMIC_ROUTES.REPORT_DETAILS.path, DYNAMIC_ROUTES.REPORT_DETAILS_SHARE_CODE.path]);
 
 /**
  * check if the route can be accessed by anonymous user
@@ -1691,79 +1919,50 @@ const canAnonymousUserAccessRoute = (route: string) => {
     }
 
     const suffixMatch = findMatchingDynamicSuffix(normalizedRoute);
-    if (suffixMatch && ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES.has(suffixMatch.pattern as DynamicRouteSuffix)) {
+    if (suffixMatch && ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES.has(suffixMatch.pattern)) {
         return CONST.REGEX.REPORT_ID_FROM_PATH.test(`/${normalizedRoute}`);
     }
 
     return false;
 };
 
-/** The forms that submit a work email. Onboarding has its own, the workspace company card and Expensify card flows share one. */
-type AddWorkEmailFormID = typeof ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM | typeof ONYXKEYS.FORMS.ADD_WORK_EMAIL_FORM;
-
 /**
  * Adds a work email to the account.
  *
  * @param workEmail the work email to add.
- * @param formID the form that submitted the request. Its loading state and errors follow the request, so the submit button stops spinning and the failure
- * renders inline. Defaults to the onboarding form, which is where this action is called from during onboarding.
+ * @param addWorkEmailTaskReport the onboarding task report to complete once the work email is added, if any.
  */
-function AddWorkEmail(workEmail: string, formIDOrTaskReport: AddWorkEmailFormID | OnyxEntry<Report> = ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM) {
-    const isOnboardingFlow = typeof formIDOrTaskReport !== 'string' || formIDOrTaskReport === ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM;
-    const formID = typeof formIDOrTaskReport === 'string' ? formIDOrTaskReport : ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM;
-    const addWorkEmailTaskReport = typeof formIDOrTaskReport === 'string' ? undefined : formIDOrTaskReport;
+function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Report>) {
     // Auth completes direct additions and MergeIntoAccountAndLogin completes existing-account additions. Both commands
     // need the same client-generated action ID, but AddWorkEmail must not complete the task before a required merge.
     const completedTaskReportActionID = addWorkEmailTaskReport ? rand64() : undefined;
 
-    const optimisticData: Array<OnyxUpdate<AddWorkEmailFormID | typeof ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY>> = isOnboardingFlow
-        ? [
-              {
-                  onyxMethod: Onyx.METHOD.MERGE,
-                  key: ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM,
-                  value: {
-                      onboardingWorkEmail: workEmail,
-                      isLoading: true,
-                      completedTaskReportActionID: completedTaskReportActionID ?? null,
-                  },
-              },
-              {
-                  onyxMethod: Onyx.METHOD.MERGE,
-                  key: ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY,
-                  value: null,
-              },
-          ]
-        : [
-              {
-                  onyxMethod: Onyx.METHOD.MERGE,
-                  key: formID,
-                  value: {
-                      isLoading: true,
-                      errorFields: null,
-                  },
-              },
-          ];
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM | typeof ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM,
+            value: {
+                onboardingWorkEmail: workEmail,
+                isLoading: true,
+                completedTaskReportActionID: completedTaskReportActionID ?? null,
+            },
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY,
+            value: null,
+        },
+    ];
 
-    const getLoadingFinishedData = (): Array<OnyxUpdate<AddWorkEmailFormID>> =>
-        isOnboardingFlow
-            ? [
-                  {
-                      onyxMethod: Onyx.METHOD.MERGE,
-                      key: ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM,
-                      value: {
-                          isLoading: false,
-                      },
-                  },
-              ]
-            : [
-                  {
-                      onyxMethod: Onyx.METHOD.MERGE,
-                      key: formID,
-                      value: {
-                          isLoading: false,
-                      },
-                  },
-              ];
+    const getLoadingFinishedData = (): Array<OnyxUpdate<typeof ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM>> => [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM,
+            value: {
+                isLoading: false,
+            },
+        },
+    ];
 
     // We need to inspect the response to detect the closed-account error and surface a specific translation key, which API.write cannot do.
     // eslint-disable-next-line rulesdir/no-api-side-effects-method
@@ -1789,15 +1988,6 @@ function AddWorkEmail(workEmail: string, formIDOrTaskReport: AddWorkEmailFormID 
             errorTranslationKey = 'onboarding.mergeBlockScreen.workAccountClosedSubtitle';
         }
 
-        // Outside of onboarding we show the failure on the form the user is looking at, instead of writing onboarding-only state that the caller doesn't render.
-        // The backend also rejects this command with errors we have no specific copy for (e.g. a 403), so fall back to a generic message rather than showing nothing.
-        if (!isOnboardingFlow) {
-            setErrorFields(formID, {
-                [ADD_WORK_EMAIL_INPUT_IDS.EMAIL]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(errorTranslationKey ?? 'common.genericErrorMessage'),
-            });
-            return;
-        }
-
         if (errorTranslationKey) {
             Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, errorTranslationKey);
             return;
@@ -1814,7 +2004,12 @@ function AddWorkEmail(workEmail: string, formIDOrTaskReport: AddWorkEmailFormID 
     });
 }
 
-function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: string, accountID: number | undefined, completedTaskReportActionID?: string) {
+function MergeIntoAccountAndLogin(
+    workEmail: string | undefined,
+    validateCode: string,
+    accountID: number | undefined,
+    completedTaskReportActionID?: string,
+): Promise<{didMerge: boolean; shouldRedirectToClassicAfterMerge: boolean; conciergeReportID: string | undefined; destinationAccountID?: number; appDataRefreshID?: string}> {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY | typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1836,13 +2031,6 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY,
             value: null,
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.NVP_ONBOARDING,
-            value: {
-                isMergeAccountStepCompleted: true,
-            },
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1885,6 +2073,10 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
         }
 
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+            return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
+        }
+
         const responseOnyxData = response?.onyxData as Array<{key: string; value?: unknown}> | undefined;
         const onboardingUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING);
         const shouldRedirectToClassicAfterMerge =
@@ -1893,17 +2085,26 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
                 : false;
         const conciergeReportUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeReportID = typeof conciergeReportUpdate?.value === 'string' ? conciergeReportUpdate.value : undefined;
+        const destinationSession = responseOnyxData?.findLast((update) => update.key === ONYXKEYS.SESSION)?.value;
+        const responseAccountID = destinationSession && typeof destinationSession === 'object' && 'accountID' in destinationSession ? destinationSession.accountID : undefined;
+        const destinationAccountID = typeof responseAccountID === 'number' && Number.isSafeInteger(responseAccountID) && responseAccountID > 0 ? responseAccountID : undefined;
 
-        // When the action is successful, we need to update the new authToken and encryptedAuthToken
-        // This action needs to be synchronous as the user will be logged out due to middleware if old authToken is used
+        if (!response?.authToken || !response?.encryptedAuthToken) {
+            return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
+        }
+
+        // The merge closes the personal account, so any queued request sent with its token signs the user out.
+        // Switch to the work account's token before letting the queue finish.
         // For more information see the slack discussion: https://expensify.slack.com/archives/C08CZDJFJ77/p1742838796040369
-        return SequentialQueue.waitForIdle().then(() => {
-            if (!response?.authToken || !response?.encryptedAuthToken) {
-                return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
-            }
-
-            return updateAuthTokenAndOpenApp(response.authToken, response.encryptedAuthToken).then(() => ({didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID}));
-        });
+        updateAuthToken(response.authToken, response.encryptedAuthToken);
+        // Callers wait for the returned refresh ID before using the work account's data, because a failed OpenApp doesn't write it.
+        return SequentialQueue.waitForIdle()
+            .then(openAppAndWaitForRefreshID)
+            .then(async (appDataRefreshID) => {
+                // Do not let the source account advance onboarding while destination initialization is in flight.
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+                return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID, appDataRefreshID};
+            });
     });
 }
 
@@ -1958,7 +2159,8 @@ export {
     beginAppleSignIn,
     beginGoogleSignIn,
     setSupportAuthToken,
-    callFunctionIfActionIsAllowed,
+    callIfAuthenticated,
+    getLinkRouteIfAuthenticated,
     signIn,
     signInWithValidateCode,
     handleExitToNavigation,
@@ -1968,7 +2170,10 @@ export {
     setIsAuthenticatingWithShortLivedToken,
     cleanupSession,
     signOut,
+    revokeAllSessions,
     signOutAndRedirectToSignIn,
+    signOutForServerSwitch,
+    storeActiveServer,
     resendValidateCode,
     requestUnlinkValidationLink,
     unlinkLogin,
@@ -1996,9 +2201,8 @@ export {
     hasStashedSession,
     signUpUser,
     setupNewDotAfterTransitionFromOldDot,
-    AddWorkEmail,
+    addWorkEmail,
     MergeIntoAccountAndLogin,
     resetSMSDeliveryFailureStatus,
     clearDisableTwoFactorAuthErrors,
-    isSupportalSession,
 };
