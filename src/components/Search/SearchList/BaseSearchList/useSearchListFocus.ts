@@ -14,6 +14,7 @@ import {isSyncFocusInProgress} from '@hooks/useSyncFocus/useSyncFocusImplementat
 
 import setSearchRowFocused from '@libs/actions/SearchRowFocus';
 import {isMobileChrome} from '@libs/Browser';
+import isEditableElement from '@libs/isEditableElement';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {isFocusRestoreInProgress} from '@libs/NavigationFocusReturn';
 
@@ -111,6 +112,12 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
 
         // If a cell has keyboard focus (via Tab), let the Enter event propagate to trigger the cell's onPress
         if (focusedCellId) {
+            return;
+        }
+
+        // Enter in a text field outside the list, like the search box, belongs to that field. The list still remembers
+        // the row opened before, which may not even be in the results the field is about to submit.
+        if (typeof KeyboardEvent !== 'undefined' && event instanceof KeyboardEvent && isEditableElement(event.target)) {
             return;
         }
 

@@ -244,12 +244,15 @@ function renderView(overrides: RenderOverrides = {}) {
     return {...result, setActiveRole: (role: string | null) => result.rerender(renderWithActiveRole(role))};
 }
 
-function pressEnter() {
+function pressEnter(target?: HTMLElement) {
     const shortcut = jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
     if (!shortcut?.[2]?.isActive) {
         return;
     }
-    act(() => shortcut[1](new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter'})));
+    const event = new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter'});
+    // Dispatching sets the event's target, which the shortcut reads to tell where Enter was pressed
+    target?.dispatchEvent(event);
+    act(() => shortcut[1](event));
 }
 
 beforeAll(() => Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT]}));
@@ -291,6 +294,24 @@ describe('ExpenseFlatSearchView', () => {
         pressEnter();
         expect(onSelectRow).toHaveBeenCalledTimes(1);
         expect(onSelectRow).toHaveBeenCalledWith(data.at(rowIndex));
+    });
+
+    it('does not open the remembered row when Enter submits the search box', async () => {
+        // Given an expense that was focused before the user moved on to type a new search
+        const data = createMockData(2);
+        const onSelectRow = jest.fn();
+        renderView({data, onSelectRow});
+        await waitForBatchedUpdates();
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+
+        // When Enter is pressed in the search box to submit the new query
+        const searchBox = document.createElement('input');
+        pressEnter(searchBox);
+
+        // Then the search box keeps Enter, and the old results' expense doesn't open on top of the new search
+        expect(onSelectRow).not.toHaveBeenCalled();
+        pressEnter();
+        expect(onSelectRow).toHaveBeenCalledWith(data.at(0));
     });
 
     it('does not exceed the max render count on initial mount with stable props', async () => {
