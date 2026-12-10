@@ -1,0 +1,82 @@
+# TEMPORARY (POC, remove before merge): times `reassure` default mode against `--mode render-count`
+# on the same runner, tree and Jest transform cache, interleaved so drift hits both modes equally.
+name: Reassure mode benchmark
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - '.github/workflows/reassureModeBenchmark.yml'
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+
+      - name: Setup NodeJS
+        uses: ./.github/actions/composite/setupNode
+
+      - name: Restore Jest transform cache
+        # v5.0.1
+        uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
+        with:
+          path: .jest-cache
+          key: ${{ format('{0}-{1}-jest-perf-{2}', runner.os, runner.arch, hashFiles('normalized-package-lock.json', 'patches/**', 'babel.config.js', 'config/babel/**', 'jest.config.js', '.nvmrc')) }}
+
+      - name: Benchmark both modes
+        shell: bash
+        env:
+          NODE_OPTIONS: --experimental-vm-modules
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          set -eo pipefail
+          mkdir -p bench
+          run() {
+            local label=$1; shift
+            local start=$SECONDS
+            npx reassure "$@" -- --shard="$SHARD" > "bench/$label.log" 2>&1
+            echo -e "${{ matrix.shard }}\t$label\t$((SECONDS - start))" | tee -a bench/times.tsv
+          }
+          # Fills the transform cache, so neither timed mode pays for Babel.
+          run warmup --mode render-count --baseline
+          for i in 1 2 3; do
+            run "default-$i" --baseline
+            cp .reassure/baseline.perf "bench/default-$i.perf"
+            run "render-count-$i" --mode render-count --baseline
+            cp .reassure/baseline.perf "bench/render-count-$i.perf"
+          done
+          {
+            echo "### Shard $SHARD (seconds)"
+            echo '| run | seconds |'
+            echo '|---|---|'
+            awk -F'\t' '{print "| " $2 " | " $3 " |"}' bench/times.tsv
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Same tree, so any countChanged entry means render-count mode measures different counts.
+      - name: Compare render counts between modes
+        shell: bash
+        run: |
+          cp bench/default-1.perf .reassure/baseline.perf
+          cp bench/render-count-1.perf .reassure/current.perf
+          node -e "require('@callstack/reassure-compare').compare().catch((error) => { console.error(error); process.exit(1); })"
+          {
+            echo '```json'
+            jq '{mode, warnings, countChanged: (.countChanged | length), renderIssues: (.renderIssues | length), added: [.added[].name], removed: [.removed[].name]}' .reassure/output.json
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          cp .reassure/output.json bench/output.json
+
+      - name: Upload benchmark results
+        if: ${{ !cancelled() }}
+        # v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: reassure-mode-benchmark-${{ matrix.shard }}
+          path: bench
