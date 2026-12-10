@@ -6,9 +6,11 @@ internalScope: Audience is members viewing or editing expenses in workspaces usi
 order: 3
 ---
 
-# Manage Vendor Matching for Dynamics 365 Business Central
+# Manage Vendor Matching for Microsoft Dynamics 365 Business Central
 
-Vendor matching helps you get the right vendor on your non-reimbursable company card expenses before they export to Dynamics 365 Business Central. Expensify imports eligible vendors from Business Central and matches them to your expenses when it can. You can review or change a match in the **Vendor** field, or pick a vendor if the field is blank.
+Vendor matching helps you get the right vendor on your non-reimbursable company card expenses before they export to Microsoft Dynamics 365 Business Central. Expensify imports eligible vendors from Business Central and matches them to your expenses when it can. You can review or change a match in the **Vendor** field, or pick a vendor if the field is blank.
+
+Workspace admins can set a default vendor to use when an expense exports with the **Vendor** field blank.
 
 ## Who can use Business Central vendor matching
 
@@ -24,16 +26,27 @@ If your workspace isn't connected yet, learn how to [connect to Business Central
 2. Select **Vendor**.
 3. Search for the vendor by name.
 4. Select the vendor you want to assign, or select **None** to clear the current selection.
+5. Select **Save**.
 
 The vendor you select must still be available in your imported Business Central vendor list. Vendors with **Blocked** set to **All** can't be selected; vendors with **Blocked** set to **Payment** can still be selected.
 
 ![Expense showing the Vendor field with a vendor selected]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
 
-## How vendors are matched to Business Central company card expenses
+## How to set a default vendor for all company cards
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**.
+2. Select **Configure** next to **Business Central**.
+3. Select **Export**.
+4. Select **Default vendor for all company cards**.
+5. Select a vendor from your imported Business Central vendor list.
+
+Setting a default is optional. When a company card expense exports to Business Central, Expensify uses the vendor already assigned to the expense. If the **Vendor** field is blank at export, Expensify uses the workspace default, if one is configured.
+
+## How vendors are matched to company card expenses
 
 Expensify assigns vendors automatically in the following order:
 
- - If a workspace merchant rule specifies a vendor, that vendor is assigned.
+ - If a merchant rule specifies a vendor, that vendor is assigned.
  - Otherwise, Expensify automatically matches the merchant name against your imported Business Central vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
  - If no match is found, the **Vendor** field remains empty unless a member with permission to edit the expense selects one.
 
@@ -41,7 +54,15 @@ Whenever a vendor is assigned automatically, Concierge posts a system message on
 
 Members with permission to edit an expense can manually select a vendor from its searchable **Vendor** field. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
 
-## Which Business Central vendors appear in your vendor list
+## How Expensify chooses a vendor when exporting to Business Central
+
+When Expensify exports a non-reimbursable company card expense to Business Central, it uses the first applicable option below:
+
+ - If the expense has a vendor in the **Vendor** field, Expensify exports it to that vendor.
+ - If the **Vendor** field is blank and your workspace has a **Default vendor for all company cards** set, Expensify exports the expense to that vendor.
+ - If the **Vendor** field is blank and your workspace has no **Default vendor for all company cards** set, Expensify exports the expense to **Credit card misc**.
+
+## Which Business Central vendors appear in your vendor list in Expensify
 
 Expensify imports the vendors from the Business Central company selected on the connection, and applies the **Blocked** setting from Business Central:
 
@@ -50,13 +71,13 @@ Expensify imports the vendors from the Business Central company selected on the 
 
 If an expense was coded to a vendor before it was blocked as **All** in Business Central, the expense still displays that vendor's name, but the vendor can no longer be selected.
 
-## Where to find your imported Business Central vendors
+## Where to find your imported Business Central vendors in Expensify
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
 2. Select **Vendors**.
 3. Use **Find vendor** to search the list by name.
 
-Vendors are managed in Business Central, so the list is read-only in Expensify and refreshes when the connection syncs.
+Vendors are managed in Business Central, so the list is read-only in Expensify and refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
 
 ## How vendors that are no longer valid affect expenses
 
@@ -68,9 +89,7 @@ Select an active vendor on the expense to clear the error.
 
 ## Do I have to set a vendor for a non-reimbursable expense?
 
-No. The **Vendor** field is optional.
-
-Expensify automatically attempts to match a vendor using your imported Business Central vendor list. If no match is found, the field can remain blank.
+No. The **Vendor** field is optional. Expensify automatically attempts to match a vendor using your imported Campfire vendor list. If no match is found, the field can remain blank, and the expense exports using the **Default vendor for all company cards** configured in your Campfire export settings, or **Credit Card Misc** if no default is set.
 
 ## Who can see or edit the Vendor field on an expense?
 
