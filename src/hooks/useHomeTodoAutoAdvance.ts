@@ -1,10 +1,12 @@
 import DateUtils from '@libs/DateUtils';
 import Growl from '@libs/Growl';
 import {playHomeTodoReportExit, playHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
+import {getHomeTodoReviewPause, resumeHomeTodoReview, subscribeToHomeTodoReviewPause} from '@libs/HomeTodoReviewPause';
 import {getHomeTodoReportRoute, getLatestHomeTodoReportAction, getNextHomeTodoReportID, isHomeTodoActionComplete} from '@libs/HomeTodoReviewUtils';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
 import {getServerAnchoredDBTime} from '@libs/NetworkState';
+import {shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {filterReportIDsNeedingTodoAction} from '@libs/TodosUtils';
 
 import {clearHomeTodoReview} from '@userActions/HomeTodoReview';
@@ -15,9 +17,11 @@ import ROUTES from '@src/ROUTES';
 import type {HomeTodoSearchKey} from '@src/types/onyx';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {useEffect, useEffectEvent, useRef, useState, useSyncExternalStore} from 'react';
 
 import useLocalize from './useLocalize';
+import useOnyx from './useOnyx';
 import useResponsiveLayout from './useResponsiveLayout';
 import useTodoClassificationParams from './useTodoClassificationParams';
 
@@ -79,6 +83,8 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
     const {currentUserAccountID} = todoClassificationParams;
     const report = todoClassificationParams.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     const reportActions = todoClassificationParams.allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`];
+    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const isActionComplete = isHomeTodoActionComplete(searchKey, report, reportActions, currentUserAccountID);
     const latestTodoReportAction = getLatestHomeTodoReportAction(searchKey, reportActions);
@@ -100,7 +106,28 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
     // the user must also have added a new row action while it was open.
     const hasCurrentUserTakenAction =
         !!latestTodoReportAction && !!pendingReport && latestTodoReportAction.actorAccountID === currentUserAccountID && latestTodoReportAction.created > pendingReport.firstSeenPendingAt;
-    const shouldAdvance = isActionComplete && pendingReport?.reportID === reportID && hasCurrentUserTakenAction;
+    const pause = useSyncExternalStore(subscribeToHomeTodoReviewPause, getHomeTodoReviewPause);
+    const isPaused = pause?.reportID === reportID;
+    const shouldAdvance = isActionComplete && pendingReport?.reportID === reportID && hasCurrentUserTakenAction && !isPaused;
+
+    // An undone action stays paused until the report needs the action again, so the render before the undo lands
+    // doesn't move the review on.
+    const isUndoneActionReverted = isPaused && !!pause?.isUndone && !isActionComplete;
+    useEffect(() => {
+        if (!isUndoneActionReverted) {
+            return;
+        }
+        resumeHomeTodoReview(reportID);
+    }, [isUndoneActionReverted, reportID]);
+
+    const isReportMarkedAsDone = (queuedReportID: string) => {
+        if (searchKey !== CONST.SEARCH.SEARCH_KEYS.SUBMIT) {
+            return false;
+        }
+        const queuedReport = todoClassificationParams.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${queuedReportID}`];
+        const queuedPolicy = todoClassificationParams.allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${queuedReport?.policyID}`];
+        return shouldShowMarkAsDone({policy: queuedPolicy, report: queuedReport, isTrackIntentUser, rules});
+    };
 
     const getNextReportID = () => getNextHomeTodoReportID(reportIDs, reportID, filterReportIDsNeedingTodoAction(searchKey, reportIDs, todoClassificationParams));
 
@@ -110,13 +137,15 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
         const nextReportID = getNextReportID();
 
         if (!nextReportID) {
+            // The Submit row can mix workspaces, so earlier reports may have gone to an approver instead of being marked as done.
+            const areAllReportsMarkedAsDone = reportIDs.every(isReportMarkedAsDone);
             // The last report shows its result like the others, then leaves the same way before the RHP closes.
             playHomeTodoReportExit(
                 route.key,
                 () => {
                     Growl.celebrate({
                         title: translate('homePage.forYouSection.allDone'),
-                        bodyText: translate(CELEBRATION_TRANSLATION_KEYS[searchKey]),
+                        bodyText: translate(areAllReportsMarkedAsDone ? 'homePage.forYouSection.allReportsMarkedAsDone' : CELEBRATION_TRANSLATION_KEYS[searchKey]),
                         position: growlPosition,
                     });
                     clearHomeTodoReview();
@@ -128,7 +157,7 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
         }
 
         Growl.success({
-            bodyText: translate(TOAST_TRANSLATION_KEYS[searchKey]),
+            bodyText: translate(isReportMarkedAsDone(reportID) ? 'homePage.forYouSection.reportMarkedAsDone' : TOAST_TRANSLATION_KEYS[searchKey]),
             position: growlPosition,
         });
 

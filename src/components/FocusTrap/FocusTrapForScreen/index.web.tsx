@@ -5,6 +5,7 @@ import WIDE_LAYOUT_INACTIVE_SCREENS from '@components/FocusTrap/WIDE_LAYOUT_INAC
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import mergeRefs from '@libs/mergeRefs';
 import {isSidebarScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import sharedTrapStack from '@libs/sharedTrapStack';
@@ -44,7 +45,7 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
     } else {
         isActive =
             !isSidebarScreenName(route.name) &&
-            (TOP_TAB_SCREENS.find((screen) => screen === route.name) ? isFocused : !(WIDE_LAYOUT_INACTIVE_SCREENS.includes(route.name) && !shouldUseNarrowLayout) && isFocused);
+            (TOP_TAB_SCREENS.some((screen) => screen === route.name) ? isFocused : !(WIDE_LAYOUT_INACTIVE_SCREENS.includes(route.name) && !shouldUseNarrowLayout) && isFocused);
     }
 
     const customContainerElements = focusTrapSettings?.containerElements?.length ? focusTrapSettings.containerElements : undefined;
@@ -67,7 +68,7 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
             focusTrapOptions={{
                 onActivate: () => {
                     const activeElement = document?.activeElement as HTMLElement;
-                    if (activeElement?.nodeName === CONST.ELEMENT_NAME.INPUT || activeElement?.nodeName === CONST.ELEMENT_NAME.TEXTAREA) {
+                    if (isTextFieldElement(activeElement)) {
                         return;
                     }
                     activeElement?.blur();

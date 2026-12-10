@@ -113,6 +113,8 @@ const INCLUDED_NODE_MODULES = [
     'expo-modules-core',
     'victory-native',
     'react-native-skia',
+    '@native-html/render',
+    '@native-html/transient-render-engine',
 ];
 
 // Matches node_modules paths that are in the allowlist above
@@ -159,7 +161,7 @@ function getDefineValues(file: string): DefinePluginOptions {
         }),
 
         // React Native JavaScript environment requires the global __DEV__ variable to be accessible.
-        // react-native-render-html uses variable to log exclusively during development.
+        // @native-html/render uses variable to log exclusively during development.
         // See https://reactnative.dev/docs/javascript-environment
         __DEV__: /staging|prod|adhoc/.test(file) === false,
         // Expose the current git branch so the debug menu can display it in the browser tab title.
@@ -198,6 +200,10 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 'react-native$': 'react-native-web',
                 // Use victory-native source files instead of pre-compiled dist (which uses CommonJS exports)
                 'victory-native': path.resolve(dirname, '../../node_modules/victory-native/src/index.ts'),
+                // Use @native-html source files instead of their CommonJS builds, which `require('ramda')` whole and
+                // can't be tree-shaken. The sources import ramda as ES modules, so only the functions they use are bundled.
+                '@native-html/render$': path.resolve(dirname, '../../node_modules/@native-html/render/src/index.ts'),
+                '@native-html/transient-render-engine$': path.resolve(dirname, '../../node_modules/@native-html/transient-render-engine/src/index.ts'),
                 // Required for react-native-skia web support
                 'react-native/Libraries/Image/AssetRegistry': false,
                 // RN 0.87+ moved the asset registry into core (react-native/asset-registry, a Flow file) and no longer

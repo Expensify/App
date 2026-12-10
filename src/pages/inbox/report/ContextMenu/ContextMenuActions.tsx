@@ -66,6 +66,7 @@ import {
     getDynamicExternalWorkflowApproveFailedActionMessage,
     getDynamicExternalWorkflowRoutedMessage,
     getDynamicExternalWorkflowSubmitFailedActionMessage,
+    getExportFailedMessage,
     getExportIntegrationMessageHTML,
     getForeignCurrencyDefaultTaxUpdateMessage,
     getForwardedReportActionMessage,
@@ -447,6 +448,10 @@ type ContextMenuActionPayload = {
 
     /** Whether the action is shown at the top of its own thread, where some messages show more detail */
     isThreadReportParentAction?: boolean;
+
+    /** Whether the action is shown in the side panel, where threads open in the side panel instead of the main pane */
+    isInSidePanel?: boolean;
+    openSidePanel?: (options?: {reportID?: string}) => void;
 };
 
 type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void;
@@ -590,10 +595,22 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, storedHasCompletedGuidedSetupFlow, personalDetails, conciergeChat},
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                currentUserAccountID,
+                introSelected,
+                isSelfTourViewed,
+                storedHasCompletedGuidedSetupFlow,
+                personalDetails,
+                conciergeChat,
+                isInSidePanel,
+                openSidePanel,
+            },
         ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
-            const openThread = () =>
+            const openThread = () => {
                 navigateToAndOpenChildReport(
                     childReport,
                     reportAction,
@@ -604,7 +621,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                     isSelfTourViewed,
                     conciergeChat,
                     storedHasCompletedGuidedSetupFlow,
+                    undefined,
+                    isInSidePanel && openSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
                 );
+            };
             if (closePopover) {
                 hideContextMenu(false, () => {
                     KeyboardUtils.dismiss().then(openThread);
@@ -659,6 +679,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 delegateAccountID,
                 personalDetails,
                 conciergeChat,
+                isInSidePanel,
+                openSidePanel,
             },
         ) => {
             if (!originalReport?.reportID) {
@@ -666,43 +688,35 @@ const ContextMenuActions: ContextMenuAction[] = [
             }
 
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserPersonalDetails.accountID, Number(reportAction?.actorAccountID)], personalDetails);
+            const openExplanation = () => {
+                const threadReportID = explain({
+                    childReport,
+                    originalReport,
+                    reportAction,
+                    translate,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    introSelected,
+                    conciergeChat,
+                    isSelfTourViewed,
+                    hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                    delegateAccountID,
+                    participantsPersonalDetails,
+                    timezone: currentUserPersonalDetails?.timezone,
+                    shouldNavigateToThread: !isInSidePanel,
+                });
+                if (isInSidePanel && threadReportID) {
+                    openSidePanel?.({reportID: threadReportID});
+                }
+            };
 
             if (closePopover) {
                 hideContextMenu(false, () => {
-                    KeyboardUtils.dismiss().then(() => {
-                        explain({
-                            childReport,
-                            originalReport,
-                            reportAction,
-                            translate,
-                            currentUserAccountID: currentUserPersonalDetails.accountID,
-                            introSelected,
-                            conciergeChat,
-                            isSelfTourViewed,
-                            hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
-                            delegateAccountID,
-                            participantsPersonalDetails,
-                            timezone: currentUserPersonalDetails?.timezone,
-                        });
-                    });
+                    KeyboardUtils.dismiss().then(openExplanation);
                 });
                 return;
             }
 
-            explain({
-                childReport,
-                originalReport,
-                reportAction,
-                translate,
-                currentUserAccountID: currentUserPersonalDetails.accountID,
-                introSelected,
-                conciergeChat,
-                isSelfTourViewed,
-                hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
-                delegateAccountID,
-                participantsPersonalDetails,
-                timezone: currentUserPersonalDetails?.timezone,
-            });
+            openExplanation();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.EXPLAIN,
@@ -829,6 +843,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -844,6 +859,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
                 undefined,
+                moneyRequestReportActions,
             ).canUnholdRequest;
         },
         onPress: (
@@ -923,6 +939,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -937,6 +954,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 rules,
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 getLoginByAccountID(moneyRequestReport?.managerID, personalDetails),
+                moneyRequestReportActions,
             ).canHoldRequest;
         },
         onPress: (
@@ -1553,6 +1571,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(translate('iou.reopened'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
                     setClipboardMessage(getIntegrationSyncFailedMessage(translate, reportAction, report?.policyID, isTryNewDotNVPDismissed));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
+                    setClipboardMessage(getExportFailedMessage(translate, reportAction, report?.policyID));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
                     setClipboardMessage(getCompanyCardConnectionBrokenMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS)) {
