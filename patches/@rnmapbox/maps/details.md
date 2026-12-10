@@ -44,4 +44,4 @@
 
 - Upstream PR/issue: https://github.com/rnmapbox/maps/pull/4476
 - E/App issue: https://github.com/Expensify/App/issues/96908
-- PR introducing patch: 🛑 TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/109623
