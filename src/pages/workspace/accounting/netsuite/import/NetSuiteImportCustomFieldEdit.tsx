@@ -12,7 +12,7 @@ import {updateNetSuiteCustomLists, updateNetSuiteCustomSegments} from '@libs/act
 import {addErrorMessage} from '@libs/ErrorUtils';
 import {translatePlainTextOrKey} from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
-import {getUpdatedNetSuiteCustomFieldRecords, isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
+import {getNetSuiteCustomFieldUpdate, isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
 import {settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -74,11 +74,12 @@ function NetSuiteImportCustomFieldEdit({
         const newValue = formFieldValues[fieldName];
 
         if (customField) {
+            const update = getNetSuiteCustomFieldUpdate(fieldName, newValue);
             if (importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_SEGMENTS) {
                 const customSegments = config?.syncOptions?.customSegments ?? [];
                 updateNetSuiteCustomSegments(
                     policyID,
-                    getUpdatedNetSuiteCustomFieldRecords(customSegments, valueIndex, fieldName, newValue),
+                    customSegments.map((segment, index) => (update && index === Number(valueIndex) ? {...segment, ...update} : segment)),
                     customSegments,
                     `${importCustomField}_${valueIndex}`,
                     CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -87,7 +88,7 @@ function NetSuiteImportCustomFieldEdit({
                 const customLists = config?.syncOptions?.customLists ?? [];
                 updateNetSuiteCustomLists(
                     policyID,
-                    getUpdatedNetSuiteCustomFieldRecords(customLists, valueIndex, fieldName, newValue),
+                    customLists.map((list, index) => (update && index === Number(valueIndex) ? {...list, ...update} : list)),
                     customLists,
                     `${importCustomField}_${valueIndex}`,
                     CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,

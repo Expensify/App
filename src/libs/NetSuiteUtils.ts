@@ -4,7 +4,7 @@ import type {SelectorType} from '@components/SelectionScreen';
 import CONST from '@src/CONST';
 import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 import type {Policy} from '@src/types/onyx';
-import type {NetSuiteAccount, NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
+import type {NetSuiteAccount, NetSuiteCustomFieldMapping, NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
 
@@ -213,38 +213,24 @@ function isNetSuiteCustomFieldPropertyEditable(customField: NetSuiteCustomList |
     return fieldsAllowedToEdit.includes(fieldKey);
 }
 
+/** A change to one field of a custom segment or custom list. Every field other than the mapping is a plain string. */
+type NetSuiteCustomFieldUpdate = Partial<Record<string, string>> & {mapping?: NetSuiteCustomFieldMapping};
+
 /**
- * Returns the custom field records with one field of the record at valueIndex set to newValue.
- * The mapping changes only to a value the mapping picker offers. A missing value, or any other mapping, keeps the record as it was.
- * Custom segments come back as custom segments and custom lists as custom lists, typed as the base record type.
+ * Returns the change that sets one field of a custom segment or custom list to newValue.
+ * The mapping changes only to a value the mapping picker offers. A missing value, or any other mapping, gives no change.
  */
-function getUpdatedNetSuiteCustomFieldRecords(records: NetSuiteCustomSegment[], valueIndex: number, fieldName: string, newValue: string | undefined): NetSuiteCustomSegment[];
-function getUpdatedNetSuiteCustomFieldRecords(records: NetSuiteCustomList[], valueIndex: number, fieldName: string, newValue: string | undefined): NetSuiteCustomList[];
-function getUpdatedNetSuiteCustomFieldRecords(
-    records: Array<NetSuiteCustomList | NetSuiteCustomSegment>,
-    valueIndex: number,
-    fieldName: string,
-    newValue: string | undefined,
-): Array<NetSuiteCustomList | NetSuiteCustomSegment> {
-    return records.map((record, index) => {
-        if (index !== Number(valueIndex) || newValue === undefined) {
-            return record;
-        }
-        if (fieldName !== INPUT_IDS.MAPPING) {
-            // Every property other than the mapping is a plain string
-            return {
-                ...record,
-                [fieldName]: newValue,
-            };
-        }
-        if (newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG || newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD) {
-            return {
-                ...record,
-                mapping: newValue,
-            };
-        }
-        return record;
-    });
+function getNetSuiteCustomFieldUpdate(fieldName: string, newValue: string | undefined): NetSuiteCustomFieldUpdate | undefined {
+    if (newValue === undefined) {
+        return undefined;
+    }
+    if (fieldName !== INPUT_IDS.MAPPING) {
+        return {[fieldName]: newValue};
+    }
+    if (newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG || newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD) {
+        return {mapping: newValue};
+    }
+    return undefined;
 }
 
 export {
@@ -269,5 +255,5 @@ export {
     isNetSuiteCustomSegmentRecord,
     getNameFromNetSuiteCustomField,
     isNetSuiteCustomFieldPropertyEditable,
-    getUpdatedNetSuiteCustomFieldRecords,
+    getNetSuiteCustomFieldUpdate,
 };
