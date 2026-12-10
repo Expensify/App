@@ -50,7 +50,8 @@ You can style messages using markdown:
 
 **Mobile:**
 1. Open a chat.
-2. Tap the file card in the message, or long-press the message and select **Download**.
+2. Select the file card in the message, or long-press the message and select **Download**.
+3. In the iOS app, choose where to save or share the file in the share sheet. To save it to Files, select **Save to Files**, choose a location, then select **Save**.
 
 The file is saved under the name shown on the file card. If the name shown on the card has no file extension, Expensify adds the original file's extension back so the file still opens correctly.
 
