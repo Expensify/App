@@ -664,9 +664,13 @@ function mergeRowsIntoPartlyLoadedGroups(
             partlyLoadedGroups.set(groupKey, {group, rowKeys});
         }
     }
-    // A group checked while collapsed counts every row it holds through its own entry, including one stored under another group
+    // A group checked while collapsed counts every row it holds through its own entry, including one stored under another group. So does a partly loaded group
+    // replaced by an entry below, for a row checked on its own that lists its check. A row stored with its own group's header check stays, since it is that check's record.
     const isCountedByCheckedGroupEntry = (key: string, transaction: SelectedTransactionInfo) =>
-        !isGroupEntry(key) && getClaimedGroupKeys(transaction).some((claimedGroupKey) => !!selectedTransactions[claimedGroupKey]?.isSelected);
+        !isGroupEntry(key) &&
+        getClaimedGroupKeys(transaction).some(
+            (claimedGroupKey) => !!selectedTransactions[claimedGroupKey]?.isSelected || (!getClaimedGroupKey(transaction) && partlyLoadedGroups.has(claimedGroupKey)),
+        );
     if (partlyLoadedGroups.size === 0 && !Object.entries(selectedTransactions).some(([key, transaction]) => isCountedByCheckedGroupEntry(key, transaction))) {
         return selectedTransactions;
     }
