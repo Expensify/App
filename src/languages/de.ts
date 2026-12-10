@@ -1336,6 +1336,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} monatlicher Durchschnitt`,
             quarterlyAverageValue: (amount: string) => `${amount} vierteljährlicher Durchschnitt`,
             yearlyAverageValue: (amount: string) => `${amount} jährlicher Durchschnitt`,
+            versusPreviousPeriod: (date: string) => `${date} im Vergleich zum vorherigen Zeitraum`,
+            versusAverage: (date: string) => `${date} vs. Durchschnitt`,
         },
         compliance: 'Compliance',
         runningTotal: 'Laufende Summe',

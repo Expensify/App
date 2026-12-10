@@ -1378,6 +1378,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} μέσος όρος μηνιαίως`,
             quarterlyAverageValue: (amount: string) => `μέσος όρος τριμήνου ${amount}`,
             yearlyAverageValue: (amount: string) => `${amount} μέσος ετήσιος`,
+            versusPreviousPeriod: (date: string) => `${date} σε σύγκριση με την προηγούμενη περίοδο`,
+            versusAverage: (date: string) => `${date} έναντι μέσου όρου`,
         },
         compliance: 'Συμμόρφωση',
         runningTotal: 'Τρέχον σύνολο',

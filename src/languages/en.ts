@@ -1579,6 +1579,8 @@ const translations = {
             allPayerAverage: 'All-payer average',
             allStageAverage: 'All-stage average',
             averageValue: (amount: string) => `${amount} avg`,
+            versusPreviousPeriod: (date: string) => `${date} vs previous period`,
+            versusAverage: (date: string) => `${date} vs average`,
             dailyAverageValue: (amount: string) => `${amount} daily avg`,
             weeklyAverageValue: (amount: string) => `${amount} weekly avg`,
             monthlyAverageValue: (amount: string) => `${amount} monthly avg`,
