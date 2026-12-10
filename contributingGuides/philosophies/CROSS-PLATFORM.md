@@ -60,7 +60,7 @@ The native program still has known errors, so instead of a hard gate at 0 it's c
 
 - A file that isn't in the baseline, or has more errors than the baseline records, fails `npm run typecheck`. Only the errors in those files are printed.
 - Fewer errors pass. CI rewrites the baseline lower, and on `main` the typecheck workflow commits it back, the same way the [lint seatbelt](../LINTING.md#seatbelt) is tightened. Locally the file isn't touched.
-- On `main` a higher count doesn't fail. A pull request is only type-checked when it's opened or updated, so one that was green before another change landed can merge with native errors nobody saw, and a failing typecheck on `main` would stop every deploy until someone re-baselined. That run sets `TYPECHECK_BASELINE_RECORD_INCREASES=1` (only `1` or `true` turn it on), which records the higher counts in the baseline, commits it the same way, and reports the files as a warning on the workflow run. Pull requests are where new errors are refused.
+- `main` is held to the same rule: a push that leaves a file over its count fails the typecheck workflow, like a lint error over the seatbelt. A pull request is only type-checked when it's opened or updated, so merge `main` into a pull request that has been open for a while before merging it.
 - When you move or rename a file that already has errors, its errors show up under a new path. Name the file to update its row, and commit the baseline with your change:
 
     ```bash

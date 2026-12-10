@@ -35,15 +35,10 @@ jobs:
         run: npm run typecheck
         env:
           CI: true
-          # Pull requests are only type-checked when they are opened or updated, so one that was green
-          # before the native program changed can merge with native errors. On `main` those are recorded
-          # in the baseline and reported as a warning instead of failing, so a stale PR can't stop deploys.
-          TYPECHECK_BASELINE_RECORD_INCREASES: ${{ github.event_name == 'push' && '1' || '' }}
 
-      # If the native project's errors differ from its baseline, the typecheck above rewrote
-      # config/typescript/native-baseline.tsv: lower for files with fewer errors, higher for files
-      # a stale PR pushed over. Commit it back to `main` as OSBotify, the same way lint.yml
-      # tightens the oxlint seatbelt. Only runs under `workflow_call` (i.e. invoked from
+      # If files in the native project have fewer errors than its baseline records, the typecheck
+      # above rewrote config/typescript/native-baseline.tsv lower. Commit it back to `main` as
+      # OSBotify, the same way lint.yml tightens the oxlint seatbelt. Only runs under `workflow_call` (i.e. invoked from
       # preDeploy.yml, which only triggers on push to main).
       - name: Check for an updated native typecheck baseline
         id: baseline_diff

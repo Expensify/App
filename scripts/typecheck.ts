@@ -19,7 +19,7 @@
  *
  *   TYPECHECK_BASELINE_UPDATE=src/a.ts,src/b.ts bun scripts/typecheck.ts -> set the baseline rows for those files to their current errors
  *   TYPECHECK_BASELINE_UPDATE=ALL bun scripts/typecheck.ts               -> rewrite every baseline row to the current errors
- *   TYPECHECK_BASELINE_RECORD_INCREASES=1 bun scripts/typecheck.ts       -> record higher counts in the baseline instead of failing (the `main` run; `1` or `true`)
+ *   TYPECHECK_BASELINE_RECORD_INCREASES=1 bun scripts/typecheck.ts       -> record higher counts in the baseline instead of failing (`1` or `true`; no workflow sets it)
  */
 import {$} from 'bun';
 import CLI from 'expensify-common/CLI';
@@ -130,10 +130,8 @@ function isNativeProject(project: string): boolean {
  * `TYPECHECK_BASELINE_UPDATE` rewrites the rows it names before the comparison, so every other file is
  * still held to its row. Imports that don't resolve fail in every mode, and a run that has any writes nothing.
  *
- * `TYPECHECK_BASELINE_RECORD_INCREASES` is for the run on `main`. A pull request is only type-checked when it is
- * opened or updated, so one that was green before another change landed can merge with native errors nobody saw.
- * Failing on `main` would stop every deploy until someone re-baselined, so that run records the higher counts and
- * reports them, and pull requests stay the place where new errors are refused.
+ * `TYPECHECK_BASELINE_RECORD_INCREASES` records higher counts in the baseline and reports them instead of failing.
+ * No workflow sets it: `main` fails on a higher count like a pull request does.
  */
 async function checkNativeBaseline(output: string, exitCode: number): Promise<ProjectOutcome> {
     const {errorsByFile, unlocatedErrors} = TypecheckBaseline.parseErrors(output);
