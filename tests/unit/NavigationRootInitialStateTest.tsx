@@ -71,6 +71,70 @@ describe('NavigationRoot initial state', () => {
         expect(getPathFromState(mockCapturedInitialState)).toBe(getPathFromState(getAdaptedStateFromPath(DISTANCE_EDIT_ROUTE as Route)));
     });
 
+    it('does not restore a saved onboarding page on a cold start', async () => {
+        // Given a signed-in user who closed the app while the onboarding modal was open
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await waitForBatchedUpdates();
+
+        // When the app starts again without a deep link
+        render(
+            <NavigationRoot
+                authenticated
+                lastVisitedPath={ROUTES.ONBOARDING_PURPOSE.route as Route}
+                initialUrl={null}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then onboarding is not reopened from the cache, because the user may have joined a workspace since then and useOnboardingFlowRouter decides once the server data arrives
+        expect(mockCapturedInitialState).toBeUndefined();
+    });
+
+    it('restores the saved Test Drive demo on a cold start', async () => {
+        // Given an onboarded user who closed the app on the Test Drive demo, whose path also starts with onboarding/
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        await waitForBatchedUpdates();
+
+        // When the app starts again from the root URL
+        render(
+            <NavigationRoot
+                authenticated
+                lastVisitedPath={ROUTES.TEST_DRIVE_DEMO_ROOT}
+                initialUrl={null}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then the demo is restored, because it is not a guided onboarding step and useOnboardingFlowRouter would not bring it back
+        if (!mockCapturedInitialState) {
+            throw new Error('NavigationRoot did not restore an initial state');
+        }
+        expect(getPathFromState(mockCapturedInitialState)).toBe(`/${ROUTES.TEST_DRIVE_DEMO_ROOT}`);
+    });
+
+    it('restores a saved join-workspace task page on a cold start', async () => {
+        // Given an onboarded user who closed the app on the private-domain step of the Concierge join-workspace task
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        await waitForBatchedUpdates();
+        const joinWorkspaceTaskPath = ROUTES.ONBOARDING_PRIVATE_DOMAIN.getRoute(undefined, true);
+
+        // When the app starts again without a deep link
+        render(
+            <NavigationRoot
+                authenticated
+                lastVisitedPath={joinWorkspaceTaskPath as Route}
+                initialUrl={null}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then the task page is restored, because useOnboardingFlowRouter only resumes core onboarding and can't bring this step back
+        if (!mockCapturedInitialState) {
+            throw new Error('NavigationRoot did not restore an initial state');
+        }
+        expect(getPathFromState(mockCapturedInitialState)).toBe(getPathFromState(getAdaptedStateFromPath(joinWorkspaceTaskPath as Route)));
+    });
+
     it('does not restore the last visited path when the user is signed out', async () => {
         // Given a public domain account whose session is no longer authenticated
         await Onyx.set(ONYXKEYS.ACCOUNT, {isFromPublicDomain: true});
@@ -87,6 +151,54 @@ describe('NavigationRoot initial state', () => {
         );
 
         // Then React Navigation picks the initial state, so a signed-out user can't land on a protected page
+        expect(mockCapturedInitialState).toBeUndefined();
+    });
+
+    it.each([
+        ['a web or universal link', `https://new.expensify.com/${ROUTES.ONBOARDING_PURPOSE.route}`],
+        ['a native link, whose first path segment is parsed as the host', `new-expensify://${ROUTES.ONBOARDING_PURPOSE.route}`],
+    ])('starts on Home when a signed-in user who has not finished onboarding opens an onboarding page from %s', async (name, initialUrl) => {
+        // Given a user who left onboarding unfinished and may have been invited to a workspace since
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await waitForBatchedUpdates();
+
+        // When the app starts from the onboarding link
+        render(
+            <NavigationRoot
+                authenticated
+                lastVisitedPath={ROUTES.ONBOARDING_PURPOSE.route as Route}
+                initialUrl={initialUrl}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then Home opens first, because React Navigation would open onboarding from the URL before the server says whether the user still needs it
+        if (!mockCapturedInitialState) {
+            throw new Error('NavigationRoot left the initial state to React Navigation');
+        }
+        expect(getPathFromState(mockCapturedInitialState)).toBe(`/${ROUTES.HOME}`);
+    });
+
+    it.each([
+        ['a join-workspace task page', true, ROUTES.ONBOARDING_WORK_EMAIL.getRoute(true)],
+        ['the Test Drive demo', true, ROUTES.TEST_DRIVE_DEMO_ROOT],
+        ['an onboarding page while signed out', false, ROUTES.ONBOARDING_PURPOSE.route],
+    ])('leaves %s to React Navigation when it is opened by URL', async (name, authenticated, route) => {
+        // Given a user who has not finished onboarding
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await waitForBatchedUpdates();
+
+        // When the app starts from the URL
+        render(
+            <NavigationRoot
+                authenticated={authenticated}
+                lastVisitedPath={ROUTES.HOME}
+                initialUrl={`https://new.expensify.com/${route}`}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then the URL still decides the page, because useOnboardingFlowRouter can't bring these back and a signed-out user has nothing to resume
         expect(mockCapturedInitialState).toBeUndefined();
     });
 

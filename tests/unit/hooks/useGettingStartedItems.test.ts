@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Policy, PolicyCategories} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {PolicyEmployeeList} from '@src/types/onyx/PolicyEmployee';
 
 import Onyx from 'react-native-onyx';
@@ -66,6 +66,15 @@ function buildPolicy(overrides: Partial<Policy> = {}): Policy {
         customRules: undefined,
         ...overrides,
     };
+}
+
+function buildDefaultCategories(overrides: Record<string, Partial<PolicyCategory>> = {}): PolicyCategories {
+    return Object.fromEntries(
+        Object.values(CONST.POLICY.DEFAULT_CATEGORIES).map((name) => [
+            name,
+            {name, enabled: true, unencodedName: name, areCommentsRequired: false, 'GL Code': '', externalID: '', origin: '', previousCategoryName: undefined, ...overrides[name]},
+        ]),
+    );
 }
 
 async function addOwnExpense() {
@@ -738,6 +747,55 @@ describe('useGettingStartedItems', () => {
                 const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
                 expect(categoriesItem?.isComplete).toBe(true);
             });
+        });
+
+        it('should be completed when a default category is disabled', async () => {
+            // Given a workspace whose only change from the seeded defaults is one disabled category
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+
+            // Keep an incomplete card row so the section stays visible, because it hides once every item is complete.
+            await setupManageTeamScenario({accounting: 'none', policy: {areCategoriesEnabled: true, areCompanyCardsEnabled: true}});
+
+            // When the Getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the categories row is complete, because turning off unneeded categories is a way of setting them up
+            await waitFor(() => {
+                const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
+                expect(categoriesItem?.isComplete).toBe(true);
+            });
+        });
+
+        it('should be not completed when every default category is still enabled', async () => {
+            // Given a workspace that still has the untouched seeded categories
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories());
+            await setupManageTeamScenario({accounting: 'none', policy: {areCategoriesEnabled: true}});
+
+            // When the Getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the categories row stays incomplete, because the to-do must only complete from something the user did
+            const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
+            expect(categoriesItem?.isComplete).toBe(false);
+        });
+
+        it('should be not completed when the only disabled category is pending deletion', async () => {
+            // Given a workspace whose only disabled category is being deleted
+            await Onyx.merge(
+                `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`,
+                buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}),
+            );
+            await setupManageTeamScenario({accounting: 'none', policy: {areCategoriesEnabled: true}});
+
+            // When the Getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the categories row stays incomplete, because a category that is going away is not part of the setup
+            const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
+            expect(categoriesItem?.isComplete).toBe(false);
         });
     });
 
@@ -1649,6 +1707,21 @@ describe('useGettingStartedItems', () => {
                 expect(categoriesItem?.isComplete).toBe(true);
             });
 
+            it('should mark customizeCategories complete when a default category is disabled', async () => {
+                // Given a workspace whose only change from the seeded defaults is one disabled category
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+                await setupTrackWorkspaceScenario();
+
+                // When the Getting started items are built
+                const {result} = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the categories row is complete, because disabling categories counts as setting them up for the track workspace intent too
+                await waitFor(() => {
+                    expect(result.current.items.find((item) => item.key === 'customizeCategories')?.isComplete).toBe(true);
+                });
+            });
+
             it('should still render customizeCategories (not connectAccounting) when the policy has an accounting integration connected', async () => {
                 await setupTrackWorkspaceScenario({
                     policy: {
@@ -1963,6 +2036,21 @@ describe('useGettingStartedItems', () => {
                 expect(categoriesItem?.isFeatureEnabled).toBe(true);
             });
 
+            it('should mark customizeSpendCategories complete when a default category is disabled', async () => {
+                // Given a workspace whose only change from the seeded defaults is one disabled category
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+                await setupTrackPersonalScenario({policy: {areCategoriesEnabled: true}});
+
+                // When the Getting started items are built
+                const {result} = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the categories row is complete, because disabling categories counts as setting them up for the track personal intent too
+                await waitFor(() => {
+                    expect(result.current.items.find((item) => item.key === 'customizeSpendCategories')?.isComplete).toBe(true);
+                });
+            });
+
             it('should mark customizeSpendCategories incomplete with only default categories and complete with a custom one', async () => {
                 await setupTrackPersonalScenario({policy: {areCategoriesEnabled: true}});
 
@@ -2240,6 +2328,21 @@ describe('useGettingStartedItems', () => {
                 // Then the step is marked complete
                 const {result: withExpense} = renderHook(() => useGettingStartedItems());
                 expect(withExpense.current.items.find((item) => item.key === 'addFirstReceipt')?.isComplete).toBe(true);
+            });
+
+            it('should mark customizeExpenseCategories complete when a default category is disabled', async () => {
+                // Given a workspace whose only change from the seeded defaults is one disabled category
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+                await setupSubmitScenario();
+
+                // When the Getting started items are built
+                const {result} = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the categories row is complete, because disabling categories counts as setting them up for the Submit intent too
+                await waitFor(() => {
+                    expect(result.current.items.find((item) => item.key === 'customizeExpenseCategories')?.isComplete).toBe(true);
+                });
             });
 
             it('should resolve customizeExpenseCategories to the categories route', async () => {

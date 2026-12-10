@@ -12,6 +12,7 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWideConfirmModalStyle from '@hooks/useWideConfirmModalStyle';
 
 import {enableExpensifyCard} from '@libs/actions/Policy/Policy';
 import Navigation from '@libs/Navigation/Navigation';
@@ -42,6 +43,7 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const wideConfirmModalStyle = useWideConfirmModalStyle();
     const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardCoins', 'ExpensifyCardProtectionIllustration']);
     const {showConfirmModal} = useConfirmModal();
     const policy = usePolicy(policyID);
@@ -61,7 +63,7 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
             promptStyles: [styles.mb1],
             shouldShowCancelButton: false,
             confirmText: translate('common.buttonConfirm'),
-            innerContainerStyle: shouldUseNarrowLayout ? undefined : StyleUtils.getWidthStyle(variables.wideConfirmModalWidth),
+            innerContainerStyle: wideConfirmModalStyle,
         });
     };
 
