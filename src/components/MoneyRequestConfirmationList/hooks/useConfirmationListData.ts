@@ -82,6 +82,7 @@ function useConfirmationListDataWithPolicy({
     distanceState,
     onUnsavedAmountInputChange,
     onSubmitWillStart,
+    isDiscardModalVisible,
 }: UseConfirmationListDataParams): ConfirmationListData {
     // Every distance branch below goes inert for the variants that pass no distance state.
     const {
@@ -219,10 +220,10 @@ function useConfirmationListDataWithPolicy({
         isScanRequest,
         isTypeSplit,
         isTypeInvoice,
-        isPerDiemRequest,
         isTimeRequest,
         shouldHideToSection,
         shouldShowReadOnlySplits,
+        isDiscardModalVisible,
         selectedParticipantsProp,
         payeePersonalDetailsProp,
         formError,
@@ -358,6 +359,7 @@ function useConfirmationListDataWithPolicy({
                 didConfirm: !!didConfirm,
                 canEnterScanFieldsManually,
                 isPolicyExpenseChat,
+                isDiscardModalVisible,
                 isScanRequest,
                 isEditingSplitBill,
                 scrollFocusedInputIntoView,
@@ -403,6 +405,7 @@ function useConfirmationListDataWithPolicy({
         splitBillControllerProps: {
             transaction,
             isTypeSplit,
+            isReadOnly,
             iouAmount,
             iouCurrencyCode,
             currentUserAccountID: currentUserPersonalDetails.accountID,

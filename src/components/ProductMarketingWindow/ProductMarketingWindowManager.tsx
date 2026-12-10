@@ -4,7 +4,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldShowRequire2FAPage from '@hooks/useShouldShowRequire2FAPage';
 
 import {dismissMarketingWindow} from '@libs/actions/User';
-import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
+import Navigation, {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
 import openExternalLink from '@libs/openExternalLink';
 import {getActiveProductMarketingAnnouncement, isProductMarketingAnnouncementDismissed} from '@libs/ProductMarketingWindowUtils';
 
@@ -16,7 +16,6 @@ import {hasCompletedGuidedSetupFlowSelector} from '@src/selectors/Onboarding';
 import {hasActiveAdminPoliciesSelector} from '@src/selectors/Policy';
 import {accountIDSelector, emailSelector, isSupportalSessionSelector} from '@src/selectors/Session';
 import type {Policy, Session} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -55,30 +54,26 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
     const [isAnonymousSession = false] = useOnyx(ONYXKEYS.SESSION, {
         selector: isAnonymousSessionSelector,
     });
-    const [currentAccountID, currentAccountIDMetadata] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
+    const [currentAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [isSupportalSession] = useOnyx(ONYXKEYS.SESSION, {selector: isSupportalSessionSelector});
-    const [stashedAccountID, stashedAccountIDMetadata] = useOnyx(ONYXKEYS.STASHED_SESSION, {selector: accountIDSelector});
-    const [isActingAsDelegate = false, accountMetadata] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
-    const [lastDismissedMarketingWindow, lastDismissedMarketingWindowMetadata] = useOnyx(ONYXKEYS.NVP_LAST_DISMISSED_MARKETING_WINDOW);
-    const [hasCompletedGuidedSetupFlow, onboardingMetadata] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasCompletedGuidedSetupFlowSelector});
+    const [stashedAccountID] = useOnyx(ONYXKEYS.STASHED_SESSION, {selector: accountIDSelector});
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
+    const [lastDismissedMarketingWindow] = useOnyx(ONYXKEYS.NVP_LAST_DISMISSED_MARKETING_WINDOW);
+    const [hasCompletedGuidedSetupFlow] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasCompletedGuidedSetupFlowSelector});
     const [accountIDsWithObservedActiveOnboarding, setAccountIDsWithObservedActiveOnboarding] = useState<ReadonlySet<number>>(() => new Set());
     // OpenApp provides the dismissal data; wait for it to avoid a startup flash of an already-dismissed window.
-    const [isLoadingApp = true, isLoadingAppMetadata] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
 
     // The session changes before loading/delegate data during Copilot entry. A failed connection keeps the original account ID.
     // Supportal also stashes sessions, but its existing marketing eligibility should remain unchanged.
     const isSwitchingToDelegator = !isSupportalSession && stashedAccountID !== undefined && stashedAccountID !== currentAccountID;
-    const isLoadingOnboardingContext = isLoadingOnyxValue(currentAccountIDMetadata, stashedAccountIDMetadata, accountMetadata, onboardingMetadata, isLoadingAppMetadata);
-    const shouldRecordActiveOnboarding =
-        !isLoadingOnboardingContext && !isLoadingApp && !isActingAsDelegate && !isSwitchingToDelegator && currentAccountID !== undefined && hasCompletedGuidedSetupFlow === false;
+    const shouldRecordActiveOnboarding = !isLoadingApp && !isActingAsDelegate && !isSwitchingToDelegator && currentAccountID !== undefined && hasCompletedGuidedSetupFlow === false;
     if (shouldRecordActiveOnboarding && !accountIDsWithObservedActiveOnboarding.has(currentAccountID)) {
         setAccountIDsWithObservedActiveOnboarding((accountIDs) => new Set(accountIDs).add(currentAccountID));
     }
 
-    // The audience inputs must finish loading before a variant is chosen. Otherwise an admin could briefly see
-    // (and dismiss, via the shared update key) the member variant while policies are still hydrating.
-    const [currentUserLogin, currentUserLoginMetadata] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const [hasActiveAdminPolicies = false, policiesMetadata] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+    const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [hasActiveAdminPolicies = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies: OnyxCollection<Policy>) => hasActiveAdminPoliciesSelector(policies, currentUserLogin ?? ''),
     });
     const announcement = getActiveProductMarketingAnnouncement(hasActiveAdminPolicies);
@@ -86,17 +81,6 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
     const illustrations = useMemoizedLazyIllustrations(illustrationNames);
     const isDismissed = isProductMarketingAnnouncementDismissed(announcement, lastDismissedMarketingWindow);
     const isCoveredByCenteredModalScreen = !!topmostRouteName && CENTERED_MODAL_SCREEN_NAVIGATORS.has(topmostRouteName);
-    const isLoading =
-        isLoadingOnyxValue(
-            lastDismissedMarketingWindowMetadata,
-            isLoadingAppMetadata,
-            currentAccountIDMetadata,
-            stashedAccountIDMetadata,
-            accountMetadata,
-            onboardingMetadata,
-            currentUserLoginMetadata,
-            policiesMetadata,
-        ) || isLoadingApp;
     const shouldSuppressForOnboardingSession = hasCompletedGuidedSetupFlow === false || (currentAccountID !== undefined && accountIDsWithObservedActiveOnboarding.has(currentAccountID));
     const shouldShowRequire2FAPage = useShouldShowRequire2FAPage();
     const navigation = useNavigation();
@@ -109,7 +93,7 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
     if (
         !announcement ||
         isDismissed ||
-        isLoading ||
+        isLoadingApp ||
         isProductMarketingWindowCovered ||
         isAnonymousSession ||
         isActingAsDelegate ||
@@ -131,9 +115,14 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
     };
 
     const completeCta = () => {
-        // Record the dismissal before leaving so the window doesn't flash again while the new tab opens.
+        // Record the dismissal before leaving so the window doesn't flash again during navigation.
         persistDismissal();
-        openExternalLink(announcement.ctaUrl);
+        const destination = announcement.ctaDestination;
+        if (destination.type === 'externalLink') {
+            openExternalLink(destination.url);
+            return;
+        }
+        Navigation.navigate(destination.route);
     };
 
     return (
