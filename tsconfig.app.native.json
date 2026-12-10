@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json.schemastore.org/tsconfig",
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "./tsconfig.app.native.ts7.tsbuildinfo",
+        // Empty on purpose: no `@types/*` package is loaded as a global. RN types
+        // come in via imports of `react-native`.
+        "types": [],
+        "lib": ["ESNext"],
+        "moduleSuffixes": [".ios", ".android", ".native", ""]
+    },
+    "include": ["src", "modules", "assets"],
+    "exclude": [
+        "**/node_modules/*",
+        "**/dist/*",
+        "src/stories/**",
+        "src/**/__mocks__/**",
+        "src/types/modules/jest.d.ts",
+        "src/types/web/**",
+        "src/**/*.web.ts",
+        "src/**/*.web.tsx",
+        "modules/ExpensifyNitroUtils/**"
+    ]
+}

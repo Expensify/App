@@ -1,9 +1,9 @@
-import type * as RescueStuckReportTextSelectionModule from '@libs/rescueStuckReportTextSelection/index';
+import type * as RescueStuckReportTextSelectionModule from '@libs/rescueStuckReportTextSelection/index.web';
 
 import CONST from '@src/CONST';
 
 // Explicitly load the web implementation instead of the native no-op selected by Jest.
-const {default: installRescueStuckReportTextSelection} = jest.requireActual<typeof RescueStuckReportTextSelectionModule>('@libs/rescueStuckReportTextSelection/index.ts');
+const {default: installRescueStuckReportTextSelection} = jest.requireActual<typeof RescueStuckReportTextSelectionModule>('@libs/rescueStuckReportTextSelection/index.web.ts');
 
 type CaretPosition = {offsetNode: Node | null; offset: number} | null;
 

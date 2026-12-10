@@ -3,7 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import FlashList from '@components/FlashList';
 import MVCPFlatList from '@components/FlatList/FlatList';
 import type * as MVCPList from '@components/FlatList/FlatList';
-import ActiveHoverable from '@components/Hoverable/ActiveHoverable';
+import ActiveHoverable from '@components/Hoverable/ActiveHoverable.web';
 import type * as KeyboardList from '@components/KeyboardDismissibleFlatList';
 import KeyboardDismissibleFlatList from '@components/KeyboardDismissibleFlatList/index';
 
@@ -19,7 +19,7 @@ import {DeviceEventEmitter, View} from 'react-native';
 
 jest.mock('@hooks/useEmitComposerScrollEvents', () => jest.requireActual<typeof ComposerScrollEvents>('@hooks/useEmitComposerScrollEvents/index.ts'));
 jest.mock('@components/KeyboardDismissibleFlatList/index', () => jest.requireActual<typeof KeyboardList>('@components/KeyboardDismissibleFlatList/index.tsx'));
-jest.mock('@components/FlatList/FlatList', () => jest.requireActual<typeof MVCPList>('@components/FlatList/FlatList/index.tsx'));
+jest.mock('@components/FlatList/FlatList', () => jest.requireActual<typeof MVCPList>('@components/FlatList/FlatList/index.web.tsx'));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@shopify/flash-list', () => ({
     FlashList: (props: ScrollViewProps) => {

@@ -13,7 +13,7 @@ import React from 'react';
 import createMock from '../utils/createMock';
 
 // Jest normally resolves the native implementation, but these regressions concern browser DOM focus.
-const DraggableList = jest.requireActual<typeof DraggableListModule>('@components/DraggableList/index.tsx').default;
+const DraggableList = jest.requireActual<typeof DraggableListModule>('@components/DraggableList/index.web.tsx').default;
 
 jest.mock('@dnd-kit/core', () => ({
     ...jest.requireActual<typeof DndKitCore>('@dnd-kit/core'),

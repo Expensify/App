@@ -8,7 +8,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-const {default: CardAuthenticationView} = jest.requireActual<typeof WebCardAuthenticationView>('../../src/components/CardAuthenticationView/index.tsx');
+const {default: CardAuthenticationView} = jest.requireActual<typeof WebCardAuthenticationView>('../../src/components/CardAuthenticationView/index.web.tsx');
 
 jest.mock('@components/LoadingIndicator', () => () => null);
 jest.mock('@hooks/useOnyx', () => () => ['https://hooks.stripe.com/3d_secure_2/hosted?payment_intent=pi_123', {status: 'loaded'}]);

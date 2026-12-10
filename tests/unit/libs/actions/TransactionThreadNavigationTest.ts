@@ -9,7 +9,7 @@ import {
     setActiveTransactionIDs,
     shouldRefreshActiveTransactionIDs,
 } from '@libs/actions/TransactionThreadNavigation';
-import type * as JSONSessionStorage from '@libs/JSONSessionStorage/index.ts';
+import type * as JSONSessionStorage from '@libs/JSONSessionStorage/index.web.ts';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -21,7 +21,7 @@ import createRandomTransaction from '../../../utils/collections/transaction';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its path
-jest.mock('@libs/JSONSessionStorage', () => jest.requireActual<typeof JSONSessionStorage>('@libs/JSONSessionStorage/index.ts'));
+jest.mock('@libs/JSONSessionStorage', () => jest.requireActual<typeof JSONSessionStorage>('@libs/JSONSessionStorage/index.web.ts'));
 
 const SEARCH_HASH = 959171759;
 const SEARCH_SOURCE = CAROUSEL_SOURCE.search(SEARCH_HASH);

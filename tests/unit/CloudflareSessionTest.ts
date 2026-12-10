@@ -1,11 +1,11 @@
 import type * as ConfigModule from '@libs/CloudflareAccess/Config';
-import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE';
+import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE.web';
 import type WebCryptoProvider from '@libs/CloudflareAccess/getWebCrypto/types';
-import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient';
-import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage';
+import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient.web';
+import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage.web';
 import type * as SessionCleanupModule from '@libs/SessionCleanup';
 
-import type * as SessionActionsModule from '@userActions/CloudflareSession';
+import type * as SessionActionsModule from '@userActions/CloudflareSession.web';
 
 import type * as OnyxKeysModule from '@src/ONYXKEYS';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
@@ -28,10 +28,10 @@ jest.mock('@libs/CloudflareAccess/Config', () => ({
     isQAAuthConfigured: jest.fn(() => true),
 }));
 
-jest.mock('@libs/CloudflareAccess/OAuthClient', () => ({
+jest.mock('@libs/CloudflareAccess/OAuthClient.web', () => ({
     __esModule: true,
     // Keep the real OAuthError class. The terminal/transient split hangs on instanceof
-    ...jest.requireActual<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient'),
+    ...jest.requireActual<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient.web'),
     buildAuthorizeURL: jest.fn(() => Promise.resolve(AUTHORIZE_URL)),
     exchangeCode: jest.fn(),
     refreshTokens: jest.fn(),
@@ -43,7 +43,7 @@ jest.mock('@libs/Log', () => ({
     default: {alert: jest.fn(), warn: jest.fn(), info: jest.fn(), hmmm: jest.fn()},
 }));
 
-jest.mock('@libs/CloudflareAccess/generatePKCE', () => ({
+jest.mock('@libs/CloudflareAccess/generatePKCE.web', () => ({
     __esModule: true,
     generatePKCEPair: jest.fn(),
     generateState: jest.fn(),
@@ -83,12 +83,12 @@ beforeEach(() => {
     Onyx = require<{default: typeof OnyxDefault}>('react-native-onyx').default;
     ONYXKEYS = require<typeof OnyxKeysModule>('@src/ONYXKEYS').default;
     Onyx.init({keys: ONYXKEYS});
-    oAuthClient = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient');
-    pkce = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE');
+    oAuthClient = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient.web');
+    pkce = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE.web');
     jest.mocked(pkce.generateState).mockReturnValue(OAUTH_STATE);
-    pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage');
+    pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage.web');
     sessionCleanup = require<typeof SessionCleanupModule>('@libs/SessionCleanup');
-    SessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession');
+    SessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession.web');
 });
 
 afterEach(() => {
@@ -615,7 +615,7 @@ describe('builds without QA auth configured', () => {
         const connectSpy = jest.spyOn(onyx, 'connectWithoutView');
 
         // When the actions module is imported
-        const sessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession');
+        const sessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession.web');
 
         // Then nothing subscribed to the QA session key, so apps without QA auth configured pay no cost for the feature
         const connectedKeys = connectSpy.mock.calls.map(([connection]) => connection.key);

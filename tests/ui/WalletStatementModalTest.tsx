@@ -8,7 +8,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-const {default: WalletStatementModal} = jest.requireActual<typeof WebWalletStatementModal>('../../src/components/WalletStatementModal/index.tsx');
+const {default: WalletStatementModal} = jest.requireActual<typeof WebWalletStatementModal>('../../src/components/WalletStatementModal/index.web.tsx');
 
 jest.mock('@components/WalletStatementModal/walletNavigationUtils', () => jest.fn());
 jest.mock('@components/ActivityIndicator', () => () => null);

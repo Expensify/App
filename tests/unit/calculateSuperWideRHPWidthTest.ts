@@ -14,7 +14,7 @@ jest.mock('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth', () =>
 );
 jest.mock('@libs/Navigation/helpers/calculateMaxSidePanelRHPShrink', () =>
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    jest.requireActual('@libs/Navigation/helpers/calculateMaxSidePanelRHPShrink/index.ts'),
+    jest.requireActual('@libs/Navigation/helpers/calculateMaxSidePanelRHPShrink/index.web.ts'),
 );
 
 // Widths are pinned to concrete pixels so a change to any of the underlying variables forces a visible update here.

@@ -4,11 +4,11 @@
  */
 import type * as ConfigModule from '@libs/CloudflareAccess/Config';
 import {isQAServerRequest} from '@libs/CloudflareAccess/Config';
-import fetchWithQAAuth, {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth';
+import fetchWithQAAuth, {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth.web';
 
-import {getCloudflareSession, refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {getCloudflareSession, refreshCloudflareSession} from '@userActions/CloudflareSession.web';
 
-jest.mock('@userActions/CloudflareSession', () => ({
+jest.mock('@userActions/CloudflareSession.web', () => ({
     __esModule: true,
     getCloudflareSession: jest.fn(),
     refreshCloudflareSession: jest.fn(),

@@ -7,7 +7,7 @@ jest.mock('@libs/Browser', () => ({isMobileSafari: () => mockIsMobileSafari}));
 
 type HookModule = {default: UseFocusWithoutPan};
 
-const useFocusWithoutPan = jest.requireActual<HookModule>('@hooks/useFocusWithoutPan/index.ts').default;
+const useFocusWithoutPan = jest.requireActual<HookModule>('@hooks/useFocusWithoutPan/index.web.ts').default;
 
 const input = document.createElement('textarea');
 document.body.appendChild(input);

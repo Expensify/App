@@ -2,8 +2,8 @@ import {act, render, screen} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ChartReveal, {useReportChartLoading} from '@components/Charts/components/ChartReveal';
-import SkiaWebChart from '@components/Charts/SkiaWebChart';
-import getSkiaWebUnsupportedReason from '@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason';
+import getSkiaWebUnsupportedReason from '@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason.web';
+import SkiaWebChart from '@components/Charts/SkiaWebChart/index.web';
 import {getCartesianChartHeight} from '@components/Charts/utils/chartHeights';
 
 import {markCanvasKitLoadStarted} from '@libs/telemetry/integrations/canvasKitNoiseFilter';
@@ -17,7 +17,7 @@ import {LoadSkiaWeb} from 'react-native-skia/lib/module/web';
 
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
-jest.mock('@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason', () => jest.fn());
+jest.mock('@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason.web', () => jest.fn());
 
 jest.mock('react-native-skia/lib/module/web', () => ({LoadSkiaWeb: jest.fn()}));
 

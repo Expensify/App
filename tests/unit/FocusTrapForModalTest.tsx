@@ -2,14 +2,14 @@ import {render} from '@testing-library/react-native';
 
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal/index.web';
 
-import {hasLauncher, markActivePopoverLauncherDeactivated, pickLauncher, setActivePopoverLauncher} from '@libs/LauncherStack';
+import {hasLauncher, markActivePopoverLauncherDeactivated, pickLauncher, setActivePopoverLauncher} from '@libs/LauncherStack.web';
 import sharedTrapStack from '@libs/sharedTrapStack';
 
 import type {FocusTrapProps} from 'focus-trap-react';
 
 import React from 'react';
 
-jest.mock('@libs/LauncherStack', () => ({
+jest.mock('@libs/LauncherStack.web', () => ({
     setActivePopoverLauncher: jest.fn(),
     markActivePopoverLauncherDeactivated: jest.fn(),
     // Still on the stack by default, i.e. the trap closed without a forward navigation consuming its launcher.
@@ -29,7 +29,7 @@ jest.mock('focus-trap-react', () => ({
 jest.mock('@libs/Accessibility/blurActiveElement', () => ({__esModule: true, default: jest.fn()}));
 
 const mockRestoreFocusWithModality = jest.fn();
-jest.mock('@libs/restoreFocusWithModality', () => ({
+jest.mock('@libs/restoreFocusWithModality.web', () => ({
     __esModule: true,
     default: (...args: unknown[]): void => {
         mockRestoreFocusWithModality(...args);

@@ -35,7 +35,7 @@ jest.mock('@hooks/useRootNavigationState', () => ({
 }));
 
 // Jest resolves the native helper, which treats every layout as narrow, so the web one is used to exercise both layouts.
-jest.mock('@libs/getIsNarrowLayout', () => jest.requireActual<{default: () => boolean}>('@libs/getIsNarrowLayout/index.ts'));
+jest.mock('@libs/getIsNarrowLayout', () => jest.requireActual<{default: () => boolean}>('@libs/getIsNarrowLayout/index.web.ts'));
 
 // Landscape is covered by its own helper, so these cases are driven by width alone.
 jest.mock('@libs/isInLandscapeMode', () => ({

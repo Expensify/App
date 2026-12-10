@@ -1,4 +1,4 @@
-import type getUnsupportedReason from '@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason';
+import type getUnsupportedReason from '@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason.web';
 
 type GLStub = {
     FRAGMENT_SHADER: number;
@@ -59,7 +59,7 @@ describe('getSkiaWebUnsupportedReason', () => {
         Object.defineProperty(globalThis, 'WebGL2RenderingContext', {value: class {}, configurable: true, writable: true});
         // The probe caches a long-lived context in module scope, so reset the module between tests.
         jest.resetModules();
-        getSkiaWebUnsupportedReason = (await import('@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason')).default;
+        getSkiaWebUnsupportedReason = (await import('@components/Charts/SkiaWebChart/getSkiaWebUnsupportedReason.web')).default;
     });
 
     afterEach(() => {

@@ -1,8 +1,8 @@
-import type * as AuthServerMetadataModule from '@libs/CloudflareAccess/AuthServerMetadata';
-import type * as ConfigModule from '@libs/CloudflareAccess/Config/index.ts';
-import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE';
-import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient';
-import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage';
+import type * as AuthServerMetadataModule from '@libs/CloudflareAccess/AuthServerMetadata.web';
+import type * as ConfigModule from '@libs/CloudflareAccess/Config/index.web.ts';
+import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE.web';
+import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient.web';
+import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage.web';
 
 import CONST from '@src/CONST';
 import Base64URL from '@src/utils/Base64URL';
@@ -11,10 +11,10 @@ import {webcrypto} from 'crypto';
 
 // jest resolves the platform split to the native variant, whose isQAAuthConfigured() is always false, so
 // this points the module at the web implementation under test
-jest.mock('@libs/CloudflareAccess/Config', () => jest.requireActual<typeof ConfigModule>('@libs/CloudflareAccess/Config/index.ts'));
+jest.mock('@libs/CloudflareAccess/Config', () => jest.requireActual<typeof ConfigModule>('@libs/CloudflareAccess/Config/index.web.ts'));
 
 // The OAuthClient tests exercise the request/response contract, not discovery. Endpoints are injected
-jest.mock('@libs/CloudflareAccess/AuthServerMetadata', () => ({
+jest.mock('@libs/CloudflareAccess/AuthServerMetadata.web', () => ({
     __esModule: true,
     default: jest.fn(),
 }));
@@ -40,11 +40,11 @@ jest.mock('@libs/CloudflareAccess/getWebCrypto', () => ({
 
 // Lazy-require so the @src/CONFIG mock factory sees an initialized mockQAAuth. Otherwise the
 // hoisted import order would resolve CONFIG.default while mockQAAuth was still in the TDZ.
-const {getQAResource, isQAAuthConfigured, isQAServerRequest} = require<typeof ConfigModule>('@libs/CloudflareAccess/Config/index.ts');
-const {consumePendingAuthFlow, savePendingAuthFlow, sweepExpiredPendingAuthFlows} = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage');
-const {buildAuthorizeURL, exchangeCode, OAuthError, refreshTokens} = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient');
-const {default: getAuthServerEndpoints} = require<typeof AuthServerMetadataModule>('@libs/CloudflareAccess/AuthServerMetadata');
-const {generatePKCEPair, generateState} = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE');
+const {getQAResource, isQAAuthConfigured, isQAServerRequest} = require<typeof ConfigModule>('@libs/CloudflareAccess/Config/index.web.ts');
+const {consumePendingAuthFlow, savePendingAuthFlow, sweepExpiredPendingAuthFlows} = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage.web');
+const {buildAuthorizeURL, exchangeCode, OAuthError, refreshTokens} = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient.web');
+const {default: getAuthServerEndpoints} = require<typeof AuthServerMetadataModule>('@libs/CloudflareAccess/AuthServerMetadata.web');
+const {generatePKCEPair, generateState} = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE.web');
 const getWebCrypto = require<{default: {getRandomValues: jest.Mock; sha256: jest.Mock}}>('@libs/CloudflareAccess/getWebCrypto').default;
 
 function resetQAAuthConfig() {
@@ -384,7 +384,7 @@ describe('authServerMetadata', () => {
     /** Fresh module per test. The metadata cache is module state, and the file-level mock must be bypassed */
     function requireFreshDiscovery() {
         jest.resetModules();
-        return jest.requireActual<typeof AuthServerMetadataModule>('@libs/CloudflareAccess/AuthServerMetadata').default;
+        return jest.requireActual<typeof AuthServerMetadataModule>('@libs/CloudflareAccess/AuthServerMetadata.web').default;
     }
 
     it('fetches the well-known document from the QA origin, with a timeout signal, and validates it', async () => {
