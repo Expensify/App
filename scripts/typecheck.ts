@@ -136,6 +136,16 @@ function isNativeProject(project: string): boolean {
  * reports them, and pull requests stay the place where new errors are refused.
  */
 async function checkNativeBaseline(output: string, exitCode: number): Promise<ProjectOutcome> {
+    // Errors from a run that stopped early could make files look fixed, and CI would then lower their rows on main.
+    if (!TypecheckBaseline.isFinishedRun(exitCode)) {
+        return {
+            passed: false,
+            output: [output, `tsc exited with code ${exitCode} before it finished, so its errors may be incomplete. ${NATIVE_BASELINE_PATH} was not compared or written.`]
+                .filter(Boolean)
+                .join('\n\n'),
+        };
+    }
+
     const {errorsByFile, unlocatedErrors} = TypecheckBaseline.parseErrors(output);
 
     // A non-zero exit without a single error we can read means tsc itself failed, so show everything it printed.

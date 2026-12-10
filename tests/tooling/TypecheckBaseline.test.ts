@@ -3,6 +3,22 @@ import {describe, expect, it} from 'bun:test';
 import TypecheckBaseline from '../../scripts/utils/TypecheckBaseline';
 
 describe('TypecheckBaseline', () => {
+    describe('isFinishedRun', () => {
+        it('accepts only the exit codes of a run that checked everything', () => {
+            // Given the codes of a clean run and a run with errors, and the codes of a Go panic, SIGKILL and SIGTERM
+            const finishedCodes = [0, 1];
+            const stoppedCodes = [2, 137, 143];
+
+            // When each is checked
+            const readFinished = finishedCodes.map((code) => TypecheckBaseline.isFinishedRun(code));
+            const readStopped = stoppedCodes.map((code) => TypecheckBaseline.isFinishedRun(code));
+
+            // Then a crashed or killed run is rejected even when it printed errors, because its partial output would make files look fixed
+            expect(readFinished).toEqual([true, true]);
+            expect(readStopped).toEqual([false, false, false]);
+        });
+    });
+
     describe('parseErrors', () => {
         it('groups errors by file and keeps the indented lines that continue a message', () => {
             // Given tsc output with two errors in one file, one of them elaborated over indented lines, and one in another file
