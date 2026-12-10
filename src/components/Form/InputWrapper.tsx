@@ -85,10 +85,12 @@ type InputWrapperProps<TInput extends ValidInputs, TValue extends ValueTypeKey =
     };
 
 function InputWrapper<TInput extends ValidInputs, TValue extends ValueTypeKey>({ref, ...props}: InputWrapperProps<TInput, TValue>) {
-    const {InputComponent, inputID, valueType = 'string', shouldSubmitForm: propShouldSubmitForm, ...rest} = props as InputComponentBaseProps;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the props depend on which of the valid inputs TInput is, and TypeScript cannot resolve ComponentPropsWithoutRef<TInput> for a generic TInput
+    const inputProps = props as InputComponentBaseProps;
+    const {InputComponent, inputID, valueType = 'string', shouldSubmitForm: propShouldSubmitForm, ...rest} = inputProps;
     const {registerInput} = useContext(FormContext);
 
-    const {shouldSetTouchedOnBlurOnly, submitBehavior, shouldSubmitForm} = computeComponentSpecificRegistrationParams(props as InputComponentBaseProps);
+    const {shouldSetTouchedOnBlurOnly, submitBehavior, shouldSubmitForm} = computeComponentSpecificRegistrationParams(inputProps);
     const {key, ...registerInputProps} = registerInput(inputID, shouldSubmitForm, {ref, valueType, ...rest, shouldSetTouchedOnBlurOnly, submitBehavior});
 
     return (
