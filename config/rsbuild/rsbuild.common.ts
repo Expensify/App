@@ -1,5 +1,5 @@
 import type {RsbuildConfig} from '@rsbuild/core';
-import type {DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
+import type {Compiler, DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
 
 import {InjectManifest} from '@aaroon/workbox-rspack-plugin';
 import {pluginSvgr} from '@rsbuild/plugin-svgr';
@@ -36,6 +36,28 @@ import ModuleInitTimingPlugin from './ModuleInitTimingPlugin.ts';
 import RspackPreloadPlugin from './RspackPreloadPlugin.ts';
 
 const require = createRequire(import.meta.url);
+
+// The PDF.js worker ships already minified. Marking it as minified keeps the JS minimizers (the one configured below
+// and the default one that '...' adds) from minifying it again, which made it larger and stripped Mozilla's Apache
+// license notice from the top of the file.
+const markPDFWorkerMinifiedPlugin: RspackPluginInstance = {
+    apply(compiler: Compiler) {
+        compiler.hooks.thisCompilation.tap('MarkPDFWorkerMinified', (compilation) => {
+            compilation.hooks.processAssets.tap({name: 'MarkPDFWorkerMinified', stage: rspack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONS}, () => {
+                for (const {name} of compilation.getAssets()) {
+                    if (name.startsWith('pdf.worker.min.')) {
+                        compilation.updateAsset(
+                            name,
+                            (source) => source,
+                            (info) => ({...info, minimized: true}),
+                        );
+                    }
+                }
+            });
+        });
+    },
+};
+
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
 
@@ -302,13 +324,15 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 };
 
                 addRules([
-                    // We are importing this worker as a string by using asset/source otherwise it will
-                    // default to loading via an HTTPS request later. This causes issues if we have gone
-                    // offline before the pdfjs web worker is set up as we won't be able to load it from
-                    // the server.
+                    // Emit the PDF.js worker as its own content-hashed file rather than inlining its ~1.2 MB source as a
+                    // string in the importing chunk. Offline is covered by the deferred prefetch and the InjectManifest precache
+                    // below, which includes every emitted asset under its size cap. usePDFWorker downloads it before the first PDF renders.
                     {
                         test: new RegExp('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'),
-                        type: 'asset/source' as const,
+                        type: 'asset/resource' as const,
+                        // A `.js` extension gets the worker a Brotli twin (BrotliCompressionPlugin) that the Cloudflare
+                        // worker serves, and the content-hashed name gets it the immutable Cache-Control header.
+                        generator: {filename: '[name].[contenthash:10].js'},
                     },
                     {
                         // Small Lottie archives cannot be inlined because they have no data URL MIME type.
@@ -492,6 +516,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                     cacheGroups: {
                         heicTo: {
                             test: /[\\/]node_modules[\\/](heic-to)[\\/]/,
+                            // Prefetched once the app has started (see the deferred RspackPreloadPlugin below), so HEIC conversion
+                            // works offline even before the service worker has finished installing.
                             name: 'heicTo',
                             chunks: 'all',
                             priority: 10,
@@ -546,6 +572,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
 
                 afterShared.plugins ??= [];
                 afterShared.plugins.push(
+                    markPDFWorkerMinifiedPlugin,
                     // Only emit the SW for non-development builds. In dev, the dev-server's HMR
                     // and the SW's caching behavior fight each other and confuse hot reloads.
                     // Remove this guard locally if you want to actually exercise the SW.
@@ -579,6 +606,19 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         fileWhitelist: [/(.+)\.prefetch(.*)\.js$/],
                         htmlPlugin: HtmlPlugin,
                     }),
+                    // Files the app only needs after startup: the PDF.js worker, the heic-to chunk and the Lottie animations.
+                    // A prefetch link in the head starts downloading while the page loads and shares bandwidth with the
+                    // scripts the first render waits for, so these links are kept out of the head and prefetchDeferredAssets
+                    // downloads them once the splash screen hides. Fetching them before the service worker has finished
+                    // precaching lets PDFs, HEIC conversion and animations work offline on the first visit.
+                    new RspackPreloadPlugin({
+                        rel: 'prefetch',
+                        as: 'script',
+                        // heicTo is `heicTo.bundle.js` in development and `heicTo-<hash>.bundle.js` in production.
+                        fileWhitelist: [/^pdf\.worker\.min\.[0-9a-f]+\.js$/, /^heicTo(-[0-9a-f]+)?\.bundle\.js$/],
+                        htmlPlugin: HtmlPlugin,
+                        deferred: true,
+                    }),
                     new RspackPreloadPlugin({
                         rel: 'preload',
                         as: 'font',
@@ -590,6 +630,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         as: 'fetch',
                         fileWhitelist: [/\.lottie$/],
                         htmlPlugin: HtmlPlugin,
+                        deferred: true,
                     }),
                     new rspack.ProvidePlugin({process: 'process/browser'}),
                     new ModuleInitTimingPlugin(),
