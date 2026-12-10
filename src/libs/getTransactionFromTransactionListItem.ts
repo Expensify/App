@@ -45,6 +45,7 @@ const SEARCH_TRANSACTION_ROW_ONLY_FIELDS: Record<Exclude<keyof TransactionListIt
     exported: true,
     exportedTo: true,
     declined: true,
+    feedName: true,
     policy: true,
     reportAction: true,
     holdReportAction: true,

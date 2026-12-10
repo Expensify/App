@@ -9147,6 +9147,11 @@ const CONST = {
                     search: true,
                     reportView: true,
                 },
+                FEED: {
+                    column: this.TABLE_COLUMNS.FEED,
+                    search: true,
+                    reportView: false,
+                },
                 CATEGORY: {
                     column: this.TABLE_COLUMNS.CATEGORY,
                     search: true,
