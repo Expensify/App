@@ -88,7 +88,6 @@ import type {SetRequired, TupleToUnion, ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {findFocusedRoute} from '@react-navigation/native';
-import {isBillLinkedToInvoiceSelector} from '@selectors/ReportNameValuePairs';
 import {Str} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import lodashEscape from 'lodash/escape';
@@ -3587,18 +3586,10 @@ function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string)
     return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
-/**
- * Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. Pass
- * the bill's name value pairs where they're available. Without them the bill counts as linked to the vendor's invoice.
- */
-function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string, reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>): boolean {
+/** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
+function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
     // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
     if (!report || !isBillReport(report) || report.isWaitingOnBankAccount || getReimbursableTotal(report) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
-        return false;
-    }
-
-    // PayMoneyRequest pays the owner of the linked invoice, so it can't pay a bill whose invoice was deleted.
-    if (isBillLinkedToInvoiceSelector(reportNameValuePairs) === false) {
         return false;
     }
 
@@ -5547,9 +5538,6 @@ type GetReasonAndReportActionThatRequiresAttentionParams = {
 
     /** Transactions grouped by reportID. Falls back to the module-level transactions cache when omitted. */
     reportsTransactions?: Record<string, Transaction[]>;
-
-    /** The report's own name value pairs, which tell whether a bill can be paid */
-    reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>;
 };
 
 function getReasonAndReportActionThatRequiresAttention({
@@ -5565,7 +5553,6 @@ function getReasonAndReportActionThatRequiresAttention({
     reportMetadata,
     cardList,
     reportsTransactions,
-    reportNameValuePairs,
 }: GetReasonAndReportActionThatRequiresAttentionParams): ReasonAndReportActionThatRequiresAttention | null {
     if (!optionOrReport) {
         return null;
@@ -5625,7 +5612,7 @@ function getReasonAndReportActionThatRequiresAttention({
     const policy = resolvePolicy(optionOrReport.policyID);
 
     // Bills have no parent chat to show a report preview badge, so the payer's green dot goes on the bill itself.
-    if (canPayBill(optionOrReport, policy, currentUserLogin, reportNameValuePairs)) {
+    if (canPayBill(optionOrReport, policy, currentUserLogin)) {
         return {
             reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
             actionBadge: CONST.REPORT.ACTION_BADGE.PAY,
@@ -15845,7 +15832,6 @@ function generateReportAttributes({
     currentUserAccountID,
     isOffline,
     reportsTransactions,
-    reportNameValuePairs,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -15863,7 +15849,6 @@ function generateReportAttributes({
     reportMetadata?: OnyxEntry<ReportMetadata>;
     cardList?: OnyxEntry<CardList>;
     reportsTransactions?: Record<string, Transaction[]>;
-    reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>;
 }) {
     const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`];
     const parentReportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`];
@@ -15895,7 +15880,6 @@ function generateReportAttributes({
             reportMetadata,
             cardList,
             reportsTransactions,
-            reportNameValuePairs,
         }) ?? {};
 
     return {
