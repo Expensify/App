@@ -7,11 +7,7 @@ import {areVisibleReportActionsEqual, getReportVisibility} from '@selectors/Visi
 
 import useOnyxState from './useOnyxState';
 
-/**
- * The visibility of one report's actions, plus a second report's when given (such as its transaction thread), in the `{[reportID]: visibility}`
- * shape `isReportActionVisible` expects. Undefined while none of them has actions. It reads only those reports' keys,
- * their policies, the reports their previews link to and the session, so writes to other reports don't rerun it.
- */
+/** Reads only these reports' keys, so a write to another report doesn't rerun the selector. */
 function useVisibleReportActions(reportID: string | undefined, additionalReportID?: string): VisibleReportActions | undefined {
     return useOnyxState(
         (state) => {

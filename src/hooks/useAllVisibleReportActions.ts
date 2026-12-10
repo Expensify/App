@@ -5,11 +5,7 @@ import {getAllVisibleReportActions} from '@selectors/VisibleReportActions';
 
 import useOnyxState from './useOnyxState';
 
-/**
- * The visibility of every report's actions, keyed by reportID, for consumers that build options across all reports.
- * The map keeps its reference until one report's visibility changes, so it is compared by reference: a deep compare
- * would walk every report.
- */
+/** Compared by reference: the map keeps its reference until a report changes, and a deep compare would walk every report. */
 function useAllVisibleReportActions(): VisibleReportActions {
     return useOnyxState(
         (state) => {

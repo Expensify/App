@@ -281,8 +281,7 @@ describe('useVisibleReportActions recomputes when its inputs change', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the visibility is recomputed against the new user: the whisper now targets "others" and is hidden.
-        // This only flips if a SESSION change reruns the selector and misses the cache despite REPORT_ACTIONS being unchanged.
+        // Then the whisper is hidden, because a SESSION change misses the cache even though the actions didn't change
         expect(result.current?.[REPORT_A]?.whisper).toBe(false);
         unmount();
     });
@@ -302,8 +301,7 @@ describe('useVisibleReportActions recomputes when its inputs change', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the deleted action is gone from the visibility map (not left stale), because the report is
-        // rebuilt from its full current action set
+        // Then the deleted action is gone, because the report is rebuilt from its full current action set
         expect(Object.keys(result.current?.[REPORT_A] ?? {})).toEqual(['a2']);
         unmount();
     });

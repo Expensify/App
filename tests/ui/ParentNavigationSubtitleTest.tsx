@@ -428,8 +428,7 @@ describe('ParentNavigationSubtitle', () => {
             // When the parent link is pressed
             pressSubtitleLink();
 
-            // Then the visibility check receives only the parent report's visibility, because the component reads it
-            // through useVisibleReportActions for the parent report only
+            // Then the visibility check gets only the parent report's visibility, because the hook reads that report alone
             expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[parentReportID]: {[`visibleIn-${parentReportID}`]: true}});
         });
 

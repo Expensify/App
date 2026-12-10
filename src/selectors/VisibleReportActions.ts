@@ -1,8 +1,4 @@
-/**
- * Whether each report action is visible, computed on demand for the `useOnyxState` hooks in `@hooks/useVisibleReportActions`
- * and `@hooks/useAllVisibleReportActions`. useOnyxState runs a selector per hook instance, so the work is shared through
- * module caches keyed on the objects it read: every mounted consumer reuses one compute per report actions object.
- */
+/** Report action visibility for the useOnyxState hooks. Each hook instance runs its own selector, so module caches share the work. */
 import {canCreateRoomsOnPolicy} from '@libs/PolicyUtils/permissions';
 import {
     getIOUReportIDFromReportActionPreview,
@@ -25,7 +21,6 @@ import {shallowEqual} from 'fast-equals';
 
 type GetReport = (reportID: string) => OnyxEntry<Report>;
 
-/** Where a report's visibility reads its inputs from: a `useOnyxState` state view for one report, or the collections for all of them. */
 type ReportVisibilitySources = {
     getReportActions: (reportID: string) => OnyxEntry<ReportActions>;
     getReport: GetReport;
@@ -140,11 +135,7 @@ function areLinkedReportsUnchanged(linkedReports: ReportVisibilityCacheEntry['li
     return linkedReports.every(([linkedReportID, isSkipped]) => isPreviewOfInvoiceOrUnloadedReport(getReport(linkedReportID)) === isSkipped);
 }
 
-/**
- * The visibility of one report's actions, or undefined when the report has no actions. It is cached on the report's
- * actions object and reused while the user, the report's support ticket state, the policy's room-creation permission
- * and its previewed reports stay the same. A recompute that gives the same visibility keeps the previous object.
- */
+/** A recompute that gives the same visibility returns the cached object, so consumers comparing by reference don't rerender. */
 function getReportVisibility(reportID: string, sources: ReportVisibilitySources): Record<string, boolean> | undefined {
     const reportActions = sources.getReportActions(reportID);
     if (!reportActions) {
@@ -216,15 +207,9 @@ const EMPTY_VISIBLE_REPORT_ACTIONS: VisibleReportActions = {};
 
 const allVisibleReportActionsCache = new WeakMap<NonNullable<OnyxCollection<ReportActions>>, AllVisibleReportActionsCacheEntry>();
 
-// The last returned map, only so a walk that finds no changed report hands back the same reference and consumers
-// that compare it by reference keep their cached work.
+// Lets a walk that finds no changed report return the same map, so consumers comparing by reference keep their work.
 let latestAllVisibleReportActions = EMPTY_VISIBLE_REPORT_ACTIONS;
 
-/**
- * The visibility of every report that has actions, keyed by reportID. Every mounted consumer shares one walk per
- * set of collections, a report is only recomputed when one of its inputs changed, and the previous map is returned
- * when no report changed.
- */
 function getAllVisibleReportActions(
     allReportActions: OnyxCollection<ReportActions>,
     allReports: OnyxCollection<Report>,
@@ -292,7 +277,6 @@ function getAllVisibleReportActions(
     return latestAllVisibleReportActions;
 }
 
-/** Equality for a map of report visibilities: the same reports with the same visibility objects. */
 function areVisibleReportActionsEqual(visibleReportActions: VisibleReportActions | undefined, otherVisibleReportActions: VisibleReportActions | undefined): boolean {
     if (visibleReportActions === otherVisibleReportActions) {
         return true;
