@@ -65,8 +65,8 @@ The report history shows that the report was marked as manually exported to Digi
 ## How to export multiple reports to Digits
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
-2. Select the checkbox next to each report you want to export, or use the top checkbox to select all.
-3. In the selection bar, select **Export**.
+2. Select the reports you want to export.
+3. Select **Export** from the selection bar.
 4. Select **Digits**.
 
 Only eligible reports are exported. If some selected reports aren't eligible, or aren't on a workspace connected to Digits, Expensify asks you to confirm exporting only the eligible ones. Draft and outstanding reports can't be exported.
@@ -78,8 +78,8 @@ Only eligible reports are exported. If some selected reports aren't eligible, or
 ## How to mark multiple reports as exported to Digits
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
-2. Select the checkbox next to each report you already entered in Digits.
-3. In the selection bar, select **Export**.
+2. Select the reports you already entered in Digits.
+3. Select **Export** from the selection bar.
 4. Select **Mark as exported** with the Digits icon.
 
 Marking reports as exported only updates Expensify. It doesn't create vendor bills or transactions in Digits. If some selected reports aren't eligible, Expensify asks you to confirm marking only the eligible ones.
