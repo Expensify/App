@@ -3506,6 +3506,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // When both fields are saved in the same bulk edit
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -3597,6 +3598,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // When merchant and attendees are saved in the same bulk edit
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -3669,6 +3671,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // When merchant and attendees are saved in the same bulk edit
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -3751,6 +3754,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // When merchant and attendees are saved in a second bulk edit
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
