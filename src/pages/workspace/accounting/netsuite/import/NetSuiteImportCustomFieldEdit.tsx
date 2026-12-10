@@ -21,6 +21,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 import type {NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
@@ -76,10 +77,20 @@ function NetSuiteImportCustomFieldEdit({
         if (customField) {
             const getUpdatedRecords = <TRecord extends CustomField>(records: TRecord[]): TRecord[] =>
                 records.map((record, index) => {
-                    if (index === Number(valueIndex)) {
+                    if (index !== Number(valueIndex) || newValue === undefined) {
+                        return record;
+                    }
+                    if (fieldName !== INPUT_IDS.MAPPING) {
+                        // Every property other than the mapping is a plain string
                         return {
                             ...record,
                             [fieldName]: newValue,
+                        };
+                    }
+                    if (newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG || newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD) {
+                        return {
+                            ...record,
+                            mapping: newValue,
                         };
                     }
                     return record;
