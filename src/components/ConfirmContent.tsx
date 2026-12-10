@@ -56,6 +56,8 @@ type ConfirmContentProps = {
     buttonVariant?: ButtonVariant;
     shouldDisableConfirmButtonWhenOffline?: boolean;
     shouldShowCancelButton?: boolean;
+
+    /** Allow Enter to confirm even when the confirm button is not focused. Defaults to true. */
     shouldEnableConfirmShortcut?: boolean;
 
     /** Icon to display above the title */
