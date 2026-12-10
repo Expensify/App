@@ -99,7 +99,7 @@ function BulkActionBarButton<TValueType>({option, onSubItemSelected}: BulkAction
                         headerStyles={styles.lineHeightNormal}
                         menuItems={subMenuItems.map((subItem) => ({
                             ...subItem,
-                            shouldCallAfterModalHide: subItem.shouldCallAfterModalHide ?? true,
+                            shouldCallAfterModalHide: true,
                         }))}
                         onClose={() => setIsMenuVisible(false)}
                         onItemSelected={(selectedSubItem, index, event) => {

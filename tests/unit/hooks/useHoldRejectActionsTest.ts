@@ -326,7 +326,7 @@ describe('useHoldRejectActions', () => {
         });
 
         // When the user picks the action, and the menu runs it at the press with its hide promise
-        expect(result.current[action].shouldCallAfterModalHide).toBe(false);
+        expect(result.current[action].shouldPassMenuHidden).toBe(true);
         let selection: Promise<void> | void | undefined;
         act(() => {
             selection = result.current[action].onSelected?.(menuHidden);

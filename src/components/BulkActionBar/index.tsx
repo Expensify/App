@@ -237,8 +237,8 @@ function BulkActionBarContent<TValueType>({
                                 shouldUseScrollView={shouldPopoverUseScrollView(moreOptions)}
                                 menuItems={moreOptions.map((option) => ({
                                     ...option,
-                                    shouldCallAfterModalHide: option.shouldCallAfterModalHide ?? true,
-                                    subMenuItems: option.subMenuItems?.map((subItem) => ({...subItem, shouldCallAfterModalHide: subItem.shouldCallAfterModalHide ?? true})),
+                                    shouldCallAfterModalHide: true,
+                                    subMenuItems: option.subMenuItems?.map((subItem) => ({...subItem, shouldCallAfterModalHide: true})),
                                 }))}
                             />
                         </BulkActionBarMenuTheme>

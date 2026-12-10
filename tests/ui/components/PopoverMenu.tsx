@@ -749,16 +749,16 @@ describe('PopoverMenu integration — focus policy and close lifecycle', () => {
         return onClose;
     }
 
-    it('runs an opted-out item at the press with a promise that settles once the menu has hidden', async () => {
-        // Given an item that reads Onyx and so opts out of waiting for the menu to hide, and a plain item
+    it('runs an item that asks for the hide promise at the press, with a promise that settles once the menu has hidden', async () => {
+        // Given an item that reads Onyx and so asks for the hide promise, which wins over the shouldCallAfterModalHide the dropdown wrappers set on every item, and a plain item
         const onAtPressSelected = jest.fn<void, [Promise<void> | undefined]>();
         const onPlainSelected = jest.fn<void, [Promise<void> | undefined]>();
         renderLifecycleMenu([
-            {text: 'At Press', sentryLabel, shouldCallAfterModalHide: false, onSelected: onAtPressSelected},
+            {text: 'At Press', sentryLabel, shouldCallAfterModalHide: true, shouldPassMenuHidden: true, onSelected: onAtPressSelected},
             {text: 'Plain', sentryLabel, onSelected: onPlainSelected},
         ]);
 
-        // When the user picks the item that opts out
+        // When the user picks the item that asks for the hide promise
         fireEvent.press(screen.getByTestId('PopoverMenuItem-At Press'));
 
         // Then it runs at the press, and its promise closes the menu but stays pending while the menu is on screen
@@ -784,6 +784,32 @@ describe('PopoverMenu integration — focus policy and close lifecycle', () => {
 
         // Then it gets no promise, since it doesn't wait for the menu
         expect(onPlainSelected).toHaveBeenCalledWith();
+    });
+
+    it('leaves closing the menu to an item that runs at the press without asking for the hide promise', () => {
+        // Given an item that keeps the menu open with a spinner (Delete while the bill is calculated), and one that closes the menu itself before opening a modal (Pay someone for a restricted copilot)
+        const onKeepOpenSelected = jest.fn<void, [Promise<void> | undefined]>();
+        const showNoAccessModal = jest.fn();
+        const onSelfClosingSelected = jest.fn<void, [Promise<void> | undefined]>(() => mockClose(showNoAccessModal, undefined, undefined));
+        renderLifecycleMenu([
+            {text: 'Keep Open', sentryLabel, shouldCallAfterModalHide: false, shouldKeepModalOpen: true, onSelected: onKeepOpenSelected},
+            {text: 'Self Closing', sentryLabel, shouldCallAfterModalHide: false, onSelected: onSelfClosingSelected},
+        ]);
+
+        // When the user picks the item that keeps the menu open
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-Keep Open'));
+
+        // Then it runs at the press, and the menu isn't closed under its spinner
+        expect(onKeepOpenSelected).toHaveBeenCalledWith();
+        expect(mockClose).not.toHaveBeenCalled();
+
+        // When the user picks the item that closes the menu itself
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-Self Closing'));
+
+        // Then only its own close runs, so its modal still waits for the menu to hide
+        expect(onSelfClosingSelected).toHaveBeenCalledWith();
+        expect(mockClose).toHaveBeenCalledTimes(1);
+        expect(mockClose).toHaveBeenCalledWith(showNoAccessModal, undefined, undefined);
     });
 
     it('commits DELETE focus policy before close and invokes marked action after hide', () => {

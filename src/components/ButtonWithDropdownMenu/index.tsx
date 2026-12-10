@@ -411,10 +411,10 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
 
                                       setSelectedItemIndex(index);
                                   },
-                            shouldCallAfterModalHide: item.shouldCallAfterModalHide ?? true,
+                            shouldCallAfterModalHide: true,
                             subMenuItems: item.subMenuItems?.map((subItem) => ({
                                 ...subItem,
-                                shouldCallAfterModalHide: subItem.shouldCallAfterModalHide ?? true,
+                                shouldCallAfterModalHide: true,
                             })),
                         };
                     })}

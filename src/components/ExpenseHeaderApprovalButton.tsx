@@ -81,7 +81,7 @@ type ApprovalOption = {
     text: string;
     icon: IconAsset;
     onSelected: (menuHidden?: Promise<void>) => void | Promise<void>;
-    shouldCallAfterModalHide?: boolean;
+    shouldPassMenuHidden?: boolean;
     keyForList: string;
     sentryLabel: SentryLabel;
 };
@@ -90,8 +90,8 @@ type ApprovalDropdownOptionProps = {
     moneyRequestReport: OnyxEntry<Report>;
     onPartialApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
     onFullApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
-    /** Pass false when onPartialApprove and onFullApprove read Onyx. They then run at the press and wait on the menuHidden they get */
-    shouldCallAfterModalHide?: boolean;
+    /** Set it when onPartialApprove and onFullApprove read Onyx. They then run at the press and wait on the menuHidden they get */
+    shouldPassMenuHidden?: boolean;
     translate: LocaleContextProps['translate'];
     illustrations: Record<'ThumbsUp' | 'DocumentCheck', IconAsset>;
     shouldShowPayButton: boolean;
@@ -106,7 +106,7 @@ type ApprovalDropdownOptionProps = {
 function getApprovalDropdownOptions({
     onPartialApprove,
     onFullApprove,
-    shouldCallAfterModalHide,
+    shouldPassMenuHidden,
     translate,
     illustrations,
     moneyRequestReport,
@@ -126,7 +126,7 @@ function getApprovalDropdownOptions({
             text: `${translate('iou.approveOnly')} ${nonHeldAmount}`,
             icon: illustrations.ThumbsUp,
             onSelected: onPartialApprove,
-            shouldCallAfterModalHide,
+            shouldPassMenuHidden,
             keyForList: APPROVE_PARTIAL,
             sentryLabel: CONST.SENTRY_LABEL.APPROVE_MENU.OPTION.PARTIAL,
         });
@@ -137,7 +137,7 @@ function getApprovalDropdownOptions({
         text: `${translate('iou.approve')} ${fullAmount}`,
         icon: illustrations.DocumentCheck,
         onSelected: onFullApprove,
-        shouldCallAfterModalHide,
+        shouldPassMenuHidden,
         keyForList: APPROVE_FULL,
         sentryLabel: CONST.SENTRY_LABEL.APPROVE_MENU.OPTION.FULL,
     });

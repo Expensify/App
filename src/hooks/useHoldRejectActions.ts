@@ -72,7 +72,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             icon: expensifyIcons.Stopwatch,
             value: CONST.REPORT.SECONDARY_ACTIONS.HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.HOLD,
-            shouldCallAfterModalHide: false,
+            shouldPassMenuHidden: true,
             onSelected: async (menuHidden) => {
                 // Read Onyx before the menu hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
                 if (!requestParentReportAction) {
@@ -129,7 +129,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             icon: expensifyIcons.Stopwatch,
             value: CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REMOVE_HOLD,
-            shouldCallAfterModalHide: false,
+            shouldPassMenuHidden: true,
             onSelected: async (menuHidden) => {
                 if (!requestParentReportAction) {
                     throw new Error('Parent action does not exist');
@@ -164,7 +164,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             icon: expensifyIcons.ThumbsDown,
             value: CONST.REPORT.SECONDARY_ACTIONS.REJECT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REJECT,
-            shouldCallAfterModalHide: false,
+            shouldPassMenuHidden: true,
             onSelected: async (menuHidden) => {
                 const dismissedRejectUseExplanation = await Onyx.get(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
                 await menuHidden;

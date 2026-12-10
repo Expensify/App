@@ -272,7 +272,7 @@ function useSelectionModeReportActions({
                 icon: expensifyIcons.Send,
                 value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTION_TOOLBAR_MENU.SUBMIT,
-                shouldCallAfterModalHide: false,
+                shouldPassMenuHidden: true,
                 onSelected: (menuHidden) => lifecycleHandleSubmitReport(true, menuHidden),
             };
         }
@@ -286,7 +286,7 @@ function useSelectionModeReportActions({
                 backButtonText: shouldShowApproveSubMenu ? translate('iou.approve') : undefined,
                 subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
                 subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
-                shouldCallAfterModalHide: false,
+                shouldPassMenuHidden: true,
                 // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
                 onSelected: (menuHidden) => lifecycleConfirmApproval(true, menuHidden),
             };
@@ -306,7 +306,7 @@ function useSelectionModeReportActions({
         if (hasUnapproveAction) {
             actions[index++] = {
                 ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
-                shouldCallAfterModalHide: false,
+                shouldPassMenuHidden: true,
                 onSelected: (menuHidden) => handleUnapproveReport(true, menuHidden),
             };
         }
