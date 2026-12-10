@@ -5,6 +5,7 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 
 import {clearContactMethodErrors, requestValidateCodeAction, setContactMethodAsDefault} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -15,6 +16,7 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {expensifyLoginsSelector, getContactMethod} from '@libs/UserUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -32,6 +34,7 @@ function SetDefaultContactMethodConfirmValidateCodePage({route}: SetDefaultConta
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
+    const {isBetaEnabled} = usePermissions();
     const primaryContactMethod = getContactMethod(account?.primaryLogin, session?.email);
 
     const loginData = loginList?.[contactMethod];
@@ -81,6 +84,11 @@ function SetDefaultContactMethodConfirmValidateCodePage({route}: SetDefaultConta
             }}
             onClose={() => {
                 const listPath = createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path, backTo);
+                // With alert contact methods, Set as default opens from the list's menu instead of the details page
+                if (isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS)) {
+                    Navigation.goBack(listPath);
+                    return;
+                }
                 Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(contactMethod), listPath));
             }}
         />
