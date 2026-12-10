@@ -261,7 +261,7 @@ function getConstantEnumValues(constEnum: ConstantEnum): string[] {
 }
 
 /**
- * The error for a value that is not one of the enum's values
+ * Keeps the expected-values message the same for invalid text and for JSON that is not text
  */
 function getInvalidConstantEnumError(enumValues: string[]): SyntaxError {
     return new SyntaxError('debug.invalidValue', {
