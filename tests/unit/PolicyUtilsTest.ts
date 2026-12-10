@@ -86,6 +86,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
     getReimbursementChoice,
@@ -5384,6 +5385,33 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('isPolicyPayingViaABA', () => {
+            it('should return true when the AU withdrawal account was set up for ABA files', () => {
+                // Given a workspace whose AU withdrawal account was added through the ABA form
+                const policy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it does, so its members are sent to the ABA deposit account form
+                expect(result).toBe(true);
+            });
+
+            it.each([
+                ['the workspace has no AU withdrawal account', {countries: {}}],
+                ['the AU withdrawal account was not set up for ABA files', {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {}}}}],
+            ])('should return false when %s', (_, reimbursement: Policy['reimbursement']) => {
+                // Given a workspace without an AU withdrawal account made for ABA files
+                const policy = createMock<Policy>({id: '1', reimbursement});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it doesn't, so its members get the usual deposit account form
+                expect(result).toBe(false);
+            });
+        });
+
         describe('isPolicyPayer', () => {
             // The owner is the payer under Indirect reimbursement, so both values have to resolve to the same payer.
             it.each([CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL, CONST.POLICY.DEPRECATED_REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL])(
@@ -9940,6 +9968,24 @@ describe('PolicyUtils', () => {
 
                 // Then the Digits exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('digits-exporter@example.com');
+            });
+
+            it('includes the Odoo preferred exporter', () => {
+                // Given a workspace connected to Odoo whose preferred exporter isn't an admin
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                            config: {export: {exporter: 'odoo-exporter@example.com'}},
+                        },
+                    },
+                });
+
+                // When the workspace's connection exporters are read
+                const exporters = getConnectionExporters(policy);
+
+                // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
+                expect(exporters).toContain('odoo-exporter@example.com');
             });
         });
     });

@@ -91,7 +91,7 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
             accessibilityRole={CONST.ROLE.BUTTON}
             accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.p4]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3]}
             hoverStyle={styles.hoveredComponentBG}
         >
             <View
