@@ -1442,6 +1442,8 @@ type InFlightSearchRequest = {
     jsonQuery: string;
     /** False while the request waits for writes. */
     isSent: boolean;
+    /** Sends a request still waiting for writes right away, for a caller that must not wait behind them */
+    sendNow?: () => void;
     /** Whether the response lost its snapshot and needs a refetch after writes finish. */
     wasSnapshotDropped?: boolean;
 };
@@ -1670,6 +1672,11 @@ function search({
     const isTripRoomsSearch = shouldReturnTripRooms && queryJSON.type === CONST.SEARCH.DATA_TYPES.TRIP;
     const {footerTotal} = getFooterSelectionFromQuery(queryJSON);
     if (inFlightRequest) {
+        // A caller that skips the write queue must not end up waiting behind an earlier request that does not
+        if (skipWaitForWrites && !inFlightRequest.isSent) {
+            inFlightRequest.sendNow?.();
+        }
+
         // Not just EXPENSE: any type can now need totals (e.g. EXPENSE_REPORT's reportCount). Gating this
         // to one type let a totals request for another type collide with an in-flight request and get
         // silently dropped, so the total never arrived and the bulk-actions button spun forever.
@@ -1912,11 +1919,21 @@ function search({
         },
     });
 
-    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
-        .then(() => {
+    let sentRequest: ReturnType<typeof startRequest> | undefined;
+    const startRequestOnce = () => {
+        if (!sentRequest) {
             endSpan(queueSpanId);
-            return startRequest();
-        })
+            sentRequest = startRequest();
+        }
+        return sentRequest;
+    };
+
+    // The chain below still settles after the writes and logs a failure, so an early send only keeps the rejection from floating
+    inFlightRequestState.sendNow = () => {
+        startRequestOnce().catch(() => undefined);
+    };
+    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
+        .then(startRequestOnce)
         .catch((error: unknown) => {
             // No-op once the wait resolved and the span already ended. This only covers a rejection before that.
             cancelSpan(queueSpanId);
