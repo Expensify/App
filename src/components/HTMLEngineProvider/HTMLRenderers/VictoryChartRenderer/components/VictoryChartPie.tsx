@@ -19,10 +19,10 @@ import {scaleLabelItem} from '@components/HTMLEngineProvider/HTMLRenderers/Victo
 
 import useTheme from '@hooks/useTheme';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
+import {HTMLContentModel, useAmbientTRenderEngine} from '@native-html/render';
 import React from 'react';
-import {HTMLContentModel, useAmbientTRenderEngine} from 'react-native-render-html';
 import {Pie} from 'victory-native';
 
 import VictoryChartPieLabel from './VictoryChartPieLabel';
