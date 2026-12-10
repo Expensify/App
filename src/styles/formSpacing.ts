@@ -43,8 +43,12 @@ const formSpacingStyles = {
     fieldGap: {gap: formSpacing.fieldGap},
     pushRow: {marginVertical: -formSpacing.pushRowOverlap},
     header: {gap: formSpacing.titleToDescriptionGap, marginBottom: formSpacing.headerToFieldsGap},
-    // The first section has no divider and its label starts at the top, so the label's top gap goes on the divider
-    sectionDivider: {marginTop: formSpacing.sectionDividerGap, marginBottom: formSpacing.sectionDividerGap + formSpacing.sectionLabelTop},
+    // A section is a chunk, so the field gap separates it from the fields above before the divider's own gap starts.
+    // The first section has no divider and its label starts at the top, so the label's top gap also goes on the divider
+    sectionDivider: {
+        marginTop: formSpacing.fieldGap + formSpacing.sectionDividerGap,
+        marginBottom: formSpacing.sectionDividerGap + formSpacing.sectionLabelTop,
+    },
     sectionLabel: {marginBottom: formSpacing.sectionLabelToFieldsGap},
     submitButton: {marginTop: formSpacing.fieldsToSubmitGap},
     progressBar: {marginBottom: formSpacing.progressBarToTitleGap},

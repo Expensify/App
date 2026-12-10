@@ -413,7 +413,7 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 | Title to description | 12px |
 | Title or description to the first field | 24px |
 | Help link under the fields, like "How do we protect your data?" | 16px |
-| Section | 12px above and below a divider line, then 16px to the label (28px from the line), 8px from the label to the first field |
+| Section | 16px under the last field, then 12px above and below a divider line (28px from the field to the line), then 16px to the label (28px from the line), 8px from the label to the first field |
 | Above the submit button | 16px when the fields push it down |
 | Step progress bar to the title | 24px |
 
