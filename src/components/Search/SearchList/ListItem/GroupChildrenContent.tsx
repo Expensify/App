@@ -6,6 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import {search} from '@libs/actions/Search';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
+import {isReportSearchType} from '@libs/SearchUIUtils';
 import {getVisibleTransactionViolations} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -35,7 +36,7 @@ function GroupChildrenContent({
     const {isOffline} = useNetwork();
 
     const groupItem = item;
-    const isExpenseReportType = searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || searchType === CONST.SEARCH.DATA_TYPES.BILL;
+    const isExpenseReportType = isReportSearchType(searchType);
 
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
     const [transactionsVisibleLimit, setTransactionsVisibleLimit] = useState<number>(CONST.TRANSACTION.RESULTS_PAGE_SIZE);

@@ -124,6 +124,7 @@ import {
     getViolationsFromSearchData,
     insertColumnBeforeTotalAmount,
     isGroupEntry,
+    isReportSearchType,
     navigateToSearchRHP,
     shouldShowDeleteOption,
 } from '@libs/SearchUIUtils';
@@ -585,7 +586,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     // Bill rows are report rows like expense report rows, so a bill selection and its exclusions hold reports, not expenses.
-    const isExpenseReportType = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || queryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL;
+    const isExpenseReportType = isReportSearchType(queryJSON?.type);
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
         'Download',
         'Export',
