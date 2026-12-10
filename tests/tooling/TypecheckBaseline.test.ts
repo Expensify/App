@@ -3,6 +3,22 @@ import {describe, expect, it} from 'bun:test';
 import TypecheckBaseline from '../../scripts/utils/TypecheckBaseline';
 
 describe('TypecheckBaseline', () => {
+    describe('isFinishedRun', () => {
+        it('accepts only the exit codes of a run that checked everything', () => {
+            // Given the codes of a clean run and a run with errors, and the codes of a Go panic, SIGKILL and SIGTERM
+            const finishedCodes = [0, 1];
+            const stoppedCodes = [2, 137, 143];
+
+            // When each is checked
+            const readFinished = finishedCodes.map((code) => TypecheckBaseline.isFinishedRun(code));
+            const readStopped = stoppedCodes.map((code) => TypecheckBaseline.isFinishedRun(code));
+
+            // Then a crashed or killed run is rejected even when it printed errors, because its partial output would make files look fixed
+            expect(readFinished).toEqual([true, true]);
+            expect(readStopped).toEqual([false, false, false]);
+        });
+    });
+
     describe('parseErrors', () => {
         it('groups errors by file and keeps the indented lines that continue a message', () => {
             // Given tsc output with two errors in one file, one of them elaborated over indented lines, and one in another file
@@ -283,6 +299,14 @@ describe('TypecheckBaseline', () => {
 
             // When it is parsed / Then it throws, so a broken baseline can't quietly allow or block errors
             expect(() => TypecheckBaseline.parseBaseline(text)).toThrow('Invalid typecheck baseline row 1');
+        });
+
+        it('rejects a merge conflict marker with the line it is on', () => {
+            // Given a baseline left with conflict markers after a merge
+            const text = ['"src/a.ts"\t1', '<<<<<<< HEAD', '"src/b.ts"\t2', '=======', '"src/b.ts"\t3', '>>>>>>> origin/main', ''].join('\n');
+
+            // When it is parsed / Then it throws an error naming the first marker's line, which `npm run typecheck` prints next to how to restore the file
+            expect(() => TypecheckBaseline.parseBaseline(text)).toThrow('Invalid JSON in column 1 at line 2');
         });
     });
 
