@@ -13528,14 +13528,11 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Le kilométrage en pilote automatique',
-            body: 'Accédez directement à vos trajets fréquents et corrigez l’emplacement d’un arrêt sans tout recommencer.',
+        insights: {
+            heading: 'Informations : vos dépenses, expliquées.',
+            body: 'Voyez où va votre argent, ce qui ralentit votre clôture et les chiffres qui se cachent derrière, le tout en un clic.',
         },
-        admin: {
-            heading: 'Le kilométrage géré automatiquement',
-            body: 'Des taux kilométriques qui se mettent à jour d’eux-mêmes, et un contrôle total sur la façon dont les trajets sont enregistrés.',
-        },
+        tryItOut: 'Essayer',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Commencez <strong>ici&nbsp;!</strong></tooltip>',
@@ -13630,6 +13627,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
     },
     domain: {
         notVerified: 'Non vérifié',
+        accountMergeRequests: 'Demandes de fusion de comptes',
         retry: 'Réessayer',
         requestSent: 'Demande envoyée',
         requestAccessError: "Nous n'avons pas pu envoyer votre demande. Veuillez réessayer.",
@@ -13788,6 +13786,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
                 'Nous examinerons le compte pour vérifier qu’il est sûr de le déverrouiller et nous vous contacterons via Concierge si nous avons des questions.',
             emptyMembers: {title: 'Aucun membre dans ce groupe', subtitle: 'Ajoutez un membre ou essayez de modifier le filtre ci-dessus.'},
             moveToGroup: 'Déplacer vers le groupe',
+            noBulkActionsAvailable: 'Aucune option disponible pour les lignes sélectionnées.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `Choisissez où déplacer ${count} membre.`,
                 other: `Choisissez où déplacer ${count} membres.`,

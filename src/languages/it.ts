@@ -13435,14 +13435,11 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Chilometraggio con il pilota automatico',
-            body: 'Vai direttamente ai tuoi viaggi frequenti e correggi la posizione di una tappa senza ricominciare da capo.',
+        insights: {
+            heading: 'Approfondimenti: le tue spese, spiegate.',
+            body: 'Scopri dove va il tuo denaro, cosa rallenta la chiusura contabile e tutti i numeri dietro tutto questo in un solo clic.',
         },
-        admin: {
-            heading: 'Chilometraggio gestito automaticamente',
-            body: 'Tariffe chilometriche che si aggiornano da sole, più il pieno controllo su come vengono registrati i viaggi.',
-        },
+        tryItOut: 'Provalo',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Inizia <strong>qui!</strong></tooltip>',
@@ -13537,6 +13534,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
     },
     domain: {
         notVerified: 'Non verificato',
+        accountMergeRequests: 'Richieste di unione account',
         retry: 'Riprova',
         requestSent: 'Richiesta inviata',
         requestAccessError: 'Non siamo riusciti a inviare la tua richiesta. Riprova.',
@@ -13696,6 +13694,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
             reportSuspiciousActivityConfirmationPrompt: 'Esamineremo l’account per verificare che sia sicuro sbloccarlo e ti contatteremo tramite Concierge per qualsiasi domanda.',
             emptyMembers: {title: 'Nessun membro in questo gruppo', subtitle: 'Aggiungi un membro o prova a cambiare il filtro qui sopra.'},
             moveToGroup: 'Sposta nel gruppo',
+            noBulkActionsAvailable: 'Nessuna opzione disponibile per le righe selezionate.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Scegli dove spostare 1 membro.',
                 other: `Scegli dove spostare ${count} membri.`,

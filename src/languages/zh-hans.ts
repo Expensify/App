@@ -12898,14 +12898,8 @@ ${reportName}`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: '里程记录，轻松自动',
-            body: '直接跳转到常用行程，无需重新开始即可修正行程的停靠地点。',
-        },
-        admin: {
-            heading: '里程自动处理',
-            body: '里程费率自动保持最新，并可全面控制行程的记录方式。',
-        },
+        insights: {heading: '洞察：帮你看懂支出。', body: '一键查看资金流向、结账延误原因及其背后的所有数据。'},
+        tryItOut: '试用一下',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>从<strong>这里</strong>开始！</tooltip>',
@@ -12999,6 +12993,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: '未验证',
+        accountMergeRequests: '账户合并请求',
         retry: '重试',
         requestSent: '请求已发送',
         requestAccessError: '我们无法发送你的请求。请重试。',
@@ -13153,6 +13148,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt: '我们会审核账户以确认解锁是否安全，如有任何问题将通过 Concierge 与您联系。',
             emptyMembers: {title: '此群组中没有成员', subtitle: '添加成员或尝试更改上方的筛选条件。'},
             moveToGroup: '移至群组',
+            noBulkActionsAvailable: '所选行没有可用选项。',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `选择将 ${count} 位成员移动到哪里。`,
                 other: `选择将 ${count} 位成员移动到哪里。`,

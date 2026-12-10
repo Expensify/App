@@ -36,6 +36,9 @@ type GetOnboardingInitialPathParamsType = {
 /** In memory so it resets on reload. Once this client sends CompleteGuidedSetup itself, its caller decides where to go next, so the router must not also dismiss onboarding. */
 let hasCompletedOnboardingOnThisClient = false;
 
+/** In memory for the same reason. A work email merge closes or continues onboarding itself once the work account loads, so the router must not close it first. */
+let isAccountMergeHandlingOnboardingExit = false;
+
 let onboardingData: OnyxEntry<Onboarding>;
 
 Onyx.connectWithoutView({
@@ -55,6 +58,7 @@ Onyx.connectWithoutView({
 
 registerSessionCleanupCallback(() => {
     hasCompletedOnboardingOnThisClient = false;
+    isAccountMergeHandlingOnboardingExit = false;
 });
 
 function markOnboardingCompletedByThisClient() {
@@ -63,6 +67,14 @@ function markOnboardingCompletedByThisClient() {
 
 function wasOnboardingCompletedByThisClient() {
     return hasCompletedOnboardingOnThisClient;
+}
+
+function setAccountMergeHandlingOnboardingExit(isHandlingExit: boolean) {
+    isAccountMergeHandlingOnboardingExit = isHandlingExit;
+}
+
+function isAccountMergeHandlingOnboardingExitPending() {
+    return isAccountMergeHandlingOnboardingExit;
 }
 
 /**
@@ -262,4 +274,6 @@ export {
     getOnboardingMessages,
     markOnboardingCompletedByThisClient,
     wasOnboardingCompletedByThisClient,
+    setAccountMergeHandlingOnboardingExit,
+    isAccountMergeHandlingOnboardingExitPending,
 };

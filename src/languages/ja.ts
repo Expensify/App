@@ -13228,14 +13228,8 @@ ${reportName}`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: '走行距離をオートパイロットで',
-            body: 'よく使う移動にすぐアクセスし、最初からやり直さずに移動の経由地を修正できます。',
-        },
-        admin: {
-            heading: '走行距離を自動で管理',
-            body: '常に最新の状態に保たれる走行距離レートに加え、移動の記録方法を完全にコントロールできます。',
-        },
+        insights: {heading: 'インサイト：支出状況をわかりやすく解説します。', body: 'お金の使い道や決算を遅らせている要因、そのすべての数字を 1 回のクリックで確認できます。'},
+        tryItOut: '試してみる',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>まずは<strong>こちらから！</strong></tooltip>',
@@ -13330,6 +13324,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: '未確認',
+        accountMergeRequests: 'アカウント統合リクエスト',
         retry: '再試行',
         requestSent: 'リクエストを送信しました',
         requestAccessError: 'リクエストを送信できませんでした。もう一度お試しください。',
@@ -13485,6 +13480,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt: 'アカウントが安全にロック解除できることを確認するために審査し、質問がある場合はConciergeを通じてご連絡します。',
             emptyMembers: {title: 'このグループにはメンバーがいません', subtitle: 'メンバーを追加するか、上のフィルターを変更してみてください。'},
             moveToGroup: 'グループへ移動',
+            noBulkActionsAvailable: '選択した行に利用できるオプションはありません。',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `${count} 人のメンバーを移動する先を選択してください。`,
                 other: `${count} 人のメンバーを移動する先を選択してください。`,

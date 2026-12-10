@@ -13,7 +13,7 @@ import {hasSecureLinkKey} from '@libs/Url';
 import {setDisableDismissOnEscape} from '@userActions/Modal';
 import {completeHybridAppOnboarding} from '@userActions/Welcome';
 import {canDecideOnboarding, subscribeToAppData} from '@userActions/Welcome/AppDataSync';
-import {buildOnboardingFlowParams, startOnboardingFlow, wasOnboardingCompletedByThisClient} from '@userActions/Welcome/OnboardingFlow';
+import {buildOnboardingFlowParams, isAccountMergeHandlingOnboardingExitPending, startOnboardingFlow, wasOnboardingCompletedByThisClient} from '@userActions/Welcome/OnboardingFlow';
 
 import CONFIG from '@src/CONFIG';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -125,8 +125,15 @@ function useOnboardingFlowRouter() {
                 }
 
                 // NavigationRoot only redirects completed users while building the initial state, so close a flow that is still open
-                // when completion arrives from another device or tab. A completion sent by this client navigates on its own.
-                if (isOnboardingCompleted && isOnboardingNavigatorFocused && !wasOnboardingCompletedByThisClient() && !isJoinWorkspaceTaskPath(Navigation.getActiveRoute())) {
+                // when completion arrives from another device or tab. A completion sent by this client navigates on its own, and so
+                // does a work email merge, whose work account arrives already onboarded.
+                if (
+                    isOnboardingCompleted &&
+                    isOnboardingNavigatorFocused &&
+                    !wasOnboardingCompletedByThisClient() &&
+                    !isAccountMergeHandlingOnboardingExitPending() &&
+                    !isJoinWorkspaceTaskPath(Navigation.getActiveRoute())
+                ) {
                     dismissOnboardingModalBeforeExit(() => {
                         setDisableDismissOnEscape(false);
                         openPendingNativeShare({afterOnboarding: true});
