@@ -62,16 +62,6 @@ function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating =
     closeTop(topModalOffset);
 }
 
-/**
- * Closes the menu an option was just picked from, and resolves once it has hidden.
- * It closes whatever modal is on top, so only call it from that menu
- */
-function waitForMenuToHide(): Promise<void> {
-    return new Promise((resolve) => {
-        close(resolve);
-    });
-}
-
 function onModalDidClose() {
     if (!onModalClose) {
         return;
@@ -130,4 +120,4 @@ function areAllModalsHidden() {
     return closeModals.length === 0;
 }
 
-export {setCloseModal, close, waitForMenuToHide, onModalDidClose, setModalVisibility, setModalCovering, willAlertModalBecomeVisible, setDisableDismissOnEscape, closeTop, areAllModalsHidden};
+export {setCloseModal, close, onModalDidClose, setModalVisibility, setModalCovering, willAlertModalBecomeVisible, setDisableDismissOnEscape, closeTop, areAllModalsHidden};

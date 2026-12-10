@@ -32,7 +32,7 @@ import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/Keyboar
 
 import variables from '@styles/variables';
 
-import {close, waitForMenuToHide} from '@userActions/Modal';
+import {close} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
@@ -574,15 +574,19 @@ function BasePopoverMenu({
         } else {
             const shouldSuppressFocusRestore = prepareForSelection(selectedItem);
             onItemSelected?.(selectedItem, index, event);
-            if (selectedItem.shouldPassMenuHidden) {
-                selectedItem.onSelected?.(waitForMenuToHide());
-            } else if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
-                const onModalClose = () => selectedItem.onSelected?.();
+            const closeAfterSelection = (onModalClose: () => void | Promise<void>) => {
                 if (shouldSuppressFocusRestore) {
                     requestCloseAfterFocusPolicyCommit(onModalClose, selectedItem.shouldCloseAllModals);
                 } else {
                     close(onModalClose, undefined, selectedItem.shouldCloseAllModals);
                 }
+            };
+            if (selectedItem.shouldPassMenuHidden) {
+                const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
+                closeAfterSelection(resolve);
+                selectedItem.onSelected?.(menuHidden);
+            } else if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
+                closeAfterSelection(() => selectedItem.onSelected?.());
             } else {
                 selectedItem.onSelected?.();
             }

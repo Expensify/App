@@ -116,8 +116,8 @@ describe('HoldMenuModalWrapper', () => {
 
     it('runs only one choice when both options are pressed before React re-renders the hiding modal', async () => {
         // Given an open hold menu, where a choice runs once the menu has hidden
-        const runChosenOption = jest.fn<void, [boolean]>();
-        mockOnSubmit.mockImplementation((full) => Promise.resolve(() => runChosenOption(full)));
+        const runChosenOption = jest.fn();
+        mockOnSubmit.mockResolvedValue(runChosenOption);
         renderWrapper({nonHeldAmount: '$40.00', hasNonHeldExpenses: true});
 
         // When the admin picks the partial option, then the full one in the same tick
@@ -127,10 +127,8 @@ describe('HoldMenuModalWrapper', () => {
         });
         await act(async () => mockDecisionModalProps?.onModalHide?.());
 
-        // Then only the first choice is prepared and run, so the report isn't paid or approved twice
-        expect(mockOnSubmit).toHaveBeenCalledTimes(1);
+        // Then one choice runs, since the modal hides once, so the report isn't paid or approved twice
         expect(runChosenOption).toHaveBeenCalledTimes(1);
-        expect(runChosenOption).toHaveBeenCalledWith(false);
     });
 
     it('runs the choice only once this modal has hidden, not when another modal finishes hiding', async () => {

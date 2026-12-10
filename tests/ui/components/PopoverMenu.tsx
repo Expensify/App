@@ -226,11 +226,6 @@ jest.mock('@userActions/Modal', () => ({
     close: (callback?: () => void | Promise<void>, isNavigating?: boolean, shouldCloseAllModals?: boolean) => {
         mockClose(callback, isNavigating, shouldCloseAllModals);
     },
-    // Like the real one, it closes the menu and settles once the close callback runs
-    waitForMenuToHide: () =>
-        new Promise<void>((resolve) => {
-            mockClose(resolve, undefined, undefined);
-        }),
 }));
 
 jest.mock('@components/PopoverWithMeasuredContent', () => ({

@@ -93,7 +93,7 @@ async function renderHoldMenuSubmit(params: Omit<Parameters<typeof useHoldMenuSu
             }),
         runChosenAction: () =>
             act(async () => {
-                await runChosenAction();
+                runChosenAction();
             }),
     };
 }

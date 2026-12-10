@@ -10,7 +10,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import React, {useRef, useState} from 'react';
+import React, {useState} from 'react';
 
 import type {ModalProps} from './ModalContext';
 
@@ -65,14 +65,7 @@ function HoldMenuModalWrapper({
         onConfirm,
     });
 
-    // Set at the press, because both options can be pressed before React re-renders the hiding modal
-    const hasChosenRef = useRef(false);
-
     const choose = (full: boolean) => {
-        if (hasChosenRef.current) {
-            return;
-        }
-        hasChosenRef.current = true;
         // Read Onyx before the modal hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
         setChosenAction(onSubmit(full));
         setIsVisible(false);
