@@ -8170,6 +8170,13 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 title: '新しいロールが利用可能です',
                 subtitle: '<label-text>新しく追加された<strong>承認のみ</strong>ロールと<strong>ゲスト</strong>ロールで、メンバーに必要なアクセス権だけを付与できます。</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'メンバー詳細',
+                workflow: 'ワークフロー',
+                expenseDetails: '経費の詳細',
+                addAName: '名前を追加',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `末尾番号：${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'まずは最初のバーチャルカードまたは物理カードを発行しましょう。',
