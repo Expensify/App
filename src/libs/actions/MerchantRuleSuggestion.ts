@@ -1,5 +1,5 @@
-import {arePolicyRulesEnabled, isControlPolicy} from '@libs/PolicyUtils';
-import {isInvoiceReport} from '@libs/ReportUtils';
+import {arePolicyRulesEnabled, isControlPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {isInvoiceReport, isSelfDM} from '@libs/ReportUtils';
 import {isDistanceRequest, isMerchantMissing, isPerDiemRequest} from '@libs/TransactionUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -45,22 +45,29 @@ type TrackMerchantRuleSuggestionParams = {
  * still offer once its queued write is sent.
  *
  * Edits accumulate per expense until the offer is taken, so one rule can carry category, tag and tax together. Only
- * the most recently edited expense offers. Recorded for anyone on the workspace; `useMerchantRuleSuggestion` decides
- * who actually sees the callout.
+ * the most recently edited expense offers. `useMerchantRuleSuggestion` decides who actually sees the callout, and
+ * whether it offers a workspace rule or a personal one.
  */
 function trackMerchantRuleSuggestion({transactionID, field, reportID, policy, policyCategories, transaction, parentReport, editedTagLevels}: TrackMerchantRuleSuggestionParams) {
-    // Skip workspaces that could not hold a merchant rule, otherwise an edit made with Rules off would surface the
-    // moment somebody turned Rules on. Control only, matching the rule page the callout leads to, so an edit on a
-    // Collect workspace does not pay for a write that could never be shown.
-    if (!transactionID || !reportID || !isControlPolicy(policy) || !arePolicyRulesEnabled(policy, policyCategories)) {
+    if (!transactionID || !reportID) {
         return;
     }
 
-    // The policy handed in is the one whose fields the editor offered, which is not always the one that owns the
-    // expense. An expense held in a self DM borrows the workspace it would move to, so its edits must not be recorded
-    // against a workspace it has not reached. Invoices are excluded outright, since merchant rules govern expenses.
-    if (parentReport?.policyID !== policy?.id || isInvoiceReport(parentReport)) {
-        return;
+    // A tracked expense sits in the self DM, and only its owner can offer a personal rule for it, so none of the
+    // workspace checks below apply.
+    if (!isSelfDM(parentReport)) {
+        // The policy handed in is the one whose fields the editor offered, which is not always the one that owns the
+        // expense. Invoices are excluded outright, since rules govern expenses.
+        if (parentReport?.policyID !== policy?.id || isInvoiceReport(parentReport)) {
+            return;
+        }
+
+        // Admins are only offered a workspace rule. Skip workspaces that could not hold one, otherwise an edit made
+        // with Rules off would surface the moment somebody turned Rules on. Control only, matching the rule page the
+        // callout leads to.
+        if (isPolicyAdmin(policy) && (!isControlPolicy(policy) || !arePolicyRulesEnabled(policy, policyCategories))) {
+            return;
+        }
     }
 
     // A rule matches on merchant, so an expense that has none, or whose merchant is not the user's to set, can never

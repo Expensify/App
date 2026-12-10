@@ -1,4 +1,10 @@
-import {getChangedTagLevels, getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
+import {
+    getChangedTagLevels,
+    getExpenseRuleDraftFromTransaction,
+    getMerchantRuleDraftFromTransaction,
+    getOfferableMerchantRuleSuggestionFields,
+    isMerchantRuleSuggestionLive,
+} from '@libs/MerchantRuleSuggestionUtils';
 
 import CONST from '@src/CONST';
 import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, Transaction} from '@src/types/onyx';
@@ -281,5 +287,53 @@ describe('getMerchantRuleDraftFromTransaction', () => {
         expect(draft?.category).toBe('Benefits');
         expect(draft?.tag).toBe('Sales');
         expect(draft?.billable).toBe(true);
+    });
+});
+
+describe('getExpenseRuleDraftFromTransaction', () => {
+    it('returns nothing when the expense has no merchant to match on', () => {
+        // Given an expense whose merchant is missing
+        const transaction = buildTransaction({merchant: '', modifiedMerchant: ''});
+
+        // When the personal rule draft is built from it
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then there is no draft, because a personal rule also needs a merchant to match on
+        expect(draft).toBeUndefined();
+    });
+
+    it('seeds the merchant and the edited category', () => {
+        // Given an expense from Starbucks whose category was edited to Meals
+        const transaction = buildTransaction({category: 'Meals'});
+
+        // When the personal rule draft is built from the category edit
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then the rule matches Starbucks and sets the category to Meals, and nothing else
+        expect(draft).toEqual({merchantToMatch: 'Starbucks', category: 'Meals'});
+    });
+
+    it('stores billable and reimbursable as the strings the personal rule form expects', () => {
+        // Given an expense marked billable and non-reimbursable
+        const transaction = buildTransaction({billable: true, reimbursable: false});
+
+        // When the personal rule draft is built from both edits
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.BILLABLE, CONST.MERCHANT_RULE_SUGGESTION_FIELDS.REIMBURSABLE], undefined);
+
+        // Then both are strings, since the personal form reads 'true' and 'false' rather than booleans
+        expect(draft?.billable).toBe('true');
+        expect(draft?.reimbursable).toBe('false');
+    });
+
+    it('leaves billable and reimbursable unset when they were not edited', () => {
+        // Given an expense whose only edit was the category
+        const transaction = buildTransaction({category: 'Meals', billable: true});
+
+        // When the personal rule draft is built from that edit
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then the unedited toggles keep the form's "Don't change" default
+        expect(draft).not.toHaveProperty('billable');
+        expect(draft).not.toHaveProperty('reimbursable');
     });
 });

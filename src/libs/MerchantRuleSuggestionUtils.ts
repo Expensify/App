@@ -1,5 +1,5 @@
 import CONST from '@src/CONST';
-import type {MerchantRuleForm} from '@src/types/form';
+import type {ExpenseRuleForm, MerchantRuleForm} from '@src/types/form';
 import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
@@ -143,4 +143,27 @@ function getMerchantRuleDraftFromTransaction(
     return draft;
 }
 
-export {getChangedTagLevels, getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, isMerchantRuleSuggestionLive};
+/**
+ * Builds the draft that pre-seeds a personal expense rule. Carries the same fields as the workspace rule, but the
+ * personal form stores billable and reimbursable as strings.
+ */
+function getExpenseRuleDraftFromTransaction(
+    transaction: OnyxEntry<Transaction>,
+    fields: MerchantRuleSuggestionField[],
+    policy: OnyxEntry<Policy>,
+    editedTagLevels?: Record<string, boolean>,
+): Partial<ExpenseRuleForm> | undefined {
+    const merchantRuleDraft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
+    if (!merchantRuleDraft) {
+        return undefined;
+    }
+
+    const {billable, reimbursable, ...sharedFields} = merchantRuleDraft;
+    return {
+        ...sharedFields,
+        ...(billable === undefined ? {} : {billable: billable ? 'true' : 'false'}),
+        ...(reimbursable === undefined ? {} : {reimbursable: reimbursable ? 'true' : 'false'}),
+    };
+}
+
+export {getChangedTagLevels, getExpenseRuleDraftFromTransaction, getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, isMerchantRuleSuggestionLive};
