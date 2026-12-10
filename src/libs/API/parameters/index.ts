@@ -13,6 +13,7 @@ export type {default as VerifySetupIntentAndRequestPolicyOwnerChangeParams} from
 export type {default as AddPersonalBankAccountParams} from './AddPersonalBankAccountParams';
 export type {default as CreateCollectOnlyDepositAccountParams} from './CreateCollectOnlyDepositAccountParams';
 export type {default as CreateWithdrawalABAAccountParams} from './CreateWithdrawalABAAccountParams';
+export type {default as CreateDepositABAAccountParams} from './CreateDepositABAAccountParams';
 export type {default as RestartBankAccountSetupParams} from './RestartBankAccountSetupParams';
 export type {default as AddSchoolPrincipalParams} from './AddSchoolPrincipalParams';
 export type {default as AuthenticatePusherParams} from './AuthenticatePusherParams';
@@ -90,6 +91,9 @@ export type {default as UpdateDualEntryBillPaymentAccountParams} from './UpdateD
 export type {default as UpdateDualEntryFxExpenseAccountParams} from './UpdateDualEntryFxExpenseAccountParams';
 export type {default as UpdateDualEntrySyncExpensifyCardSettlementsParams} from './UpdateDualEntrySyncExpensifyCardSettlementsParams';
 export type {default as UpdateDualEntrySettlementsAccountParams} from './UpdateDualEntrySettlementsAccountParams';
+export type {default as UpdateDualEntrySettlementStreamEnabledParams} from './UpdateDualEntrySettlementStreamEnabledParams';
+export type {default as UpdateDualEntrySettlementStreamBankAccountParams} from './UpdateDualEntrySettlementStreamBankAccountParams';
+export type {default as UpdateDualEntrySettlementStreamCardAccountParams} from './UpdateDualEntrySettlementStreamCardAccountParams';
 export type {default as UpdateDualEntrySyncTravelBillingSettlementsParams} from './UpdateDualEntrySyncTravelBillingSettlementsParams';
 export type {default as UpdateDualEntryTravelBillingSettlementsAccountParams} from './UpdateDualEntryTravelBillingSettlementsAccountParams';
 export type {default as UpdateDualEntryTravelBillingPayableAccountParams} from './UpdateDualEntryTravelBillingPayableAccountParams';
@@ -157,6 +161,10 @@ export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiary
 export type {default as UpdateOdooEnableNewCategoriesParams} from './UpdateOdooEnableNewCategoriesParams';
 export type {default as UpdateOdooFieldMappingParams} from './UpdateOdooFieldMappingParams';
 export type {default as UpdateOdooSyncTaxRatesParams} from './UpdateOdooSyncTaxRatesParams';
+export type {default as UpdateOdooExporterParams} from './UpdateOdooExporterParams';
+export type {default as UpdateOdooExportDateParams} from './UpdateOdooExportDateParams';
+export type {default as UpdateOdooDefaultVendorParams} from './UpdateOdooDefaultVendorParams';
+export type {default as UpdateOdooCreditCardAccountParams} from './UpdateOdooCreditCardAccountParams';
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
 export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';
@@ -249,6 +257,7 @@ export type {default as SearchForRoomsToMentionParams} from './SearchForRoomsToM
 export type {default as SearchForUsersParams} from './SearchForUsersParams';
 export type {default as GraphiteParams} from './GraphiteParams';
 export type {default as SetContactMethodAsDefaultParams} from './SetContactMethodAsDefaultParams';
+export type {default as SetAlertContactMethodParams} from './SetAlertContactMethodParams';
 export type {default as SignInUserWithLinkParams} from './SignInUserWithLinkParams';
 export type {default as SignInWithShortLivedAuthTokenParams} from './SignInWithShortLivedAuthTokenParams';
 export type {default as SignInWithSupportAuthTokenParams} from './SignInWithSupportAuthTokenParams';

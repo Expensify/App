@@ -15,13 +15,13 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 
 import {turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {CAROUSEL_SOURCE} from '@libs/actions/TransactionThreadNavigation';
 import {canMeasureText} from '@libs/measureTextWidth';
 import {getReportRowPolicy, getReportRowReport} from '@libs/MoneyRequestReportUtils';
 import {getMoneyRequestSpendBreakdown, getReportOfflinePendingActionAndErrors, isExpenseOrBillReport, isIOUReport} from '@libs/ReportUtils';
-import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import type ActionListRefType from '@pages/inbox/ActionListTypes';
@@ -35,7 +35,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, ViewStyle} from 'react-native';
 
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {ReportTableColumnSizingProps} from './ReportTableColumnSizing';
@@ -80,10 +80,10 @@ type MoneyRequestReportTransactionListController = {
     /** Chrome rendered below the transaction items (pending placeholder, Add Expense, breakdown, total). Null when there are no transactions. */
     afterListContent: React.ReactElement | null;
 
-    /** True when the rendered table is wider than the viewport; the parent renders it via `ExternalScrollFlashListTable` with its own horizontal scroller. */
+    /** True when the rendered table is wider than the list; the parent renders it via `ExternalScrollFlashListTable` with its own horizontal scroller. */
     shouldScrollHorizontally: boolean;
 
-    /** Pixel width of the table at full column visibility — passed to the horizontal scroll wrapper as `contentWidth`. */
+    /** Narrowest width the table rows lay out at — passed to the horizontal scroll wrapper as `contentWidth`. */
     tableMinWidth: number;
 
     /** How the horizontally scrolling table sizes and resizes its columns. */
@@ -263,8 +263,25 @@ function MoneyRequestReportTransactionList({
             visualOrderTransactions,
         });
 
-    const {columnsToShow, dateColumnSize, postedColumnSize, amountColumnSize, taxAmountColumnSize, minTableWidth, shouldScrollHorizontally, isExpenseReportViewFromIOUReport} =
-        useMoneyRequestReportColumns({report, policy, transactions, reportActions});
+    const [listWidth, setListWidth] = useState<number>();
+    const updateListLayout = (event: LayoutChangeEvent) => {
+        setListWidth(event.nativeEvent.layout.width);
+        onListLayout(event);
+    };
+    // A classic vertical scrollbar takes width from the table (0 for overlay bars).
+    const {scrollbarWidth, measureScrollbarRef} = useVerticalScrollbarWidth();
+
+    const {
+        columnsToShow,
+        dateColumnSize,
+        postedColumnSize,
+        amountColumnSize,
+        taxAmountColumnSize,
+        columnSizeOptions,
+        minTableWidth,
+        shouldScrollHorizontally,
+        isExpenseReportViewFromIOUReport,
+    } = useMoneyRequestReportColumns({report, policy, transactions, reportActions, availableWidth: listWidth === undefined ? undefined : listWidth - scrollbarWidth});
 
     // The toggle is rebuilt whenever the ordered transactions change, so rows read the latest one through a ref instead of re-rendering every time
     const toggleTransactionRef = useRef(toggleTransaction);
@@ -331,7 +348,7 @@ function MoneyRequestReportTransactionList({
     const columnEditing = useReportColumnEditing(report.reportID, columnsToShow);
 
     // A medium window lays the rows out as cards unless the table already scrolls, so only a wide one resizes.
-    const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText() && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
+    const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText();
 
     useCopySelectionEvent();
     useMoneyRequestReportActiveTransactionIDs(visualOrderTransactionIDs, report?.reportID);
@@ -507,13 +524,7 @@ function MoneyRequestReportTransactionList({
                 policyCategories: {[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`]: policyCategories},
                 policyTags: {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`]: policyTagLists},
             },
-            columnSizeOptions: {
-                isDateColumnWide: dateColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                isPostedColumnWide: postedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                isAmountColumnWide: amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                isTaxAmountColumnWide: taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                shouldRemoveTotalColumnFlex: hasFlexColumn(columnsToShow),
-            },
+            columnSizeOptions,
         },
         isEmptyTransactions,
     };
@@ -530,9 +541,10 @@ function MoneyRequestReportTransactionList({
             focusRequestedReportActionID={focusRequestedReportActionID}
             newTransactionID={newTransactions.at(0)?.transactionID}
             listRef={listRef}
+            measureScrollbarRef={measureScrollbarRef}
             onLastItemIndexChange={onLastItemIndexChange}
             accessibilityLabel={accessibilityLabel}
-            onLayout={onListLayout}
+            onLayout={updateListLayout}
             onCommitLayoutEffect={onCommitLayoutEffect}
             onScroll={onScroll}
             onScrollBeginDrag={onScrollBeginDrag}

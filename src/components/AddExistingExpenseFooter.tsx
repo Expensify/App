@@ -107,6 +107,7 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         rules,
                         chatReportActions,
                         accountIDToName,
+                        currentUserPersonalDetails,
                     });
                 } else {
                     changeTransactionsReport({
