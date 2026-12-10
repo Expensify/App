@@ -1,4 +1,5 @@
 import type {AnyDeferredUpdatesDictionary} from '@libs/actions/OnyxUpdateManager/types';
+import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,28 +38,35 @@ function withoutServerData(update: AnyOnyxUpdatesFromServer): AnyOnyxUpdatesFrom
     return {...update, request, response};
 }
 
+// A watermark move during an apply must not apply the same request data again.
+const applyingUpdateIDs = new Set<number>();
+
+// OnyxUpdates.apply sees the update as old, so it applies only its request data on top of the server data.
+// It stays held until the apply succeeds, so a failed apply is retried on the next watermark move or app start.
+function applyHeldUpdate(lastUpdateID: number, update: AnyOnyxUpdatesFromServer) {
+    applyingUpdateIDs.add(lastUpdateID);
+    applyUpdates({[lastUpdateID]: update})
+        .then(() => {
+            delete heldUpdates[lastUpdateID];
+            Onyx.merge(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA, {[lastUpdateID]: null});
+        })
+        .catch((error: unknown) => {
+            Log.warn('[HeldRequestData] Applying held request data failed, keeping it for a retry', {lastUpdateID, error: String(error)});
+        })
+        .finally(() => applyingUpdateIDs.delete(lastUpdateID));
+}
+
 function applyCoveredUpdates() {
     if (!lastUpdateIDAppliedToClient) {
         return;
     }
 
-    const coveredUpdates: AnyDeferredUpdatesDictionary = {};
-    const removedUpdates: Record<number, null> = {};
-    for (const [lastUpdateID, update] of Object.entries(heldUpdates)) {
-        if (Number(lastUpdateID) <= lastUpdateIDAppliedToClient) {
-            coveredUpdates[Number(lastUpdateID)] = update;
-            removedUpdates[Number(lastUpdateID)] = null;
-            delete heldUpdates[Number(lastUpdateID)];
+    for (const [key, update] of Object.entries(heldUpdates)) {
+        const lastUpdateID = Number(key);
+        if (lastUpdateID <= lastUpdateIDAppliedToClient && !applyingUpdateIDs.has(lastUpdateID)) {
+            applyHeldUpdate(lastUpdateID, update);
         }
     }
-
-    if (isEmptyObject(coveredUpdates)) {
-        return;
-    }
-    Onyx.merge(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA, removedUpdates);
-
-    // OnyxUpdates.apply sees these as old, so it applies only their request data on top of the server data.
-    applyUpdates(coveredUpdates);
 }
 
 function hold(updates: AnyDeferredUpdatesDictionary) {

@@ -844,6 +844,63 @@ describe('OnyxUpdateManager', () => {
         expect(await getOnyxValue(commentReportActionsKey)).toEqual(sentComment);
     });
 
+    it('should keep held request data whose apply fails and apply it when the client moves again', async () => {
+        // Given a pending comment whose AddComment response is held after a stalled fetch escalated
+        await Onyx.set(commentReportActionsKey, pendingComment);
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+        OnyxUpdateManager.handleMissingOnyxUpdates(createAddCommentUpdate(3, 2));
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+
+        // When the catch-up moves the client past it, but applying the held request data fails, e.g. on a storage error
+        ApplyUpdates.mockValues.beforeApplyUpdates = () => {
+            ApplyUpdates.mockValues.beforeApplyUpdates = undefined;
+            return Promise.reject(new Error('Storage write failed'));
+        };
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 3);
+        await waitForBatchedUpdates();
+
+        // Then the request data stays held and stored, so it is not lost
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(pendingComment);
+        expect(Object.keys((await getOnyxValue(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA)) ?? {})).toEqual(['3']);
+
+        // When the next catch-up moves the client again
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 4);
+        await waitForBatchedUpdates();
+
+        // Then the successData lands and the held entry is removed
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(sentComment);
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA)).toEqual({});
+    });
+
+    it('should apply held request data once when the client moves again while its apply is still running', async () => {
+        // Given a held AddComment response whose apply does not finish until the test lets it
+        await Onyx.set(commentReportActionsKey, pendingComment);
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+        OnyxUpdateManager.handleMissingOnyxUpdates(createAddCommentUpdate(3, 2));
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+        let finishApply: () => void = () => {};
+        ApplyUpdates.mockValues.beforeApplyUpdates = () =>
+            new Promise<void>((resolve) => {
+                finishApply = resolve;
+            });
+        ApplyUpdates.applyUpdates.mockClear();
+
+        // When two catch-ups move the client past it before the first apply finishes
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 3);
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 4);
+        await waitForBatchedUpdates();
+        ApplyUpdates.mockValues.beforeApplyUpdates = undefined;
+        finishApply();
+        await waitForBatchedUpdates();
+
+        // Then its request data is applied only once, and the held entry is removed after it
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(sentComment);
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA)).toEqual({});
+    });
+
     it('should apply every held batch when two catch-ups queue behind the same staged WRITE flush', async () => {
         // Given a WRITE staged for the deferred flush
         await ActualOnyxUpdates.apply({
