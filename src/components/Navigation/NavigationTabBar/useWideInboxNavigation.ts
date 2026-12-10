@@ -4,6 +4,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
+import Log from '@libs/Log';
 import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoom';
 import {getTabNavigatorStateKey, isReportsTabPreloaded} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import Navigation, {startOpenReportSpan} from '@libs/Navigation/Navigation';
@@ -195,7 +196,10 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
             const tabNavigatorStateKey = getTabNavigatorStateKey(rootState);
             // A delegate split wipes the own workspace chat only until it is fetched again (#84248), so it keeps the old reveal.
             if (isReportsTabPreloaded(rootState) && tabNavigatorStateKey && !isLastReportOwnWorkspaceChatRef.current) {
-                openLastAccessedReportInPreloadedTab(lastReportRouteReportID, tabNavigatorStateKey).catch(() => Navigation.navigate(ROUTES.INBOX));
+                openLastAccessedReportInPreloadedTab(lastReportRouteReportID, tabNavigatorStateKey).catch((error: unknown) => {
+                    Log.warn('[useWideInboxNavigation] Failed to open the last accessed report in the preloaded tab', {error});
+                    Navigation.navigate(ROUTES.INBOX);
+                });
                 return;
             }
             Navigation.navigate(ROUTES.INBOX);
