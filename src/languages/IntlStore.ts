@@ -297,6 +297,14 @@ class IntlStore {
         const translations = this.cache.get(localeToUse);
         return translations?.[key] ?? null;
     }
+
+    /**
+     * Whether the current locale has a translation at this path. Use it before translating a path built from saved data.
+     */
+    public static hasTranslation(path: string): path is TranslationPaths {
+        const translations = this.currentLocale ? this.cache.get(this.currentLocale) : undefined;
+        return !!translations && Object.hasOwn(translations, path);
+    }
 }
 
 export default IntlStore;

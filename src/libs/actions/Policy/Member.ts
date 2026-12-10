@@ -47,6 +47,7 @@ import type {
     PolicyCategories,
     PolicyCategory,
     PolicyEmployee,
+    PolicyEmployeeList,
     PolicyOwnershipChangeChecks,
     Report,
     ReportAction,
@@ -55,7 +56,6 @@ import type {
 } from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
-import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participant} from '@src/types/onyx/Report';
@@ -663,18 +663,31 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         };
     });
 
+    const optimisticEmployeeList: PolicyEmployeeList = {};
+    const successEmployeeList: PolicyEmployeeList = {};
+    const failureEmployeeList: PolicyEmployeeList = {};
+    // Roles that cannot create expenses show a dedicated modal on refusal, so skip inline row errors.
+    const canCreateExpenses = canRoleCreateExpenses(newRole);
+    for (const memberRole of memberRoles) {
+        if (!memberRole) {
+            continue;
+        }
+        const {email, role} = memberRole;
+        optimisticEmployeeList[email] = {role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+        successEmployeeList[email] = {role, pendingAction: null};
+        failureEmployeeList[email] = {
+            ...(previousEmployeeList[email] ?? {}),
+            pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
+            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
+        };
+    }
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, {role: string; pendingAction: PendingAction}>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {role: current?.role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-                        return member;
-                    }, {}),
-                },
+                employeeList: optimisticEmployeeList,
                 errors: null,
             },
         },
@@ -685,36 +698,18 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, {role: string; pendingAction: PendingAction}>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {role: current?.role, pendingAction: null};
-                        return member;
-                    }, {}),
-                },
+                employeeList: successEmployeeList,
                 errors: null,
             },
         },
     ];
 
-    // Roles that cannot create expenses show a dedicated modal on refusal, so skip inline row errors.
-    const canCreateExpenses = canRoleCreateExpenses(newRole);
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, PolicyEmployee>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {
-                            ...(previousEmployeeList[current.email] ?? {}),
-                            pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
-                            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
-                        };
-                        return member;
-                    }, {}),
-                },
+                employeeList: failureEmployeeList,
             },
         },
     ];
@@ -902,13 +897,6 @@ function checkBulkTransferPolicyBillingOwner(policyIDs: string[], checkID: strin
     const params: CheckBulkTransferPolicyBillingOwnerParams = {policyIDList: policyIDs.join(',')};
 
     API.read(READ_COMMANDS.CHECK_BULK_TRANSFER_POLICY_BILLING_OWNER, params, {optimisticData, successData, failureData});
-}
-
-/**
- * Answers the check with none of the workspaces when it can't reach the server, so the transfer continues with this workspace only.
- */
-function skipBulkTransferPolicyBillingOwnerCheck(checkID: string) {
-    Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID, policyIDs: [], isLoading: false});
 }
 
 /**
@@ -1873,7 +1861,6 @@ export {
     updateWorkspaceMembersRole,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
-    skipBulkTransferPolicyBillingOwnerCheck,
     queueBulkTransferPolicyBillingOwner,
     clearWorkspaceOwnerChangeFlow,
     buildAddMembersToWorkspaceOnyxData,
