@@ -10633,7 +10633,6 @@ const translations = {
                 randomReportAuditDescription: 'Require that some reports be manually approved, even if eligible for auto-approval.',
                 autoPayApprovedReportsTitle: 'Auto-pay approved reports',
                 autoPayApprovedReportsSubtitle: 'Configure which expense reports are eligible for auto-pay.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Please enter an amount less than ${currency ?? ''}20,000`,
                 autoPayApprovedReportsLockedSubtitle: 'Go to more features and enable workflows, then add payments to unlock this feature.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) => `Auto-pay is only available on the Control plan. [Upgrade](${upgradeLink}) to unlock this feature.`,
                 autoPayReportsUnderTitle: 'Auto-pay reports less than',
@@ -14168,6 +14167,7 @@ const translations = {
     },
     domain: {
         notVerified: 'Not verified',
+        accountMergeRequests: 'Account merge requests',
         retry: 'Retry',
         requestSent: 'Request sent',
         requestAccessError: "We couldn't send your request. Please try again.",
@@ -14317,6 +14317,7 @@ const translations = {
                 other: 'Close accounts',
             }),
             moveToGroup: 'Move to group',
+            noBulkActionsAvailable: 'No options available for the selected rows.',
             domainGroup: 'Domain group',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Choose where to move 1 member.',

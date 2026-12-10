@@ -52,12 +52,11 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
         // Resolving the fetched attachment
         fetchedAttachment
             .then((attachment) => {
-                if (!isLocalFile && (!attachment || !attachment.info())) {
-                    return Promise.reject();
-                }
-
                 if (!isLocalFile) {
-                    attachmentPath = (attachment as FetchBlobResponse).path() ?? undefined;
+                    if (!attachment || !attachment.info()) {
+                        return Promise.reject();
+                    }
+                    attachmentPath = attachment.path() ?? undefined;
                 }
 
                 return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName);
