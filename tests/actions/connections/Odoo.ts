@@ -2,7 +2,18 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
-import {clearOdooErrorField, connectToOdoo, updateOdooEnableNewCategories, updateOdooFieldMapping, updateOdooSubsidiary, updateOdooSyncTaxRates} from '@src/libs/actions/connections/Odoo';
+import {
+    clearOdooErrorField,
+    connectToOdoo,
+    updateOdooCreditCardAccount,
+    updateOdooDefaultVendor,
+    updateOdooEnableNewCategories,
+    updateOdooExportDate,
+    updateOdooExporter,
+    updateOdooFieldMapping,
+    updateOdooSubsidiary,
+    updateOdooSyncTaxRates,
+} from '@src/libs/actions/connections/Odoo';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -205,6 +216,58 @@ describe('actions/connections/Odoo', () => {
                     },
                 ],
                 failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {coding: {fieldMappings: {[analyticPlanID]: null}}, errorFields: {[offlineFeedbackKey]: ANY_VALUE}}}}}}],
+            });
+        });
+    });
+
+    describe('export settings', () => {
+        it.each([
+            {
+                name: 'preferred exporter',
+                update: () => updateOdooExporter(MOCK_POLICY_ID, 'admin@acme.com', 'owner@acme.com'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_EXPORTER,
+                parameters: {policyID: MOCK_POLICY_ID, email: 'admin@acme.com'},
+                settingName: CONST.ODOO_CONFIG.EXPORTER,
+                value: 'admin@acme.com',
+                oldValue: 'owner@acme.com',
+            },
+            {
+                name: 'vendor bill date',
+                update: () => updateOdooExportDate(MOCK_POLICY_ID, CONST.ODOO_EXPORT_DATE.REPORT_SUBMITTED, CONST.ODOO_EXPORT_DATE.LAST_EXPENSE),
+                command: WRITE_COMMANDS.UPDATE_ODOO_EXPORT_DATE,
+                parameters: {policyID: MOCK_POLICY_ID, value: CONST.ODOO_EXPORT_DATE.REPORT_SUBMITTED},
+                settingName: CONST.ODOO_CONFIG.EXPORT_DATE,
+                value: CONST.ODOO_EXPORT_DATE.REPORT_SUBMITTED,
+                oldValue: CONST.ODOO_EXPORT_DATE.LAST_EXPENSE,
+            },
+            {
+                name: 'default company card vendor',
+                update: () => updateOdooDefaultVendor(MOCK_POLICY_ID, '11', '12'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_DEFAULT_VENDOR,
+                parameters: {policyID: MOCK_POLICY_ID, vendorID: '11'},
+                settingName: CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
+                value: '11',
+                oldValue: '12',
+            },
+            {
+                name: 'company card account',
+                update: () => updateOdooCreditCardAccount(MOCK_POLICY_ID, '51', '52'),
+                command: WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT,
+                parameters: {policyID: MOCK_POLICY_ID, creditCardAccountID: '51'},
+                settingName: CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                value: '51',
+                oldValue: '52',
+            },
+        ])('writes the $name under config.export and restores it when the request fails', ({update, command, parameters, settingName, value, oldValue}) => {
+            // Given a policy whose Odoo export setting has an old value
+            // When the admin changes the setting
+            update();
+
+            // Then the command carries the new value, the export page shows it right away under config.export where the backend stores it, and a failure restores the old value with an error
+            expect(writeSpy).toHaveBeenCalledWith(command, parameters, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {[settingName]: value}, pendingFields: {[settingName]: ANY_VALUE}}}}}}],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {[settingName]: oldValue}, errorFields: {[settingName]: ANY_VALUE}}}}}}],
             });
         });
     });
