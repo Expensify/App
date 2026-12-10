@@ -44,7 +44,7 @@ function AddTagPage({route}: AddTagPageProps) {
         value: string;
     }> = [];
     for (const tag of Object.values(tagList?.tags ?? {})) {
-        // The rule keeps its own tag even once disabled, but not one being deleted, matching the rule page's tag row.
+        // Tags being deleted must not be offered as replacements for the saved value.
         if (tag.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
             continue;
         }
@@ -61,7 +61,7 @@ function AddTagPage({route}: AddTagPageProps) {
     }
     const tagItems = tags;
 
-    const selectedTagItem = tagItems.find(({value}) => value === formTag);
+    const selectedTagItem = formTag ? {name: getCleanedTagName(formTag), value: formTag} : undefined;
 
     const onSave = (value?: string) => {
         const newTags = [...formTags];

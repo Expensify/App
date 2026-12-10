@@ -21,7 +21,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {formatTaxRateName, getAllTaxRatesNamesAndValues, getCleanedTagName, getTagLists} from '@libs/PolicyUtils';
-import {getEnabledTags} from '@libs/TagsOptionsListUtils';
+import {getRuleTagRows} from '@libs/TagUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -147,7 +147,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     };
 
     const hasMerchantToMatchError = shouldShowError && !form?.merchantToMatch;
-    const tagsToShow = policyTags.filter(({orderWeight, tags}) => !!formTags.at(orderWeight) || getEnabledTags(tags, form?.tag ?? '', orderWeight).length > 0);
+    const tagsToShow = getRuleTagRows(policyTags, form?.tag ?? '', translate('common.tag'));
 
     return (
         <RuleNotFoundPageWrapper
