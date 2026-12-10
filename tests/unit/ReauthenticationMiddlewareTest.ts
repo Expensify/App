@@ -387,14 +387,31 @@ describe('Reauthentication middleware', () => {
                 await sendExpiredRequest();
             }
 
-            // When the next one reaches the server and ends another way, as when the credentials are rejected and the user signs in again,
-            // and a later one gives up on the network
+            // When the next one ends without giving up on the network, under the same token, and a later one gives up on the network
             jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: false});
             await sendExpiredRequest();
             jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
             await sendExpiredRequest();
 
-            // Then the earlier give-ups no longer count, so the new session is not signed out on its first give-up
+            // Then the earlier give-ups no longer count, so the user is not signed out on that give-up
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        });
+
+        test('starts counting again when the session token changes outside reauthentication', async () => {
+            // Given reauthentication gave up on the network one time short of the limit
+            NetworkStore.setAuthToken('expiredToken');
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+
+            // When the token is replaced without this flow, as when another tab re-authenticates or the user signs in again,
+            // and reauthentication of the new session gives up on the network
+            NetworkStore.setAuthToken('newSessionToken');
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the new session does not inherit the old session's give-ups, so it is not signed out on its first one
             expect(redirectToSignIn).not.toHaveBeenCalled();
         });
     });

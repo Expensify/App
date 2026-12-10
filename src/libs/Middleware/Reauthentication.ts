@@ -31,6 +31,10 @@ const reauthThrottle = new RequestThrottle('Re-authentication');
 // instead of an endless loop of re-authentications. Any other re-authentication result resets it.
 let consecutiveNetworkGiveUps = 0;
 
+// The token the counted give-ups happened under. Another tab or a new sign-in can replace the token without going
+// through this flow, and the new session must not inherit give-ups counted against the old one.
+let networkGiveUpsAuthToken: string | null = null;
+
 // A 407 right after a fresh token means the request itself is broken, so it gets one inline replay. A queue rollback copies the request, so each attempt gets its own.
 const requestsReplayedAfterReauth = new WeakSet<WeakKey>();
 
@@ -75,6 +79,10 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
                 // writes that haven't been sent yet. Rejecting lets the waiting requests handle it like any other network failure, and the next
                 // expired request starts a new re-authentication. Once the give-ups reach the limit in a row, it falls through to the sign-out below.
                 if (error instanceof UnableToRetryAuthenticateError) {
+                    if (authTokenAtFlowStart !== networkGiveUpsAuthToken) {
+                        networkGiveUpsAuthToken = authTokenAtFlowStart;
+                        consecutiveNetworkGiveUps = 0;
+                    }
                     consecutiveNetworkGiveUps++;
                     if (consecutiveNetworkGiveUps < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS) {
                         trackAuthenticationError(error, {
@@ -114,6 +122,7 @@ function resetReauthentication(): void {
     reauthThrottle.clear();
 
     consecutiveNetworkGiveUps = 0;
+    networkGiveUpsAuthToken = null;
 }
 
 function isExpiredSessionError(error: unknown): error is HttpsError {
