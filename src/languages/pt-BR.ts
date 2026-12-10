@@ -9550,7 +9550,6 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 randomReportAuditDescription: 'Exigir que alguns relatórios sejam aprovados manualmente, mesmo que sejam elegíveis para aprovação automática.',
                 autoPayApprovedReportsTitle: 'Pagar automaticamente relatórios aprovados',
                 autoPayApprovedReportsSubtitle: 'Configurar quais relatórios de despesas são elegíveis para pagamento automático.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Insira um valor menor que ${currency ?? ''}20.000`,
                 autoPayApprovedReportsLockedSubtitle: 'Vá para mais recursos e ative os fluxos de trabalho, depois adicione pagamentos para desbloquear este recurso.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) =>
                     `O pagamento automático está disponível apenas no plano Control. [Faça upgrade](${upgradeLink}) para desbloquear este recurso.`,
@@ -13508,6 +13507,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
     },
     domain: {
         notVerified: 'Não verificado',
+        accountMergeRequests: 'Solicitações de mesclagem de conta',
         retry: 'Tentar novamente',
         requestSent: 'Solicitação enviada',
         requestAccessError: 'Não foi possível enviar sua solicitação. Tente novamente.',
@@ -13664,6 +13664,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
             reportSuspiciousActivityConfirmationPrompt: 'Vamos revisar a conta para verificar se é seguro desbloqueá-la e entraremos em contato via Concierge caso haja dúvidas.',
             emptyMembers: {title: 'Nenhum membro neste grupo', subtitle: 'Adicione um membro ou tente mudar o filtro acima.'},
             moveToGroup: 'Mover para grupo',
+            noBulkActionsAvailable: 'Nenhuma opção disponível para as linhas selecionadas.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `Escolha para onde mover ${count} membro.`,
                 other: `Escolha para onde mover ${count} membros.`,

@@ -10,10 +10,6 @@ import type {LayoutRectangle} from 'react-native';
 import {BoundsObserver} from '@react-ng/bounds-observer';
 import React, {useRef} from 'react';
 
-type MouseEvents = {
-    onMouseEnter: (e: React.MouseEvent) => void | undefined;
-};
-
 const deviceHasHoverSupport = hasHoverSupport();
 
 /**
@@ -79,12 +75,13 @@ function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEven
         return chooseBoundingBox(target.current, initialMousePosition.current.x, initialMousePosition.current.y);
     };
 
-    const updateTargetPositionOnMouseEnter = (e: React.MouseEvent) => {
+    // The target is an element that takes mouse handlers, as Hoverable expects of its child.
+    const targetElement = React.isValidElement<HTMLAttributes<HTMLElement>>(children) ? children : undefined;
+
+    const updateTargetPositionOnMouseEnter = (e: React.MouseEvent<HTMLElement>) => {
         updateTargetAndMousePosition(e);
-        if (React.isValidElement(children)) {
-            const onMouseEnter = (children.props as MouseEvents).onMouseEnter;
-            onMouseEnter?.(e);
-        }
+        const onMouseEnter = targetElement?.props.onMouseEnter;
+        onMouseEnter?.(e);
     };
 
     // Skip the tooltip and return the children if the device does not support hovering
@@ -102,7 +99,7 @@ function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEven
             {({isVisible, showTooltip, hideTooltip, updateTargetBounds}) =>
                 // Checks if valid element so we can wrap the BoundsObserver around it
                 // If not, we just return the primitive children
-                React.isValidElement(children) ? (
+                targetElement ? (
                     <BoundsObserver
                         enabled={isVisible}
                         onBoundsChange={(bounds) => {
@@ -116,12 +113,7 @@ function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEven
                             shouldHandleScroll={shouldHandleScroll}
                             shouldUseNativeHoverEvents={shouldUseNativeHoverEvents}
                         >
-                            {React.cloneElement(
-                                children as React.ReactElement<HTMLAttributes<HTMLElement>>,
-                                {
-                                    onMouseEnter: updateTargetPositionOnMouseEnter,
-                                } as HTMLAttributes<HTMLElement>,
-                            )}
+                            {React.cloneElement(targetElement, {onMouseEnter: updateTargetPositionOnMouseEnter})}
                         </Hoverable>
                     </BoundsObserver>
                 ) : (

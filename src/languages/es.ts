@@ -9708,7 +9708,6 @@ ${reportName}`,
                 randomReportAuditDescription: 'Requiere que algunos informes sean aprobados manualmente, incluso si son elegibles para la aprobación automática.',
                 autoPayApprovedReportsTitle: 'Pago automático de informes aprobados',
                 autoPayApprovedReportsSubtitle: 'Configura qué informes de gastos pueden pagarse de forma automática.',
-                autoPayApprovedReportsLimitError: (currency) => `Por favor, introduce un importe menor a ${currency ?? ''}20,000`,
                 autoPayApprovedReportsLockedSubtitle: 'Ve a más funciones y habilita flujos de trabajo, luego agrega pagos para desbloquear esta función.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink) =>
                     `El pago automático solo está disponible en el plan Controlar. [Mejora el plan](${upgradeLink}) para desbloquear esta función.`,
@@ -13856,6 +13855,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: 'No verificado',
+        accountMergeRequests: 'Solicitudes de fusión de cuentas',
         retry: 'Reintentar',
         requestSent: 'Solicitud enviada',
         requestAccessError: 'No pudimos enviar tu solicitud. Por favor, inténtalo de nuevo.',
@@ -14021,6 +14021,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt:
                 'Revisaremos la cuenta para verificar que sea seguro desbloquearla y nos comunicaremos a través de Concierge si tenemos alguna pregunta.',
             moveToGroup: 'Mover al grupo',
+            noBulkActionsAvailable: 'No hay opciones disponibles para las filas seleccionadas.',
             domainGroup: 'Grupo de dominio',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Elige a dónde mover 1 miembro.',
