@@ -19761,18 +19761,19 @@ async function updateConfigJSON(version) {
   try {
     console.log(`Updating ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} to ${version}`);
     const fileContent = JSON.parse(await fs.readFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, { encoding: "utf8" }));
-    if (typeof fileContent !== "object" || fileContent === null || !("meta" in fileContent) || typeof fileContent.meta !== "object" || fileContent.meta === null) {
-      throw new Error(`${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} has no meta object`);
+    if (typeof fileContent === "object" && fileContent !== null && "meta" in fileContent && typeof fileContent.meta === "object" && fileContent.meta !== null) {
+      Object.assign(fileContent.meta, { version });
+      await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), { encoding: "utf8" });
+      console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
+      return;
     }
-    Object.assign(fileContent.meta, { version });
-    await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), { encoding: "utf8" });
-    console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
+    console.error("Error:", `${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} has no meta object`);
   } catch (err) {
     if (err instanceof Error) {
       console.error("Error:", err.message);
     }
-    throw new Error("Error updating Mobile-Expensify config.json");
   }
+  throw new Error("Error updating Mobile-Expensify config.json");
 }
 async function run(semanticVersionLevel) {
   const packageJson = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, { encoding: "utf8" }));

@@ -189,8 +189,6 @@ describe('GithubUtils', () => {
             internalOctokit.rest.repos = materializeOctokitNamespace(internalOctokit.rest.repos);
             mockCompareCommits = jest.spyOn(internalOctokit.rest.repos, 'compareCommits');
 
-            // Replace the real initOctokit with our mocked one
-            jest.spyOn(GithubUtils, 'initOctokit').mockImplementation(() => {});
             GithubUtils.internalOctokit = internalOctokit;
         });
 

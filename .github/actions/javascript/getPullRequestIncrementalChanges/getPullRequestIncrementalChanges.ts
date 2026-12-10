@@ -102,7 +102,7 @@ async function run(): Promise<void> {
                 error.response.data !== null &&
                 'errors' in error.response.data &&
                 Array.isArray(error.response.data.errors) &&
-                error.response.data.errors.some((e) => e.code === 'too_large');
+                error.response.data.errors.some((e: unknown) => typeof e === 'object' && e !== null && 'code' in e && e.code === 'too_large');
 
             if (!isTooLarge) {
                 throw error;

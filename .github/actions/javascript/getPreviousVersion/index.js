@@ -26727,12 +26727,12 @@ function run() {
   const semverLevel = getInput("SEMVER_LEVEL", { required: true });
   if (!semverLevel || !isValidSemverLevel(semverLevel)) {
     setFailed(`'Error: Invalid input for 'SEMVER_LEVEL': ${semverLevel}`);
-    return;
+    return "";
   }
   const packageJson = JSON.parse(readFileSync2("./package.json", "utf8"));
   if (typeof packageJson !== "object" || packageJson === null || !("version" in packageJson) || typeof packageJson.version !== "string" || !packageJson.version) {
     setFailed("Error: Could not read package.json");
-    return;
+    return "";
   }
   const previousVersion = GitUtils_default.getPreviousExistingTag(packageJson.version, semverLevel);
   setOutput("PREVIOUS_VERSION", previousVersion);

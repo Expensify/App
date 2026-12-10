@@ -16,7 +16,7 @@ import {isRequiredFulfilled} from '@libs/ValidationUtils';
 import {clearErrors, setDraftValues, setErrors, setIsLoading} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
+import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 import styles from '@src/styles';
 import {defaultTheme} from '@src/styles/theme';
 import type {Form} from '@src/types/form';
@@ -52,7 +52,9 @@ type FormProviderOnyxProps = {
 
 type StorybookFormErrors = Partial<Record<keyof StorybookFormValues, string>>;
 
-const STORYBOOK_FORM_ID = ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM;
+// The deployed Storybook shares the app's Onyx storage, so the story must not use a real form key (it would overwrite that form's saved draft), and OnyxFormValuesMapping has no key for test forms.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+const STORYBOOK_FORM_ID = 'TestForm' as keyof OnyxFormValuesMapping;
 
 const story: Meta<typeof FormProvider> = {
     title: 'Components/Form',

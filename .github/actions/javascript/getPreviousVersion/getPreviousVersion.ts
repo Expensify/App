@@ -8,13 +8,13 @@ function run() {
     const semverLevel = core.getInput('SEMVER_LEVEL', {required: true});
     if (!semverLevel || !versionUpdater.isValidSemverLevel(semverLevel)) {
         core.setFailed(`'Error: Invalid input for 'SEMVER_LEVEL': ${semverLevel}`);
-        return;
+        return '';
     }
 
     const packageJson: unknown = JSON.parse(readFileSync('./package.json', 'utf8'));
     if (typeof packageJson !== 'object' || packageJson === null || !('version' in packageJson) || typeof packageJson.version !== 'string' || !packageJson.version) {
         core.setFailed('Error: Could not read package.json');
-        return;
+        return '';
     }
 
     const previousVersion = GitUtils.getPreviousExistingTag(packageJson.version, semverLevel);

@@ -27156,7 +27156,7 @@ async function run() {
     try {
       prDiffString = await GithubUtils_default.getPullRequestDiff(prNumber);
     } catch (error3) {
-      const isTooLarge = error3 instanceof RequestError && typeof error3.response?.data === "object" && error3.response.data !== null && "errors" in error3.response.data && Array.isArray(error3.response.data.errors) && error3.response.data.errors.some((e) => e.code === "too_large");
+      const isTooLarge = error3 instanceof RequestError && typeof error3.response?.data === "object" && error3.response.data !== null && "errors" in error3.response.data && Array.isArray(error3.response.data.errors) && error3.response.data.errors.some((e) => typeof e === "object" && e !== null && "code" in e && e.code === "too_large");
       if (!isTooLarge) {
         throw error3;
       }
