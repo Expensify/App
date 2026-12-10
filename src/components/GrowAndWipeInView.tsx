@@ -1,8 +1,5 @@
 import GrowInView from '@components/GrowInView';
 
-/**
- * Grows in like GrowInView while uncovering the content from left to right.
- */
 import type {ReactNode} from 'react';
 
 import React, {useRef, useState} from 'react';
@@ -20,6 +17,7 @@ type GrowAndWipeInViewProps = {
     children: ReactNode;
 };
 
+/** Grows in like GrowInView while uncovering the content from left to right. */
 function GrowAndWipeInView({shouldAnimate, getDelay, children}: GrowAndWipeInViewProps) {
     const [isAnimated] = useState(shouldAnimate);
     const widthRef = useRef<number | undefined>(undefined);
