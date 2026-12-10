@@ -244,15 +244,16 @@ function renderView(overrides: RenderOverrides = {}) {
     return {...result, setActiveRole: (role: string | null) => result.rerender(renderWithActiveRole(role))};
 }
 
-function pressEnter(target?: HTMLElement) {
-    const shortcut = jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
+function getEnterShortcut() {
+    return jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
+}
+
+function pressEnter() {
+    const shortcut = getEnterShortcut();
     if (!shortcut?.[2]?.isActive) {
         return;
     }
-    const event = new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter'});
-    // Dispatching sets the event's target, which the shortcut reads to tell where Enter was pressed
-    target?.dispatchEvent(event);
-    act(() => shortcut[1](event));
+    act(() => shortcut[1](new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter'})));
 }
 
 beforeAll(() => Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT]}));
@@ -296,22 +297,16 @@ describe('ExpenseFlatSearchView', () => {
         expect(onSelectRow).toHaveBeenCalledWith(data.at(rowIndex));
     });
 
-    it('does not open the remembered row when Enter submits the search box', async () => {
+    it('leaves Enter in a text field to that field while a row is focused', async () => {
         // Given an expense that was focused before the user moved on to type a new search
-        const data = createMockData(2);
-        const onSelectRow = jest.fn();
-        renderView({data, onSelectRow});
+        renderView({data: createMockData(2)});
         await waitForBatchedUpdates();
+
+        // When the row gets focus, which turns on the list's Enter shortcut
         fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
 
-        // When Enter is pressed in the search box to submit the new query
-        const searchBox = document.createElement('input');
-        pressEnter(searchBox);
-
-        // Then the search box keeps Enter, and the old results' expense doesn't open on top of the new search
-        expect(onSelectRow).not.toHaveBeenCalled();
-        pressEnter();
-        expect(onSelectRow).toHaveBeenCalledWith(data.at(0));
+        // Then the shortcut skips text fields, so Enter in the search box doesn't open the old row
+        expect(getEnterShortcut()?.[2]).toEqual(expect.objectContaining({isActive: true, captureOnInputs: false}));
     });
 
     it('does not exceed the max render count on initial mount with stable props', async () => {

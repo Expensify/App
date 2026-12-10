@@ -14,7 +14,6 @@ import {isSyncFocusInProgress} from '@hooks/useSyncFocus/useSyncFocusImplementat
 
 import setSearchRowFocused from '@libs/actions/SearchRowFocus';
 import {isMobileChrome} from '@libs/Browser';
-import isEditableElement from '@libs/isEditableElement';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {isFocusRestoreInProgress} from '@libs/NavigationFocusReturn';
 
@@ -115,12 +114,6 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
             return;
         }
 
-        // Enter in a text field outside the list, like the search box, belongs to that field. The list still remembers
-        // the row opened before, which may not even be in the results the field is about to submit.
-        if (typeof KeyboardEvent !== 'undefined' && event instanceof KeyboardEvent && isEditableElement(event.target)) {
-            return;
-        }
-
         event?.stopPropagation();
 
         const focusedItem = data.at(focusedIndex);
@@ -135,7 +128,8 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
     // A checkbox can have focus while focusedIndex still points to an expense row.
     // Disable row activation so Enter on the checkbox cannot open that remembered expense.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
-        captureOnInputs: true,
+        // Enter in a text field like the search box belongs to that field, not to the row the list has focused
+        captureOnInputs: false,
         shouldBubble: false,
         shouldPreventDefault: false,
         isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX,
