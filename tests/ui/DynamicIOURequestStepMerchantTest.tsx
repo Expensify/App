@@ -99,7 +99,7 @@ describe('DynamicIOURequestStepMerchant - saving an empty merchant', () => {
         // When the user saves the merchant page without typing anything
         await submitEmptyMerchant(CONST.IOU.ACTION.EDIT);
 
-        // Then no draft is created for the saved expense, because a leftover draft would be submitted with the next expense
+        // Then no draft is created for the saved expense, since it would be a leftover with no transactionID
         expect(clearMoneyRequestMerchant).not.toHaveBeenCalled();
     });
 
