@@ -1952,10 +1952,11 @@ function getFooterConvertedAmounts({
     });
 
     const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
-    // Each transaction's, report's and group's own failure, which only asking for that item again clears. A group request sends no IDs, so its groups are the ones it stamps.
+    // Each transaction's, report's and group's own failure, which only asking for that item again clears. The items are the ones the request stamps,
+    // which a group request, sending no IDs, can only name that way.
     const getFailuresByID = (ids: string[], hasFailed: true | null) => Object.fromEntries(ids.map((id) => [id, {[targetCurrency]: hasFailed}]));
-    const transactionIDs = transactionIDList ? transactionIDList.split(',') : [];
-    const reportIDs = reportIDList ? reportIDList.split(',') : [];
+    const transactionIDs = Object.keys(sources?.transactions ?? {});
+    const reportIDs = Object.keys(sources?.reports ?? {});
     const groupKeys = Object.keys(sources?.groups ?? {});
     const getItemFailures = (hasFailed: true | null) => ({
         ...(transactionIDs.length > 0 && {failedTransactions: getFailuresByID(transactionIDs, hasFailed)}),
@@ -1972,7 +1973,7 @@ function getFooterConvertedAmounts({
             ...(reportIDList && {reportIDList}),
         },
         {
-            // Stamp the source figures this request converts (and clear any prior failure for this currency) so a later
+            // Stamp the source figures this request converts (and clear any prior failure of what it converts) so a later
             // edit that moves them is detected as stale and the footer can retry. The command merges its converted
             // figures into the same key, so the stamp and the converted value live side by side.
             optimisticData: [
@@ -1983,7 +1984,6 @@ function getFooterConvertedAmounts({
                         ...(sources && {sources}),
                         ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
                         ...getItemFailures(null),
-                        failedCurrencies: {[targetCurrency]: null},
                     },
                 },
             ],
@@ -1994,7 +1994,6 @@ function getFooterConvertedAmounts({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
                     value: {
-                        failedCurrencies: {[targetCurrency]: true},
                         ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}}),
                         ...getItemFailures(true),
                     },
