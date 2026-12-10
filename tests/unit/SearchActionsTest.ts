@@ -904,6 +904,41 @@ describe('SearchActions', () => {
             expect(failureUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: true}, transactionB: {EUR: true}}}));
         });
 
+        it('records the failure of each report it converts under the report, and clears it when the report is asked for again', () => {
+            // Given a request converting two reports by ID
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', reportIDList: 'reportA,reportB'});
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each report's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedReports: {reportA: {EUR: null}, reportB: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedReports: {reportA: {EUR: true}, reportB: {EUR: true}}}));
+        });
+
+        it('records the failure of each group it stamps under the group, since a group request sends no IDs', () => {
+            // Given a grouped request, which converts every group of the query and stamps the groups it converts
+            const groupA = `${CONST.SEARCH.GROUP_PREFIX}a`;
+            const groupB = `${CONST.SEARCH.GROUP_PREFIX}b`;
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                targetCurrency: 'EUR',
+                sources: {groups: {[groupA]: {EUR: -500}, [groupB]: {EUR: -300}}},
+            });
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each stamped group's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedGroups: {[groupA]: {EUR: null}, [groupB]: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedGroups: {[groupA]: {EUR: true}, [groupB]: {EUR: true}}}));
+        });
+
         it('marks the target currency as failed on failureData', () => {
             getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
 

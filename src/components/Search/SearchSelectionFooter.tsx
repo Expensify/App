@@ -55,6 +55,8 @@ type FooterCurrencyState = {
 };
 
 const EMPTY_REPORT_IDS: string[] = [];
+const EMPTY_GROUP_KEYS: string[] = [];
+const EMPTY_TRANSACTION_IDS: string[] = [];
 const EMPTY_SOURCES: Record<string, number> = {};
 const EMPTY_SELECTED_TRANSACTIONS = getEmptyObject<SelectedTransactions>();
 
@@ -448,18 +450,36 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const effectiveDefaultCurrency = defaultFooterCurrency ?? metadataCurrency ?? selectedTransactionDefaultCurrency;
     const hasCustomFooterCurrency = !!selectedCurrency && selectedCurrency !== effectiveDefaultCurrency;
 
-    // An expense's own failure, which holds until that expense is asked for again, unlike the currency's, which any later request in it clears
-    const hasTransactionConversionFailed = (transactionID: string) =>
-        hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedTransactions?.[transactionID]?.[selectedCurrency];
-    // The most recent conversion request for this currency failed, or one for an expense the footer's total converts did, so stop waiting on a converted value that isn't coming.
-    // An expense already asked for isn't asked for again, so once a later request clears the currency's failure, only the expense's own one is left. Only the expenses the
-    // total converts count: the selected ones for a sum of the selection, the excluded ones and those added back for the whole-search total, which converts on its own.
-    const convertedTransactionIDs = shouldUseClientTotal ? [selectedTransactionIDs] : [excludedTransactionIDs, rowsCheckedInExcludedGroupsTransactionIDs];
+    // Groups whose union the footer shows are converted as part of that union, so they need no conversion of their own
+    const isSharedGroupUnionSelected = !!sharedGroupUnion;
+    // What the footer's total converts, which the fetch effect asks for: for a sum of the selection, its reports on the Reports search, otherwise its whole groups
+    // and its expenses; for the whole-search total, which converts on its own, the excluded ones and the expenses added back inside excluded groups.
+    const reportIDsForTotal = shouldUseClientTotal ? selectedReportIDs : excludedReportIDs;
+    let groupKeysForTotal = EMPTY_GROUP_KEYS;
+    let transactionIDsForTotal = EMPTY_TRANSACTION_IDS;
+    if (!isReportsSearch && shouldUseClientTotal) {
+        groupKeysForTotal = isSharedGroupUnionSelected ? EMPTY_GROUP_KEYS : selectedGroupKeys;
+        transactionIDsForTotal = selectedTransactionIDs;
+    } else if (!isReportsSearch) {
+        groupKeysForTotal = excludedGroupKeys;
+        transactionIDsForTotal = [...excludedTransactionIDs, ...rowsCheckedInExcludedGroupsTransactionIDs];
+    }
+
+    // Failures only matter in a currency the footer converts to, which the default currency isn't
+    const failureCurrency = hasCustomFooterCurrency ? selectedCurrency : undefined;
+    // Whether any of the items failed in its own most recent request, which holds until that item is asked for again, unlike the currency's failure, which any later request in it clears
+    const hasAnyItemFailed = (failuresByID: Record<string, Record<string, boolean>> | undefined, ids: readonly string[]) =>
+        !!failureCurrency && !!failuresByID && ids.some((id) => !!failuresByID[id]?.[failureCurrency]);
+    // The most recent conversion request for this currency failed, or one for an item the footer's total converts did, so stop waiting on a converted value that isn't coming.
+    // An item already asked for isn't asked for again, so once a later request clears the currency's failure, only the item's own one is left.
     const hasConversionFailed =
-        (hasCustomFooterCurrency && !!selectedCurrency && !!failedConversionCurrencies?.[selectedCurrency]) ||
-        convertedTransactionIDs.some((transactionIDs) => transactionIDs.some(hasTransactionConversionFailed));
+        !!failureCurrency &&
+        (!!failedConversionCurrencies?.[failureCurrency] ||
+            hasAnyItemFailed(footerConversion?.failedTransactions, transactionIDsForTotal) ||
+            hasAnyItemFailed(footerConversion?.failedGroups, groupKeysForTotal) ||
+            hasAnyItemFailed(footerConversion?.failedReports, reportIDsForTotal));
     // The whole-search total's own failure, which a request for another figure in the currency can't clear
-    const hasSearchTotalFailed = hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedSearchTotals?.[currentSearchHash]?.[selectedCurrency];
+    const hasSearchTotalFailed = !!failureCurrency && !!footerConversion?.failedSearchTotals?.[currentSearchHash]?.[failureCurrency];
 
     const selectedCurrencyConvertedTotal = hasCustomFooterCurrency && selectedCurrency ? convertedSearchTotal?.[selectedCurrency] : undefined;
 
@@ -531,14 +551,14 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     // With no answer coming, the footer says how many groups are selected rather than a figure it can't know. That includes an answer it can't show yet
     // while offline, or once the conversion of an expense checked on its own failed, since the conversion it waits on can't arrive either.
     // Each expense's own failure is read, since the currency's failure is cleared by any later request in it, the union's included
-    const hasLooseEntryConversionFailed = !!sharedGroupUnion?.looseEntries.some(
-        (transaction) => !!transaction.transaction?.transactionID && hasTransactionConversionFailed(transaction.transaction.transactionID),
+    const hasLooseEntryConversionFailed = hasAnyItemFailed(
+        footerConversion?.failedTransactions,
+        (sharedGroupUnion?.looseEntries ?? []).map((transaction) => transaction.transaction?.transactionID).filter((transactionID): transactionID is string => !!transactionID),
     );
     const shouldShowSelectedGroupCount =
         sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE ||
         (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && (isOffline || hasLooseEntryConversionFailed));
     const isSharedGroupUnionLoading = !!sharedGroupUnion && !sharedGroupAnswerToShow && !shouldShowSelectedGroupCount;
-    const isSharedGroupUnionSelected = !!sharedGroupUnion;
 
     // Computed before the effects below so React Compiler can cache it. Moving it after them stops the caching.
     let footerData;
@@ -682,7 +702,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
             if (isReportsSearch) {
                 // Request only the reports without a covering request: items already converted (or in flight) keep
                 // their cached figures, so growing a selection converts just the delta.
-                const reportIDsToConvert = selectedReportIDs.filter((reportID) => !wasReportRequested(reportID, selectedCurrency));
+                const reportIDsToConvert = reportIDsForTotal.filter((reportID) => !wasReportRequested(reportID, selectedCurrency));
                 if (reportIDsToConvert.length > 0) {
                     for (const reportID of reportIDsToConvert) {
                         pendingReportConversionSources.current[reportID] = {
@@ -705,8 +725,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
             // converted total, so no ID list is sent. Stamp every loaded group (selected ones from their entries, so
             // the request always settles its own fire condition) — later selections of other groups then reuse the
             // cached response instead of re-running the grouped query.
-            // Groups whose union the footer shows are converted as part of that union, so they need no conversion of their own
-            if (!isSharedGroupUnionSelected && selectedGroupKeys.some((key) => !wasGroupRequested(key, selectedCurrency))) {
+            if (groupKeysForTotal.some((key) => !wasGroupRequested(key, selectedCurrency))) {
                 const groupSources = {...loadedGroupSourceByKey, ...groupSourceByKey};
                 getFooterConvertedAmounts({
                     queryJSON: currentSearchQueryJSON,
@@ -719,7 +738,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
             // Individually-selected transactions convert by transaction ID (the loose rows in a grouped view, or the
             // whole selection on a flat search). Request only the ones without a covering request, so growing a
             // selection converts just the delta.
-            const transactionIDsToConvert = selectedTransactionIDs.filter((transactionID) => !wasTransactionRequested(transactionID, selectedCurrency));
+            const transactionIDsToConvert = transactionIDsForTotal.filter((transactionID) => !wasTransactionRequested(transactionID, selectedCurrency));
             if (transactionIDsToConvert.length > 0) {
                 getFooterConvertedAmounts({
                     queryJSON: currentSearchQueryJSON,
@@ -735,7 +754,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         }
 
         if (isReportsSearch) {
-            const excludedReportIDsToConvert = excludedReportIDs.filter((reportID) => !wasReportRequested(reportID, selectedCurrency));
+            const excludedReportIDsToConvert = reportIDsForTotal.filter((reportID) => !wasReportRequested(reportID, selectedCurrency));
             if (excludedReportIDsToConvert.length > 0) {
                 for (const reportID of excludedReportIDsToConvert) {
                     pendingReportConversionSources.current[reportID] = {
@@ -752,7 +771,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 });
             }
         } else {
-            if (excludedGroupKeys.some((key) => !wasGroupRequested(key, selectedCurrency))) {
+            if (groupKeysForTotal.some((key) => !wasGroupRequested(key, selectedCurrency))) {
                 const groupSources = {...loadedGroupSourceByKey, ...groupSourceByKey};
                 getFooterConvertedAmounts({
                     queryJSON: currentSearchQueryJSON,
@@ -762,9 +781,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 });
             }
 
-            const excludedTransactionIDsToConvert = [...excludedTransactionIDs, ...rowsCheckedInExcludedGroupsTransactionIDs].filter(
-                (transactionID) => !wasTransactionRequested(transactionID, selectedCurrency),
-            );
+            const excludedTransactionIDsToConvert = transactionIDsForTotal.filter((transactionID) => !wasTransactionRequested(transactionID, selectedCurrency));
             if (excludedTransactionIDsToConvert.length > 0) {
                 getFooterConvertedAmounts({
                     queryJSON: currentSearchQueryJSON,
@@ -795,9 +812,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         currentSearchHash,
         currentSearchKey,
         currentSearchQueryJSON,
-        excludedGroupKeys,
-        excludedReportIDs,
-        excludedTransactionIDs,
+        groupKeysForTotal,
         groupSourceByKey,
         hasCustomFooterCurrency,
         loadedGroupSourceByKey,
@@ -809,13 +824,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         wasTransactionRequested,
         metadataTotal,
         reportSourceByID,
-        rowsCheckedInExcludedGroupsTransactionIDs,
+        reportIDsForTotal,
         selectedCurrency,
-        selectedGroupKeys,
-        isSharedGroupUnionSelected,
-        selectedReportIDs,
-        selectedTransactionIDs,
         shouldUseClientTotal,
+        transactionIDsForTotal,
         transactionSourceByID,
     ]);
 

@@ -1952,10 +1952,16 @@ function getFooterConvertedAmounts({
     });
 
     const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
-    // Each transaction's own failure, which only asking for that transaction again clears
+    // Each transaction's, report's and group's own failure, which only asking for that item again clears. A group request sends no IDs, so its groups are the ones it stamps.
+    const getFailuresByID = (ids: string[], hasFailed: true | null) => Object.fromEntries(ids.map((id) => [id, {[targetCurrency]: hasFailed}]));
     const transactionIDs = transactionIDList ? transactionIDList.split(',') : [];
-    const getTransactionFailures = (hasFailed: true | null) =>
-        transactionIDs.length > 0 ? {failedTransactions: Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, {[targetCurrency]: hasFailed}]))} : {};
+    const reportIDs = reportIDList ? reportIDList.split(',') : [];
+    const groupKeys = Object.keys(sources?.groups ?? {});
+    const getItemFailures = (hasFailed: true | null) => ({
+        ...(transactionIDs.length > 0 && {failedTransactions: getFailuresByID(transactionIDs, hasFailed)}),
+        ...(reportIDs.length > 0 && {failedReports: getFailuresByID(reportIDs, hasFailed)}),
+        ...(groupKeys.length > 0 && {failedGroups: getFailuresByID(groupKeys, hasFailed)}),
+    });
 
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
@@ -1976,7 +1982,7 @@ function getFooterConvertedAmounts({
                     value: {
                         ...(sources && {sources}),
                         ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
-                        ...getTransactionFailures(null),
+                        ...getItemFailures(null),
                         failedCurrencies: {[targetCurrency]: null},
                     },
                 },
@@ -1990,7 +1996,7 @@ function getFooterConvertedAmounts({
                     value: {
                         failedCurrencies: {[targetCurrency]: true},
                         ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}}),
-                        ...getTransactionFailures(true),
+                        ...getItemFailures(true),
                     },
                 },
             ],
