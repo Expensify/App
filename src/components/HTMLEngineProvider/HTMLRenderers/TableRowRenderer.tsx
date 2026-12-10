@@ -111,7 +111,7 @@ function TableRow({tnode}: CustomRendererProps<TBlock>) {
     );
 }
 
-/** While a Concierge reply streams, new rows grow in one after another. */
+/** While a Concierge reply streams, new rows are uncovered from left to right, one after another. */
 function TableRowRenderer(props: CustomRendererProps<TBlock>) {
     const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
     const getRowDelay = useContext(TableRowStaggerContext);
@@ -120,6 +120,7 @@ function TableRowRenderer(props: CustomRendererProps<TBlock>) {
         <GrowInView
             shouldAnimate={isStreamingDraft}
             getDelay={getRowDelay}
+            shouldWipeFromLeft
         >
             <TableRow {...props} />
         </GrowInView>
