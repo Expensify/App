@@ -2828,6 +2828,41 @@ describe('getSecondaryAction', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
     });
 
+    it('includes UNAPPROVE and REJECT options for manager on a closed bill', () => {
+        // Given a closed bill that Auth allows its manager to unapprove or reject back to the vendor
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+            managerID: EMPLOYEE_ACCOUNT_ID,
+        });
+        const policy = createMock<Policy>({approver: EMPLOYEE_EMAIL});
+
+        // When the secondary actions are calculated for the manager
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: '',
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then both actions are offered because unapproval returns the bill to its approver while rejection returns it to the vendor
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.REJECT)).toBe(true);
+    });
+
     it('does not include UNAPPROVE option for non-admin, non-manager on finally approved report', () => {
         const report = createMock<Report>({
             reportID: REPORT_ID,

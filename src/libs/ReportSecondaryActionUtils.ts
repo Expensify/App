@@ -411,7 +411,8 @@ function isUnapproveAction(currentUserLogin: string, currentUserAccountID: numbe
     }
 
     const isReportApprover = isPolicyApprover(policy, currentUserLogin);
-    const isReportApproved = isReportApprovedUtils({report});
+    const isClosedBill = isBillReport(report) && isClosedReportUtils(report);
+    const isReportApproved = isReportApprovedUtils({report}) || isClosedBill;
     const isReportSettled = isSettled(report);
     const isPaymentProcessing = report.isWaitingOnBankAccount && report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED;
     const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
@@ -426,7 +427,7 @@ function isUnapproveAction(currentUserLogin: string, currentUserAccountID: numbe
         return false;
     }
 
-    if (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
+    if (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || isClosedBill) {
         return isManager || isAdmin;
     }
 
