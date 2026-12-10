@@ -68,6 +68,8 @@ const BILLING_DETAILS: BillingReceiptDetails = {
 
 const PAYMENT_ERROR = 'Your card was declined';
 
+const REASON_FOR_LEAVING = 'Moving to another tool';
+
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
 const getPayLabel = () => TestHelper.translateLocal('closeAccountPage.payFinalBill.title');
@@ -89,6 +91,7 @@ const renderPage = () =>
     );
 
 const renderPageWithBill = async () => {
+    await Onyx.merge(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM_DRAFT, {reasonForLeaving: REASON_FOR_LEAVING});
     await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, BILLING_DETAILS);
     await waitForBatchedUpdatesWithAct();
     renderPage();
@@ -175,6 +178,22 @@ describe('CloseAccountPayFinalBillPage', () => {
         // Then a generic error is shown and the user isn't sent on to close an account whose bill wasn't paid
         expect(screen.getByText(TestHelper.translateLocal('workspace.payAndDowngrade.genericFailureMessage'))).toBeOnTheScreen();
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it("doesn't offer to pay when the page is opened without going through the Close account form", async () => {
+        // Given a final bill is still stored from an earlier check, but the user never filled in the Close account form
+        await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, BILLING_DETAILS);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the page is opened directly
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the not found view is shown, so the user can't delete their last paid workspace without confirming they're closing their account
+        await waitFor(() => {
+            expect(screen.getByText(TestHelper.translateLocal('notFound.notHere'))).toBeOnTheScreen();
+        });
+        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: getPayLabel()})).not.toBeOnTheScreen();
     });
 
     it('goes back to the Close account form from the header', async () => {
