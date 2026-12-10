@@ -45,6 +45,7 @@ const DAVE_EMAIL = 'dave@example.com';
 const DAVE_ACCOUNT_ID = 4;
 const REMOVED_EMAIL = 'removed@example.com';
 const REMOVED_ACCOUNT_ID = 5;
+let mockRhpRoutes: Array<{key: string; name: string}> = [];
 
 // The tests read the rows the page hands the list and tap them through its callback, so the list itself renders nothing.
 jest.mock('@components/ApproverSelectionList', () => jest.fn(() => null));
@@ -61,7 +62,7 @@ jest.mock('@react-navigation/native', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return {
         ...actualNav,
-        useNavigationState: () => [],
+        useNavigationState: () => mockRhpRoutes,
     };
 });
 
@@ -207,6 +208,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
     });
 
     beforeEach(async () => {
+        mockRhpRoutes = [];
         jest.mocked(ChooseMemberApprovalWorkflow).mockClear();
         jest.mocked(ApproverSelectionList).mockClear();
         jest.mocked(Navigation.goBack).mockClear();
@@ -582,6 +584,12 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         const edited = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         unmount();
         jest.mocked(ChooseMemberApprovalWorkflow).mockClear();
+        jest.mocked(Navigation.navigate).mockClear();
+        jest.mocked(Navigation.goBack).mockClear();
+        mockRhpRoutes = [
+            {key: 'retained-editor', name: SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT},
+            {key: 'reopened-chooser', name: SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER},
+        ];
         // When Back from the editor reopens the chooser, it needs no second Confirm and preserves the same approver
         await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER, BOB_EMAIL);
         expect(ChooseMemberApprovalWorkflow).toHaveBeenCalled();
@@ -590,18 +598,27 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         await waitForBatchedUpdatesWithAct();
         // Then choosing the same destination retains edits, while choosing another replaces them
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(edited);
+        expect(Navigation.goBack).toHaveBeenLastCalledWith(undefined, {compareParams: false});
+        expect(Navigation.navigate).not.toHaveBeenCalled();
         await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onSelect(destinations[0]));
         await waitForBatchedUpdatesWithAct();
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.destination).toEqual(destinations[0]);
         expect(await getApproverEmails()).toEqual([BOB_EMAIL, ERIN_EMAIL]);
-        expect(Navigation.navigate).toHaveBeenLastCalledWith(expect.stringContaining(`memberToMove=${encodeURIComponent(DAVE_EMAIL)}`), {forceReplace: true});
+        expect(Navigation.goBack).toHaveBeenLastCalledWith(undefined, {compareParams: false});
+        expect(Navigation.navigate).not.toHaveBeenCalled();
 
         // When Back is pressed in the reopened chooser, it reveals the approver list without leaving the page
         jest.mocked(ApproverSelectionList).mockClear();
+        jest.mocked(Navigation.goBack).mockClear();
+        const pickedDraft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onBack());
 
-        // Then another first approver can be selected
+        // Then chooser Back only reveals the list, and list Back pops to the retained editor without clearing its draft
         expect(ApproverSelectionList).toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        await act(async () => jest.mocked(ApproverSelectionList).mock.lastCall?.[0].onBackButtonPress());
+        expect(Navigation.goBack).toHaveBeenCalledWith(undefined, {compareParams: false});
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(pickedDraft);
     });
 
     it('lets the admin drop just the approver who left so the previous approver becomes final', async () => {

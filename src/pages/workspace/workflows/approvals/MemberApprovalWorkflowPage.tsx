@@ -91,7 +91,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
 
     const goBack = () => {
         if (!shouldShowNotFoundView && context?.chooserApprover) {
-            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(route.params.policyID, 0, context.chooserApprover.email), {forceReplace: true});
+            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(route.params.policyID, 0, context.chooserApprover.email));
             return;
         }
         Navigation.goBack();

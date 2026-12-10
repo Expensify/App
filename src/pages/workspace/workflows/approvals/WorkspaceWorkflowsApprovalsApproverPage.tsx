@@ -336,10 +336,6 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         } else {
             selectMemberApprovalWorkflowDestination(workflowWithChooser, approver, destination);
         }
-        if (chooserApproverEmail && context) {
-            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(route.params.policyID, firstApprover, undefined, context.member.email), {forceReplace: true});
-            return;
-        }
         goBack();
     };
 

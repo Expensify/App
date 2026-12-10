@@ -195,9 +195,9 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         // When the member editor's Back button is pressed
         fireEvent.press(view.UNSAFE_getByType(Header.BackButton));
 
-        // Then chooser entries reopen the same approver without growing the stack; direct entries still return to the member
+        // Then chooser entries open above the retained editor; direct entries still return to the member
         if (fromChooser) {
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(POLICY_ID, 0, CAROL_EMAIL), {forceReplace: true});
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(POLICY_ID, 0, CAROL_EMAIL));
             expect(Navigation.goBack).not.toHaveBeenCalled();
         } else {
             expect(Navigation.goBack).toHaveBeenCalled();
