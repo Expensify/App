@@ -1479,7 +1479,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
         });
 
         it('keeps the IOU report as pre-mount destination when the flow starts from it, instead of the participant chat', async () => {
-            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense
+            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense.
+            // The chat has exactly the current user and the participant, so the 1:1 chat lookup finds it.
             const chatReportID = 'p2p-chat-1';
             const iouReportID = 'p2p-iou-report-1';
             const transactionID = 'tx-from-iou-report';
@@ -1509,12 +1510,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
                         created: '2025-01-15',
                         iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
                         participants: [{accountID: PARTICIPANT_ACCOUNT_ID, reportID: chatReportID, selected: true}],
-                    });
-                    // The page resolves the participant chat through the derived index, so seed the entry the
-                    // derived value would produce for this chat report.
-                    await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-                        reportIDs: {[ReportUtils.getParticipantsChatKey([PARTICIPANT_ACCOUNT_ID, ACCOUNT_ID])]: chatReportID},
-                        accountID: ACCOUNT_ID,
                     });
                 });
 
