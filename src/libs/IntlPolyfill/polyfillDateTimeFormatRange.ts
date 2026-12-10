@@ -72,13 +72,12 @@ function getFormatjsFormatter(dateTimeFormat: Intl.DateTimeFormat): FormatjsForm
     // calendar and numbering system are left to the locale's defaults.
     const {locale, calendar, numberingSystem, ...options} = dateTimeFormat.resolvedOptions();
 
-    if (FormatjsDateTimeFormat.supportedLocalesOf([locale]).length === 0) {
-        LOCALE_DATA_LOADERS[locale.split('-').at(0) ?? '']?.();
-    }
+    LOCALE_DATA_LOADERS[locale.split('-').at(0) ?? '']?.();
 
     // formatjs would fall back to English for a language it has no data for, so the range is joined from the engine's
-    // own dates instead. The formatter isn't cached then, so it picks formatjs up if the data loads later.
+    // own dates instead.
     if (FormatjsDateTimeFormat.supportedLocalesOf([locale]).length === 0) {
+        formatjsFormatters.set(dateTimeFormat, null);
         return null;
     }
 
