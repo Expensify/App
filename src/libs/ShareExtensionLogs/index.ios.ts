@@ -25,7 +25,7 @@ const forwardShareExtensionLogs: ForwardShareExtensionLogs = () => {
 
     // Concurrent calls would read the same file and log every line twice.
     pendingForward ??= ReactNativeBlobUtil.fs
-        .pathForAppGroup(APP_GROUP_NAME)
+        .appGroupDir(APP_GROUP_NAME)
         .then((appGroupPath) => {
             const logFilePath = `${appGroupPath}/${LOG_FILE_NAME}`;
             return ReactNativeBlobUtil.fs.exists(logFilePath).then((exists) => {
