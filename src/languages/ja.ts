@@ -13229,14 +13229,8 @@ ${reportName}`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: '走行距離をオートパイロットで',
-            body: 'よく使う移動にすぐアクセスし、最初からやり直さずに移動の経由地を修正できます。',
-        },
-        admin: {
-            heading: '走行距離を自動で管理',
-            body: '常に最新の状態に保たれる走行距離レートに加え、移動の記録方法を完全にコントロールできます。',
-        },
+        insights: {heading: 'インサイト：支出状況をわかりやすく解説します。', body: 'お金の使い道や決算を遅らせている要因、そのすべての数字を 1 回のクリックで確認できます。'},
+        tryItOut: '試してみる',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>まずは<strong>こちらから！</strong></tooltip>',

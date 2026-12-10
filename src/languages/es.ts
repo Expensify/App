@@ -13747,14 +13747,8 @@ ${reportName}`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometraje en piloto automático',
-            body: 'Accede directamente a tus viajes frecuentes y corrige la ubicación de una parada sin empezar de nuevo.',
-        },
-        admin: {
-            heading: 'Kilometraje gestionado automáticamente',
-            body: 'Tasas de kilometraje que se mantienen actualizadas solas, además de control total sobre cómo se registran los viajes.',
-        },
+        insights: {heading: 'Información: tus gastos, explicados.', body: 'Averigua adónde va tu dinero, qué retrasa tu cierre y las cifras detrás de todo ello con un solo clic.'},
+        tryItOut: 'Pruébalo',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>¡Comienza <strong>aquí</strong>!</tooltip>',

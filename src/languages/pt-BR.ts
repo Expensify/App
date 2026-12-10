@@ -13406,14 +13406,11 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Quilometragem no piloto automático',
-            body: 'Vá direto para suas viagens frequentes e corrija o local de uma parada sem começar do zero.',
+        insights: {
+            heading: 'Insights: Seus gastos, explicados.',
+            body: 'Veja para onde vai o seu dinheiro, o que está atrasando o seu fechamento e os números por trás de tudo isso em um clique.',
         },
-        admin: {
-            heading: 'Quilometragem gerenciada automaticamente',
-            body: 'Taxas de quilometragem que se mantêm atualizadas sozinhas, além de controle total sobre como as viagens são registradas.',
-        },
+        tryItOut: 'Experimente',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Comece <strong>aqui!</strong></tooltip>',
