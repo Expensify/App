@@ -82,7 +82,6 @@ import type {SetRequired, TupleToUnion, ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {findFocusedRoute} from '@react-navigation/native';
-import {isBillLinkedToInvoiceSelector} from '@selectors/ReportNameValuePairs';
 import {Str} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import lodashEscape from 'lodash/escape';
@@ -138,7 +137,7 @@ import Parser from './Parser';
 import {getParsedMessageWithShortMentions} from './ParsingUtils';
 import {getAllPersonalDetailLogins, getAllPersonalDetails, getPersonalDetail} from './PersonalDetailsStore';
 import {buildPersonalDetailsUpdate, getAccountIDsByLogins, getLoginByAccountID, getPersonalDetailByEmail, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
-import {getPolicyReimburserAccountID} from './PolicyPaymentUtils';
+import {getPolicyReimburserAccountID, getPolicyReimburserEmail} from './PolicyPaymentUtils';
 import {
     arePaymentsEnabled,
     canMemberRead as canMemberReadPolicyUtils,
@@ -3582,22 +3581,14 @@ function canApproveBill(
 
 /** As in Auth's PayMoneyRequest, the policy's reimburser and the policy's admins and payments admins pay the bill. */
 function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
-    const reimburser = policy?.reimburser ?? policy?.achAccount?.reimburser;
+    const reimburser = getPolicyReimburserEmail(policy);
     return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
-/**
- * Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. Pass
- * the bill's name value pairs where they're available. Without them the bill counts as linked to the vendor's invoice.
- */
-function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string, reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>): boolean {
+/** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
+function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
     // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
     if (!report || !isBillReport(report) || report.isWaitingOnBankAccount || getReimbursableTotal(report) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
-        return false;
-    }
-
-    // PayMoneyRequest pays the owner of the linked invoice, so it can't pay a bill whose invoice was deleted.
-    if (isBillLinkedToInvoiceSelector(reportNameValuePairs) === false) {
         return false;
     }
 
@@ -5250,7 +5241,7 @@ function getReimbursementQueuedMessageKey(
 /** Returns the message for a queued payment, naming the payee who must add a bank account when the payee is known. */
 function getReimbursementQueuedMessage(translate: LocalizedTranslate, report: OnyxEntry<Report>, paymentType: string | undefined, payeeDisplayName: string): string {
     if (isBillReport(report) && !getQueuedPaymentPayeeAccountID(report)) {
-        return translate('iou.waitingOnUnknownVendorBankAccount');
+        return translate('iou.waitingOnVendorBankAccount');
     }
     return translate(getReimbursementQueuedMessageKey(report, paymentType), payeeDisplayName);
 }
@@ -5546,9 +5537,6 @@ type GetReasonAndReportActionThatRequiresAttentionParams = {
 
     /** Transactions grouped by reportID. Falls back to the module-level transactions cache when omitted. */
     reportsTransactions?: Record<string, Transaction[]>;
-
-    /** The report's own name value pairs, which tell whether a bill can be paid */
-    reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>;
 };
 
 function getReasonAndReportActionThatRequiresAttention({
@@ -5564,7 +5552,6 @@ function getReasonAndReportActionThatRequiresAttention({
     reportMetadata,
     cardList,
     reportsTransactions,
-    reportNameValuePairs,
 }: GetReasonAndReportActionThatRequiresAttentionParams): ReasonAndReportActionThatRequiresAttention | null {
     if (!optionOrReport) {
         return null;
@@ -5624,7 +5611,7 @@ function getReasonAndReportActionThatRequiresAttention({
     const policy = resolvePolicy(optionOrReport.policyID);
 
     // Bills have no parent chat to show a report preview badge, so the payer's green dot goes on the bill itself.
-    if (canPayBill(optionOrReport, policy, currentUserLogin, reportNameValuePairs)) {
+    if (canPayBill(optionOrReport, policy, currentUserLogin)) {
         return {
             reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
             actionBadge: CONST.REPORT.ACTION_BADGE.PAY,
@@ -12157,6 +12144,8 @@ type ShouldReportBeInOptionListParams = {
     /** Pre-computed isEmpty flag from reportAttributes derived value. When provided, skips the module-level reportAttributesDerivedValue read inside isEmptyReport. */
     derivedIsEmptyReport: boolean | undefined;
     hasGuidesEmails: boolean;
+    /** Whether the app is offline. While offline, an expense pending deletion still counts, so it changes which report is a one-transaction report: it decides whether the thread gets its own row and, in focus mode, which thread the unread check reads. */
+    isOffline: boolean;
 };
 
 function reasonForReportToBeInOptionList({
@@ -12181,6 +12170,7 @@ function reasonForReportToBeInOptionList({
     pendingExpenseActionMetadata,
     derivedIsEmptyReport,
     hasGuidesEmails,
+    isOffline,
 }: ShouldReportBeInOptionListParams): ValueOf<typeof CONST.REPORT_IN_LHN_REASONS> | null {
     if (report?.isHiddenForBillReceiver) {
         return null;
@@ -12237,7 +12227,7 @@ function reasonForReportToBeInOptionList({
     const parentReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`];
 
     // If this is a transaction thread associated with a report that only has one transaction, omit it
-    if (isOneTransactionThread(report, parentReport, parentReportAction)) {
+    if (isOneTransactionThread(report, parentReport, parentReportAction, isOffline)) {
         return null;
     }
 
@@ -12318,7 +12308,7 @@ function reasonForReportToBeInOptionList({
         if (getReportNotificationPreference(report) === CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE) {
             return null;
         }
-        const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, currentReportActions);
+        const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, currentReportActions, isOffline);
         const oneTransactionThreadReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`];
         return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) ? CONST.REPORT_IN_LHN_REASONS.IS_UNREAD : null;
     }
@@ -15884,7 +15874,6 @@ function generateReportAttributes({
     currentUserAccountID,
     isOffline,
     reportsTransactions,
-    reportNameValuePairs,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -15902,7 +15891,6 @@ function generateReportAttributes({
     reportMetadata?: OnyxEntry<ReportMetadata>;
     cardList?: OnyxEntry<CardList>;
     reportsTransactions?: Record<string, Transaction[]>;
-    reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>;
 }) {
     const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`];
     const parentReportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`];
@@ -15934,7 +15922,6 @@ function generateReportAttributes({
             reportMetadata,
             cardList,
             reportsTransactions,
-            reportNameValuePairs,
         }) ?? {};
 
     return {

@@ -25,7 +25,7 @@ import {
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -92,10 +92,9 @@ function createIOUAction(report: Report): ReportAction<typeof CONST.REPORT.ACTIO
     });
 }
 
-function getPrimaryAction(report: Report, reportNameValuePairs?: ReportNameValuePairs) {
+function getPrimaryAction(report: Report) {
     return getReportPrimaryAction({
         report,
-        reportNameValuePairs,
         currentUserAccountID: accountID,
         currentUserLogin: email,
         policy,
@@ -277,22 +276,6 @@ describe('Bill Pay', () => {
         expect(getSecondaryActions(approvedBill)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.PAY);
     });
 
-    it('hides Pay on a bill whose linked invoice was deleted', () => {
-        // Given an approved bill whose name value pairs loaded without an invoiceID, because the vendor deleted the invoice
-        const unlinkedPairs: ReportNameValuePairs = {};
-        const linkedPairs: ReportNameValuePairs = {invoiceID: 4321};
-
-        // When the header resolves its primary action, with the pairs missing, linked and unlinked
-        // Then Pay shows unless the loaded pairs have no invoice, because PayMoneyRequest pays the owner of the linked invoice
-        expect(getPrimaryAction(approvedBill, unlinkedPairs)).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
-        expect(canPayBill(approvedBill, policy, email, unlinkedPairs)).toBe(false);
-        expect(getPrimaryAction(approvedBill, linkedPairs)).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
-        expect(canPayBill(approvedBill, policy, email, linkedPairs)).toBe(true);
-
-        // And a bill whose pairs haven't loaded yet keeps Pay, so Pay doesn't flash off and on while the bill opens
-        expect(getPrimaryAction(approvedBill)).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
-    });
-
     it('moves a bill from approval to payment only after final approval', () => {
         // Given a submitted bill
         // When it moves through approval and payment
@@ -331,6 +314,21 @@ describe('Bill Pay', () => {
         // And the bill owner and other members of the policy can't, because Auth rejects their payment
         expect(canPayBill(approvedBill, memberPolicy, email)).toBe(false);
         expect(canPayBill(approvedBill, memberPolicy, 'member@example.com')).toBe(false);
+    });
+
+    it('follows the payer saved on the bank account when the payer moves from one member to another', () => {
+        // Given a policy whose payer moved to another non admin member. The bank account has the new payer, while policy.reimburser keeps the old one until Search loads.
+        const movedPayerPolicy: Policy = {
+            ...policy,
+            role: CONST.POLICY.ROLE.USER,
+            reimburser: 'old.payer@example.com',
+            achAccount: createMock<NonNullable<Policy['achAccount']>>({bankAccountID: 1, reimburser: 'new.payer@example.com'}),
+        };
+
+        // When each member checks whether they can pay the bill
+        // Then only the new payer can
+        expect(canPayBill(approvedBill, movedPayerPolicy, 'new.payer@example.com')).toBe(true);
+        expect(canPayBill(approvedBill, movedPayerPolicy, 'old.payer@example.com')).toBe(false);
     });
 
     it.each([CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO, CONST.POLICY.DEPRECATED_REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO])(
@@ -482,6 +480,36 @@ describe('Bill Pay', () => {
         // Then Cancel payment follows Auth canCancelReimbursement directly
         expect(getMemberActions({...waitingBill, canCancelReimbursement: true})).toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
         expect(getMemberActions({...waitingBill, canCancelReimbursement: false})).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
+    });
+
+    it('hides Cancel payment on a bill marked as paid when its policy turns payments off', () => {
+        // Given a bill marked as paid, on a policy that turned payments off afterward
+        const paidBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+        const paymentsOffPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO};
+        const getActions = (currentPolicy: Policy) =>
+            getSecondaryReportActions({
+                currentUserLogin: email,
+                currentUserAccountID: accountID,
+                submitterLogin: email,
+                managerLogin: undefined,
+                report: paidBill,
+                chatReport: undefined,
+                reportTransactions: [createTransaction(paidBill)],
+                originalTransaction: undefined,
+                violations: {},
+                bankAccountList: {},
+                policy: currentPolicy,
+                reportActions: [createIOUAction(paidBill)],
+                policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: currentPolicy},
+                policyApprovalRules: undefined,
+                rules: undefined,
+                cardList: undefined,
+            });
+
+        // When the payer opens the More menu, with payments on and off
+        // Then they can cancel the payment only while payments are on, because Auth rejects the cancellation otherwise
+        expect(getActions(policy)).toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
+        expect(getActions(paymentsOffPolicy)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
     });
 
     it('hides Reject on a submitted bill', () => {

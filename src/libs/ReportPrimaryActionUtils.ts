@@ -184,7 +184,7 @@ function isPrimaryPayAction({
     canNonPayerAdminPay,
 }: IsPrimaryPayActionParams) {
     if (isBillReport(report)) {
-        return canPayBill(report, policy, currentUserLogin, reportNameValuePairs);
+        return canPayBill(report, policy, currentUserLogin);
     }
 
     const isExpenseReport = isExpenseReportUtils(report);
@@ -503,7 +503,7 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
     // Only BillPaymentButton pays a bill, and the More menu has no Pay on bills, so Pay comes first on a bill the user can
     // pay. Auth pays a bill in full, held expenses included, so a hold doesn't stop the payment. Remove hold, Mark as cash
     // and Mark as resolved stay available on the expense itself.
-    if (isBillReport(report) && canPayBill(report, policy, currentUserLogin, reportNameValuePairs)) {
+    if (isBillReport(report) && canPayBill(report, policy, currentUserLogin)) {
         return CONST.REPORT.PRIMARY_ACTIONS.PAY;
     }
 

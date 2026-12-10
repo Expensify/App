@@ -165,11 +165,14 @@ describe('useLifecycleActions', () => {
         expect(jest.mocked(cancelPayment).mock.calls.length > 0).toBe(shouldCancel);
     });
 
-    it('disables Cancel payment while a payment or cancellation request is pending', async () => {
-        // Given a paid bill with a pending reimbursement request
+    it.each([
+        ['a bill', CONST.REPORT.TYPE.BILL, true],
+        ['an expense report', CONST.REPORT.TYPE.EXPENSE, false],
+    ])('disables Cancel payment of %s with a pending payment request only for a bill', async (_, type, shouldBeDisabled) => {
+        // Given a paid report with a pending reimbursement request. Only bills clear the flag when their request fails.
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
             reportID: REPORT_ID,
-            type: CONST.REPORT.TYPE.BILL,
+            type,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
@@ -188,7 +191,7 @@ describe('useLifecycleActions', () => {
         );
         await waitForBatchedUpdates();
 
-        // Then Cancel payment is disabled until the pending request settles
-        expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT].disabled).toBe(true);
+        // Then Cancel payment is disabled until the pending request settles, only for the bill
+        expect(!!result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT].disabled).toBe(shouldBeDisabled);
     });
 });

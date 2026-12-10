@@ -714,6 +714,12 @@ function cancelPayment(
         return;
     }
 
+    // Older bills can still have a workspace chat, but a bill is never the chat's expense report, so the chat must stay as it is.
+    const chatReportToUpdate = isBillReport(expenseReport) ? undefined : chatReport;
+
+    // Auth saves a payment in flight on the vendor's invoice with the action ID that we send, and adds a separate cancellation action to the bill.
+    const isCancelingInFlightBillPayment = isBillReport(expenseReport) && expenseReport.stateNum === CONST.REPORT.STATE_NUM.BILLING;
+
     // Prefer the freshly computed reimbursableTotal over deriving from the (sometimes stale) stored total.
     const optimisticReportAction = buildOptimisticCancelPaymentReportAction(
         expenseReport.reportID,
@@ -798,17 +804,16 @@ function cancelPayment(
         },
     ];
 
-    // A bill has no parent chat to update.
-    if (chatReport) {
-        const iouReportActions = chatReport.iouReportID ? getAllReportActions(chatReport.iouReportID) : {};
+    if (chatReportToUpdate) {
+        const iouReportActions = chatReportToUpdate.iouReportID ? getAllReportActions(chatReportToUpdate.iouReportID) : {};
         const iouCreatedAction = Object.values(iouReportActions).find((action) => isCreatedAction(action));
         const expenseCreatedAction = Object.values(expenseReportActions).find((action) => isCreatedAction(action));
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReportToUpdate.reportID}`,
             value: {
                 // The report created later will become the iouReportID of the chat report
-                iouReportID: (iouCreatedAction?.created ?? '') > (expenseCreatedAction?.created ?? '') ? chatReport.iouReportID : expenseReport.reportID,
+                iouReportID: (iouCreatedAction?.created ?? '') > (expenseCreatedAction?.created ?? '') ? chatReportToUpdate.iouReportID : expenseReport.reportID,
             },
         });
     }
@@ -828,9 +833,8 @@ function cancelPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
             value: {
-                [optimisticReportAction.reportActionID]: {
-                    pendingAction: null,
-                },
+                // Auth's own cancellation action replaces the optimistic one, so keeping it would show the cancellation twice.
+                [optimisticReportAction.reportActionID]: isCancelingInFlightBillPayment ? null : {pendingAction: null},
             },
         },
     ];
@@ -888,20 +892,20 @@ function cancelPayment(
         });
     }
 
-    if (chatReport?.reportID) {
+    if (chatReportToUpdate?.reportID) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReportToUpdate.reportID}`,
             value: {
                 iouReportID: expenseReport.reportID,
             },
         });
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReportToUpdate.reportID}`,
             value: {
-                hasOutstandingChildRequest: chatReport.hasOutstandingChildRequest,
-                iouReportID: chatReport.iouReportID,
+                hasOutstandingChildRequest: chatReportToUpdate.hasOutstandingChildRequest,
+                iouReportID: chatReportToUpdate.iouReportID,
             },
         });
     }
@@ -910,7 +914,7 @@ function cancelPayment(
         WRITE_COMMANDS.CANCEL_PAYMENT,
         {
             iouReportID: expenseReport.reportID,
-            ...(chatReport ? {chatReportID: chatReport.reportID} : {}),
+            ...(chatReportToUpdate ? {chatReportID: chatReportToUpdate.reportID} : {}),
             managerAccountID: expenseReport.managerID ?? CONST.DEFAULT_NUMBER_ID,
             reportActionID: optimisticReportAction.reportActionID,
         },

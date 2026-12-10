@@ -513,8 +513,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: translate('iou.cancelPayment'),
             icon: expensifyIcons.Clear,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.CANCEL_PAYMENT,
-            // Disable while a payment or cancellation is pending so another request cannot roll the report back to an optimistic state.
-            disabled: !!moneyRequestReport?.pendingFields?.reimbursed,
+            // Only bills clear this flag when a request fails, so an expense report whose payment failed would stay disabled.
+            // Disable while a payment or cancellation is pending so another request cannot roll the bill back to an optimistic state.
+            disabled: isBillReport(moneyRequestReport) && !!moneyRequestReport?.pendingFields?.reimbursed,
             onSelected: async () => {
                 const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                     title: translate('iou.cancelPayment'),
