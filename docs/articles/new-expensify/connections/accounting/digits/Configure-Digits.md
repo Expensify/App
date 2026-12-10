@@ -86,7 +86,7 @@ Until you choose a **Bill payment account** or a settlement account, Expensify u
 If you track card spend in more than one Digits account, you can send each card program or individual card to its own account instead of the **Company card account**.
 
 1. On the Digits connection, select **Export**.
-2. Enable **Configure exporting to multiple accounts**. It's disabled by default.
+2. Enable **Configure exporting to multiple accounts**. It's off by default.
 3. Select **Card program account**, choose a card program, and then choose its Digits account.
 4. Select **Per-card account**, choose a card program and a card, and then choose the card's Digits account.
 
