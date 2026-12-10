@@ -100,16 +100,28 @@ function DynamicSuccessPage({route}: DynamicSuccessPageProps) {
         });
     };
 
-    // Android back, browser back, and a press outside the RHP remove this screen without calling the handlers above.
-    // Swap Home under the panel and let that back finish. Cancelling the back makes the browser roll the URL back,
-    // and the later reveal then fights that rollback.
-    useBeforeRemove(() => {
+    // A back, an outside press, or a restored browser entry would reveal Security, which is still under the panel.
+    // Cancel that removal and close the panel onto Home in this call. The state has to change before the call
+    // returns, or the browser rolls the URL back. A tab press or deep link is not cancelled, so it still reaches
+    // its own screen. For a user who hasn't finished onboarding, this handoff is where openApp runs.
+    useBeforeRemove((event) => {
         if (isLeavingForcedFlowRef.current || !(isForcedSetupFlow || shouldReturnToOnboardingAfter2FA)) {
             return;
         }
+
+        const actionType = event.data.action.type;
+        const wouldRevealSecurity =
+            actionType === CONST.NAVIGATION.ACTION_TYPE.GO_BACK || actionType === CONST.NAVIGATION.ACTION_TYPE.POP || actionType === CONST.NAVIGATION.ACTION_TYPE.RESET;
+        if (wouldRevealSecurity) {
+            event.preventDefault();
+        }
+
         if (shouldReturnToOnboardingAfter2FA) {
             handOffForcedOnboarding((resumeOnboarding) => {
                 Navigation.replaceFullscreenUnderRHP(ROUTES.HOME);
+                if (wouldRevealSecurity) {
+                    Navigation.dismissModal();
+                }
                 TransitionTracker.runAfterTransitions({
                     callback: resumeOnboarding,
                     waitForUpcomingTransition: 'navigation',
@@ -117,8 +129,14 @@ function DynamicSuccessPage({route}: DynamicSuccessPageProps) {
             });
             return;
         }
+
         isLeavingForcedFlowRef.current = true;
         Navigation.replaceFullscreenUnderRHP(ROUTES.HOME);
+        if (!wouldRevealSecurity) {
+            return;
+        }
+        Navigation.dismissModal();
+        clearTwoFactorAuthData(is2FAEnabled, true);
     });
 
     const goBack = () => {

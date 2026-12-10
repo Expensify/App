@@ -36,7 +36,12 @@ import Onyx from 'react-native-onyx';
 import type {LinkToOptions} from './helpers/linkTo/types';
 import type {NavigationPartialRoute, NavigationRef, NavigationRoute, NavigationStateRoute, ReportsSplitNavigatorParamList, RightModalNavigatorParamList, State} from './types';
 
-import {consumePreMountReplaceOutcome, getFocusedRouteFromNavigatorState, getPreInsertedOriginalTabRoute} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
+import {
+    clearPreInsertedOriginalTabRoute,
+    consumePreMountReplaceOutcome,
+    getFocusedRouteFromNavigatorState,
+    getPreInsertedOriginalTabRoute,
+} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
 import getInitialSplitNavigatorState from './AppNavigator/createSplitNavigator/getInitialSplitNavigatorState';
 import {clearPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import originalCloseRHPFlow from './helpers/closeRHPFlow';
@@ -1227,8 +1232,15 @@ function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {
 
 /**
  * Swaps the fullscreen route under the open RHP and leaves the RHP up.
- * Synchronous so a beforeRemove listener can change what an in-flight back reveals.
- * This does not mark a pre-insert. That flag belongs to cancel cleanup, and this swap is the destination.
+ *
+ * It is synchronous so a beforeRemove listener can change what an in-flight back reveals. When a listener changes the
+ * navigation state without preventing the removal, @react-navigation/core handles the same action again on the new
+ * state (the `getState() !== state` branch in useOnAction), so the back closes the RHP onto this route. Only a code
+ * comment inside the library describes that, not its docs, so DynamicSuccessPageTest fails if an upgrade changes it.
+ *
+ * This swap is the destination, not a pre-insert, so nothing is marked for cancel cleanup. For a tab target the router
+ * still saves the original tab route for that cleanup, so it is cleared here. Left set, useIsTabFocused would keep
+ * reporting the old tab under the next RHP, and the next pre-insert or its cancel would read it as their own.
  */
 function replaceFullscreenUnderRHP(route: Route) {
     if (!canNavigate('replaceFullscreenUnderRHP', {route}) || !navigationRef.current) {
@@ -1240,6 +1252,7 @@ function replaceFullscreenUnderRHP(route: Route) {
         type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_FULLSCREEN_UNDER_RHP,
         payload: {route},
     });
+    clearPreInsertedOriginalTabRoute();
 }
 
 /**

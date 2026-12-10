@@ -53,9 +53,9 @@ jest.mock('@userActions/Welcome/OnboardingFlow', () => ({
 const mockedUseDynamicBackPath = jest.mocked(useDynamicBackPath);
 
 const Stack = createPlatformStackNavigator<TwoFactorAuthNavigatorParamList>();
-const RootStack = createPlatformStackNavigator<{Home: undefined; Modal: undefined}>();
+const RootStack = createPlatformStackNavigator<{Security: undefined; Home: undefined; Modal: undefined}>();
 
-function HomeScreen() {
+function EmptyScreen() {
     return null;
 }
 
@@ -81,12 +81,16 @@ async function renderPageUnderModal(initialParams?: TwoFactorAuthNavigatorParamL
         <OnyxListItemProvider>
             <NavigationContainer
                 ref={navigationRef}
-                initialState={{index: 1, routes: [{name: 'Home'}, {name: 'Modal'}]}}
+                initialState={{index: 1, routes: [{name: 'Security'}, {name: 'Modal'}]}}
             >
                 <RootStack.Navigator>
                     <RootStack.Screen
+                        name="Security"
+                        component={EmptyScreen}
+                    />
+                    <RootStack.Screen
                         name="Home"
-                        component={HomeScreen}
+                        component={EmptyScreen}
                     />
                     <RootStack.Screen name="Modal">
                         {() => (
@@ -112,6 +116,37 @@ function dismissModal() {
     });
 }
 
+/**
+ * Stands in for REPLACE_FULLSCREEN_UNDER_RHP, which only the app's root router handles. It changes the root state
+ * from inside the beforeRemove listener, so the test sees whether React Navigation runs the back again on that state.
+ */
+function swapHomeUnderModal() {
+    const rootState = navigationRef.getRootState();
+    const routes = [{name: 'Home'}, ...rootState.routes.slice(-1)];
+    navigationRef.dispatch({...CommonActions.reset({...rootState, routes, index: routes.length - 1}), target: rootState.key});
+}
+
+function getRootRouteNames() {
+    return navigationRef.getRootState().routes.map((route) => route.name);
+}
+
+function closePanel() {
+    const rootState = navigationRef.getRootState();
+    navigationRef.dispatch({...CommonActions.goBack(), target: rootState.key});
+}
+
+function mockCloseOntoHome() {
+    jest.mocked(Navigation.replaceFullscreenUnderRHP).mockImplementation(swapHomeUnderModal);
+    jest.mocked(Navigation.dismissModal).mockImplementation(closePanel);
+}
+
+function restoreSecurityEntry() {
+    act(() => {
+        const rootState = navigationRef.getRootState();
+        navigationRef.dispatch({...CommonActions.reset({index: 0, routes: [{name: 'Security'}]}), target: rootState.key});
+    });
+}
+
 describe('DynamicSuccessPage', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -123,6 +158,8 @@ describe('DynamicSuccessPage', () => {
         mockOnBackButtonPress = undefined;
         jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
         jest.spyOn(Navigation, 'replaceFullscreenUnderRHP').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'resetToHome').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
         jest.spyOn(Navigation, 'revealRouteBeforeDismissingModal').mockImplementation((_route, options) => {
             options?.afterTransition?.();
         });
@@ -200,20 +237,24 @@ describe('DynamicSuccessPage', () => {
         expect(quitAndNavigateBack).not.toHaveBeenCalled();
     });
 
-    it('puts Home under the panel when a forced setup success screen is removed by back', async () => {
-        // Given a completed forced setup is the only screen inside a modal
+    it('closes the panel onto Home when a forced setup success screen is removed by back', async () => {
+        // Given a completed forced setup is the only screen inside a modal that sits on Security
         mockedUseDynamicBackPath.mockReturnValue(ROUTES.SETTINGS_SECURITY.getRoute(true));
         await Onyx.merge(ONYXKEYS.ACCOUNT, {requiresTwoFactorAuth: true});
         await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        mockCloseOntoHome();
         await renderPageUnderModal({forceSetup: 'true'});
 
         // When Android back, browser back, or the overlay press removes the modal
         dismissModal();
 
-        // Then Home is swapped under the panel and the existing button reveal is not used
+        // Then that back is cancelled, Home is put under the panel, and the panel is closed onto it
         expect(Navigation.replaceFullscreenUnderRHP).toHaveBeenCalledTimes(1);
         expect(Navigation.replaceFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.HOME);
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(getRootRouteNames()).toEqual(['Home']);
         expect(Navigation.revealRouteBeforeDismissingModal).not.toHaveBeenCalled();
+        expect(Navigation.resetToHome).not.toHaveBeenCalled();
         expect(quitAndNavigateBack).not.toHaveBeenCalled();
     });
 
@@ -226,14 +267,16 @@ describe('DynamicSuccessPage', () => {
             callback();
             return {cancel: () => {}};
         });
+        mockCloseOntoHome();
         await renderPageUnderModal({forceSetup: 'true'});
 
         // When the modal is removed instead of using Got it or the header arrow
         dismissModal();
 
-        // Then Home is swapped under the panel and onboarding resumes once
+        // Then the panel closes onto Home and onboarding resumes once
         expect(Navigation.replaceFullscreenUnderRHP).toHaveBeenCalledTimes(1);
         expect(Navigation.replaceFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.HOME);
+        expect(getRootRouteNames()).toEqual(['Home']);
         expect(clearTwoFactorAuthData).toHaveBeenCalledWith(false, true);
         expect(runAfterTransitions).toHaveBeenCalledWith(expect.objectContaining({waitForUpcomingTransition: 'navigation'}));
         expect(resumeOnboardingAfterRequired2FASetup).toHaveBeenCalledTimes(1);
@@ -250,9 +293,72 @@ describe('DynamicSuccessPage', () => {
         // When the modal is removed
         dismissModal();
 
-        // Then the forced Home swap does not run
+        // Then the forced Home swap does not run and the panel closes onto Security
         expect(Navigation.replaceFullscreenUnderRHP).not.toHaveBeenCalled();
+        expect(getRootRouteNames()).toEqual(['Security']);
         expect(Navigation.revealRouteBeforeDismissingModal).not.toHaveBeenCalled();
+        expect(resumeOnboardingAfterRequired2FASetup).not.toHaveBeenCalled();
+    });
+
+    it('opens Home when browser back restores the Security entry under a forced setup', async () => {
+        // Given a completed forced setup is the only screen inside a modal that sits on Security
+        mockedUseDynamicBackPath.mockReturnValue(ROUTES.SETTINGS_SECURITY.getRoute(true));
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {requiresTwoFactorAuth: true});
+        await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        mockCloseOntoHome();
+        await renderPageUnderModal({forceSetup: 'true'});
+
+        // When browser back restores the saved Security entry instead of popping the modal
+        restoreSecurityEntry();
+
+        // Then that entry is not restored, and the panel is closed onto Home in the same call
+        expect(Navigation.replaceFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.HOME);
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(getRootRouteNames()).toEqual(['Home']);
+        expect(Navigation.resetToHome).not.toHaveBeenCalled();
+        expect(clearTwoFactorAuthData).toHaveBeenCalledWith(true, true);
+        expect(quitAndNavigateBack).not.toHaveBeenCalled();
+    });
+
+    it('opens Home and resumes onboarding when browser back restores the Security entry', async () => {
+        // Given the user still has to resume onboarding after the required setup
+        mockedUseDynamicBackPath.mockReturnValue(ROUTES.SETTINGS_SECURITY.getRoute(true));
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {twoFactorAuthSetupInProgress: true});
+        await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        mockCloseOntoHome();
+        const runAfterTransitions = jest.spyOn(TransitionTracker, 'runAfterTransitions').mockImplementation(({callback}) => {
+            callback();
+            return {cancel: () => {}};
+        });
+        await renderPageUnderModal({forceSetup: 'true'});
+
+        // When browser back restores the saved Security entry
+        restoreSecurityEntry();
+
+        // Then the panel is closed onto Home and onboarding resumes once
+        expect(Navigation.replaceFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.HOME);
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(getRootRouteNames()).toEqual(['Home']);
+        expect(clearTwoFactorAuthData).toHaveBeenCalledWith(false, true);
+        expect(runAfterTransitions).toHaveBeenCalledWith(expect.objectContaining({waitForUpcomingTransition: 'navigation'}));
+        expect(resumeOnboardingAfterRequired2FASetup).toHaveBeenCalledTimes(1);
+        expect(Navigation.resetToHome).not.toHaveBeenCalled();
+    });
+
+    it('restores Security when browser back removes a voluntary success screen', async () => {
+        // Given 2FA was opened from Settings > Security with onboarding already complete
+        mockedUseDynamicBackPath.mockReturnValue(ROUTES.SETTINGS_SECURITY.getRoute());
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {requiresTwoFactorAuth: true});
+        await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        await renderPageUnderModal();
+
+        // When browser back restores the saved Security entry
+        restoreSecurityEntry();
+
+        // Then the forced exit does not run and the saved entry is restored
+        expect(Navigation.resetToHome).not.toHaveBeenCalled();
+        expect(Navigation.replaceFullscreenUnderRHP).not.toHaveBeenCalled();
+        expect(getRootRouteNames()).toEqual(['Security']);
         expect(resumeOnboardingAfterRequired2FASetup).not.toHaveBeenCalled();
     });
 });
