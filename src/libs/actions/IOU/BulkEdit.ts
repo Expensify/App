@@ -364,14 +364,24 @@ function updateMultipleMoneyRequests({
             addChangedField('comment', getParsedComment(changes.comment));
         }
         if (changes.taxCode && supportsExpenseFields && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE)) {
-            addChangedField('taxCode', changes.taxCode);
             const taxValue = getTaxValue(transactionPolicy, transaction, changes.taxCode);
-            addChangedField('taxValue', taxValue);
-            const decimals = getCurrencyDecimals(getCurrency(transaction));
+            // The tax amount is sent together with a currency change, so round it to the new currency's decimals.
+            const decimals = getCurrencyDecimals(transactionChanges.currency ?? getCurrency(transaction));
             // Use the editable amount for tax even if it matched the current value and was omitted from the update.
             const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
-            const taxAmount = calculateTaxAmount(taxValue, effectiveAmount, decimals);
-            addChangedField('taxAmount', convertToBackendAmount(taxAmount));
+            const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, effectiveAmount, decimals));
+            // When the server receives a currency change with no tax rate, it applies the new currency's default rate.
+            // So if a rate was picked, send it alongside the currency even when the expense already has that rate.
+            // The currency is only in the changes when it differs from the expense's current one.
+            if (transactionChanges.currency) {
+                transactionChanges.taxCode = changes.taxCode;
+                transactionChanges.taxValue = taxValue;
+                transactionChanges.taxAmount = taxAmount;
+            } else {
+                addChangedField('taxCode', changes.taxCode);
+                addChangedField('taxValue', taxValue);
+                addChangedField('taxAmount', taxAmount);
+            }
         }
 
         if (changes.billable !== undefined && supportsExpenseFields && canEditField(CONST.EDIT_REQUEST_FIELD.BILLABLE)) {
