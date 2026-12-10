@@ -62,6 +62,7 @@ import InsightsChartMenu from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
+import InsightsFullyAutomatedState from './InsightsFullyAutomatedState';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
@@ -106,6 +107,9 @@ type InsightsChartWidgetProps = {
 
     /** Whether new data is on its way, so an empty chart shows its loading state instead */
     isAwaitingData?: boolean;
+
+    /** Whether the latest response says rules or an AI agent handled every report of the chart's stage, which an empty member ranking shows in place of its empty state */
+    isFullyAutomated?: boolean;
 
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
@@ -163,6 +167,7 @@ function InsightsChartWidget({
     eligiblePolicyIDs,
     stages,
     isAwaitingData,
+    isFullyAutomated,
     filters,
     insightsScope,
     countDimension,
@@ -196,11 +201,33 @@ function InsightsChartWidget({
     const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
     const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
     const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
-    const {data, state, comparison, isEveryItemExcluded} = useInsightsChartData(
-        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isAverageLoaded, stages, isAwaitingData},
+    const {
+        data,
+        state,
+        comparison,
+        isEveryItemExcluded,
+        isFullyAutomated: isShowingFullyAutomated,
+    } = useInsightsChartData(
+        {
+            chart,
+            queryJSON,
+            snapshot,
+            previousPeriodQueryJSON,
+            previousPeriodSnapshot,
+            averageQueryJSON,
+            averageSnapshot,
+            average: chartAverage,
+            isAverageLoaded,
+            stages,
+            isAwaitingData,
+            isFullyAutomated,
+        },
         filters,
     );
-    const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
+    const fullyAutomatedDescriptionKey = isShowingFullyAutomated ? chart.fullyAutomatedDescriptionKey : undefined;
+    // The panel lists the items of the snapshot the chart shows, which depends on the order it ranks them in
+    const sortOrder = chart.hasSortOrderControl ? chart.sortOrder : undefined;
+    const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey, sortOrder}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
     const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
@@ -273,7 +300,7 @@ function InsightsChartWidget({
     const explainViolationStage = violationStage ?? chart.violationStage;
     const chartMenuAccessibilityLabel = translate('insightsPage.moreForChart', translate(chart.titleKey));
     const explainButton =
-        state === INSIGHTS_CHART_STATE.READY || isLoading ? (
+        state === INSIGHTS_CHART_STATE.READY || isLoading || !!fullyAutomatedDescriptionKey ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
                 accessibilityLabel={translate('insightsPage.explainChart', translate(chart.titleKey))}
@@ -281,6 +308,7 @@ function InsightsChartWidget({
                     ...insightsScope,
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
                     ...(excludedItemKeys.length > 0 && {exclusions: {[chart.graphKey]: excludedItemKeys}}),
+                    ...(sortOrder && {graphKey: chart.graphKey, sortOrder}),
                 }}
             />
         ) : null;
@@ -365,9 +393,18 @@ function InsightsChartWidget({
         <WidgetContainer
             title={translate(chart.titleKey)}
             titleContent={
-                shownViolationStage || exclusionsNote ? (
+                shownViolationStage || exclusionsNote || chart.subtitleKey ? (
                     <>
                         <Text style={styles.getWidgetContainerTitleStyle(theme.text)}>{translate(chart.titleKey)}</Text>
+                        {!!chart.subtitleKey && (
+                            <Text
+                                variant="label"
+                                style={styles.textSupporting}
+                                numberOfLines={1}
+                            >
+                                {translate(chart.subtitleKey)}
+                            </Text>
+                        )}
                         {!!shownViolationStage && (
                             <Text
                                 variant="label"
@@ -405,7 +442,13 @@ function InsightsChartWidget({
                         onEditExclusions={openExcludePanel}
                     />
                 )}
-                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
+                {!!fullyAutomatedDescriptionKey && (
+                    <InsightsFullyAutomatedState
+                        testID={`insightsChartFullyAutomatedState-${chart.graphKey}`}
+                        description={translate(fullyAutomatedDescriptionKey)}
+                    />
+                )}
+                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && !fullyAutomatedDescriptionKey && (
                     <ChartEmptyState
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
                         title={translate(chart.emptyTitleKey)}

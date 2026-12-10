@@ -23,7 +23,7 @@ import type {InsightsDetailsParamList} from '@libs/Navigation/types';
 import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
-import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {applySortOrder} from '@pages/Insights/dashboardSpecs';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
@@ -111,9 +111,12 @@ function InsightsExcludePage({route}: InsightsExcludePageProps) {
     const {translate} = useLocalize();
     const [accessibleDashboards] = useAccessibleDashboards();
     const dashboardID = Object.values(CONST.INSIGHTS.DASHBOARD).find((id) => id === route.params.dashboardID);
-    const chart = dashboardID
+    const declaredChart = dashboardID
         ? INSIGHTS_DASHBOARD_SPECS[dashboardID].supportingCharts.find((spec): spec is InsightsExcludeChart => spec.graphKey === route.params.graphKey && !!spec.rankedItems)
         : undefined;
+    // Ranked the way the chart was, so the panel lists the items of the snapshot the dashboard requested
+    const sortOrder = Object.values(CONST.SEARCH.SORT_ORDER).find((order) => order === route.params.sortOrder);
+    const chart = declaredChart && applySortOrder(declaredChart, sortOrder);
     // The dashboards are unknown until the workspaces load, so the panel isn't hidden before then
     const isAccessible = !!dashboardID && (!accessibleDashboards || accessibleDashboards.includes(dashboardID));
 

@@ -6,7 +6,7 @@ import {hashText} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
-import type {InsightsDashboard, InsightsDashboardID, InsightsExclusions, InsightsGraphKey} from '@src/types/onyx';
+import type {InsightsDashboard, InsightsDashboardID, InsightsExclusions, InsightsGraphKey, InsightsSortOrders} from '@src/types/onyx';
 
 import type {Duration} from 'date-fns';
 
@@ -16,7 +16,7 @@ import type {InsightsChartSpec, InsightsDateFilterKey, InsightsViolationStages} 
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsTimeGroupBy} from './insightsGroupByUtils';
 
-import INSIGHTS_DASHBOARD_SPECS, {applyViolationStage, getViolationStage, VIOLATION_HAS_VALUES} from './dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {applySortOrder, applyViolationStage, getViolationStage, VIOLATION_HAS_VALUES} from './dashboardSpecs';
 import {RECENT_HISTORY_PERIOD_COUNT} from './details/buildRecentHistoryRows';
 import getCalendarPeriod from './details/getCalendarPeriod';
 import getInsightsDateRange from './getInsightsDateRange';
@@ -303,13 +303,14 @@ type InsightsQuery = {
     supportingCharts: InsightsChartQuery[];
 };
 
-/** Builds one request for the headline and supporting charts, applying each chart's picked violation stage, naming each graph's snapshots by its chart's query hashes and returns those chart queries to read the snapshots back with. */
+/** Builds one request for the headline and supporting charts, applying each chart's picked violation stage and sort order, naming each graph's snapshots by its chart's query hashes and returns those chart queries to read the snapshots back with. */
 function buildInsightsJsonQuery(
     dashboard: InsightsDashboardID,
     filters: InsightsFilters,
     supportingChartSpecs: InsightsChartSpec[],
     violationStages: InsightsViolationStages = {},
     exclusions: InsightsExclusions = {},
+    sortOrders: InsightsSortOrders = {},
 ): InsightsQuery | undefined {
     const dashboardFilters = {...filters, tagLevel: dashboard === CONST.INSIGHTS.DASHBOARD.SPEND ? (filters.tagLevel ?? CONST.INSIGHTS.DEFAULT_TAG_LEVEL) : undefined};
     // The backend saves inputQuery as the dashboard's filters, so it keeps the Group by the user picked, not the one fitted to the date range
@@ -321,7 +322,7 @@ function buildInsightsJsonQuery(
 
     const spec = INSIGHTS_DASHBOARD_SPECS[dashboard];
     const buildChartQuery = (declaredChart: InsightsChartSpec): InsightsChartQuery => {
-        const chart = applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]);
+        const chart = applySortOrder(applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]), sortOrders[declaredChart.graphKey]);
         const excludedItemKeys = exclusions[chart.graphKey] ?? [];
         return {
             chart,
@@ -343,7 +344,9 @@ function buildInsightsJsonQuery(
     );
     const hasViolationStages = Object.keys(requestedViolationStages).length > 0;
     const hasExclusions = Object.keys(exclusions).length > 0;
-    // The stages and the exclusions change the graphs, their averages and the AI cards, so each combination is stored under its own dashboard entry
+    const hasSortOrders = Object.keys(sortOrders).length > 0;
+    // The stages and the exclusions change the graphs, their averages and the AI cards, so each combination is stored under its own dashboard entry.
+    // A sort order only changes which items a graph's snapshots hold, so it stays out of the hash and the rest of the entry is kept.
     let hash = queryJSON.hash;
     if (hasViolationStages || hasExclusions) {
         hash = hashText(JSON.stringify([queryJSON.hash, ...(hasViolationStages ? [requestedViolationStages] : []), ...(hasExclusions ? [exclusions] : [])]), INSIGHTS_HASH_RANGE);
@@ -367,6 +370,7 @@ function buildInsightsJsonQuery(
             ...(dashboard === CONST.INSIGHTS.DASHBOARD.SPEND && {includeExplanationContext: true}),
             ...(hasViolationStages && {violationStages: requestedViolationStages}),
             ...(hasExclusions && {exclusions}),
+            ...(hasSortOrders && {sortOrders}),
         }),
         hash,
         inputQuery,

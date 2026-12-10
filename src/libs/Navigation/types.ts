@@ -1634,6 +1634,9 @@ type InsightsDetailsParamList = {
 
         /** Ranking chart whose excluded items the panel edits */
         graphKey: string;
+
+        /** Order the chart ranked its items in when the panel opened, absent for charts without a sort order control */
+        sortOrder?: string;
     };
 };
 

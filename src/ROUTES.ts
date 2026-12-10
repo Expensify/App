@@ -2558,8 +2558,15 @@ const ROUTES = {
 
     INSIGHTS_EXCLUDE: {
         route: 'insights/:dashboardID/exclude/:graphKey',
-        getRoute: ({dashboardID, graphKey}: {dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>; graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>}) =>
-            `insights/${dashboardID}/exclude/${graphKey}` as const,
+        getRoute: ({
+            dashboardID,
+            graphKey,
+            sortOrder,
+        }: {
+            dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>;
+            graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>;
+            sortOrder?: ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
+        }) => `insights/${dashboardID}/exclude/${graphKey}${sortOrder ? `?sortOrder=${sortOrder}` : ''}` as const,
     },
 
     EXPENSE_REPORT_RHP: {

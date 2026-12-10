@@ -11364,6 +11364,9 @@ const CONST = {
         /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
         EXCLUSIONS_SEARCH_KEY_PREFIX: 'insightsExclusions_',
 
+        /** Prefix of the saved filter keys that hold the sort order a user picked on one graph, followed by the graph key */
+        SORT_ORDER_SEARCH_KEY_PREFIX: 'insightsSortOrder_',
+
         /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
         RANKED_ITEMS: {
             SPENDERS: 'spenders',

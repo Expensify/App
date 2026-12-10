@@ -10,6 +10,7 @@ import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/us
 import TopBar from '@components/Navigation/TopBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
+import type {SortOrder} from '@components/Search/types';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useIsTabVisible from '@hooks/useIsTabVisible';
@@ -27,7 +28,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
-import {getInsights} from '@libs/actions/Insights';
+import {getInsights, saveInsightsSortOrder} from '@libs/actions/Insights';
 import {rand64} from '@libs/NumberUtils';
 import {isPolicyEligibleForTopTags} from '@libs/SearchUIUtils';
 import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
@@ -54,6 +55,7 @@ import type {InsightsFilters} from './insightsFilters';
 import type {InsightsChartQuery} from './insightsQueries';
 import type {InsightsTagLevelOption} from './insightsTagLevels';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
+import type {InsightsRankedRowCounts} from './useInsightsSortOrders';
 
 import getInsightsAICardRowContent from './ai/getInsightsAICardRowContent';
 import InsightsAICardRow from './ai/InsightsAICardRow';
@@ -61,9 +63,11 @@ import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
 import InsightsPageControls from './controls/InsightsPageControls';
+import InsightsSortOrderControl from './controls/InsightsSortOrderControl';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
 import INSIGHTS_DASHBOARD_SPECS, {
+    applySortOrder,
     applyViolationStage,
     getControlPlanCoverage,
     getPoliciesInScope,
@@ -75,6 +79,7 @@ import INSIGHTS_DASHBOARD_SPECS, {
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import buildInsightsJsonQuery from './insightsQueries';
+import {getSortOrderSearchKey} from './insightsSortOrders';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
 import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
@@ -84,6 +89,7 @@ import InsightsUpsellState from './states/InsightsUpsellState';
 import useInsightsDashboardSpans, {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
+import useInsightsSortOrders from './useInsightsSortOrders';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
 
@@ -134,6 +140,12 @@ type InsightsDashboardContentProps = {
     /** Stores the stage picked on the given chart, which only charts with a violation stage control call */
     onViolationStageChange: (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => void;
 
+    /** How many items each chart with a sort order control has to rank, which decides whether the control has anything to switch between */
+    rankedRowCounts: InsightsRankedRowCounts;
+
+    /** Stores the order picked on the given chart, which only charts with a sort order control call */
+    onSortOrderChange: (graphKey: InsightsGraphKey, sortOrder: SortOrder) => void;
+
     /** Ref on the scrolling dashboard content so the export includes cards below the fold */
     captureRef: InsightsCaptureRef;
 
@@ -176,6 +188,8 @@ function InsightsDashboardContent({
     onGroupByChange,
     violationStages,
     onViolationStageChange,
+    rankedRowCounts,
+    onSortOrderChange,
     tagLevelOptions,
     isWorkspaceControlShown,
     captureRef,
@@ -318,6 +332,7 @@ function InsightsDashboardContent({
             headlineSummary,
             shouldWaitForSummary,
             isAwaitingData,
+            isFullyAutomated,
         }: InsightsDashboardChart,
         isHeadline = false,
     ) => (
@@ -339,6 +354,7 @@ function InsightsDashboardContent({
             eligiblePolicyIDs={eligiblePolicyIDs}
             stages={stages}
             isAwaitingData={isAwaitingData}
+            isFullyAutomated={isFullyAutomated}
             filters={filters}
             insightsScope={insightsScope}
             countDimension={countDimension}
@@ -357,6 +373,15 @@ function InsightsDashboardContent({
                         label={tagLevelName}
                         options={tagLevelOptions}
                         onChange={onGroupByChange}
+                    />
+                </InsightsChartWidget.Controls>
+            )}
+            {/* With no more items than the chart shows, both orders list the same ones */}
+            {!!chart.hasSortOrderControl && !!chart.sortOrder && (rankedRowCounts[chart.graphKey] ?? 0) > (chart.limit ?? 0) && (
+                <InsightsChartWidget.Controls>
+                    <InsightsSortOrderControl
+                        sortOrder={chart.sortOrder}
+                        onChange={(sortOrder) => onSortOrderChange(chart.graphKey, sortOrder)}
                     />
                 </InsightsChartWidget.Controls>
             )}
@@ -477,15 +502,19 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Covers every ranking chart of the dashboard, even one hidden for the workspaces in scope, because the backend skips AI cards about any excluded item
     const rankingGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => !!chart.rankedItems).map((chart) => chart.graphKey);
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, rankingGraphKeys)});
-    const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions);
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
     const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
-    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions) : undefined;
-    const hash = query?.hash;
+    const declaredQuery = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions) : undefined;
+    // The sort orders stay out of the dashboard's hash, so its entry can be read before they are resolved
+    const hash = declaredQuery?.hash;
+    const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
+    const {sortOrders, rankedRowCounts} = useInsightsSortOrders({dashboardID, filters, charts: eligibleCharts, exclusions, insightsResponseID: dashboard?.insightsResponseID});
+    const query = declaredQuery && !isEmptyObject(sortOrders) ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, sortOrders) : declaredQuery;
+    const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, sortOrders);
     const snapshotHashes = query?.snapshotHashes.join(',');
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
     useShowSearchSnapshots(query?.snapshotHashes);
@@ -493,7 +522,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const queryGroupBy = getQueryGroupBy(filters);
 
     const [lastRequest, setLastRequest] = useState<{hash: number; requestID: string}>();
-    const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
     // Counts the requests sent while a failure was stored, so the spans can tell that earlier failure from the failure of the request itself
     const failureRetryCountRef = useRef(0);
 
@@ -526,7 +554,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const visibleChartQueries = query
         ? [query.headlineChart, ...query.supportingCharts]
         : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({
-              chart: applyViolationStage(chart, violationStages[chart.graphKey]),
+              chart: applySortOrder(applyViolationStage(chart, violationStages[chart.graphKey]), sortOrders[chart.graphKey]),
               queryJSON: undefined,
           }));
     const snapshots = useMultipleSnapshots(
@@ -576,6 +604,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             eligiblePolicyIDs: graph?.eligiblePolicyIDs ?? scopeEligibility.compliancePolicyIDs,
             stages: chartQuery.chart.stages?.filter(({workflowStage}) => scopeEligibility.enabledStages[chartQuery.chart.graphKey]?.includes(workflowStage)),
             isAwaitingData: isTopTagsWaitingForLevel && chartQuery.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS,
+            // Read from the current response only, since the entry reused for averages can cover other dates
+            isFullyAutomated: isCurrentDashboardLoaded && currentGraph?.isFullyAutomated,
         };
     });
     const [headlineChart, ...supportingCharts] = charts;
@@ -611,14 +641,14 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
     const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages) => {
         // The shown grouping can differ from the stored one
-        const shownLoadKey = getInsightsLoadKey(dashboardID, {...filters, groupBy: getShownGroupBy(filters)}, violationStages, exclusions);
-        const nextShownLoadKey = getInsightsLoadKey(dashboardID, {...nextFilters, groupBy: getShownGroupBy(nextFilters)}, nextViolationStages, exclusions);
+        const shownLoadKey = getInsightsLoadKey(dashboardID, {...filters, groupBy: getShownGroupBy(filters)}, violationStages, exclusions, sortOrders);
+        const nextShownLoadKey = getInsightsLoadKey(dashboardID, {...nextFilters, groupBy: getShownGroupBy(nextFilters)}, nextViolationStages, exclusions, sortOrders);
         if (nextShownLoadKey === shownLoadKey) {
             return;
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
         if (!isDashboardContentVisible(state, charts, filters)) {
-            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions);
+            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, sortOrders);
             const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;
             if (!needsRequest) {
                 return;
@@ -644,6 +674,15 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             ...currentStages,
             [graphKey]: stage,
         }));
+    };
+
+    const updateSortOrder = (graphKey: InsightsGraphKey, sortOrder: SortOrder) => {
+        const isSortOrderAlreadyShown = charts.some(({chart}) => chart.graphKey === graphKey && chart.sortOrder === sortOrder);
+        if (isExporting || isSortOrderAlreadyShown) {
+            return;
+        }
+        startInsightsDashboardContentLoadSpan();
+        saveInsightsSortOrder(getSortOrderSearchKey(graphKey), sortOrder);
     };
 
     const tabSelector =
@@ -735,6 +774,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             onGroupByChange={updateFilters}
                             violationStages={violationStages}
                             onViolationStageChange={updateViolationStage}
+                            rankedRowCounts={rankedRowCounts}
+                            onSortOrderChange={updateSortOrder}
                             tagLevelOptions={tagLevelOptions}
                             isWorkspaceControlShown={shouldShowWorkspaceControl}
                             captureRef={contentRef}
