@@ -2841,6 +2841,15 @@ const ROUTES = {
         },
     },
     SETTINGS_BANK_ACCOUNT_PURPOSE: 'settings/wallet/bank-account-purpose',
+    SETTINGS_ADD_ABA_BANK_ACCOUNT: {
+        route: 'settings/wallet/add-aba-bank-account/:subPage?',
+        getRoute: (subPage?: ValueOf<typeof CONST.ABA_DEPOSIT_ACCOUNT.SUB_PAGE_NAMES>) => {
+            if (!subPage) {
+                return 'settings/wallet/add-aba-bank-account' as const;
+            }
+            return `settings/wallet/add-aba-bank-account/${subPage}` as const;
+        },
+    },
     SETTINGS_ENABLE_PAYMENTS: {
         route: 'settings/wallet/enable-payments/:page?/:subPage?/:action?',
         getRoute: ({page, subPage, action}: {page?: EnablePaymentsPageType; subPage?: EnablePaymentsSubPageType; action?: 'edit'} = {}) => {
@@ -4281,11 +4290,13 @@ const ROUTES = {
     },
     WORKSPACE_COMPANY_CARD_ADD_WORK_EMAIL: {
         route: 'workspaces/:policyID/company-cards/:feed/work-email',
-        getRoute: (policyID: string, feed: CompanyCardFeedWithDomainID) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feed)}/work-email` as const,
+        /** `feedID` is the id of a feed from another workspace (`${fundID}_${feed}`) */
+        getRoute: (policyID: string, feedID: string) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feedID)}/work-email` as const,
     },
     WORKSPACE_COMPANY_CARD_VERIFY_WORK_EMAIL: {
         route: 'workspaces/:policyID/company-cards/:feed/verify-work-email',
-        getRoute: (policyID: string, feed: CompanyCardFeedWithDomainID) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feed)}/verify-work-email` as const,
+        /** `feedID` is the id of a feed from another workspace (`${fundID}_${feed}`) */
+        getRoute: (policyID: string, feedID: string) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feedID)}/verify-work-email` as const,
     },
     WORKSPACE_COMPANY_CARD_EDIT_TRANSACTION_START_DATE: {
         route: 'workspaces/:policyID/company-cards/:feed/:cardID/edit/transaction-start-date',
@@ -5928,6 +5939,34 @@ const ROUTES = {
     POLICY_ACCOUNTING_ODOO_IMPORT: {
         route: 'workspaces/:policyID/accounting/odoo/import',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/import` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPORT: {
+        route: 'workspaces/:policyID/accounting/odoo/export',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_PREFERRED_EXPORTER: {
+        route: 'workspaces/:policyID/accounting/odoo/export/preferred-exporter',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/preferred-exporter` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_VENDOR_BILL_DATE: {
+        route: 'workspaces/:policyID/accounting/odoo/export/vendor-bill-date',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/vendor-bill-date` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_DEFAULT_COMPANY_CARD_VENDOR: {
+        route: 'workspaces/:policyID/accounting/odoo/export/default-company-card-vendor',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/default-company-card-vendor` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/export/company-card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/company-card-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_OAUTH: {
+        route: 'workspaces/:policyID/accounting/count/oauth',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/oauth` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS: {
+        route: 'workspaces/:policyID/accounting/count/existing-connections',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/existing-connections` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
