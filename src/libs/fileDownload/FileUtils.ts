@@ -10,7 +10,6 @@ import {decodeURIComponentSafely} from '@libs/Url';
 import CONST from '@src/CONST';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
 
-import type {ReactNativeBlobUtilReadStream} from 'react-native-blob-util';
 import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
@@ -496,104 +495,30 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
 const MAGIC_BYTES_NEEDED = 16;
 
 /**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of the file at `path` as base64.
- *
- * For local gallery files the header is sliced into a tiny temp file and that file is read. `readFile` has no length
- * limit, so reading the source directly would pull the whole file into memory as base64, which for a
- * 25-75 MB ProRAW DNG is a 100 MB string per picked photo. `readStream` is avoided on iOS because it
- * crashed there (commit fd00aef11d4, "fix: crash on ios"). Read errors reject so callers can surface them.
- */
-function readFileHeaderBase64Slice(path: string): Promise<string> {
-    const headerPath = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/file-header-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`;
-    return ReactNativeBlobUtil.fs
-        .slice(path, headerPath, 0, MAGIC_BYTES_NEEDED)
-        .then(() => ReactNativeBlobUtil.fs.readFile(headerPath, 'base64'))
-        .then((data: unknown) => (typeof data === 'string' ? data : ''))
-        .finally(() => ReactNativeBlobUtil.fs.unlink(headerPath).catch(() => {}));
-}
-
-/**
- * Reads the header from a stream for URIs that may be readable without supporting a file stat.
- * Read errors reject, as on iOS, instead of being mistaken for "no signature found", so callers can decide what to do.
- */
-function readFileHeaderBase64Stream(path: string): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-        let base64Data = '';
-        let isDone = false;
-
-        const finish = (data: string) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            resolve(data);
-        };
-
-        const fail = (error: unknown) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            reject(error instanceof Error ? error : new Error(String(error)));
-        };
-
-        ReactNativeBlobUtil.fs
-            .readStream(path, 'base64', 64, 0)
-            .then((stream: ReactNativeBlobUtilReadStream) => {
-                stream.onData((chunk: string | number[]) => {
-                    if (isDone) {
-                        return;
-                    }
-
-                    try {
-                        base64Data += Array.isArray(chunk) ? chunk.map((code) => String.fromCharCode(code)).join('') : chunk;
-
-                        const decodedByteCount = Math.floor((base64Data.length * 3) / 4);
-                        if (decodedByteCount >= MAGIC_BYTES_NEEDED) {
-                            finish(base64Data);
-                        }
-                    } catch (e) {
-                        fail(e);
-                    }
-                });
-
-                stream.onError(fail);
-                stream.onEnd(() => finish(base64Data));
-
-                stream.open();
-            })
-            .catch(fail);
-    });
-}
-
-/**
  * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string, so a caller checking several
  * formats reads the file once and matches each signature with `matchesFileSignature`.
  *
+ * `fs.read` reads only that range on iOS and Android: it seeks within a local file, and reads an Android `content://`
+ * URI from a provider stream that it closes after the header. A stream left to the caller keeps draining the whole
+ * photo after the header arrives, and `readFile` has no length limit (a 100 MB base64 string for a 25-75 MB ProRAW DNG).
+ *
  * Resolves to an empty string when there is nothing to read (empty file or no URI). A failed read rejects on both platforms.
  */
-function readFileHeaderHex(fileUri: string): Promise<string> {
+async function readFileHeaderHex(fileUri: string): Promise<string> {
     if (!fileUri) {
-        return Promise.resolve('');
+        return '';
     }
 
-    const cleanUri = fileURIToPath(fileUri);
-    // Android gallery images are local files. A stream keeps draining them after the header resolves.
-    // Keep streaming other Android URIs because slice needs metadata that a content provider may omit.
-    const useSlice = Platform.OS === 'ios' || (Platform.OS === 'android' && cleanUri.startsWith('/'));
-    const headerPromise = useSlice ? readFileHeaderBase64Slice(cleanUri) : readFileHeaderBase64Stream(cleanUri);
+    const base64Data = await ReactNativeBlobUtil.fs.read(fileURIToPath(fileUri), {position: 0, length: MAGIC_BYTES_NEEDED, encoding: 'base64'});
+    if (!base64Data) {
+        return '';
+    }
 
-    return headerPromise.then((base64Data) => {
-        if (!base64Data) {
-            return '';
-        }
-
-        try {
-            return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-        } catch (e) {
-            return '';
-        }
-    });
+    try {
+        return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    } catch (e) {
+        return '';
+    }
 }
 
 /** Whether a file header read by `readFileHeaderHex` carries one of `formatSignatures` at byte `signatureOffset`. */

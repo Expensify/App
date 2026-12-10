@@ -4,20 +4,13 @@ import CONST from '@src/CONST';
 
 import {Platform} from 'react-native';
 
-const mockReadFile = jest.fn<Promise<string>, [string, string]>();
-const mockSlice = jest.fn<Promise<string>, [string, string, number, number]>();
-const mockUnlink = jest.fn<Promise<void>, [string]>();
-const mockReadStream = jest.fn<Promise<unknown>, [string, string, number, number]>();
+const mockRead = jest.fn<Promise<string>, [string, {position: number; length: number; encoding: string}]>();
 
 jest.mock('react-native-blob-util', () => ({
     __esModule: true,
     default: {
         fs: {
-            dirs: {CacheDir: '/cache'},
-            readFile: (...args: [string, string]) => mockReadFile(...args),
-            slice: (...args: [string, string, number, number]) => mockSlice(...args),
-            unlink: (...args: [string]) => mockUnlink(...args),
-            readStream: (...args: [string, string, number, number]) => mockReadStream(...args),
+            read: (...args: [string, {position: number; length: number; encoding: string}]) => mockRead(...args),
         },
     },
 }));
@@ -25,34 +18,8 @@ jest.mock('react-native-blob-util', () => ({
 /** Reads the header of `uri` and checks it against `signatures` at `offset`, the way the upload flow does. */
 const hasFileSignature = (uri: string, signatures: readonly string[], offset: number) => readFileHeaderHex(uri).then((headerHex) => matchesFileSignature(headerHex, signatures, offset));
 
-type StreamEvent = {type: 'data'; chunk: string} | {type: 'error'; error: Error} | {type: 'end'};
-
-/** A react-native-blob-util read stream that emits `events` in order once opened. */
-const createMockStream = (events: StreamEvent[]) => {
-    const handlers: {data?: (chunk: string) => void; error?: (error: Error) => void; end?: () => void} = {};
-    return {
-        onData: (handler: (chunk: string) => void) => {
-            handlers.data = handler;
-        },
-        onError: (handler: (error: Error) => void) => {
-            handlers.error = handler;
-        },
-        onEnd: (handler: () => void) => {
-            handlers.end = handler;
-        },
-        open: () => {
-            for (const event of events) {
-                if (event.type === 'data') {
-                    handlers.data?.(event.chunk);
-                } else if (event.type === 'error') {
-                    handlers.error?.(event.error);
-                } else {
-                    handlers.end?.();
-                }
-            }
-        },
-    };
-};
+/** The range `readFileHeaderHex` asks for: enough bytes for every signature, and no more. */
+const HEADER_RANGE = {position: 0, length: 16, encoding: 'base64'};
 
 /** First 16 bytes of a file as a base64 string, the way the header read returns them. */
 const headerBase64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
@@ -69,133 +36,94 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
 
     beforeEach(() => {
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
-        mockSlice.mockReset().mockImplementation((src, dest) => Promise.resolve(dest));
-        mockUnlink.mockReset().mockResolvedValue(undefined);
-        mockReadFile.mockReset().mockResolvedValue(headerBase64(JPEG_HEADER));
+        mockRead.mockReset().mockResolvedValue(headerBase64(JPEG_HEADER));
     });
 
     afterEach(() => {
         platformReplaceProperty.restore();
     });
 
-    describe('reading the header on iOS', () => {
-        it('slices the decoded POSIX path for an encoded file:// URI', async () => {
-            // Given a percent-encoded file:// URI
-            // When the format is verified
-            await hasFileSignature('file:///var/mobile/Containers/Receipt%20%2342.mov', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
-
-            // Then the filesystem call gets the decoded path, since react-native-blob-util does not understand URIs
-            expect(mockSlice).toHaveBeenCalledWith('/var/mobile/Containers/Receipt #42.mov', expect.stringContaining('/cache/file-header-'), 0, 16);
+    describe.each(['ios', 'android'])('reading the header on %s', (platform) => {
+        beforeEach(() => {
+            platformReplaceProperty.replaceValue(platform);
         });
 
-        it('slices a raw path with only the scheme stripped when the URI is not percent-encoded', async () => {
-            // Given a plain file:// URI
+        it('reads the header range from the decoded POSIX path for an encoded file:// URI', async () => {
+            // Given a percent-encoded file:// URI, as the share extension produces
             // When the format is verified
-            await hasFileSignature('file:///var/mobile/Containers/video.mov', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
+            await hasFileSignature('file:///var/mobile/Containers/Receipt%20%2342.jpg', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
+
+            // Then the filesystem call gets the decoded path, so a name with escapes still resolves to the picked file
+            expect(mockRead).toHaveBeenCalledWith('/var/mobile/Containers/Receipt #42.jpg', HEADER_RANGE);
+        });
+
+        it('reads a raw path with only the scheme stripped when the URI is not percent-encoded', async () => {
+            // Given a plain file:// URI, as the image picker returns for a gallery photo it copied to the cache
+            // When the format is verified
+            await hasFileSignature('file:///data/user/0/cache/rn_image_picker_lib_temp_1.jpg', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
 
             // Then only the scheme is stripped
-            expect(mockSlice).toHaveBeenCalledWith('/var/mobile/Containers/video.mov', expect.any(String), 0, 16);
+            expect(mockRead).toHaveBeenCalledWith('/data/user/0/cache/rn_image_picker_lib_temp_1.jpg', HEADER_RANGE);
         });
 
-        it('reads only the sliced header rather than the whole file', async () => {
-            // Given a large picked photo
-            // When the format is verified
-            await hasFileSignature('file:///var/mobile/Containers/IMG_0001.DNG', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET);
-
-            // Then the 16-byte temp file is what gets read as base64, not the source, so a 25-75 MB ProRAW never lands in memory as a string
-            const headerPath = mockSlice.mock.calls.at(0)?.at(1);
-            expect(mockReadFile).toHaveBeenCalledTimes(1);
-            expect(mockReadFile).toHaveBeenCalledWith(headerPath, 'base64');
-            expect(mockReadFile).not.toHaveBeenCalledWith('/var/mobile/Containers/IMG_0001.DNG', 'base64');
-        });
-
-        it('removes the temp header file after reading it', async () => {
-            // Given a successful header read
-            // When the format is verified
-            await hasFileSignature('file:///photo.heic', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
-
-            // Then the temp file is cleaned up so header reads don't accumulate in the cache directory
-            const headerPath = mockSlice.mock.calls.at(0)?.at(1);
-            expect(mockUnlink).toHaveBeenCalledWith(headerPath);
-        });
-
-        it('removes the temp header file even when reading it fails, and surfaces the error', async () => {
-            // Given the header read rejects
-            mockReadFile.mockRejectedValue(new Error('EACCES'));
+        it('reads only the header of a large photo, once', async () => {
+            // Given a 25-75 MB ProRAW DNG, which the picker relabels `.jpg`
+            mockRead.mockResolvedValue(headerBase64(DNG_HEADER));
 
             // When the format is verified
-            // Then the error propagates so the caller can alert the user, and the temp file is still removed
-            await expect(hasFileSignature('file:///photo.heic', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET)).rejects.toThrow('EACCES');
-            expect(mockUnlink).toHaveBeenCalledTimes(1);
-        });
+            const matches = await hasFileSignature('file:///var/mobile/Containers/IMG_0001.jpg', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET);
 
-        it('ignores a failure to remove the temp header file', async () => {
-            // Given the header is read fine but unlinking the temp file fails
-            mockReadFile.mockResolvedValue(headerBase64(HEIC_HEADER));
-            mockUnlink.mockRejectedValue(new Error('ENOENT'));
-
-            // When the format is verified
-            // Then cleanup failure doesn't affect the result
-            await expect(hasFileSignature('file:///photo.heic', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET)).resolves.toBe(true);
-        });
-    });
-
-    describe('reading the header on Android', () => {
-        beforeEach(() => {
-            platformReplaceProperty.replaceValue('android');
-            mockReadStream.mockReset();
-        });
-
-        it('reads a bounded slice for a local Android gallery photo', async () => {
-            // Given a gallery photo whose actual format must be detected from its bytes
-            mockReadFile.mockResolvedValue(headerBase64(DNG_HEADER));
-            mockReadStream.mockResolvedValue(createMockStream([{type: 'data', chunk: headerBase64(DNG_HEADER)}, {type: 'end'}]));
-
-            // When the picker checks the file signature
-            const matches = await hasFileSignature('file:///cache/receipt%201.jpg', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET);
-
-            // Then only the header slice is read and cleaned up, so no stream continues reading the photo
+            // Then a single 16-byte range is read, so the rest of the photo is neither streamed nor held in memory as a string
             expect(matches).toBe(true);
-            expect(mockSlice).toHaveBeenCalledWith('/cache/receipt 1.jpg', expect.any(String), 0, 16);
-            const headerPath = mockSlice.mock.calls.at(0)?.at(1);
-            expect(mockReadFile).toHaveBeenCalledWith(headerPath, 'base64');
-            expect(mockUnlink).toHaveBeenCalledWith(headerPath);
-            expect(mockReadStream).not.toHaveBeenCalled();
+            expect(mockRead).toHaveBeenCalledTimes(1);
+            expect(mockRead).toHaveBeenCalledWith('/var/mobile/Containers/IMG_0001.jpg', HEADER_RANGE);
         });
 
-        it('matches a content URI from the first streamed chunk', async () => {
-            // Given a DNG available through a content provider that may not expose file metadata
-            mockReadStream.mockResolvedValue(createMockStream([{type: 'data', chunk: headerBase64(DNG_HEADER)}, {type: 'end'}]));
+        it('passes a URI that is not a file:// URI through unchanged', async () => {
+            // Given a content URI from an Android provider, which has no file path to convert to
+            mockRead.mockResolvedValue(headerBase64(HEIC_HEADER));
 
             // When the format is verified
-            // Then the header is matched without requiring the provider to support a file stat
-            await expect(hasFileSignature('content://media/external/images/media/42', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET)).resolves.toBe(true);
-            expect(mockSlice).not.toHaveBeenCalled();
+            const matches = await hasFileSignature('content://media/external/images/media/42', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
+
+            // Then the URI reaches the range read as it is, so the provider stream can be opened, and the HEIC is still recognized
+            expect(matches).toBe(true);
+            expect(mockRead).toHaveBeenCalledWith('content://media/external/images/media/42', HEADER_RANGE);
         });
 
-        it('rejects when the stream reports an error', async () => {
-            // Given a file whose stream fails mid-read
-            mockReadStream.mockResolvedValue(createMockStream([{type: 'error', error: new Error('EACCES')}]));
+        it('resolves an empty header for an empty file', async () => {
+            // Given a file with no bytes
+            mockRead.mockResolvedValue('');
+
+            // When the header is read
+            // Then the empty header matches no format instead of failing the pick
+            await expect(readFileHeaderHex('file:///empty.jpg')).resolves.toBe('');
+            await expect(hasFileSignature('file:///empty.jpg', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET)).resolves.toBe(false);
+        });
+
+        it('rejects when the file is missing', async () => {
+            // Given a file that no longer exists
+            mockRead.mockRejectedValue(new Error('ENOENT'));
 
             // When the format is verified
-            // Then the provider error reaches the caller so it can apply its existing read-error handling
+            // Then the error propagates instead of being treated as "not this format", so the caller applies its read-error handling
+            await expect(hasFileSignature('file:///gone.jpg', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET)).rejects.toThrow('ENOENT');
+        });
+
+        it('rejects when the file cannot be read', async () => {
+            // Given a file or provider the app is not allowed to read
+            mockRead.mockRejectedValue(new Error('EACCES'));
+
+            // When the format is verified
+            // Then the error propagates to the caller
             await expect(hasFileSignature('content://media/external/images/media/42', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET)).rejects.toThrow('EACCES');
-        });
-
-        it('rejects when the stream cannot be opened', async () => {
-            // Given a file that can't be opened for reading
-            mockReadStream.mockRejectedValue(new Error('ENOENT'));
-
-            // When the format is verified
-            // Then the error propagates instead of being treated as "not this format"
-            await expect(hasFileSignature('content://media/external/images/media/42', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET)).rejects.toThrow('ENOENT');
         });
     });
 
     describe('matching signatures', () => {
         it('recognizes HEIC from the ftyp box at offset 4 by default', async () => {
             // Given a HEIC header
-            mockReadFile.mockResolvedValue(headerBase64(HEIC_HEADER));
+            mockRead.mockResolvedValue(headerBase64(HEIC_HEADER));
 
             // When checked against the HEIC signatures without an explicit offset
             // Then it matches, preserving the behaviour existing callers rely on
@@ -204,7 +132,7 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
 
         it('recognizes a DNG from the TIFF header at offset 0', async () => {
             // Given a ProRAW DNG header, which react-native-image-picker would have labelled `.jpg`
-            mockReadFile.mockResolvedValue(headerBase64(DNG_HEADER));
+            mockRead.mockResolvedValue(headerBase64(DNG_HEADER));
 
             // When checked against the TIFF signatures at their real offset
             // Then it matches
@@ -213,7 +141,7 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
 
         it('does not mistake a DNG for HEIC or a HEIC for TIFF', async () => {
             // Given a DNG header checked at the HEIC offset, and a HEIC header checked at the TIFF offset
-            mockReadFile.mockResolvedValueOnce(headerBase64(DNG_HEADER)).mockResolvedValueOnce(headerBase64(HEIC_HEADER));
+            mockRead.mockResolvedValueOnce(headerBase64(DNG_HEADER)).mockResolvedValueOnce(headerBase64(HEIC_HEADER));
 
             // When each is verified against the other format
             // Then neither matches, so each format takes its own transcoding path
@@ -231,7 +159,7 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
 
         it('resolves false for a file shorter than the signature', async () => {
             // Given a 2-byte file
-            mockReadFile.mockResolvedValue(headerBase64([0x49, 0x49]));
+            mockRead.mockResolvedValue(headerBase64([0x49, 0x49]));
 
             // When verified
             // Then it doesn't match, rather than throwing
@@ -240,7 +168,7 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
 
         it('resolves false when the header cannot be decoded', async () => {
             // Given garbage that is not valid base64
-            mockReadFile.mockResolvedValue('!!not base64!!');
+            mockRead.mockResolvedValue('!!not base64!!');
 
             // When verified
             // Then it doesn't match
@@ -251,16 +179,15 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
     describe('reading the header once for several formats', () => {
         it('returns the header as hex so each format can be matched without another read', async () => {
             // Given a DNG on disk
-            mockReadFile.mockResolvedValue(headerBase64(DNG_HEADER));
+            mockRead.mockResolvedValue(headerBase64(DNG_HEADER));
 
             // When the header is read and matched against both HEIC and TIFF
             const headerHex = await readFileHeaderHex('file:///IMG_0001.DNG');
             const isHeic = matchesFileSignature(headerHex, CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
             const isTiff = matchesFileSignature(headerHex, CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET);
 
-            // Then only one slice/read happens for both checks, and only the TIFF signature matches
-            expect(mockSlice).toHaveBeenCalledTimes(1);
-            expect(mockReadFile).toHaveBeenCalledTimes(1);
+            // Then only one read happens for both checks, and only the TIFF signature matches
+            expect(mockRead).toHaveBeenCalledTimes(1);
             expect(isHeic).toBe(false);
             expect(isTiff).toBe(true);
         });
@@ -270,7 +197,7 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
             // When the header is read
             // Then nothing is read and the empty header matches no format
             await expect(readFileHeaderHex('')).resolves.toBe('');
-            expect(mockSlice).not.toHaveBeenCalled();
+            expect(mockRead).not.toHaveBeenCalled();
             expect(matchesFileSignature('', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET)).toBe(false);
         });
     });
