@@ -5232,18 +5232,19 @@ function getReimbursementQueuedMessageKey(
     report: OnyxEntry<Report>,
     paymentType: string | undefined,
 ): 'iou.waitingOnEnabledWallet' | 'iou.waitingOnVendorBankAccount' | 'iou.waitingOnBankAccount' {
+    if (isBillReport(report)) {
+        return 'iou.waitingOnVendorBankAccount';
+    }
     if (paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY) {
         return 'iou.waitingOnEnabledWallet';
     }
-    return isBillReport(report) || isInvoiceReport(report) ? 'iou.waitingOnVendorBankAccount' : 'iou.waitingOnBankAccount';
+    return isInvoiceReport(report) ? 'iou.waitingOnVendorBankAccount' : 'iou.waitingOnBankAccount';
 }
 
 /** Returns the message for a queued payment, naming the payee who must add a bank account when the payee is known. */
 function getReimbursementQueuedMessage(translate: LocalizedTranslate, report: OnyxEntry<Report>, paymentType: string | undefined, payeeDisplayName: string): string {
-    if (isBillReport(report) && !getQueuedPaymentPayeeAccountID(report)) {
-        return translate('iou.waitingOnVendorBankAccount');
-    }
-    return translate(getReimbursementQueuedMessageKey(report, paymentType), payeeDisplayName);
+    const hasUnknownVendor = isBillReport(report) && !getQueuedPaymentPayeeAccountID(report);
+    return translate(getReimbursementQueuedMessageKey(report, paymentType), hasUnknownVendor ? '' : payeeDisplayName);
 }
 
 /**
