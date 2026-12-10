@@ -18,7 +18,7 @@ import type {Args, ChunkedDataEvents, EventCallbackError, EventData, PusherEvent
 import type PusherModule from './types';
 
 import TYPE from './EventType';
-import toEventData from './toEventData';
+import toEventData, {callWithChunkedEventData} from './toEventData';
 
 let shouldForceOffline = false;
 // We have used `connectWithoutView` here because it is not connected to any UI
@@ -195,10 +195,7 @@ function bindEventToChannel<EventName extends PusherEventName>(
         // packet.
         if (chunkedEvent.receivedFinal && chunkedEvent.chunks.length === Object.keys(chunkedEvent.chunks).length) {
             try {
-                const fullEventData = toEventData<EventName>(JSON.parse(chunkedEvent.chunks.join('')));
-                if (fullEventData) {
-                    eventCallback(fullEventData);
-                }
+                callWithChunkedEventData(chunkedEvent.chunks, eventCallback);
             } catch (err) {
                 Log.alert('[Pusher] Unable to parse chunked JSON response from Pusher', {
                     error: err,

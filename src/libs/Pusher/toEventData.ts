@@ -16,4 +16,16 @@ function toEventData<EventName extends PusherEventName>(payload: unknown): Event
     return payload as EventData<EventName>;
 }
 
+/**
+ * Joins the chunks of a chunked event and passes the parsed data to the callback when it is an object or an array.
+ * JSON.parse throws on a broken payload, so callers catch and log that.
+ */
+function callWithChunkedEventData<EventName extends PusherEventName>(chunks: unknown[], eventCallback: (data: EventData<EventName>) => void) {
+    const eventData = toEventData<EventName>(JSON.parse(chunks.join('')));
+    if (eventData) {
+        eventCallback(eventData);
+    }
+}
+
 export default toEventData;
+export {callWithChunkedEventData};
