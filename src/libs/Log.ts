@@ -107,8 +107,9 @@ function serverLoggingCallback(logger: Logger, params: ServerLoggingCallbackOpti
                 // Log warning about lost logs (rare: partial failure + multiple email groups)
                 console.error(`[Log] ${rejected.length} of ${results.length} log groups failed to upload and will not be retried`);
             }
-            // The Logger treats a missing requestID and an empty one the same way
-            return {requestID: fulfilled.at(0)?.value.requestID ?? ''};
+            // The Logger skips an empty requestID like a missing one
+            const firstRequestID = fulfilled.at(0)?.value.requestID;
+            return firstRequestID ? {requestID: firstRequestID} : {requestID: ''};
         }
 
         // All requests failed - reject so Logger can retry the whole batch
