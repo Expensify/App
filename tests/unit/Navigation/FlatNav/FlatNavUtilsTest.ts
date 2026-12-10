@@ -14,6 +14,7 @@ import {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
+    hasFlatNavSectionTodoSearch,
     shouldShowFlatNavSectionSubnav,
 } from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
@@ -569,6 +570,62 @@ describe('FlatNavUtils', () => {
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.badgeText).toBe('1');
         });
 
+        it('should count reports to approve that the rows do not list', () => {
+            // Given a Spend menu built while approvals are not watched, which leaves out Needs approval
+            const menuWithoutApprove = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]);
+            const sections = buildFlatNavSections({typeMenuSections: menuWithoutApprove, savedSearchItems: []});
+            const reportsSection = getSection(sections, FLAT_NAV.SECTION.REPORTS);
+            if (!reportsSection) {
+                throw new Error('No Reports section');
+            }
+
+            // When a bar row sums its to-dos while the user has reports to approve
+            const badgeText = getFlatNavSectionBadgeText(reportsSection, createTodoCounts({[SEARCH_KEYS.SUBMIT]: 2, [SEARCH_KEYS.APPROVE]: 1}), true);
+
+            // Then the reports to approve count, since having them is what lists Needs approval on Search
+            expect(badgeText).toBe('3');
+        });
+
+        it('should not count reports to approve in Accounting', () => {
+            // Given an Accounting section and reports to approve and export
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: []});
+            const accountingSection = getSection(sections, FLAT_NAV.SECTION.ACCOUNTING);
+            if (!accountingSection) {
+                throw new Error('No Accounting section');
+            }
+
+            // When a bar row sums its to-dos
+            const badgeText = getFlatNavSectionBadgeText(accountingSection, createTodoCounts({[SEARCH_KEYS.APPROVE]: 4, [SEARCH_KEYS.EXPORT]: 1}), true);
+
+            // Then only the reports to export count, since Needs approval belongs to Reports
+            expect(badgeText).toBe('1');
+        });
+
+        it('should cap the section badge at the todo badge limit', () => {
+            // Given a Reports section and more to-dos than a badge shows
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: []});
+            const reportsSection = getSection(sections, FLAT_NAV.SECTION.REPORTS);
+            if (!reportsSection) {
+                throw new Error('No Reports section');
+            }
+
+            // When we sum its to-dos
+            const badgeText = getFlatNavSectionBadgeText(reportsSection, createTodoCounts({[SEARCH_KEYS.SUBMIT]: CONST.SEARCH.TODO_BADGE_MAX_COUNT, [SEARCH_KEYS.PAY]: 1}));
+
+            // Then the badge shows the limit, as the item badges do
+            expect(badgeText).toBe(`${CONST.SEARCH.TODO_BADGE_MAX_COUNT}+`);
+        });
+
+        it('should tell which sections hold a todo search', () => {
+            // Given every section the bar can list
+            // When we ask which can carry a to-do badge
+            // Then only Reports and Accounting can, since only they hold submit, approve, pay or export
+            expect(FLAT_NAV_SECTION_DEFINITIONS.filter((definition) => hasFlatNavSectionTodoSearch(definition.id)).map((definition) => definition.id)).toEqual([
+                FLAT_NAV.SECTION.REPORTS,
+                FLAT_NAV.SECTION.ACCOUNTING,
+            ]);
+        });
+
         it('should return undefined from getFlatNavSectionBadgeText for items without a todo search', () => {
             // Given the items of the Expenses section
             const sections = buildFlatNavSections({
@@ -576,11 +633,14 @@ describe('FlatNavUtils', () => {
                 savedSearchItems: [],
                 todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3}),
             });
-            const items = getSection(sections, FLAT_NAV.SECTION.EXPENSES)?.items ?? [];
+            const expensesSection = getSection(sections, FLAT_NAV.SECTION.EXPENSES);
+            if (!expensesSection) {
+                throw new Error('No Expenses section');
+            }
 
             // When we compute their badge
             // Then there is none, since Expenses contains no todo searches like approve or submit
-            expect(getFlatNavSectionBadgeText(items, createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3}))).toBeUndefined();
+            expect(getFlatNavSectionBadgeText(expensesSection, createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3, [SEARCH_KEYS.APPROVE]: 2}))).toBeUndefined();
         });
     });
 

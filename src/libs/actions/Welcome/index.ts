@@ -25,6 +25,7 @@ import Onyx from 'react-native-onyx';
 
 import type {OnboardingCompanySize} from './OnboardingFlow';
 
+import {resetAppDataSync} from './AppDataSync';
 import {getOnboardingMessages} from './OnboardingFlow';
 
 type JoinWorkspaceOnboardingContentType = 'validateEmail' | 'joinWorkspace' | 'empty';
@@ -278,6 +279,7 @@ function resetAllChecks(shouldKeepPendingCallers = false) {
     }
     isLoadingReportData = true;
     hasStartedLoading = false;
+    resetAppDataSync();
 }
 
 function setSelfTourViewed(shouldUpdateOnyxDataOnlyLocally = false) {
