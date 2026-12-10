@@ -12,6 +12,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
+import {translate as translateWithLocale} from '@libs/Localize';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import * as NumberUtils from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
@@ -55,6 +56,7 @@ import type {CurrentUser} from '@userActions/Policy/Policy';
 import {createNewReport} from '@userActions/Report';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
@@ -286,6 +288,26 @@ function mergeDuplicates({
 
     const failureTransactionData = buildFailureTransactionData(originalSelectedTransaction.transactionID, originalSelectedTransaction);
 
+    // The server never clears this client-side error, so a successful retry would keep the red dot unless it is removed here
+    const mergeFailureMessage = translateWithLocale(IntlStore.getCurrentLocale(), 'iou.error.genericMergeDuplicatesFailureMessage');
+    const staleMergeErrors = Object.fromEntries(
+        Object.entries(originalSelectedTransaction.errors ?? {})
+            .filter(([, message]) => message === mergeFailureMessage)
+            .map(([errorKey]) => [errorKey, null]),
+    );
+    const optimisticClearTransactionErrorData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${originalSelectedTransaction.transactionID}`,
+        value: {errors: staleMergeErrors},
+    };
+
+    // The failure data restores the queue-time copy, which still has the earlier merge error, so it is cleared again here
+    const failureTransactionErrorData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${originalSelectedTransaction.transactionID}`,
+        value: {errors: {...staleMergeErrors, ...getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericMergeDuplicatesFailureMessage')}},
+    };
+
     const optimisticTransactionDuplicatesData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = transactionList.map((txn) => ({
         onyxMethod: Onyx.METHOD.SET,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`,
@@ -426,6 +448,7 @@ function mergeDuplicates({
 
     optimisticData.push(
         optimisticTransactionData,
+        optimisticClearTransactionErrorData,
         ...optimisticTransactionDuplicatesData,
         ...optimisticTransactionViolations,
         ...expenseReportOptimisticData,
@@ -436,6 +459,7 @@ function mergeDuplicates({
     successData.push(...cleanUpTransactionThreadReportsSuccessData);
     failureData.push(
         failureTransactionData,
+        failureTransactionErrorData,
         ...failureTransactionDuplicatesData,
         ...failureTransactionViolations,
         ...expenseReportFailureData,
@@ -769,6 +793,7 @@ function createExpenseByType({
     policyTags,
     rules,
     accountIDToName,
+    optimisticTransactionDraft,
 }: {
     transactionType: string;
     params: DuplicateRequestMoneyInformation;
@@ -787,6 +812,8 @@ function createExpenseByType({
     policyTags: OnyxTypes.PolicyTagLists;
     rules: OnyxCollection<OnyxTypes.Rule>;
     accountIDToName?: Record<string, string>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
+    optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
 }) {
     switch (transactionType) {
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
@@ -827,6 +854,7 @@ function createExpenseByType({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                existingTransactionDraft: optimisticTransactionDraft,
             };
             const distanceRequestPlan = planDistanceRequest(distanceParams);
             commitDistanceRequest(distanceRequestPlan);
@@ -874,6 +902,8 @@ type DuplicateExpenseTransactionParams = {
     targetPolicyCategories?: OnyxEntry<OnyxTypes.PolicyCategories>;
     targetReport?: OnyxTypes.Report;
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
     personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>;
     recentWaypoints: OnyxEntry<OnyxTypes.RecentWaypoint[]>;
     targetPolicyTags: OnyxEntry<OnyxTypes.PolicyTagLists>;
@@ -911,6 +941,7 @@ function duplicateExpenseTransaction({
     targetPolicyCategories,
     targetReport,
     existingTransactionDraft,
+    optimisticTransactionDraft,
     personalDetails,
     recentWaypoints,
     shouldPlaySound = true,
@@ -1062,6 +1093,7 @@ function duplicateExpenseTransaction({
         policyTags: targetPolicyTags ?? {},
         rules,
         accountIDToName,
+        optimisticTransactionDraft,
     });
 }
 
@@ -1524,6 +1556,7 @@ function bulkDuplicateExpenses({
             targetPolicyCategories: targetPolicyCategories ?? {},
             targetReport: currentTargetReport,
             existingTransactionDraft,
+            optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
             personalDetails,
             recentWaypoints,
             targetPolicyTags,

@@ -604,6 +604,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 expiresAt: 'string',
                 tax: 'number',
                 isFloatingRate: 'boolean',
+                notices: 'array',
             });
         case 'wiseQuoteRequest':
             return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
@@ -924,6 +925,8 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
                 hotelReservationStartDate: 'string',
                 hotelReservationEndDate: 'string',
                 pageCount: 'number',
+                pages: 'array',
+                cameraMode: CONST.RECEIPT.CAMERA_MODE,
             });
         case 'childRecentReceiptTransactionIDs':
             return validateObject<ObjectElement<ReportAction, 'childRecentReceiptTransactionIDs'>>(value, {}, 'string');
@@ -1317,6 +1320,8 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 hotelReservationStartDate: 'string',
                 hotelReservationEndDate: 'string',
                 pageCount: 'number',
+                pages: 'array',
+                cameraMode: CONST.RECEIPT.CAMERA_MODE,
             });
         case 'taxRate':
             return validateObject<ObjectElement<Transaction, 'taxRate'>>(value, {
@@ -1610,6 +1615,7 @@ function getReasonForShowingRowInLHN({
     derivedIsEmptyReport,
     transactionViolations,
     pendingExpenseActionMetadata,
+    isOffline,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -1626,6 +1632,7 @@ function getReasonForShowingRowInLHN({
     derivedIsEmptyReport: boolean | undefined;
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     pendingExpenseActionMetadata: OnyxEntry<ReportMetadata>;
+    isOffline: boolean;
 }): TranslationPaths | null {
     if (!report) {
         return null;
@@ -1650,6 +1657,7 @@ function getReasonForShowingRowInLHN({
         hasGuidesEmails,
         transactionViolations,
         pendingExpenseActionMetadata,
+        isOffline,
     });
 
     if (!([CONST.REPORT_IN_LHN_REASONS.HAS_ADD_WORKSPACE_ROOM_ERRORS, CONST.REPORT_IN_LHN_REASONS.HAS_IOU_VIOLATIONS] as Array<typeof reason>).includes(reason) && hasRBR) {
