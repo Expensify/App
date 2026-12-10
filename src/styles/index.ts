@@ -7474,12 +7474,13 @@ const dynamicStyles = (theme: ThemeColors) =>
                 justifyContent: 'flex-end',
             }) satisfies ViewStyle,
 
-        // The card is as wide as the bar under it. The area the card sits in can already keep out of a side inset, so the card's
-        // margins count from the area's edges.
+        // The card is as wide as the bar under it, short of the inset a floating bar keeps from the screen's sides where the bar
+        // spans the window. The area the card sits in can already keep out of a side inset, so the card's margins count from
+        // the area's edges.
         moreMenuCard: (bottomOffset: number, tabBarInset: number, leftInset: number, rightInset: number, areaLeftInset: number, areaRightInset: number) =>
             ({
-                marginLeft: Math.max(tabBarInset, leftInset) - areaLeftInset,
-                marginRight: Math.max(tabBarInset, rightInset) - areaRightInset,
+                marginLeft: Math.max(tabBarInset, leftInset, variables.floatingTabBarHorizontalInset) - areaLeftInset,
+                marginRight: Math.max(tabBarInset, rightInset, variables.floatingTabBarHorizontalInset) - areaRightInset,
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,

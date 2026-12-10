@@ -1,8 +1,8 @@
 /**
- * How the More menu card comes in above the native tab bar and goes back. One value drives the card: the native driver
- * springs it from 0 (hidden) to 1 (open) as the card grows out of the More item, and runs it back on its negative side,
- * from minus where the card stood to 0, as the card shrinks back. Each side has its own fades, so the exit is not the
- * entry played backwards.
+ * How the More menu card comes in above the native tab bar and goes back. Two values drive the card on the native driver:
+ * the entry springs from 0 (hidden) to 1 (open) as the card grows out of the More item, and the exit runs from 0 to 1
+ * (gone) as the card shrinks back. Each has its own fades, so the exit is not the entry played backwards, and the card
+ * shows the two multiplied, so an exit that starts before the entry has settled goes on from where the card stands.
  */
 import variables from '@styles/variables';
 
@@ -14,11 +14,20 @@ import {Easing, Animated as NativeDrivenAnimated} from 'react-native';
 // The exit starts at full speed, so it answers the tap at once, and slows into the fade at its end.
 const EXIT_EASING = Easing.out((progress) => Easing.cubic(progress));
 
-// The pose the exit ends in sits just short of 0, so the exit and the entry each keep their own pose at 0.
-const EXIT_END = 0.001;
+type MoreMenuCardVisibility = {
+    /** How far the card has come in, from 0 while hidden to 1 once open */
+    entry: NativeDrivenAnimated.Value;
 
-function startMoreMenuCardEntry(visibility: NativeDrivenAnimated.Value) {
-    NativeDrivenAnimated.spring(visibility, {
+    /** How far the card has gone out, from 0 until the menu closes to 1 once gone */
+    exit: NativeDrivenAnimated.Value;
+};
+
+function createMoreMenuCardVisibility(): MoreMenuCardVisibility {
+    return {entry: new NativeDrivenAnimated.Value(0), exit: new NativeDrivenAnimated.Value(0)};
+}
+
+function startMoreMenuCardEntry({entry}: MoreMenuCardVisibility) {
+    NativeDrivenAnimated.spring(entry, {
         toValue: 1,
         stiffness: variables.moreMenuCardSpringStiffness,
         damping: variables.moreMenuCardSpringDamping,
@@ -31,12 +40,14 @@ function startMoreMenuCardEntry(visibility: NativeDrivenAnimated.Value) {
 
 type MoreMenuCardExitEndCallback = Parameters<NativeDrivenAnimated.CompositeAnimation['start']>[0];
 
-function startMoreMenuCardExit(visibility: NativeDrivenAnimated.Value, onEnd: MoreMenuCardExitEndCallback) {
-    // The native driver reports where the entry stopped, which is short of 1 when the menu closes as it opens.
-    visibility.stopAnimation((value) => {
-        visibility.setValue(-Math.abs(value));
-        NativeDrivenAnimated.timing(visibility, {toValue: 0, duration: variables.moreMenuCardOutDuration, easing: EXIT_EASING, useNativeDriver: true}).start(onEnd);
-    });
+/**
+ * Starts the exit within the call, so the native driver has it before the caller goes on to navigate. The exit runs on a
+ * value of its own because only the native side knows where a running entry stands, and asking it answers on the JS
+ * thread, which is busy rendering the tab a bar press opens.
+ */
+function startMoreMenuCardExit({entry, exit}: MoreMenuCardVisibility, onEnd: MoreMenuCardExitEndCallback) {
+    entry.stopAnimation();
+    NativeDrivenAnimated.timing(exit, {toValue: 1, duration: variables.moreMenuCardOutDuration, easing: EXIT_EASING, useNativeDriver: true}).start(onEnd);
 }
 
 /**
@@ -44,31 +55,43 @@ function startMoreMenuCardExit(visibility: NativeDrivenAnimated.Value, onEnd: Mo
  * rows through its own. The glass card grows from smaller and fades only at the very start of the entry and the end of the
  * exit, while its rows fade on their own as the glass is opaque.
  */
-function getMoreMenuCardMotionStyles(visibility: NativeDrivenAnimated.Value, isGlass: boolean) {
+function getMoreMenuCardMotionStyles({entry, exit}: MoreMenuCardVisibility, isGlass: boolean) {
     const hiddenScale = isGlass ? variables.moreMenuCardGlassHiddenScale : variables.moreMenuCardHiddenScale;
     const fadeShare = isGlass ? variables.moreMenuCardGlassFadeShare : variables.moreMenuCardFadeShare;
-    const exitFadeShare = variables.moreMenuCardExitFadeShare;
-    const transformInputRange = [-1, -EXIT_END, 0, 1];
+    const exitFadeStart = 1 - variables.moreMenuCardExitFadeShare;
 
-    // The spring carries the value past 1, so the move and the scale overshoot with it while the fades stay clamped.
+    // The spring carries the entry past 1, so the move and the scale overshoot with it while the fades stay clamped.
     return {
         cardStyle: {
-            opacity: visibility.interpolate({inputRange: [-1, -exitFadeShare, 0, fadeShare, 1], outputRange: [1, 1, 0, 1, 1], extrapolate: 'clamp'}),
+            opacity: NativeDrivenAnimated.multiply(
+                entry.interpolate({inputRange: [0, fadeShare], outputRange: [0, 1], extrapolate: 'clamp'}),
+                exit.interpolate({inputRange: [exitFadeStart, 1], outputRange: [1, 0], extrapolate: 'clamp'}),
+            ),
             transform: [
-                {translateY: visibility.interpolate({inputRange: transformInputRange, outputRange: [0, variables.moreMenuCardHiddenOffset, variables.moreMenuCardHiddenOffset, 0]})},
-                {scale: visibility.interpolate({inputRange: transformInputRange, outputRange: [1, hiddenScale, hiddenScale, 1]})},
+                {
+                    translateY: NativeDrivenAnimated.add(
+                        entry.interpolate({inputRange: [0, 1], outputRange: [variables.moreMenuCardHiddenOffset, 0]}),
+                        exit.interpolate({inputRange: [0, 1], outputRange: [0, variables.moreMenuCardHiddenOffset]}),
+                    ),
+                },
+                {
+                    scale: NativeDrivenAnimated.multiply(
+                        entry.interpolate({inputRange: [0, 1], outputRange: [hiddenScale, 1]}),
+                        exit.interpolate({inputRange: [0, 1], outputRange: [1, hiddenScale]}),
+                    ),
+                },
             ],
         },
         rowsStyle: isGlass
             ? {
-                  opacity: visibility.interpolate({
-                      inputRange: [-1, -variables.moreMenuCardGlassRowsExitFadeStart, -exitFadeShare, 0, fadeShare, variables.moreMenuCardGlassRowsFadeShare, 1],
-                      outputRange: [1, 1, 0, 0, 0, 1, 1],
-                      extrapolate: 'clamp',
-                  }),
+                  opacity: NativeDrivenAnimated.multiply(
+                      entry.interpolate({inputRange: [fadeShare, variables.moreMenuCardGlassRowsFadeShare], outputRange: [0, 1], extrapolate: 'clamp'}),
+                      exit.interpolate({inputRange: [1 - variables.moreMenuCardGlassRowsExitFadeStart, exitFadeStart], outputRange: [1, 0], extrapolate: 'clamp'}),
+                  ),
               }
             : undefined,
     };
 }
 
-export {startMoreMenuCardEntry, startMoreMenuCardExit, getMoreMenuCardMotionStyles};
+export {createMoreMenuCardVisibility, startMoreMenuCardEntry, startMoreMenuCardExit, getMoreMenuCardMotionStyles};
+export type {MoreMenuCardVisibility};

@@ -341,7 +341,7 @@ describe('FlatNavTabPressListeners', () => {
         // Then its card fades out at once on the native driver, from the close itself, and the menu stays mounted until the
         // fade ends
         expect(fadeEndCallbacks).toHaveLength(1);
-        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.visibility, expect.objectContaining({toValue: 0, useNativeDriver: true}));
+        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.visibility.exit, expect.objectContaining({toValue: 1, useNativeDriver: true}));
         expect(getMoreMenuProps()?.isVisible).toBe(false);
 
         // When the fade has finished
@@ -358,12 +358,17 @@ describe('FlatNavTabPressListeners', () => {
         await renderListeners(SCREENS.HOME);
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
 
+        const stopEntry = jest.spyOn(getMoreMenuProps()?.visibility.entry ?? new Animated.Value(0), 'stopAnimation');
+
         // When the user presses an item of the bar
         press(routeName);
 
-        // Then the card starts fading out in the press itself, and the item does what it does without the menu: Reports
-        // still opens its search
+        // Then the card starts fading out in the press itself, without asking native where the entry stands, as the answer
+        // would wait for the render of the tab the press opens, and the item does what it does without the menu: Reports
+        // still opens its search, after the fade has started
         expect(fadeEndCallbacks).toHaveLength(1);
+        expect(stopEntry).toHaveBeenCalledWith();
+        expect(jest.mocked(Animated.timing).mock.invocationCallOrder.at(-1)).toBeLessThan(jest.mocked(navigateToSpendTab).mock.invocationCallOrder.at(-1) ?? Infinity);
         expect(getMoreMenuProps()?.isVisible).toBe(false);
         expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual(routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? [CONST.SEARCH.SEARCH_KEYS.REPORTS] : []);
     });

@@ -54,6 +54,8 @@ import React, {useEffect, useState} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {BackHandler, Animated as NativeDrivenAnimated, StyleSheet, View} from 'react-native';
 
+import type {MoreMenuCardVisibility} from './moreMenuCardMotion';
+
 import {getMoreMenuCardMotionStyles, startMoreMenuCardEntry} from './moreMenuCardMotion';
 import MoreMenuItemIcon from './MoreMenuItemIcon';
 
@@ -61,8 +63,8 @@ type MoreMenuPopoverProps = {
     isVisible: boolean;
     onClose: () => void;
 
-    /** How far the card is shown, from 1 while open to 0 once closed, which the opener animates with the native driver as soon as the menu closes */
-    visibility: NativeDrivenAnimated.Value;
+    /** How far the card has come in and gone out. The menu runs its entry as it mounts, and the opener runs its exit with the native driver as soon as the menu closes */
+    visibility: MoreMenuCardVisibility;
 
     /** The focused route of the tab navigator, which decides the highlighted entry */
     focusedTabRouteName: string | undefined;
@@ -178,7 +180,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
         return () => willAlertModalBecomeVisible(false);
     }, [isVisible]);
 
-    // The card comes in as it mounts, and the opener runs the same value back down when the menu closes.
+    // The card comes in as it mounts, and the opener takes it out when the menu closes.
     useEffect(() => {
         startMoreMenuCardEntry(visibility);
     }, [visibility]);

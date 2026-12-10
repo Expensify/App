@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import FocusableMenuItem from '@components/FocusableMenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
+import {createMoreMenuCardVisibility} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
@@ -21,9 +22,7 @@ import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
-// The menu takes its visibility as an Animated.Value from 'react-native'.
-// eslint-disable-next-line no-restricted-imports
-import {Animated, BackHandler} from 'react-native';
+import {BackHandler} from 'react-native';
 
 import createMock from '../utils/createMock';
 
@@ -95,7 +94,7 @@ const ROW_KEYS = {
 
 const onClose = jest.fn();
 
-const visibility = new Animated.Value(1);
+const visibility = createMoreMenuCardVisibility();
 
 function getMenu(isVisible: boolean, focusedTabRouteName: string) {
     return (

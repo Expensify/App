@@ -3,7 +3,7 @@
  * the query the user last left that search with, and More opens the More menu. The router never focuses these
  * placeholders, see tabRouterOverride, so their own navigation does nothing and the press is the whole tap.
  */
-import {startMoreMenuCardExit} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
+import {createMoreMenuCardVisibility, startMoreMenuCardExit} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
@@ -22,10 +22,7 @@ import {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector} from '@
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
-// Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
-// per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
-// eslint-disable-next-line no-restricted-imports
-import {Animated, Image} from 'react-native';
+import {Image} from 'react-native';
 
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
@@ -43,10 +40,10 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
     const [moreMenuState, setMoreMenuState] = useState<MoreMenuState>('closed');
-    // Each opening gets a value of its own, which the menu runs up as it mounts. A menu opened again while it animates out
-    // is drawn afresh and plays its entrance again, and the end of the stopped exit, which native reports later, lands on
-    // the value of the old menu.
-    const [moreMenuVisibility, setMoreMenuVisibility] = useState(() => new Animated.Value(0));
+    // Each opening gets values of its own, whose entry the menu runs as it mounts. A menu opened again while it animates
+    // out is drawn afresh and plays its entrance again, and the end of the stopped exit, which native reports later, lands
+    // on the values of the old menu.
+    const [moreMenuVisibility, setMoreMenuVisibility] = useState(createMoreMenuCardVisibility);
     const [moreMenuOpeningCount, setMoreMenuOpeningCount] = useState(0);
     // The tab the menu was opened over. A bar press switches the tab while the menu animates out, and the menu keeps
     // highlighting the entry it was opened on until it is gone.
@@ -117,8 +114,8 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     const openMoreMenu = () => {
         // A menu opened again while it animates out stops the exit, so its end does not unmount the menu.
-        moreMenuVisibility.stopAnimation();
-        setMoreMenuVisibility(new Animated.Value(0));
+        moreMenuVisibility.exit.stopAnimation();
+        setMoreMenuVisibility(createMoreMenuCardVisibility());
         setMoreMenuFocusedTabRouteName(state.routes.at(state.index)?.name);
         setMoreMenuOpeningCount((count) => count + 1);
         setMoreMenuState('open');
