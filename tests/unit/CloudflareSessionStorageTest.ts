@@ -121,7 +121,7 @@ describe('CloudflareSessionStorage on web', () => {
 
         // Then the alert carries the error, never the tokens
         expect(mockLogAlert).toHaveBeenCalledTimes(1);
-        expect(mockLogAlert).toHaveBeenCalledWith(expect.any(String), {message: 'QuotaExceededError'});
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'QuotaExceededError'});
         expect(JSON.stringify(mockLogAlert.mock.calls)).not.toContain('oauth:');
     });
 
@@ -133,7 +133,7 @@ describe('CloudflareSessionStorage on web', () => {
         expect(() => saveCloudflareSession(SESSION)).not.toThrow();
 
         // Then the lost save still writes an alert, the read counts as no session, and the removal gives up quietly
-        expect(mockLogAlert).toHaveBeenCalledWith(expect.any(String), {message: 'Local storage is unavailable'});
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'Local storage is unavailable'});
         expect(readCloudflareSession()).toBeNull();
         expect(() => removeCloudflareSession()).not.toThrow();
     });
@@ -184,7 +184,7 @@ describe('CloudflareSessionStorage on native', () => {
         await waitForBatchedUpdates();
 
         // Then the alert carries the error, never the tokens
-        expect(mockLogAlert).toHaveBeenCalledWith(expect.any(String), {message: 'Storage is full'});
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'Storage is full'});
         expect(JSON.stringify(mockLogAlert.mock.calls)).not.toContain('oauth:');
         setSpy.mockRestore();
     });

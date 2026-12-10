@@ -1402,7 +1402,7 @@ describe('Session', () => {
         });
     });
 
-    // The Cloudflare session lives in localStorage, which no Onyx clear reaches, so each sign-out removes it by name
+    // On web the Cloudflare session lives in localStorage, which no Onyx clear reaches, so each sign-out removes it by name
     describe('Cloudflare session', () => {
         const CLOUDFLARE_SESSION_KEY = CONST.LOCAL_STORAGE_KEYS.QA_AUTH_SESSION;
 
@@ -1453,7 +1453,7 @@ describe('Session', () => {
         // These flows keep the tester signed in to Expensify. Dropping the session would send them to Cloudflare for
         // a flow that has nothing to do with it, and Clear cache would lose the writes it holds in memory
         it.each<{trigger: string; reset: () => Promise<void>}>([
-            {trigger: 'the clear Clear cache, the Copilot switch and the two-factor setup share', reset: () => clearOnyxAndSeedFullReconnect(KEYS_TO_PRESERVE)},
+            {trigger: 'clearOnyxAndSeedFullReconnect, which Clear cache and the Copilot switch use', reset: () => clearOnyxAndSeedFullReconnect(KEYS_TO_PRESERVE)},
             {trigger: 'the clear before a state import', reset: () => clearOnyxStateBeforeImport()},
         ])('is kept through $trigger', async ({reset}) => {
             // Given a stored Cloudflare session (seeded above)

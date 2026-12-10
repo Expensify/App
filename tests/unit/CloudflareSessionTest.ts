@@ -201,7 +201,7 @@ describe('refreshCloudflareSession', () => {
         // When the refresh runs
         // Then it reports success and alerts: the pair is lost, so the tester has to sign in again
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('refreshed');
-        expect(mockLogAlert).toHaveBeenCalledTimes(1);
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'QuotaExceededError'});
     });
 
     it('resolves reauth-required without a network call when there is no session', async () => {
@@ -500,7 +500,7 @@ describe('exchangeCodeForCloudflareSession', () => {
         // Then it resolves without recording an exchange error, which would block the only way back to a session
         await expect(SessionActions.exchangeCodeForCloudflareSession({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier})).resolves.toBeUndefined();
         expect(SessionActions.getCloudflareCodeExchangeError()).toBeUndefined();
-        expect(mockLogAlert).toHaveBeenCalledTimes(1);
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'QuotaExceededError'});
     });
 
     it.each<{outcome: string; settle: (exchange: PromiseWithResolvers<CloudflareSession>) => void}>([
