@@ -43,15 +43,6 @@ type UseKeyboardResizeParams<Target> = {
     /** The size the first arrow press steps from, `undefined` when there's none yet. */
     readSize: (target: Target) => number | undefined;
 
-    /** The handle sits on its target's left edge, so the left arrow widens the target. */
-    isLeftEdge?: boolean;
-
-    /**
-     * The same bounds a drag is held to. A left edge's input value is mirrored between them, so `max` is required;
-     * a target with no widest size passes `Number.MAX_SAFE_INTEGER`.
-     */
-    getBounds: (target: Target) => {min: number; max: number};
-
     /** Paints a size ahead of React. The size is stored once the key is released. */
     paintSize: (target: Target, size: number) => void;
 
@@ -66,7 +57,21 @@ type UseKeyboardResizeParams<Target> = {
 
     /** Called after the size the arrow keys painted is stored on blur. */
     onBlur: () => void;
-};
+} & (
+    | {
+          /** The handle sits on its target's left edge, so the left arrow widens the target. */
+          isLeftEdge: true;
+
+          /** The same bounds a drag is held to. The input value is mirrored between them, so `max` is required. */
+          getBounds: (target: Target) => {min: number; max: number};
+      }
+    | {
+          isLeftEdge?: false;
+
+          /** The same bounds a drag is held to, with no widest size when `max` is omitted. */
+          getBounds: (target: Target) => {min: number; max?: number};
+      }
+);
 
 type KeyboardResizeInputProps = Pick<
     React.ComponentPropsWithoutRef<'input'>,
@@ -123,6 +128,12 @@ function useKeyboardResize<Target>({
     /** The input fills its handle, which draws the line that shows where focus is. */
     const showFocus = (input: HTMLInputElement) => input.parentElement && onShowFocus(input.parentElement);
 
+    // The browser caps a range input with no `max` at 100, so a target with no widest size gets the largest safe one.
+    const getInputBounds = (target: Target) => {
+        const {min, max = Number.MAX_SAFE_INTEGER} = getBounds(target);
+        return {min, max};
+    };
+
     /**
      * Size to input value and back. On a left edge the value is where the edge sits, so a lower value is a wider
      * target, and a screen reader's left arrow, which lowers the value, widens the target like the left arrow key.
@@ -132,7 +143,7 @@ function useKeyboardResize<Target>({
             return sizeOrValue;
         }
 
-        const {min, max} = getBounds(target);
+        const {min, max} = getInputBounds(target);
         return min + max - sizeOrValue;
     };
 
@@ -232,7 +243,7 @@ function useKeyboardResize<Target>({
     };
 
     const getKeyboardInputProps: KeyboardResizeController<Target>['getKeyboardInputProps'] = (target, size) => {
-        const {min, max} = getBounds(target);
+        const {min, max} = getInputBounds(target);
 
         return {
             type: 'range',
