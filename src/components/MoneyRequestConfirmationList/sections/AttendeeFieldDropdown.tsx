@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 import useUpdateTransactionAttendees from '@hooks/useUpdateTransactionAttendees';
 
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getOriginalAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -63,13 +64,15 @@ function AttendeeFieldDropdown({transactionID, iouType, isVisible, onClose, ...p
         if (attendees.length === 0) {
             return;
         }
-        if (!deepEqual(originalAttendees, attendees)) {
-            updateAttendees(attendees);
-        }
         // Dismissed here as the header's back button does, otherwise on Android the keyboard stays up until the search input
         // unmounts at the end of the sheet's closing animation
         Keyboard.dismiss();
         onClose();
+        // Saved once the list has closed: saving in the same tick keeps the keyboard up on Android until the attendees row
+        // has updated.
+        if (!deepEqual(originalAttendees, attendees)) {
+            TransitionTracker.runAfterTransitions({callback: () => updateAttendees(attendees), waitForUpcomingTransition: true});
+        }
     };
 
     return (
