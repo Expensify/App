@@ -1,5 +1,3 @@
-import Log from '@libs/Log';
-
 import {CROPPED_SNAPSHOT_CONFIDENCE_SHARE, enhanceUpgradePhoto} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/enhanceCapture';
 import {UPGRADE_ENHANCE_TIMEOUT_MS} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/enhanceReceipt';
 import documentReader from '@pages/iou/request/step/IOURequestStepScan/documentDetection/readDocument';
@@ -16,6 +14,7 @@ const mockEnhanceTones = jest.fn<Promise<Image>, [Image]>();
 const mockCleanUpReceipt = jest.fn<Promise<CleanedReceipt>, [Image, number]>();
 const mockEnhanceAndSaveReceipt = jest.fn<Promise<SavedReceipt | undefined>, [Image, number, number, string, number, DocumentCorner[] | undefined]>();
 const mockDiscard = jest.fn<Promise<void>, [string]>();
+const mockLogInfo = jest.fn<void, [string, boolean?, Record<string, unknown>?]>();
 let mockIsEnhanceAndSaveSupported = true;
 
 jest.mock('@expensify/nitro-utils', () => ({
@@ -34,7 +33,7 @@ jest.mock('@expensify/nitro-utils', () => ({
 
 jest.mock('@libs/Log', () => ({
     __esModule: true,
-    default: {info: jest.fn(), warn: jest.fn(), alert: jest.fn()},
+    default: {info: (message: string, sendNow?: boolean, parameters?: Record<string, unknown>) => mockLogInfo(message, sendNow, parameters), warn: jest.fn(), alert: jest.fn()},
 }));
 
 jest.mock('@libs/ReceiptStorage', () => ({
@@ -90,7 +89,7 @@ beforeEach(() => {
     mockCleanUpReceipt.mockReset();
     mockEnhanceAndSaveReceipt.mockReset();
     mockDiscard.mockReset();
-    jest.mocked(Log.info).mockClear();
+    mockLogInfo.mockClear();
     mockIsEnhanceAndSaveSupported = true;
     mockDetectInImage.mockResolvedValue(RECEIPT_WITH_DIPPED_CONFIDENCE);
     mockWarpImage.mockResolvedValue(createImage(640, 850));
@@ -196,8 +195,8 @@ describe('enhanceUpgradePhoto with the one-call native clean-up', () => {
 
         // Then the finished log carries the same field names as the iOS path, so one query reads both platforms, and only numbers
         // and outcome strings, because recognized text is never logged
-        const finishedCall = jest.mocked(Log.info).mock.calls.find((call) => call.at(0) === '[ReceiptEnhance] finished');
-        const logged = finishedCall?.at(2) as Record<string, unknown> | undefined;
+        const finishedCall = mockLogInfo.mock.calls.find(([message]) => message === '[ReceiptEnhance] finished');
+        const logged = finishedCall?.[2];
         expect(logged).toEqual(expect.objectContaining({textDurationMs: 300, textLines: 34, dewarpOutcome: 'glyph', smudgeOutcome: 'applied', fingerMarks: 2}));
         const reportFields = [logged?.textDurationMs, logged?.textLines, logged?.dewarpOutcome, logged?.smudgeOutcome, logged?.fingerMarks];
         expect(reportFields.every((value) => typeof value === 'number' || ['glyph', 'applied'].includes(String(value)))).toBe(true);
@@ -223,8 +222,8 @@ describe('enhanceUpgradePhoto with the one-call native clean-up', () => {
         await enhanceUpgradePhoto(createImage(3000, 4000), true, PHOTO_PATH);
 
         // Then the finished log reports what the receipt got, the snapshot, so log queries do not count it as a cropped photo
-        const finishedCall = jest.mocked(Log.info).mock.calls.find((call) => call.at(0) === '[ReceiptEnhance] finished');
-        const logged = finishedCall?.at(2) as Record<string, unknown> | undefined;
+        const finishedCall = mockLogInfo.mock.calls.find(([message]) => message === '[ReceiptEnhance] finished');
+        const logged = finishedCall?.[2];
         expect(logged?.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.SKIPPED);
         expect(logged?.isUnlitOverCroppedSnapshot).toBe(true);
     });

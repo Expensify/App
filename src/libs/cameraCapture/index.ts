@@ -38,17 +38,14 @@ type SavedImage = {
     orientation?: CameraOrientation;
 };
 
+type TransformedSave = SavedImage & {transformDurationMs: number; isTransformed: boolean; savedPath?: string};
+
 /**
  * Saves the transformed image, or the capture as taken through `saveUnchanged` when the transform changed nothing. The
  * captured image is freed only once the save and the transform are both done with it: a transform that hit its time
  * limit may still be reading it natively, and freeing a bitmap native code is reading crashes on Android.
  */
-function transformAndSave(
-    image: Image,
-    transformImage: TransformImage,
-    path: string,
-    saveUnchanged: () => Promise<SavedImage>,
-): Promise<SavedImage & {transformDurationMs: number; isTransformed: boolean; savedPath?: string}> {
+function transformAndSave(image: Image, transformImage: TransformImage, path: string, saveUnchanged: () => Promise<SavedImage>): Promise<TransformedSave> {
     const startedAt = performance.now();
     return callAsPromise(() => transformImage(image, path)).then(
         ({image: transformed, sourceReleased, imageReleased, saved}) => {
@@ -75,7 +72,7 @@ function transformAndSave(
             Promise.allSettled([sourceReleased, save]).then(() => {
                 image.dispose();
             });
-            return save.then((saved) => ({...saved, transformDurationMs, isTransformed: !!transformed}));
+            return save.then((savedImage) => ({...savedImage, transformDurationMs, isTransformed: !!transformed}));
         },
         (error: unknown) => {
             image.dispose();
@@ -101,7 +98,7 @@ function capturePhotoToPath(
                 .then((path) => {
                     const saveUnchanged = () => callAsPromise(() => photo.saveToFileAsync(path)).then(() => ({...getDisplaySize(photo), orientation: photo.orientation}));
                     // A photo that can't be decoded, as when memory runs short, is still saved as taken rather than lost.
-                    const transformed = callAsPromise(() => photo.toImageAsync()).then(
+                    const transformed: Promise<TransformedSave> = callAsPromise(() => photo.toImageAsync()).then(
                         (image) => transformAndSave(image, transformImage, path, saveUnchanged),
                         () => saveUnchanged().then((saved) => ({...saved, transformDurationMs: 0, isTransformed: false})),
                     );

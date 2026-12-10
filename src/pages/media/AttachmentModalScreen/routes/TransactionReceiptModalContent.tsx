@@ -201,8 +201,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const source = isOdometerImage ? odometerImageSource : receiptSource;
 
     const receiptUpgradeCount = useReceiptUpgradeCount(isDraftTransaction && !isOdometerImage && typeof source === 'string' ? source : undefined);
-    const addShownUpgradeFragment = (uri: ReceiptSource): ReceiptSource => (typeof uri === 'string' ? addUpgradeFragment(uri, receiptUpgradeCount) : uri);
-    const removeShownUpgradeFragment = (uri: ReceiptSource): ReceiptSource => (typeof uri === 'string' ? removeUpgradeFragment(uri) : uri);
+    const addShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? addUpgradeFragment(uri, receiptUpgradeCount) : uri);
+    const removeShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? removeUpgradeFragment(uri) : uri);
     const [sourceUri, setSourceUri] = useState<ReceiptSource>('');
     const [loadedScanningImageUri, setLoadedScanningImageUri] = useState<string>();
 

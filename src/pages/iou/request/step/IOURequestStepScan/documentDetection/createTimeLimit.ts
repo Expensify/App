@@ -28,4 +28,3 @@ function createTimeLimit(timeoutMs: number): TimeLimit {
 }
 
 export default createTimeLimit;
-export type {TimeLimit};
