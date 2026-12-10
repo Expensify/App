@@ -1,6 +1,6 @@
 import {AttachmentContext} from '@components/AttachmentContext';
 import Button from '@components/Button';
-import GrowInView from '@components/GrowInView';
+import GrowDownView from '@components/GrowDownView';
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
 import Text from '@components/Text';
 
@@ -122,14 +122,14 @@ function ChatMessageContent({
                             </Button>
                         )}
                         {mayHaveActionableButtons && (
-                            <GrowInView shouldAnimate={!hasActionableButtonsOnMount}>
+                            <GrowDownView shouldAnimate={!hasActionableButtonsOnMount}>
                                 <ChatActionableButtons
                                     action={action}
                                     originalReportID={originalReportID}
                                     reportID={reportID}
                                     hasPendingFollowupListSkeleton={hasPendingFollowupListSkeleton}
                                 />
-                            </GrowInView>
+                            </GrowDownView>
                         )}
                         {/* A message hidden by moderation has nothing to rate until the user reveals it */}
                         {isLatestConciergeFeedbackAction && !isOnSearch && !isHidden && (

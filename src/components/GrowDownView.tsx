@@ -11,7 +11,7 @@ import Animated, {Easing, useAnimatedStyle, useSharedValue, withDelay, withTimin
 const HEIGHT_ANIMATION_CONFIG = {duration: 300, easing: Easing.bezier(0.45, 0, 0.1, 1)};
 const OPACITY_ANIMATION_CONFIG = {duration: 300, easing: Easing.bezier(0.25, 0.8, 0.25, 1)};
 
-type GrowInViewProps = {
+type GrowDownViewProps = {
     /** Whether the content grows in when it mounts. Read once, on mount. */
     shouldAnimate: boolean;
 
@@ -21,7 +21,7 @@ type GrowInViewProps = {
     children: ReactNode;
 };
 
-function GrowInView({shouldAnimate, getDelay, children}: GrowInViewProps) {
+function GrowDownView({shouldAnimate, getDelay, children}: GrowDownViewProps) {
     const [isAnimated] = useState(shouldAnimate);
     const hasLaidOutRef = useRef(false);
     const height = useSharedValue(0);
@@ -53,4 +53,4 @@ function GrowInView({shouldAnimate, getDelay, children}: GrowInViewProps) {
     );
 }
 
-export default GrowInView;
+export default GrowDownView;

@@ -1,5 +1,5 @@
 import CopyTextToClipboard from '@components/CopyTextToClipboard';
-import GrowInView from '@components/GrowInView';
+import GrowDownView from '@components/GrowDownView';
 import Hoverable from '@components/Hoverable';
 import * as HTMLEngineUtils from '@components/HTMLEngineProvider/htmlEngineUtils';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -107,7 +107,7 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
         </View>
     );
 
-    return <GrowInView shouldAnimate={isStreamingDraft}>{codeBlock}</GrowInView>;
+    return <GrowDownView shouldAnimate={isStreamingDraft}>{codeBlock}</GrowDownView>;
 }
 
 export default PreRenderer;

@@ -1,4 +1,4 @@
-import GrowInView from '@components/GrowInView';
+import GrowDownView from '@components/GrowDownView';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -117,12 +117,12 @@ function TableRowRenderer(props: CustomRendererProps<TBlock>) {
     const getRowDelay = useContext(TableRowStaggerContext);
 
     return (
-        <GrowInView
+        <GrowDownView
             shouldAnimate={isStreamingDraft}
             getDelay={getRowDelay}
         >
             <TableRow {...props} />
-        </GrowInView>
+        </GrowDownView>
     );
 }
 
