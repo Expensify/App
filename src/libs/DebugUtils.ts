@@ -790,14 +790,77 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
     }
 }
 
+/** Every property of ReportAction: the compiler fails here when one is added, renamed or removed */
+const REPORT_ACTION_KEYS = {
+    reportActionID: true,
+    sequenceNumber: true,
+    actionName: true,
+    actorAccountID: true,
+    submitterEmail: true,
+    actor: true,
+    person: true,
+    created: true,
+    isLoading: true,
+    avatar: true,
+    automatic: true,
+    shouldShow: true,
+    childReportID: true,
+    childReportName: true,
+    childType: true,
+    accountID: true,
+    childOldestFourAccountIDs: true,
+    childCommenterCount: true,
+    childLastVisibleActionCreated: true,
+    childVisibleActionCount: true,
+    parentReportID: true,
+    childManagerAccountID: true,
+    childOwnerAccountID: true,
+    childStatusNum: true,
+    childStateNum: true,
+    childLastMoneyRequestComment: true,
+    childLastActorAccountID: true,
+    childMoneyRequestCount: true,
+    isFirstItem: true,
+    isAttachmentOnly: true,
+    isAttachmentWithText: true,
+    receipt: true,
+    lastModified: true,
+    delegateAccountID: true,
+    errors: true,
+    error: true,
+    childRecentReceiptTransactionIDs: true,
+    reportID: true,
+    linkMetadata: true,
+    childReportNotificationPreference: true,
+    isNewestReportAction: true,
+    isOptimisticAction: true,
+    isOriginalReportDeleted: true,
+    adminAccountID: true,
+    whisperedToAccountIDs: true,
+    reportActionTimestamp: true,
+    timestamp: true,
+    pendingAction: true,
+    pendingFields: true,
+    originalMessage: true,
+    message: true,
+    previousMessage: true,
+} satisfies Record<keyof ReportAction, true>;
+
+/**
+ * Checks that a key read from the JSON the user provided is a property of ReportAction
+ */
+function isReportActionKey(key: string): key is keyof ReportAction {
+    return Object.hasOwn(REPORT_ACTION_KEYS, key);
+}
+
 /**
  * Validates if a property of ReportAction is of the expected type
  *
  * @param key - property key
  * @param value - value provided by the user
  */
-function validateReportActionDraftProperty(key: string, value: string) {
-    if (REPORT_ACTION_REQUIRED_PROPERTIES.some((property) => property === key) && isEmptyValue(value)) {
+function validateReportActionDraftProperty(key: keyof ReportAction, value: string) {
+    if (REPORT_ACTION_REQUIRED_PROPERTIES.includes(key) && isEmptyValue(value)) {
         throw SyntaxError('debug.missingValue');
     }
     switch (key) {
@@ -1573,8 +1636,12 @@ function validateReportActionJSON(json: string) {
         });
     }
     for (const [key, val] of Object.entries(parsedReportAction)) {
+        // A property that ReportAction does not have is not checked, as before
+        if (!isReportActionKey(key)) {
+            continue;
+        }
         try {
-            if (!isEmptyValue(val) && REPORT_ACTION_NUMBER_PROPERTIES.some((property) => property === key) && typeof val !== 'number') {
+            if (!isEmptyValue(val) && REPORT_ACTION_NUMBER_PROPERTIES.includes(key) && typeof val !== 'number') {
                 throw new NumberError();
             }
             validateReportActionDraftProperty(key, onyxDataToString(val));

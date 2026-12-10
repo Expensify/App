@@ -1373,8 +1373,8 @@ const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, f
         // Own keys only: a zone name such as `constructor` would otherwise find a built-in object member
         const backwardTimezone = Object.hasOwn(backwardTimezones, timeZone) ? backwardTimezones[timeZone] : undefined;
         if (backwardTimezone === undefined) {
-            // With no older name for the zone, this formats the way the missing lookup result did before: the time at UTC, with no zone set
-            return tzFormat(toZonedTime(date, ''), formatStr, {...options, timeZone: undefined, originalDate: date});
+            // With no older name for the zone, format at UTC, so the time and its zone label (z, zzz) both say UTC
+            return formatInTimeZone(date, 'UTC', formatStr, options);
         }
         return formatInTimeZone(date, backwardTimezone, formatStr, options);
     }
