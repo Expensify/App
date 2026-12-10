@@ -1629,6 +1629,10 @@ const translations: TranslationDeepObject<typeof en> = {
             phrase2: 'ou faites-en glisser un ici',
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Page ${page} sur ${pageCount}`,
+        addImage: 'Ajouter une image',
+        addPageHint: 'Prenez une photo par page, dans l’ordre. Pour un long reçu, faites légèrement chevaucher chaque partie.',
+        deleteImage: 'Supprimer l’image',
+        deleteImageConfirmation: 'Voulez-vous vraiment supprimer cette image ?',
         translate: 'Traduire',
         viewOriginal: 'Afficher l’original',
         translationDisclaimer: 'L’IA peut faire des erreurs. Veuillez vérifier l’original.',
@@ -1976,6 +1980,7 @@ const translations: TranslationDeepObject<typeof en> = {
             genericCreateFailureMessage: 'Erreur inattendue lors de la soumission de cette dépense. Veuillez réessayer plus tard.',
             genericCreateInvoiceFailureMessage: 'Erreur inattendue lors de l’envoi de cette facture. Veuillez réessayer plus tard.',
             genericHoldExpenseFailureMessage: 'Erreur inattendue lors de la mise en attente de cette dépense. Veuillez réessayer ultérieurement.',
+            genericMergeDuplicatesFailureMessage: 'Erreur inattendue lors de la fusion de ces dépenses. Veuillez réessayer ultérieurement.',
             genericUnholdExpenseFailureMessage: 'Erreur inattendue lors de la levée de la mise en attente de cette dépense. Veuillez réessayer plus tard.',
             receiptDeleteFailureError: 'Erreur inattendue lors de la suppression de ce reçu. Veuillez réessayer plus tard.',
             receiptFailureMessage:
@@ -2062,6 +2067,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Cette dépense présente des détails similaires à une autre. Veuillez examiner les doublons pour continuer.',
         someDuplicatesArePaid: 'Certains de ces doublons ont déjà été approuvés ou payés.',
         someDuplicatesAreUnavailable: "Certains de ces doublons n'ont pas pu être chargés, vous pouvez donc uniquement tous les conserver.",
+        cardDuplicatesCannotBeMerged: 'Les dépenses par carte ne peuvent pas être fusionnées entre elles, vous pouvez donc uniquement toutes les conserver.',
+        keepCardDuplicate: 'Les dépenses par carte ne peuvent pas être supprimées, conservez donc la dépense par carte.',
         reviewDuplicates: 'Examiner les doublons',
         keepAll: 'Tout garder',
         keepSelected: 'Garder la sélection',
@@ -2355,6 +2362,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: 'Confirmer les détails',
             pageTitle: 'Confirmez les informations que vous conservez. Les informations que vous ne conservez pas seront supprimées.',
             confirmButton: 'Fusionner les dépenses',
+            sourceExpenseDeleted: "L'une de ces dépenses a été supprimée, elles ne peuvent donc pas être fusionnées.",
         },
     },
     share: {
@@ -9651,6 +9659,8 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                     `Allez dans [plus de fonctionnalités](${moreFeaturesLink}) et activez ${featureName} pour déverrouiller cette fonctionnalité.`,
                 preventPayoutNonReimbursableReportsTitle: 'Empêcher de marquer les notes de frais non remboursables comme payées',
                 preventPayoutNonReimbursableReportsSubtitle: 'Ne pas autoriser les administrateurs à marquer les notes de frais non remboursables comme payées.',
+                preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle: (paymentsLink: string) =>
+                    `Pour utiliser cette fonctionnalité, activez les [paiements](${paymentsLink}). Tant que les paiements sont désactivés, vous ne pouvez pas marquer des notes de frais comme payées.`,
             },
             agentsPromoBanner: {
                 title: 'Vous ne voyez pas la règle dont vous avez besoin ? Ajoutez un agent',
@@ -12033,6 +12043,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             submit: 'Brouillons',
             approve: 'Nécessite une approbation',
             pay: 'Prêt à payer',
+            rejected: 'Rejeté',
+            held: 'En attente',
             accounting: 'Comptabilité',
             export: 'En attente d’exportation',
             unapprovedCash: 'Provisions de trésorerie',
@@ -12189,6 +12201,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `un problème est survenu lors de la synchronisation avec ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Veuillez corriger le problème dans les <a href="${workspaceAccountingLink}">paramètres de l’espace de travail</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Répété ${count} fois.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `${count} rapport n’a pas pu être exporté. Veuillez corriger le problème dans les <a href="${workspaceAccountingLink}">paramètres de l’espace de travail</a>.`,
+                    other: `${count} rapports n’ont pas pu être exportés. Veuillez corriger le problème dans les <a href="${workspaceAccountingLink}">paramètres de l’espace de travail</a>.`,
+                }),
+                reExportFailedReports: 'Réexporter les rapports en échec',
+                reExportQueued: 'Nouvelle tentative en attente',
+                reportsAlreadyExporting: 'L’exportation de ces rapports était déjà en cours.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `La connexion ${feedName} est interrompue. Pour rétablir l’importation des cartes, <a href='${workspaceCompanyCardRoute}'>connectez-vous à votre banque</a>.`,
                 companyCardConnectionBroken30Days: ({
@@ -12877,6 +12896,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `Le taux n’est valable qu’à partir du ${startDate}`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `Le taux n’est valable que jusqu’au ${endDate}`,
         cannotMergeDuplicates: 'Vous ne pouvez fusionner des dépenses que sur des notes de frais à l’état de brouillon ou en circulation. Retirez-la puis réessayez.',
+        cannotMergeCardDuplicates: 'Les dépenses par carte ne peuvent pas être fusionnées entre elles. Revenez en arrière et choisissez Tout garder.',
+        cannotRemoveCardDuplicate: 'Les dépenses par carte ne peuvent pas être supprimées. Revenez en arrière et conservez la dépense par carte.',
         overCategoryLimitPerNight: (formattedLimit: string) => `Tarif de nuit supérieur à la limite de catégorie de ${formattedLimit}/personne`,
         shortName: {
             allTagLevelsRequired: 'Tous les tags sont obligatoires',
@@ -13528,14 +13549,11 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Le kilométrage en pilote automatique',
-            body: 'Accédez directement à vos trajets fréquents et corrigez l’emplacement d’un arrêt sans tout recommencer.',
+        insights: {
+            heading: 'Informations : vos dépenses, expliquées.',
+            body: 'Voyez où va votre argent, ce qui ralentit votre clôture et les chiffres qui se cachent derrière, le tout en un clic.',
         },
-        admin: {
-            heading: 'Le kilométrage géré automatiquement',
-            body: 'Des taux kilométriques qui se mettent à jour d’eux-mêmes, et un contrôle total sur la façon dont les trajets sont enregistrés.',
-        },
+        tryItOut: 'Essayer',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Commencez <strong>ici&nbsp;!</strong></tooltip>',
@@ -13603,6 +13621,14 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         conciergeWillSend: 'Concierge vous enverra le fichier sous peu.',
         currentView: 'Vue actuelle',
         currentViewGroupsOnly: 'Vue actuelle (groupes uniquement)',
+        convertedCurrency: 'Devise convertie',
+        taxCurrency: 'Devise de la taxe',
+        totalPerAttendeeCurrency: 'Devise par participant',
+        reportCurrency: 'Devise de la note de frais',
+        reimbursableCurrency: 'Devise remboursable',
+        nonReimbursableCurrency: 'Devise non remboursable',
+        debitedCurrency: 'Devise débitée',
+        reimbursedCurrency: 'Devise remboursée',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',

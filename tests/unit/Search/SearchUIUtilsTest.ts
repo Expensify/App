@@ -10980,6 +10980,49 @@ describe('SearchUIUtils', () => {
             expect(menuItemKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPORT);
         });
 
+        it.each([adminAccountID, adminAccountID + 1])('shows Rejected and Held only for the current user %s after they become relevant', (currentAccountID) => {
+            // Given a user with no policies, so no policy-based signal affects these suggestions
+            const params = {
+                currentUserEmail: adminEmail,
+                currentUserAccountID: currentAccountID,
+                cardFeedsByPolicy: {},
+                defaultCardFeed: undefined,
+                policies: {},
+                savedSearches: {},
+                isOffline: false,
+                defaultExpensifyCard: undefined,
+                draftTransactionIDs: [],
+                isTrackIntentUser: false,
+                session: undefined,
+            };
+
+            // When the user has never had a relevant expense
+            const hiddenKeys = SearchUIUtils.createTypeMenuSections(params).flatMap((section) => section.menuItems.map((item) => item.key));
+
+            // Then both suggestions are hidden
+            expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.REJECTED);
+            expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.HELD);
+
+            // When current expenses or previously persisted flags make the suggestions relevant
+            const sections = SearchUIUtils.createTypeMenuSections({...params, shouldShowRejectedSuggestion: true, shouldShowHeldSuggestion: true});
+            const expenseReports = sections.find((section) => section.translationPath === 'search.tabs.expenseReports');
+            const rejected = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.REJECTED);
+            const held = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.HELD);
+
+            // Navigation labels have independent keys so filter-copy changes cannot rename these items
+            expect(rejected?.translationPath).toBe('search.tabs.rejected');
+            expect(held?.translationPath).toBe('search.tabs.held');
+
+            // Then both parsed queries restrict results to the current user, including after switching accounts
+            expect(rejected?.searchQuery).toContain('declinedUnresolved:yes');
+            expect(rejected?.searchQueryJSON?.flatFilters).toContainEqual({key: 'declinedUnresolved', filters: [{operator: 'eq', value: 'yes'}]});
+            expect(rejected?.searchQuery).toContain(`from:${currentAccountID}`);
+            expect(rejected?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
+            expect(held?.searchQuery).toContain('held:yes');
+            expect(held?.searchQuery).toContain(`from:${currentAccountID}`);
+            expect(held?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
+        });
+
         it('should keep Submit visible without CTA buttons for group workspaces that are not CTA-eligible', () => {
             const sections = SearchUIUtils.createTypeMenuSections({
                 currentUserEmail: adminEmail,
@@ -15703,6 +15746,28 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('Test getExportCurrencyColumn', () => {
+        it('returns the currency column of each amount column', () => {
+            // Given amount columns from expense, report, and group rows
+            // When getting the export currency column of each one
+            // Then each returns its currency column key and header
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT)).toEqual({key: 'currency', translationKey: 'common.currency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT)).toEqual({key: 'originalCurrency', translationKey: 'search.filters.purchaseCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT)).toEqual({key: 'convertedCurrency', translationKey: 'export.convertedCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL)).toEqual({key: 'reportCurrency', translationKey: 'export.reportCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL)).toEqual({key: 'groupCurrency', translationKey: 'common.groupCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED)).toEqual({key: 'groupDebitedCurrency', translationKey: 'export.debitedCurrency'});
+        });
+
+        it('returns undefined for columns that are not amounts', () => {
+            // Given columns that hold text or dates
+            // When asking for their currency column
+            // Then there is none, so the export adds no column after them
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT)).toBeUndefined();
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWN)).toBeUndefined();
+        });
+    });
+
     describe('createAndOpenSearchTransactionThread', () => {
         const threadReportID = 'thread-report-123';
         const threadReport = {reportID: threadReportID};
@@ -18301,6 +18366,17 @@ describe('SearchUIUtils', () => {
 
     describe('mapFiltersFormToLabelValueList', () => {
         const convertToDisplayStringWithoutCurrency = jest.fn((amount = 0) => `${amount}`);
+
+        it('keeps the unresolved rejection predicate out of the visible filters', () => {
+            // Given a hidden rejection predicate alongside a visible merchant filter
+            const form = {declinedUnresolved: CONST.SEARCH.BOOLEAN.YES, merchant: 'Coffee'};
+
+            // When the filter bar builds its chips
+            const chips = SearchUIUtils.mapFiltersFormToLabelValueList(form, new Set(), new Set(), translateLocal, undefined, localeCompare, convertToDisplayStringWithoutCurrency);
+
+            // Then only the editable public filter is shown
+            expect(chips.map((chip) => chip.key)).toEqual([CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT]);
+        });
 
         it.each([
             {form: {amountGreaterThan: '6000', amountGreaterThanOrEqualTo: '5000'}, expected: 'Greater than 60.00, Greater than or equal to 50.00'},
