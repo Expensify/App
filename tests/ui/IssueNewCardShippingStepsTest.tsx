@@ -453,6 +453,22 @@ describe('Issue card shipping steps', () => {
             expect(screen.getByText('zany@example.com')).toBeOnTheScreen();
         });
 
+        it('shows the member as the cardholder once the admin switches to a virtual card', async () => {
+            // Given an admin who entered a name and address, then changed the card type to virtual on the confirmation
+            await setFlow({
+                ...confirmationFlow,
+                data: {...confirmationFlow.data, cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL, shippingAddress: {...shippingAddress, phoneNumber: '+14155550123'}},
+            });
+
+            // When the confirmation opens
+            renderStep(ConfirmationStep);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the cardholder row shows the member, since a virtual card doesn't ship under the entered name
+            expect(screen.getByText('zany@example.com')).toBeOnTheScreen();
+            expect(screen.queryByText('Zany Smith')).toBeNull();
+        });
+
         it('keeps Issue card disabled and explains why until there is a phone number', async () => {
             // Given an admin who entered an address for a cardholder without a phone number, then went back without entering one
             await setFlow({...confirmationFlow, data: {...confirmationFlow.data, shippingAddress}});
