@@ -640,7 +640,6 @@ type GetReportOptionParams = {
     rules: OnyxCollection<Rule>;
     policyTags?: OnyxCollection<PolicyTagLists>;
     pendingDeleteMemberAccountIDs: string[] | undefined;
-    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -659,7 +658,6 @@ function getReportOption({
     rules,
     policyTags,
     pendingDeleteMemberAccountIDs,
-    accountIDToName,
 }: GetReportOptionParams): OptionData {
     const {translate, dateFnsLocale, convertToDisplayString, formatPhoneNumber} = localize;
     const report = getReportOrDraftReport({reportID: participant.reportID, reportDraft});
@@ -696,7 +694,6 @@ function getReportOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
-        accountIDToName,
         // Passing personalDetailsByLogin as undefined is intentional, the confirmation list rows compute the workspace chat subtitle themselves (see useWorkspaceChatSubtitle).
         personalDetailsByLogin: undefined,
     });
@@ -731,7 +728,6 @@ type GetReportDisplayOptionParams = {
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     pendingDeleteMemberAccountIDs: string[] | undefined;
-    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -754,7 +750,6 @@ function getReportDisplayOption({
     visibleReportActionsData = {},
     formatPhoneNumber,
     pendingDeleteMemberAccountIDs,
-    accountIDToName,
 }: GetReportDisplayOptionParams): OptionData {
     const visibleParticipantAccountIDs = getParticipantsAccountIDsForDisplay(report, undefined, true);
 
@@ -788,7 +783,6 @@ function getReportDisplayOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
-        accountIDToName,
         // Passing personalDetailsByLogin as undefined is intentional, the alternateText of a workspace chat is replaced with "Workspace" below.
         personalDetailsByLogin: undefined,
     });
@@ -835,7 +829,6 @@ function getPolicyExpenseReportOption(
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'],
     policyTags?: OnyxEntry<PolicyTagLists>,
     visibleReportActionsData: VisibleReportActionsDerivedValue = {},
-    accountIDToName?: Record<string, string>,
 ): SearchOptionData {
     const {translate, dateFnsLocale, convertToDisplayString, formatPhoneNumber} = localize;
     const visibleParticipantAccountIDs = Object.entries(expenseReport?.participants ?? {})
@@ -870,7 +863,6 @@ function getPolicyExpenseReportOption(
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
-        accountIDToName,
         // Passing personalDetailsByLogin as undefined is intentional, the alternateText is replaced with "Workspace" below and the picker rows compute their own (see useWorkspaceChatSubtitle).
         personalDetailsByLogin: undefined,
     });
@@ -1952,7 +1944,6 @@ function getUserToInviteOption({
     visibleReportActionsData = {},
     rules,
     formatPhoneNumber,
-    accountIDToName,
 }: GetUserToInviteConfig & {visibleReportActionsData?: VisibleReportActionsDerivedValue; dateFnsLocale: DateFnsLocale | undefined; rules: OnyxCollection<Rule>}): SearchOptionData | null {
     if (!searchValue) {
         return null;
@@ -2007,7 +1998,6 @@ function getUserToInviteOption({
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
-        accountIDToName,
         // Passing personalDetailsByLogin as undefined is intentional, the invite option has no report, so it has no subtitle.
         personalDetailsByLogin: undefined,
     });
@@ -2847,7 +2837,6 @@ function getValidOptions(
                 shouldAcceptName,
                 searchInputValue,
                 currentUserAccountID,
-                accountIDToName,
             },
             rules,
             formatPhoneNumber,
@@ -3140,7 +3129,6 @@ type SelectedOptionDetailsParams = {
     rules: OnyxCollection<Rule>;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
-    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -3184,7 +3172,6 @@ function getSelectedOptionWithDetails(participant: Participant | SearchOptionDat
         rules,
         personalDetails,
         reportAttributesDerived,
-        accountIDToName,
     } = params;
     const isReportPolicyExpenseChat = participant.isPolicyExpenseChat ?? false;
     if (isReportPolicyExpenseChat) {
@@ -3201,9 +3188,6 @@ function getSelectedOptionWithDetails(participant: Participant | SearchOptionDat
             currentUserAccountID,
             rules,
             reportAttributesDerived,
-            undefined,
-            undefined,
-            accountIDToName,
         );
     }
     return getParticipantsOption(participant, personalDetails, translate);
@@ -3233,7 +3217,6 @@ function formatSectionsFromSearchTerm(
     shouldGetOptionDetails = false,
     filteredWorkspaceChats: SearchOptionData[] = [],
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'],
-    accountIDToName?: Record<string, string>,
 ): SectionForSearchTerm {
     const options = getSelectedOptionsForSearchTerm(
         searchTerm,
@@ -3254,7 +3237,6 @@ function formatSectionsFromSearchTerm(
         rules,
         personalDetails,
         reportAttributesDerived,
-        accountIDToName,
     };
     return {
         section: {

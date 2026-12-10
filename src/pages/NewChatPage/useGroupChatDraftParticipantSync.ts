@@ -1,6 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useIsFocusedRef from '@hooks/useIsFocusedRef';
 import useLocalize from '@hooks/useLocalize';
@@ -41,7 +40,6 @@ function useGroupChatDraftParticipantSync(
 
     const {dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const accountIDToName = useAccountIDToNameMap();
     const draftParticipantsSelector = (draft: NewGroupChatDraft | undefined) => {
         const isSubscriptionActive = shouldRestoreSelectedOptionsRef.current || !isScreenFocusedRef.current;
         return isSubscriptionActive ? draft?.participants : undefined;
@@ -77,7 +75,6 @@ function useGroupChatDraftParticipantSync(
                       currentUserAccountID,
                       rules,
                       formatPhoneNumber,
-                      accountIDToName,
                   });
             if (option) {
                 result.push({...option, isSelected: true});

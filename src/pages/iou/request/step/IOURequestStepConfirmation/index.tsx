@@ -7,7 +7,6 @@ import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
 import ScreenWrapper from '@components/ScreenWrapper';
 
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFetchRoute from '@hooks/useFetchRoute';
@@ -107,7 +106,7 @@ import SplitConfirmation from './variants/SplitConfirmation';
 
 type ConfirmationParticipantsParams = Pick<
     Parameters<typeof getReportOption>[0],
-    'policy' | 'personalDetails' | 'conciergeReportID' | 'reportAttributesDerived' | 'currentUserAccountID' | 'localize' | 'rules' | 'accountIDToName'
+    'policy' | 'personalDetails' | 'conciergeReportID' | 'reportAttributesDerived' | 'currentUserAccountID' | 'localize' | 'rules'
 > & {
     participants: Participant[] | undefined;
     iouType: IOUType;
@@ -155,7 +154,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const personalDetails = usePersonalDetails();
-    const accountIDToName = useAccountIDToNameMap();
 
     const {
         transactions,
@@ -323,7 +321,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         currentUserAccountID: currentUserPersonalDetails.accountID,
         localize: {translate, dateFnsLocale, convertToDisplayString, formatPhoneNumber},
         rules,
-        accountIDToName,
     });
 
     const {defaultParticipants, openParticipantPicker} = useParticipantPickerState({

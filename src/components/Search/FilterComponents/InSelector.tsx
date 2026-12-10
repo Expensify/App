@@ -215,7 +215,6 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
             selectedOptions,
             excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
             currentUserAccountID,
-            accountIDToName,
         },
         translate,
         formatPhoneNumber,

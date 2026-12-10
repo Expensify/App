@@ -328,7 +328,6 @@ type GetMoneyRequestParticipantOptionsParams = {
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     dateFnsLocale: DateFnsLocale | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
-    accountIDToName?: Record<string, string>;
 };
 
 function getMoneyRequestParticipantOptions({
@@ -345,7 +344,6 @@ function getMoneyRequestParticipantOptions({
     convertToDisplayString,
     dateFnsLocale,
     formatPhoneNumber,
-    accountIDToName,
 }: GetMoneyRequestParticipantOptionsParams): Array<Participant | OptionData> {
     const selectedParticipants = getMoneyRequestParticipantsFromReport(report, currentUserAccountID);
     return selectedParticipants.map((participant) => {
@@ -370,7 +368,6 @@ function getMoneyRequestParticipantOptions({
                   rules,
                   // Passing pendingDeleteMemberAccountIDs as undefined is intentional, getMoneyRequestParticipantsFromReport only report-backs policy expense chats, self DMs and invoice rooms.
                   pendingDeleteMemberAccountIDs: undefined,
-                  accountIDToName,
               });
     });
 }

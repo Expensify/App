@@ -5,7 +5,6 @@ import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperS
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import useContactPermissionModal from '@hooks/useContactPermissionModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -188,7 +187,6 @@ function ParticipantSearchResults({
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const accountIDToName = useAccountIDToNameMap();
     const getReportByID = useSelectedExpenseReports(participants);
     const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`];
     const {isRestrictedToPreferredPolicy, preferredPolicyID} = usePreferredPolicy();
@@ -327,7 +325,6 @@ function ParticipantSearchResults({
             rules,
             personalDetails,
             reportAttributesDerived,
-            accountIDToName,
         });
         sections.push({...formatResults.section, sectionIndex: 0});
 
@@ -402,9 +399,6 @@ function ParticipantSearchResults({
                               currentUserAccountID,
                               rules,
                               reportAttributesDerived,
-                              undefined,
-                              undefined,
-                              accountIDToName,
                           )
                         : getParticipantsOption(participant, personalDetails, translate);
                 }),

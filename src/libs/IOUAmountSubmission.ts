@@ -126,7 +126,6 @@ type SubmitAmountArgs = {
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     conciergeChat: OnyxEntry<OnyxTypes.Report>;
     isVendorMatchingBetaEnabled: boolean | undefined;
-    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -275,7 +274,6 @@ function buildReportParticipants(args: SubmitAmountArgs) {
         convertToDisplayString,
         formatPhoneNumber,
         rules,
-        accountIDToName,
     } = args;
     const selectedParticipants = getMoneyRequestParticipantsFromReport(report, currentUserPersonalDetails.accountID);
     const reportAttributesReports = reportAttributesDerivedValue?.reports;
@@ -304,7 +302,6 @@ function buildReportParticipants(args: SubmitAmountArgs) {
                   rules,
                   // Passing pendingDeleteMemberAccountIDs as undefined is intentional, getMoneyRequestParticipantsFromReport only report-backs policy expense chats, self DMs and invoice rooms.
                   pendingDeleteMemberAccountIDs: undefined,
-                  accountIDToName,
               });
     });
 }

@@ -111,9 +111,6 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                   rules,
                   reportAttributesDerived,
-                  undefined,
-                  undefined,
-                  accountIDToName,
               ),
           ]
         : participantAccountIDs.map((accountID) =>

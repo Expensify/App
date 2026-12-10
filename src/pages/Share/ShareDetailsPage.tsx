@@ -8,7 +8,6 @@ import BareUserListItem from '@components/SelectionList/ListItem/BareUserListIte
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import useAncestors from '@hooks/useAncestors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -64,7 +63,6 @@ function ShareDetailsPage({route}: ShareDetailsPageProps) {
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const styles = useThemeStyles();
     const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
-    const accountIDToName = useAccountIDToNameMap();
     const {convertToDisplayString} = useCurrencyListActions();
     const [unknownUserDetails] = useOnyx(ONYXKEYS.SHARE_UNKNOWN_USER_DETAILS);
     const [currentAttachment] = useOnyx(ONYXKEYS.SHARE_TEMP_FILE);
@@ -110,7 +108,6 @@ function ShareDetailsPage({route}: ShareDetailsPageProps) {
         rules,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
-        accountIDToName,
     });
 
     const shouldShowAttachment = !isTextShared;

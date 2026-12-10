@@ -333,7 +333,6 @@ type GetUserToInviteConfig = {
     currentUserAccountID: number;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
-    accountIDToName?: Record<string, string>;
 } & Pick<GetOptionsConfig, 'selectedOptions' | 'showChatPreviewLine'>;
 
 type MemberForList = {
@@ -380,7 +379,6 @@ type FilterUserToInviteConfig = Pick<GetUserToInviteConfig, 'selectedOptions' | 
     canInviteUser?: boolean;
     excludeLogins?: Record<string, boolean>;
     currentUserAccountID: number;
-    accountIDToName?: Record<string, string>;
 };
 
 type OrderOptionsConfig =

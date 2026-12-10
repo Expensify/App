@@ -2,7 +2,6 @@ import {useFullScreenLoaderActions} from '@components/FullScreenLoaderContext';
 import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalDetails';
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
 
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useFilesValidation from '@hooks/useFilesValidation';
@@ -107,7 +106,6 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     const [transactions] = useOptimisticDraftTransactions(transaction);
     const {isMultiScanEnabled} = useMultiScanState();
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
-    const accountIDToName = useAccountIDToNameMap();
     const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
     const {disableMultiScan} = useMultiScanActions();
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
@@ -132,7 +130,6 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         convertToDisplayString,
         dateFnsLocale,
         formatPhoneNumber,
-        accountIDToName,
     });
     const participantsPolicyTags = useParticipantsPolicyTags(participants);
 

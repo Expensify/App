@@ -1,4 +1,3 @@
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDuplicateTransactionsAndViolations from '@hooks/useDuplicateTransactionsAndViolations';
@@ -54,7 +53,6 @@ type AmountSubmitData = Pick<
     | 'conciergeReportID'
     | 'conciergeChat'
     | 'rules'
-    | 'accountIDToName'
 >;
 
 type AmountSubmitDataSyncProps = {
@@ -107,7 +105,6 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const accountIDToName = useAccountIDToNameMap();
 
     const duplicateTransactionIDs = isEditing && transactionID ? [transactionID] : [];
     const {duplicateTransactions, duplicateTransactionViolations} = useDuplicateTransactionsAndViolations(duplicateTransactionIDs);
@@ -145,7 +142,6 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
             conciergeReportID,
             conciergeChat,
             rules,
-            accountIDToName,
         };
     }, [
         submitDataRef,
@@ -177,7 +173,6 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
         conciergeReportID,
         conciergeChat,
         rules,
-        accountIDToName,
     ]);
 
     return null;
