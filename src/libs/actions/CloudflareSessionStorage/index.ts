@@ -18,7 +18,6 @@ function isCloudflareSession(value: unknown): value is CloudflareSession {
     return isRecord(value) && typeof value.accessToken === 'string' && typeof value.refreshToken === 'string' && typeof value.expiresAt === 'number';
 }
 
-/** Absent, unreadable and malformed values all count as no session */
 const readCloudflareSession: ReadCloudflareSession = () => {
     let parsed: unknown;
     try {

@@ -12,6 +12,9 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 const mockLogAlert = jest.fn();
 jest.mock('@libs/Log', () => ({__esModule: true, default: {alert: mockLogAlert}}));
 
+// The native module only loads the session from Onyx when QA auth is configured, and it never is on native yet
+jest.mock('@libs/CloudflareAccess/Config', () => ({__esModule: true, isQAAuthConfigured: () => true}));
+
 const {readCloudflareSession, removeCloudflareSession, saveCloudflareSession} = jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts');
 const nativeStorage = jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.native.ts');
 
@@ -30,6 +33,11 @@ describe('CloudflareSessionStorage on web', () => {
         Object.defineProperty(window, 'localStorage', {value: storage, writable: true, configurable: true});
     }
 
+    /** Writes straight to storage, so the read is checked without relying on the save */
+    function seedSession(session: CloudflareSession) {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    }
+
     beforeEach(() => {
         mockLogAlert.mockClear();
         window.localStorage.clear();
@@ -40,26 +48,33 @@ describe('CloudflareSessionStorage on web', () => {
         window.localStorage.clear();
     });
 
-    it('reads back the session it saved, without alerting', () => {
-        // Given a saved session
+    it('saves the session under its key, without alerting', () => {
+        // Given empty storage
+        // When a session is saved
         saveCloudflareSession(SESSION);
 
-        // When it is read back
-        const session = readCloudflareSession();
-
-        // Then it is the same session, and a successful save writes no alert
-        expect(session).toEqual(SESSION);
+        // Then storage holds it as JSON, and a successful save writes no alert
+        expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null')).toEqual(SESSION);
         expect(mockLogAlert).not.toHaveBeenCalled();
+    });
+
+    it('reads a stored session', () => {
+        // Given a session in storage
+        seedSession(SESSION);
+
+        // When it is read
+        // Then it is the stored session
+        expect(readCloudflareSession()).toEqual(SESSION);
     });
 
     it('reads a session another tab saved after this one last read', () => {
         // Given this tab read the session once
-        saveCloudflareSession(SESSION);
+        seedSession(SESSION);
         readCloudflareSession();
 
         // When another tab writes a renewed session straight to storage
         const renewed = {...SESSION, accessToken: 'oauth:access-2', refreshToken: 'oauth:refresh-2'};
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(renewed));
+        seedSession(renewed);
 
         // Then the next read returns the renewed session, since tabs must never decide with a stale copy
         expect(readCloudflareSession()).toEqual(renewed);
@@ -139,8 +154,8 @@ describe('CloudflareSessionStorage on web', () => {
     });
 
     it('removes the session', () => {
-        // Given a saved session
-        saveCloudflareSession(SESSION);
+        // Given a session in storage
+        seedSession(SESSION);
 
         // When it is removed
         removeCloudflareSession();
@@ -175,6 +190,16 @@ describe('CloudflareSessionStorage on native', () => {
         await expect(getOnyxValue(ONYXKEYS.CLOUDFLARE_SESSION)).resolves.toEqual(SESSION);
     });
 
+    it('reads a session Onyx loads at startup', async () => {
+        // Given a session already in Onyx, e.g. from before an app restart
+        await Onyx.set(ONYXKEYS.CLOUDFLARE_SESSION, SESSION);
+        await waitForBatchedUpdates();
+
+        // When it is read
+        // Then it is the stored session
+        expect(nativeStorage.readCloudflareSession()).toEqual(SESSION);
+    });
+
     it('alerts without the tokens when Onyx fails to save the session', async () => {
         // Given an Onyx write that fails
         const setSpy = jest.spyOn(Onyx, 'set').mockRejectedValueOnce(new Error('Storage is full'));
@@ -190,8 +215,8 @@ describe('CloudflareSessionStorage on native', () => {
     });
 
     it('removes the session', async () => {
-        // Given a saved session
-        nativeStorage.saveCloudflareSession(SESSION);
+        // Given a session in Onyx
+        await Onyx.set(ONYXKEYS.CLOUDFLARE_SESSION, SESSION);
         await waitForBatchedUpdates();
 
         // When it is removed
