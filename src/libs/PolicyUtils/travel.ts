@@ -10,9 +10,9 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {getAdminsPrivateEmailDomains} from './domains';
-import {isPolicyAdmin} from './permissions';
+import {getPolicyRole, isPolicyAdmin} from './permissions';
 import {getActivePolicies} from './policy';
-import {isPaidGroupPolicy} from './policyType';
+import {isControlPolicy, isPaidGroupPolicy} from './policyType';
 
 type TravelStep = ValueOf<typeof CONST.TRAVEL.STEPS>;
 
@@ -45,16 +45,25 @@ function canMemberUseTravel(policy: OnyxEntry<Policy>, login: string | undefined
 }
 
 /**
- * Whether the current user can change a member's travel access. Only full workspace admins can call the command, and a
- * member still being added has an optimistic accountID the server doesn't know yet.
+ * Whether the current user can change a member's travel access. Workspace admins can change anyone's, and travel admins
+ * can change everyone's except the workspace owner's and workspace admins', matching Auth. A member still being added has
+ * an optimistic accountID the server doesn't know yet.
  */
 function canChangeMemberTravelAccess(policy: OnyxEntry<Policy>, employee: PolicyEmployee | undefined, isTravelMemberAccessBetaEnabled: boolean): boolean {
+    if (!isTravelMemberAccessBetaEnabled || !isWorkspaceProvisionedForTravel(policy?.travelSettings) || !employee || employee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
+        return false;
+    }
+    if (isPolicyAdmin(policy)) {
+        return true;
+    }
+
+    // The owner is recognized by the entry's email, since callers pass the employee rather than their login
     return (
-        isTravelMemberAccessBetaEnabled &&
-        isPolicyAdmin(policy) &&
-        isWorkspaceProvisionedForTravel(policy?.travelSettings) &&
-        !!employee &&
-        employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD
+        getPolicyRole(policy) === CONST.POLICY.ROLE.TRAVEL_ADMIN &&
+        isControlPolicy(policy) &&
+        !!employee.email &&
+        employee.email !== policy?.owner &&
+        employee.role !== CONST.POLICY.ROLE.ADMIN
     );
 }
 

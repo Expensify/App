@@ -67,7 +67,7 @@ function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravel
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MEMBERS}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.TRAVEL}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={!canChangeTravelSetting}
         >
