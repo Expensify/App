@@ -11,12 +11,13 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {EXPENSE_DRAFT_FIELD} from '@libs/actions/ExpenseTableEdit';
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
-import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
+import isValidMoneyRequestDescription, {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
 import showInlineEditError from '@libs/showInlineEditError';
 import StringUtils from '@libs/StringUtils';
-import {EXPENSE_DRAFT_FIELD, getDescriptionDraftOnBlur, getMerchantDraftOnBlur} from '@libs/TableEditExpenseDrafts';
+import {getInlineMerchantErrorMessage} from '@libs/ValidationUtils';
 
 import variables from '@styles/variables';
 
@@ -35,9 +36,21 @@ type MerchantOrDescriptionCellProps = {
 
     /** Set while the table is in edit mode, so the cell drafts its edit under this expense instead of saving it */
     draftTransactionID?: string;
+
+    /** Whether the merchant can't be cleared, as on a report. Unreported expenses can have no merchant. */
+    isMerchantRequired?: boolean;
 } & EditableProps<string>;
 
-function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave, draftTransactionID}: MerchantOrDescriptionCellProps) {
+function MerchantOrDescriptionCell({
+    merchantOrDescription,
+    shouldShowTooltip,
+    shouldUseNarrowLayout,
+    isDescription,
+    canEdit,
+    onSave,
+    draftTransactionID,
+    isMerchantRequired = true,
+}: MerchantOrDescriptionCellProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
@@ -74,9 +87,13 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         undefined,
         draft,
         (draftValue, originalValue) => {
-            const {value, error} = isDescription ? getDescriptionDraftOnBlur(translate, draftValue, originalValue) : getMerchantDraftOnBlur(translate, draftValue, originalValue);
+            const value = getNormalizedValue(draftValue);
+            if (!isDescription && !value && isMerchantRequired) {
+                return originalValue;
+            }
+            const error = isDescription ? getInlineDescriptionErrorMessage(translate, value) : getInlineMerchantErrorMessage(translate, value, isMerchantRequired);
             showInlineEditError(error);
-            return value;
+            return error ? originalValue : value;
         },
     );
     const [isEditorFocused, setIsEditorFocused] = useState(false);

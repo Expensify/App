@@ -110,8 +110,12 @@ function useSaveExpenseTableEdit() {
         try {
             await waitForExpenseTableEditDrafts();
             const tableEdit = await Onyx.get(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT);
-            // A cell changed back to its original leaves an empty row behind.
-            const changesByTransactionID = Object.fromEntries(Object.entries(tableEdit?.drafts ?? {}).filter(([, changes]) => Object.keys(changes).length > 0));
+            // A cell changed back to its original leaves an empty row behind. A cleared merchant is saved as "(none)", like inline editing does.
+            const changesByTransactionID = Object.fromEntries(
+                Object.entries(tableEdit?.drafts ?? {})
+                    .filter(([, changes]) => Object.keys(changes).length > 0)
+                    .map(([transactionID, changes]) => [transactionID, changes.merchant === '' ? {...changes, merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT} : changes]),
+            );
             const expenseCount = Object.keys(changesByTransactionID).length;
             if (expenseCount > 0) {
                 await commit(changesByTransactionID);

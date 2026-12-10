@@ -79,6 +79,18 @@ describe('useSaveExpenseTableEdit', () => {
         expect(getSentChanges()).toEqual({expense1: {merchant: 'Bakery'}});
     });
 
+    it('saves a cleared merchant as "(none)"', async () => {
+        // Given an unreported expense whose optional merchant the user cleared
+        await startWithDrafts({expense1: {merchant: ''}});
+        const {result} = renderSave();
+
+        // When the user saves
+        await act(() => result.current());
+
+        // Then the merchant goes out as the placeholder inline editing uses, because the bulk update skips an empty merchant
+        expect(getSentChanges()).toEqual({expense1: {merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT}});
+    });
+
     it('leaves edit mode without writing when nothing changed', async () => {
         // Given an edit session with no drafts
         await startWithDrafts(undefined);

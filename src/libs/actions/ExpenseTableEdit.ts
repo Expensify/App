@@ -3,6 +3,12 @@ import type {ExpenseTableEditDraft} from '@src/types/onyx/ExpenseTableEdit';
 
 import Onyx from 'react-native-onyx';
 
+/** Draft field names of the expense table cells. Each is the TransactionChanges key Save sends it as. */
+const EXPENSE_DRAFT_FIELD = {
+    MERCHANT: 'merchant',
+    COMMENT: 'comment',
+} as const satisfies Record<string, keyof ExpenseTableEditDraft>;
+
 /** Drops drafts a previous session left behind, e.g. from an editor that blurred after Discard */
 function startExpenseTableEdit() {
     Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT, {isActive: true});
@@ -26,4 +32,4 @@ function waitForExpenseTableEditDrafts(): Promise<void> {
     return Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT, {});
 }
 
-export {exitExpenseTableEdit, setExpenseTableEditDraft, startExpenseTableEdit, waitForExpenseTableEditDrafts};
+export {EXPENSE_DRAFT_FIELD, exitExpenseTableEdit, setExpenseTableEditDraft, startExpenseTableEdit, waitForExpenseTableEditDrafts};

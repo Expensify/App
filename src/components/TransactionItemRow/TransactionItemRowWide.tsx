@@ -27,6 +27,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getBase62ReportID from '@libs/getBase62ReportID';
+import {isMerchantRequired} from '@libs/MoneyRequestUtils';
 import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReimbursableTotal, isCurrentUserSubmitter, isExpenseOrBillReport} from '@libs/ReportUtils';
@@ -471,6 +472,7 @@ function TransactionItemRowWide({
                             canEdit={canEditMerchant}
                             onSave={onEditMerchant}
                             draftTransactionID={draftTransactionID}
+                            isMerchantRequired={isMerchantRequired(report ?? transactionItem.report, transactionItem)}
                         />
                     </View>
                 );
