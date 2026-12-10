@@ -1992,12 +1992,14 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
         }
 
         // When the work email is a domain-controlled login for an existing account, surface a specific subtitle in the blocking screen instead of the generic one.
+        let blockedTranslationKey: TranslationPaths = 'onboarding.mergeBlockScreen.subtitle';
         if (response?.message === CONST.WORK_DOMAIN_CONTROLLED_ERROR || response?.title === CONST.WORK_DOMAIN_CONTROLLED_ERROR) {
-            Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+            blockedTranslationKey = 'onboarding.mergeBlockScreen.domainControlledSubtitle';
         }
         if (response?.message === CONST.WORK_EMAIL_VALIDATED_PUBLIC_DOMAIN_ERROR) {
-            Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+            blockedTranslationKey = 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
         }
+        Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, blockedTranslationKey);
         Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
     });
 }
@@ -2079,7 +2081,7 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             if (response?.message === CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR || response?.title === CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR) {
                 Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'contacts.genericFailureMessages.validateSecondaryLogin');
             } else {
-                Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
+                Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
                 Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
             }
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
@@ -2094,7 +2096,7 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             'isMergingAccountBlocked' in onboardingUpdate.value &&
             onboardingUpdate.value.isMergingAccountBlocked === true
         ) {
-            Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
+            Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
         }
         const shouldRedirectToClassicAfterMerge =

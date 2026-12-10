@@ -14958,8 +14958,20 @@ function prepareOnboardingOnyxData({
         });
     }
 
-    const successData: Array<TupleToUnion<typeof tasksForSuccessData> | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING> | PersonalDetailsOnyxUpdate> =
-        shouldDeferOptimisticTasks ? [] : [...tasksForSuccessData];
+    const successData: Array<
+        | TupleToUnion<typeof tasksForSuccessData>
+        | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY>
+        | PersonalDetailsOnyxUpdate
+    > = shouldDeferOptimisticTasks ? [] : [...tasksForSuccessData];
+
+    // Keep blocked guidance through navigation and failed/offline completion attempts, until onboarding actually succeeds.
+    if (!wasInvited && !isIncremental) {
+        successData.push({
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY,
+            value: null,
+        });
+    }
 
     if (message && !shouldDeferOptimisticTasks) {
         successData.push({

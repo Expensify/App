@@ -873,7 +873,7 @@ describe('OnboardingWorkEmail Page', () => {
     it('should preserve merge guidance while onboarding loads and then resolves as blocked', async () => {
         // Given a persisted explanation while the onboarding subscription is still loading
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
-        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
         await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
         const useActualOnyx = useOnyxModule.default;
         let isOnboardingLoading = true;
@@ -885,7 +885,7 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When effects run before the blocked onboarding state is available
-        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
         isOnboardingLoading = false;
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true, shouldValidate: false, isMergeAccountStepCompleted: true});
@@ -901,7 +901,53 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should clear stale merge guidance once onboarding loads without a merge block', async () => {
+    it.each(['onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', 'onboarding.mergeBlockScreen.domainControlledSubtitle'] as const)(
+        'should retain %s after Got it, transient errors, and remount with delayed hydration',
+        async (guidanceKey) => {
+            // Given a specific persisted blocking explanation during ordinary onboarding
+            await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, isMergingAccountBlocked: true});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, guidanceKey);
+            const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
+            await waitForBatchedUpdatesWithAct();
+
+            // When Got it navigates away and a subsequent screen replaces its transient error
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.buttonConfirm')));
+            await waitForBatchedUpdatesWithAct();
+            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PURPOSE.getRoute());
+            expect(screen.getByText(TestHelper.translateLocal(guidanceKey, workEmail))).toBeOnTheScreen();
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.purpose.errorBackButton');
+            });
+
+            // Then the departing view never falls back and its guidance survives a remount like browser Back/refresh
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(guidanceKey);
+            expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
+            unmount();
+            const useActualOnyx = useOnyxModule.default;
+            let isGuidanceLoading = true;
+            const useOnyxSpy = jest.spyOn(useOnyxModule, 'default').mockImplementation((key, options) => {
+                const result = useActualOnyx(key, options);
+                return key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY && isGuidanceLoading ? [undefined, {status: 'loading'}] : result;
+            });
+            const {unmount: unmountReopened} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
+            isGuidanceLoading = false;
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+            });
+            await waitFor(() => {
+                expect(screen.getByText(TestHelper.translateLocal(guidanceKey, workEmail))).toBeOnTheScreen();
+            });
+            unmountReopened();
+            useOnyxSpy.mockRestore();
+            await waitForBatchedUpdatesWithAct();
+        },
+    );
+
+    it('should clear stale transient errors once onboarding loads without a merge block', async () => {
         // Given stale guidance and a loading onboarding subscription
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
         await Onyx.set(ONYXKEYS.NVP_ONBOARDING, null);
@@ -1424,6 +1470,13 @@ describe('OnboardingWorkEmailValidation Page', () => {
         });
         expect(navigate).not.toHaveBeenCalled();
 
+        // When Got it clears transient feedback, the departing screen still retains its specific explanation
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.buttonConfirm')));
+        await waitForBatchedUpdatesWithAct();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
+
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -1674,7 +1727,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await TestHelper.signInWithTestUser();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.workAccountClosedSubtitle');
+            await Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.workAccountClosedSubtitle');
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
                 isMergingAccountBlocked: true,
             });
@@ -1926,7 +1979,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should display specific error message when ONBOARDING_ERROR_MESSAGE is set', async () => {
+    it('should display specific blocked guidance independently of transient form errors', async () => {
         await TestHelper.signInWithTestUser();
 
         const specificErrorMessage = 'onboarding.errorSelection';
@@ -1940,7 +1993,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
             await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {
                 onboardingWorkEmail: 'test@company.com',
             });
-            await Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, specificErrorMessage);
+            await Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, specificErrorMessage);
         });
 
         const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, undefined);

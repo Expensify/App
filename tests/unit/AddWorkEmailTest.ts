@@ -57,7 +57,7 @@ describe('AddWorkEmail', () => {
             await mockAddWorkEmailResponse(forbiddenResponse);
 
             // Then the blocked screen explains how to merge and stops loading
-            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
             expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
             expect((await getOnyxValue(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM))?.isLoading).toBe(false);
         });
@@ -65,12 +65,14 @@ describe('AddWorkEmail', () => {
         it('keeps the generic fallback for an unknown error', async () => {
             // Given a previous specific error that must not survive a retry
             await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.workEmail2FAError');
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
 
             // When the server rejects the addition for an unknown reason
             await mockAddWorkEmailResponse({jsonCode: CONST.JSON_CODE.EXP_ERROR, message: 'Unknown error'});
 
             // Then the blocked screen uses the generic fallback rather than merge instructions
             expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBeFalsy();
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.subtitle');
             expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
         });
 
@@ -96,6 +98,7 @@ describe('AddWorkEmail', () => {
 
             // Then the form shows a specific security error instead of the generic blocked screen
             expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe(expectedKey);
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBeFalsy();
             expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBeFalsy();
             expect((await getOnyxValue(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM))?.isLoading).toBe(false);
         });
@@ -158,7 +161,9 @@ describe('AddWorkEmail', () => {
             await waitForBatchedUpdates();
 
             // Then security errors stay specific and an invalid code does not block the merge
-            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe(expectedKey);
+            const isInvalidCode = message === CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR;
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(isInvalidCode ? undefined : expectedKey);
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe(isInvalidCode ? expectedKey : undefined);
             expect(!!(await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(message !== CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR);
             expect(result).toEqual({didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined});
         } finally {
