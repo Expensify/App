@@ -49,6 +49,85 @@ function getOptimisticReportNamesFromWriteSpy(writeSpy: jest.SpiedFunction<typeo
 
 describe('actions/IOU/BulkEdit', () => {
     describe('updateMultipleMoneyRequests', () => {
+        const attendee = {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'};
+
+        it.each([
+            {
+                name: 'sends zero when confirming a failed-scan placeholder',
+                transactionOverrides: {
+                    amount: 0,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {source: 'failed.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                    isAmountSet: false,
+                },
+                changes: {amount: 0},
+                expectedUpdates: {amount: 0},
+            },
+            {
+                name: 'sends only the merchant when the attendees have equal contents',
+                transactionOverrides: {comment: {attendees: [attendee]}},
+                changes: {merchant: 'New merchant', attendees: [{...attendee}]},
+                expectedUpdates: {merchant: 'New merchant'},
+            },
+            {
+                name: 'recalculates tax when the tax code changes and the amount stays the same',
+                transactionOverrides: {taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0},
+                changes: {taxCode: 'id_TAX_RATE_1', amount: 1000},
+                // Extracting 5% inclusive tax from $10.00 gives $0.48 after rounding.
+                expectedUpdates: {taxCode: 'id_TAX_RATE_1', taxValue: '5%', taxAmount: 48},
+            },
+        ])('$name', ({transactionOverrides, changes, expectedUpdates}) => {
+            // Given an editable expense whose current values determine which proposed edits need to be sent
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+                taxRates: CONST.DEFAULT_TAX,
+            };
+            const report: Report = {...createRandomReport(2, undefined), type: CONST.REPORT.TYPE.EXPENSE, policyID: policy.id};
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                reportID: report.reportID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                modifiedMerchant: '',
+                merchant: 'Original merchant',
+                ...transactionOverrides,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When a bulk edit includes a value that could be mistaken for an ordinary no-op or a changed field
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transaction.transactionID],
+                changes,
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then unchanged fields cannot trigger extra writes, while failed-scan confirmations and recalculated tax still reach the server
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            expect(writeSpy.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.UPDATE_MONEY_REQUEST);
+            expect(getBulkEditUpdates(writeSpy)).toEqual(expectedUpdates);
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
         it('applies expense report sign to amount updates', () => {
             // Given a caller translator that must reach the optimistic transaction helper
             const translate = jest.fn(() => 'Bulk translation');
@@ -91,6 +170,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             const buildOptimisticSpy = jest.spyOn(require('@libs/ReportUtils'), 'buildOptimisticModifiedExpenseReportAction');
 
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to inspect the request without sending it.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({

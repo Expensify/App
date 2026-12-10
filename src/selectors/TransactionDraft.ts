@@ -16,21 +16,15 @@ function isExpenseFlowDraft(key: string, draft: OnyxEntry<Transaction>): draft i
     return !!draft?.transactionID && draft.transactionID === getDraftTransactionIDFromKey(key) && draft.transactionID !== CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID;
 }
 
-// IDs come from the Onyx keys so that cleanup also removes leftovers that have no transactionID.
 const validTransactionDraftsSelector = (drafts: OnyxCollection<Transaction>): Record<string, Transaction> =>
     Object.entries(drafts ?? {}).reduce<Record<string, Transaction>>((acc, [key, draft]) => {
         if (draft) {
+            // A draft that was only ever merged into has no transactionID, so the ID comes from its key, or starting a new flow would never clear it.
             acc[getDraftTransactionIDFromKey(key)] = draft;
         }
         return acc;
     }, {});
 
-const validTransactionDraftIDsSelector = (drafts: OnyxCollection<Transaction>): string[] =>
-    Object.entries(drafts ?? {}).reduce<string[]>((acc, [key, draft]) => {
-        if (draft) {
-            acc.push(getDraftTransactionIDFromKey(key));
-        }
-        return acc;
-    }, []);
+const validTransactionDraftIDsSelector = (drafts: OnyxCollection<Transaction>): string[] => Object.keys(validTransactionDraftsSelector(drafts));
 
 export {validTransactionDraftsSelector, validTransactionDraftIDsSelector, isExpenseFlowDraft};

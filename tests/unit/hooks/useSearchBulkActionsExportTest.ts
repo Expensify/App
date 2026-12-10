@@ -1,9 +1,10 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {getTemplateGroupExportQuery} from '@components/Search/selectionBuilders';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
-import useSearchBulkActions, {getTemplateGroupExportQuery} from '@hooks/useSearchBulkActions';
+import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
 import {markAsManuallyExported} from '@libs/actions/Report';
 import {
@@ -777,7 +778,11 @@ describe('useSearchBulkActions - export options', () => {
         markAsExportedIESOption?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.QBO, expect.objectContaining({id: POLICY_ID_2}));
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.QBO,
+                expect.objectContaining({id: POLICY_ID_2}),
+            );
         });
     });
 
@@ -810,7 +815,11 @@ describe('useSearchBulkActions - export options', () => {
 
         // Then the report is marked as exported to Digits
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.DIGITS, expect.objectContaining({id: POLICY_ID_2}));
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+                expect.objectContaining({id: POLICY_ID_2}),
+            );
         });
     });
 
@@ -949,10 +958,52 @@ describe('useSearchBulkActions - export options', () => {
 
         // No blocking modal, and both reports (from different companies) are marked together in one call.
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID, REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID}), expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
         });
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(exportToIntegrationOnSearch).not.toHaveBeenCalled();
+    });
+
+    it('passes each report\'s live export state to "Mark as exported", so a failed request rolls back to it', async () => {
+        // Given two approved NetSuite reports: one never exported in live Onyx while its stale snapshot says it was,
+        // and one that exists only in the search snapshot
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+            id: POLICY_ID,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {accountID: 'company-A'}},
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...makeSnapshotReport(), isExportedToIntegration: false});
+        mockCurrentSearchResults = makeSearchResults([{...makeSnapshotReport(), isExportedToIntegration: true}, makeSnapshotReport(REPORT_ID_2)]);
+        mockSelectedReports = [makeSelectedReport(), makeSelectedReport({reportID: REPORT_ID_2})];
+        mockSelectedTransactions = {
+            tx1: makeSelectedTransaction(),
+            tx2: makeSelectedTransaction({reportID: REPORT_ID_2}),
+        };
+
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getExportSubMenuItems(result.current.headerButtonsOptions)?.some((item) => item.text === 'workspace.common.markAsExported')).toBe(true);
+        });
+
+        // When the user picks "Mark as exported"
+        getExportSubMenuItems(result.current.headerButtonsOptions)
+            ?.find((item) => item.text === 'workspace.common.markAsExported')
+            ?.onSelected?.();
+
+        // Then each report carries its live export state, never the snapshot's, so a failed request restores what is really stored
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [
+                    {reportID: REPORT_ID, isExportedToIntegration: false},
+                    {reportID: REPORT_ID_2, isExportedToIntegration: undefined},
+                ],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
+        });
     });
 
     it('shows the partial-export modal for a multi-integration selection, then exports only the chosen integration subset', async () => {
@@ -1265,7 +1316,7 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
 
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
@@ -1303,7 +1354,11 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID, REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID}), expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
         });
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
@@ -1334,7 +1389,7 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
@@ -1521,7 +1576,7 @@ describe('useSearchBulkActions - export options', () => {
         // Then: the existing per-report flow runs (markAsManuallyExported with the loaded report IDs), and the
         // select-all backend command is never called.
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
         expect(queueBulkMarkAsExported).not.toHaveBeenCalled();
     });

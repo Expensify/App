@@ -118,7 +118,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         // 20-30 seconds and the user navigates before the full Onyx payload is processed.
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -144,7 +144,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
     it('should redirect when user has been added to nudge migration and modal not dismissed', async () => {
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -160,7 +160,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
     it('should allow during a supportal session even when eligible for the migrated user welcome modal', async () => {
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -174,7 +174,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         // Given the delegator account is in the nudge migration and has not dismissed the modal
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -190,7 +190,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
     it('should allow when modal has been dismissed', async () => {
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -209,7 +209,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
     it('should not redirect multiple times in the same session', async () => {
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -225,7 +225,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
     it('should allow when already on the migrated user welcome modal screen', async () => {
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -252,7 +252,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
     it('should allow when RESET action targets the migrated user welcome modal screen', async () => {
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -282,7 +282,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
     it('should reset session flag when modal is dismissed via Onyx', async () => {
         await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
             nudgeMigration: {
-                timestamp: new Date(),
+                timestamp: new Date().toISOString(),
                 cohort: 'test',
             },
         });
@@ -342,7 +342,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should block tab switches when the migrated user modal is on top', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -358,7 +358,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should allow DISMISS_MODAL when the migrated user modal is on top', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -374,7 +374,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should allow GO_BACK when the migrated user modal is on top', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -390,7 +390,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should not block when the modal has been dismissed', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -415,7 +415,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should not block when the modal navigator is NOT the last route', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -463,7 +463,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         async function redirectToWelcomeModal() {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -515,7 +515,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
             // Set up nudge migration (session is not set yet, so no navigation here)
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -533,7 +533,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
             mockActiveRoute = ROUTES.SETTINGS_TROUBLESHOOT;
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -552,7 +552,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
             mockActiveRoute = ROUTES.SETTINGS_TROUBLESHOOT;
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -588,7 +588,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should not navigate when app is still loading', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -605,7 +605,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
             // Given the delegator account is in the nudge migration and has not dismissed the modal
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -622,7 +622,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should not navigate when there is no session', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -651,7 +651,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should not navigate when modal was already dismissed', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -673,7 +673,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
         it('should only navigate once even if called multiple times', async () => {
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
@@ -696,7 +696,7 @@ describe('MigratedUserWelcomeModalGuard', () => {
             // Set up nudge migration and dismissed product training (modal not dismissed)
             await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });
