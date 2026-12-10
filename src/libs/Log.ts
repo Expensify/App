@@ -57,9 +57,12 @@ function serverLoggingCallback(logger: Logger, params: ServerLoggingCallbackOpti
     // Parse log lines and group by email to handle multi-user scenarios
     // (e.g., user signs out and another signs in before logs flush)
     const parsedLogPacket: unknown = JSON.parse(params.logPacket);
-    const logLines = Array.isArray(parsedLogPacket) ? parsedLogPacket.filter(isRecord) : [];
+    const logLines: unknown[] = Array.isArray(parsedLogPacket) ? parsedLogPacket : [];
     const logsByEmail = new Map<string | null, Array<Record<string, unknown>>>();
     for (const line of logLines) {
+        if (!isRecord(line)) {
+            continue;
+        }
         const email = typeof line.email === 'string' ? line.email : null;
         const existing = logsByEmail.get(email) ?? [];
         existing.push(line);

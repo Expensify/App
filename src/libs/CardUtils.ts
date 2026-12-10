@@ -1290,7 +1290,6 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
     return CONST.COMPANY_CARDS.STEP.BANK_CONNECTION;
 }
 
-/** The keys of combined card feeds, typed as the company card feed keys their callers read them as. */
 function getCombinedCardFeedKeys(cardFeeds: CombinedCardFeeds): CompanyCardFeedWithDomainID[] {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the keys also hold Plaid feeds (plaid.ins_123#1) and, when it has assigned cards, the Expensify Card feed, which this type omits; typing them truthfully reaches 103 uses in 35 files
     return Object.keys(cardFeeds) as CompanyCardFeedWithDomainID[];
@@ -1327,20 +1326,21 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
-    // Exactly one separator, with a feed name before it and a numeric domain ID after it
-    const separatorIndex = feedName.indexOf(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR);
-    const domainIDIndex = separatorIndex + CONST.COMPANY_CARD.FEED_KEY_SEPARATOR.length;
-    if (separatorIndex === -1 || feedName.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR, domainIDIndex)) {
+    const feedNameParts = feedName.split(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR);
+
+    if (feedNameParts.length !== 2) {
         return;
     }
 
-    const domainID = Number(feedName.slice(domainIDIndex));
+    const feedNamePart = feedNameParts.at(0);
+    const domainIDPart = feedNameParts.at(1);
+    const domainID = Number(domainIDPart);
 
-    if (separatorIndex === 0 || Number.isNaN(domainID)) {
+    if (!feedNamePart || Number.isNaN(domainID)) {
         return;
     }
 
-    return {feedName: getCompanyCardFeed(feedName), domainID};
+    return {feedName: toCompanyCardFeedWithNumber(feedNamePart), domainID};
 }
 
 function isSelectedFeedExpired(cardFeed: CombinedCardFeed | undefined): boolean {
@@ -2318,10 +2318,14 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
     return feed;
 }
 
+function toCompanyCardFeedWithNumber(feedName: string): CompanyCardFeedWithNumber {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- feed names split from feed keys also include '' for no feed, the Expensify Card feed and Plaid feeds (plaid.ins_123), which this type omits; typing them truthfully reaches 19 getCompanyCardFeed callers in 19 files
+    return feedName as CompanyCardFeedWithNumber;
+}
+
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- '' for no feed, and feed keys also hold Expensify Card and Plaid feeds (plaid.ins_123) that this type omits; typing the result truthfully reaches 19 callers in 19 files
-    return (feedWithDomainID ? getCardFeedWithoutDomainID(feedWithDomainID) : '') as CompanyCardFeedWithNumber;
+    return toCompanyCardFeedWithNumber(feedWithDomainID ? getCardFeedWithoutDomainID(feedWithDomainID) : '');
 }
 
 /**
