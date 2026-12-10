@@ -1,8 +1,8 @@
-import GrowInView from '@components/GrowInView';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
+import WipeInView from '@components/WipeInView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useHover from '@hooks/useHover';
@@ -117,13 +117,12 @@ function TableRowRenderer(props: CustomRendererProps<TBlock>) {
     const getRowDelay = useContext(TableRowStaggerContext);
 
     return (
-        <GrowInView
+        <WipeInView
             shouldAnimate={isStreamingDraft}
             getDelay={getRowDelay}
-            shouldWipeFromLeft
         >
             <TableRow {...props} />
-        </GrowInView>
+        </WipeInView>
     );
 }
 
