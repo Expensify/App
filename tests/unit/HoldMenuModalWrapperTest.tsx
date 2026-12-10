@@ -127,9 +127,10 @@ describe('HoldMenuModalWrapper', () => {
         });
         await act(async () => mockDecisionModalProps?.onModalHide?.());
 
-        // Then one choice runs, the last one picked, so the report isn't paid or approved twice
+        // Then only the first choice is prepared and run, so the report isn't paid or approved twice
+        expect(mockOnSubmit).toHaveBeenCalledTimes(1);
         expect(runChosenOption).toHaveBeenCalledTimes(1);
-        expect(runChosenOption).toHaveBeenCalledWith(true);
+        expect(runChosenOption).toHaveBeenCalledWith(false);
     });
 
     it('runs the choice only once this modal has hidden, not when another modal finishes hiding', async () => {
