@@ -52,7 +52,7 @@ type FormProviderOnyxProps = {
 
 type StorybookFormErrors = Partial<Record<keyof StorybookFormValues, string>>;
 
-// The deployed Storybook shares the app's Onyx storage, so the story must not use a real form key (it would overwrite that form's saved draft), and OnyxFormValuesMapping has no key for test forms.
+// The story uses a test form ID that the app's form registry does not list on purpose: a real form key would overwrite that form's saved draft in the deployed Storybook.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const STORYBOOK_FORM_ID = 'TestForm' as keyof OnyxFormValuesMapping;
 
