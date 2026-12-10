@@ -127,7 +127,8 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                   iconName: 'Building',
               }
             : undefined;
-    const options = customOption ? [...availableOptions, customOption] : availableOptions;
+    // A saved custom answer leads the list, so returning users see their choice without scrolling past every product.
+    const options = customOption ? [customOption, ...availableOptions] : availableOptions;
     const trimmedQuery = searchQuery.trim();
     const normalizedQuery = trimmedQuery.toLocaleLowerCase();
     const filteredOptions = options.filter((option) => `${option.name} ${option.aliases ?? ''}`.toLocaleLowerCase().includes(normalizedQuery));

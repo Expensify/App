@@ -754,6 +754,23 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: integration, userReportedIntegrationName: undefined})));
     });
 
+    it.each<[string, () => Promise<void>]>([
+        ['Tally', () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Tally'})],
+        ['SAP', () => Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, 'sap')],
+    ])('lists the saved %s answer first, before every product', async (label, saveAnswer) => {
+        // Given an answer saved as custom software or a legacy product that is no longer listed
+        await act(saveAnswer);
+
+        // When returning to the accounting step
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the selected row is the first option, so it is visible without scrolling
+        const radios = screen.getAllByRole(CONST.ROLE.RADIO);
+        expect(radios.at(0)).toHaveAccessibleName(label);
+        expect(radios.at(0)).toBeChecked();
+    });
+
     it.each(['DATEV', 'Lensing.ai', 'Workday', 'Sage 50', 'SAP S/4HANA', 'Oracle Fusion Cloud', 'Other'])('offers %s only through unmatched-search confirmation', async (name) => {
         // Given a fresh accounting step without a saved legacy answer
         renderAccountingPage();
