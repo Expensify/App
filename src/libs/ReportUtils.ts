@@ -7720,8 +7720,14 @@ function getModifiedExpenseOriginalMessage(
     // Tax rate can change as a result of currency update. In such cases, we want to skip displaying a system message, as discussed.
     const didTaxCodeChange = 'taxCode' in transactionChanges;
     if (didTaxCodeChange && !didAmountOrCurrencyChange) {
-        originalMessage.oldTaxRate = policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, getTaxCode(oldTransaction))]?.value;
-        originalMessage.taxRate = transactionChanges?.taxCode && policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, transactionChanges.taxCode)]?.value;
+        // A moved expense can retain a rate that is missing or different in the destination policy.
+        const oldTaxRate = oldTransaction?.taxValue ?? policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, getTaxCode(oldTransaction))]?.value ?? '';
+        const taxRate = transactionChanges.taxCode ? (transactionChanges.taxValue ?? policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, transactionChanges.taxCode)]?.value ?? '') : '';
+        // Empty strings must survive the Onyx merge to recognize setting or removing a rate, but two unknown rates cannot form a meaningful message.
+        if (oldTaxRate || taxRate) {
+            originalMessage.oldTaxRate = oldTaxRate;
+            originalMessage.taxRate = taxRate;
+        }
     }
 
     // We only want to display a tax amount update system message when tax amount is updated by user.

@@ -19,6 +19,7 @@ import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {editTransactionMerchantInline} from '@libs/actions/TransactionInlineEdit';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {isActionOfType} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
@@ -50,7 +51,7 @@ import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {createGlobalFetchMock, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
+import {convertToDisplayString, createGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@expensify/react-native-hybrid-app', () => ({
@@ -1294,6 +1295,83 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
     });
 
     describe('updateMoneyRequestTaxRate', () => {
+        it.each([
+            {oldTaxCode: 'unavailable', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
+            {oldTaxCode: '', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
+            {oldTaxCode: 'unavailable', oldTaxValue: '2%', taxCode: 'new', taxValue: '5%', expected: 'changed the tax rate to 5% (previously 2%)'},
+            {oldTaxCode: 'unavailable', oldTaxValue: '2%', taxCode: 'exempt', taxValue: '0%', expected: 'changed the tax rate to 0% (previously 2%)'},
+            {oldTaxCode: 'reused', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
+            {oldTaxCode: 'reused', oldTaxValue: undefined, taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 7%)'},
+            {oldTaxCode: '', oldTaxValue: undefined, taxCode: 'new', taxValue: '5%', expected: 'set the tax rate to 5%'},
+            {oldTaxCode: '', oldTaxValue: undefined, taxCode: '', taxValue: '', expected: 'changed the expense'},
+        ])('should display "$expected" immediately offline ($oldTaxCode, $oldTaxValue)', async ({oldTaxCode, oldTaxValue, taxCode, taxValue, expected}) => {
+            // Given retained distance tax whose original rate may be unavailable or different in the destination workspace.
+            const transactionID = '1';
+            const transactionThreadReport = {reportID: '2'};
+            const policy: Policy = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                taxRates: {taxes: {reused: {name: 'Destination tax', value: '7%'}}},
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                taxCode: oldTaxCode,
+                taxValue: oldTaxValue,
+                taxAmount: 200,
+            };
+            await Onyx.merge(ONYXKEYS.NETWORK, {isOffline: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReport.reportID}`, transactionThreadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the user changes or removes the rate without receiving a server response.
+            updateMoneyRequestTaxRate({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport: undefined,
+                rules: undefined,
+                iouReportOwnerLogin: undefined,
+                taxCode,
+                taxAmount: 0,
+                taxValue,
+                policy,
+                policyTagList: undefined,
+                policyCategories: undefined,
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: [],
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the persisted optimistic action renders the specific tax message, not the generic expense message.
+            const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport.reportID}`);
+            const action = Object.values(actions ?? {}).find((reportAction) => isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE));
+            expect(action).toBeDefined();
+            expect(
+                getForReportAction({
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    reportAction: action,
+                    policy,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    currentUserLogin: RORY_EMAIL,
+                    movedFromReportName: undefined,
+                    formatPhoneNumber,
+                }),
+            ).toBe(expected);
+        });
+
         it('should keep a violation the client cannot recompute when the tax rate is edited', async () => {
             // Given an expense on a group policy carrying a violation only the backend can produce
             const transactionID = '1';
