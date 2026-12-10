@@ -66,7 +66,7 @@ describe('VerifiedBankAccountFlowEntryPoint', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(useCurrentUserPersonalDetails).mockReturnValue(createMock<ReturnType<typeof useCurrentUserPersonalDetails>>({login: 'admin@example.com'}));
-        jest.mocked(useLocalize).mockReturnValue(createMock<ReturnType<typeof useLocalize>>({translate: (path: string) => path}));
+        jest.mocked(useLocalize).mockReturnValue(createMock<ReturnType<typeof useLocalize>>({translate: (...args: unknown[]) => String(args[0])}));
         jest.mocked(useTheme).mockReturnValue(createMock<ReturnType<typeof useTheme>>({fallbackIconColor: 'white', icon: 'black'}));
         jest.mocked(useThemeStyles).mockReturnValue(createMock<ThemeStyles>(new Proxy({}, {get: () => ({})})));
         jest.mocked(useResetBankAccountModal).mockReturnValue(undefined);
