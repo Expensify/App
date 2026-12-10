@@ -1,5 +1,13 @@
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
+import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
+import useNetworkWithOfflineStatus from '@hooks/useNetworkWithOfflineStatus';
+import useOnyx from '@hooks/useOnyx';
+import usePrevious from '@hooks/usePrevious';
+import useReportScrollManager from '@hooks/useReportScrollManager';
+import useScrollToEndOnNewMessageReceived from '@hooks/useScrollToEndOnNewMessageReceived';
+import useWindowDimensions from '@hooks/useWindowDimensions';
+
 import {isSafari} from '@libs/Browser';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import durationHighlightItem from '@libs/Navigation/helpers/getDurationHighlightItem';
@@ -30,15 +38,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useRoute} from '@react-navigation/native';
 import {useEffect, useEffectEvent, useState} from 'react';
 
-import useIsMobileWebLandscape from './useIsMobileWebLandscape';
-import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
-import useOnyx from './useOnyx';
-import usePrevious from './usePrevious';
-import useReportScrollManager from './useReportScrollManager';
-import useScrollToEndOnNewMessageReceived from './useScrollToEndOnNewMessageReceived';
-import useWindowDimensions from './useWindowDimensions';
-
-type UseReportActionsScrollParams = {
+type UseReportActionsScrollBehaviorParams = {
     /** The ID of the report currently being looked at */
     reportID: string;
 
@@ -95,7 +95,7 @@ type UseReportActionsScrollParams = {
     setTreatAsNoPaginationAnchor: (value: boolean) => void;
 };
 
-type UseReportActionsScrollResult = {
+type UseReportActionsScrollBehaviorResult = {
     /** Scroll handler that tracks vertical offset and floating counter visibility */
     trackVerticalScrolling: (event: NativeSyntheticEvent<NativeScrollEvent> | undefined) => void;
 
@@ -141,7 +141,7 @@ type UseReportActionsScrollResult = {
     onLoad: () => void;
 };
 
-function useReportActionsScroll({
+function useReportActionsScrollBehavior({
     reportID,
     report,
     transactionThreadReport,
@@ -161,7 +161,7 @@ function useReportActionsScroll({
     sortedAllReportActionsForPagination,
     treatAsNoPaginationAnchor,
     setTreatAsNoPaginationAnchor,
-}: UseReportActionsScrollParams): UseReportActionsScrollResult {
+}: UseReportActionsScrollBehaviorParams): UseReportActionsScrollBehaviorResult {
     const reportScrollManager = useReportScrollManager();
     const {scrollOffsetRef, syncScrollSharedValues, getListRef} = useActionListContext();
     const {windowHeight} = useWindowDimensions();
@@ -527,4 +527,4 @@ function useReportActionsScroll({
     };
 }
 
-export default useReportActionsScroll;
+export default useReportActionsScrollBehavior;

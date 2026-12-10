@@ -1,7 +1,7 @@
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
 import useOnyx from '@hooks/useOnyx';
-import useReportActionsScroll from '@hooks/useReportActionsScroll';
+import useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 import useReportScrollManager from '@hooks/useReportScrollManager';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -23,7 +23,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useEffect, useEffectEvent, useRef} from 'react';
 
-import type {UseReportActionsListScrollParams} from './types';
+import type {UseReportActionsListPropsParams} from './types';
 
 const START_REACHED_THRESHOLD = 0.75;
 
@@ -44,7 +44,7 @@ function keyExtractor(item: OnyxTypes.ReportAction): string {
 }
 
 /** Owns initial positioning, pagination, unread tracking, and scroll events for the report-actions list. */
-function useReportActionsListScroll({
+function useReportActionsListProps({
     reportID,
     sortedVisibleReportActions,
     renderedVisibleReportActions: listData,
@@ -60,7 +60,7 @@ function useReportActionsListScroll({
     linkedReportActionID,
     onScrolledOverThresholdChange,
     onLayout,
-}: UseReportActionsListScrollParams) {
+}: UseReportActionsListPropsParams) {
     const {windowHeight} = useWindowDimensions();
     const {report, hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, parentReportAction, treatAsNoPaginationAnchor} =
         useReportActionsListState();
@@ -121,7 +121,7 @@ function useReportActionsListScroll({
         initialScrollIndexParams,
         maintainVisibleContentPosition,
         onLoad,
-    } = useReportActionsScroll({
+    } = useReportActionsScrollBehavior({
         reportID,
         report,
         transactionThreadReport,
@@ -246,4 +246,4 @@ function useReportActionsListScroll({
     };
 }
 
-export default useReportActionsListScroll;
+export default useReportActionsListProps;

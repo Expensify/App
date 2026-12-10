@@ -170,7 +170,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     });
 
     it('returns the openReport helper that the "Latest messages" pill reuses', async () => {
-        // Given the hook for report 1. The pill in useReportActionsScroll calls this helper instead of reading the inputs itself.
+        // Given the hook for report 1. The pill in useReportActionsScrollBehavior calls this helper instead of reading the inputs itself.
         const {result} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams()});
 
         // When the pill calls the returned helper

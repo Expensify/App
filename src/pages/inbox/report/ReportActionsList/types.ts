@@ -1,4 +1,4 @@
-import type useReportActionsScroll from '@hooks/useReportActionsScroll';
+import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
 import type useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
@@ -22,8 +22,8 @@ type UseReportActionsListDataParams = {
     unreadMarkerReportActionID: string | null;
 };
 
-type UseReportActionsListScrollParams = Pick<
-    Parameters<typeof useReportActionsScroll>[0],
+type UseReportActionsListPropsParams = Pick<
+    Parameters<typeof useReportActionsScrollBehavior>[0],
     | 'reportID'
     | 'sortedVisibleReportActions'
     | 'renderedVisibleReportActions'
@@ -65,4 +65,4 @@ type UseReportActionsListRenderItemParams = Pick<
 
 type UseReportActionsListTelemetryParams = Pick<ReportActionsListProps, 'reportID' | 'onLayout'>;
 
-export type {ReportActionsListProps, UseReportActionsListDataParams, UseReportActionsListScrollParams, UseReportActionsListRenderItemParams, UseReportActionsListTelemetryParams};
+export type {ReportActionsListProps, UseReportActionsListDataParams, UseReportActionsListPropsParams, UseReportActionsListRenderItemParams, UseReportActionsListTelemetryParams};
