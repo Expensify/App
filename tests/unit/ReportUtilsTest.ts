@@ -45,6 +45,7 @@ import {
     buildOptimisticClosedReportAction,
     buildOptimisticCreatedReportAction,
     buildOptimisticCreatedReportForUnapprovedAction,
+    buildOptimisticDismissedViolationReportAction,
     buildOptimisticEmptyReport,
     buildOptimisticExpenseReport,
     buildOptimisticGroupChatReport,
@@ -162,6 +163,7 @@ import {
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getReportActionWithSmartscanError,
+    getReportDescription,
     getReportFieldMaps,
     getReportFieldOptionExternalID,
     getReportFieldsByPolicyID,
@@ -2137,6 +2139,19 @@ describe('ReportUtils', () => {
             const participants = getDisplayNamesWithTooltips(participantsPersonalDetails, false, localeCompare, formatPhoneNumber, translateLocal);
             const lagertha = participants.find((p) => p.accountID === 3);
             expect(lagertha?.pronouns).toBe('She/her');
+        });
+
+        test('should show the translation path for a saved pronouns key that has no translation', () => {
+            // Given a participant whose saved pronouns key is not in the translations
+            const personalDetailsWithUnknownPronouns: PersonalDetailsList = {
+                3: {accountID: 3, login: 'lagertha@vikings.net', displayName: 'Lagertha Lothbrok', pronouns: `${CONST.PRONOUNS.PREFIX}notAPronounsKey`},
+            };
+
+            // When the tooltips are built
+            const participants = getDisplayNamesWithTooltips(personalDetailsWithUnknownPronouns, false, localeCompare, formatPhoneNumber, translateLocal);
+
+            // Then the pronouns show the translation path, which production showed before for a missing phrase, instead of throwing
+            expect(participants.at(0)?.pronouns).toBe('pronouns.notAPronounsKey');
         });
     });
 
@@ -5646,6 +5661,10 @@ describe('ReportUtils', () => {
     });
 
     describe('getChatRoomSubtitle', () => {
+        const approver = {accountID: 9999, login: 'jane.approver@test.com', displayName: 'Jane Approver'};
+        const policyWithApprover: Policy = {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: approver.login, rules: undefined};
+        const approverLookup = {personalDetailsByLogin: {[approver.login]: approver}, rules: undefined};
+
         beforeAll(async () => {
             await Onyx.clear();
             const policyCollectionDataSet = toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [policy], (current) => current.id);
@@ -5751,24 +5770,24 @@ describe('ReportUtils', () => {
             expect(result).toBe('');
         });
 
-        it('should return empty string for expense report in create expense flow (not default/user-created/policy-expense)', () => {
+        it('should return empty string for expense report even with an approver name (not default/user-created/policy-expense)', () => {
             const report = createExpenseReport(1);
             report.policyID = policy.id;
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup);
             expect(result).toBe('');
         });
 
         it('should return oldPolicyName when report is archived', () => {
             const report = createAdminRoom(1);
             report.oldPolicyName = 'Old Policy Name';
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, false, true);
+            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
             expect(result).toBe('Old Policy Name');
         });
 
         it('should return empty string when report is archived but has no oldPolicyName', () => {
             const report = createAdminRoom(1);
             report.oldPolicyName = undefined;
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, false, true);
+            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
             expect(result).toBe('');
         });
 
@@ -5776,7 +5795,7 @@ describe('ReportUtils', () => {
             const report = createAdminRoom(1);
             report.policyID = policy.id;
             report.oldPolicyName = 'Archived Policy';
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true, true);
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup, true);
             expect(result).toBe('Archived Policy');
         });
 
@@ -5797,6 +5816,39 @@ describe('ReportUtils', () => {
             const report = createRegularChat(1, [currentUserAccountID, CONST.ACCOUNT_ID.CONCIERGE]);
             const result = getChatRoomSubtitle(report, policy, 'some-other-report-id', translateLocal, undefined);
             expect(result).not.toBe('Your personal AI agent');
+        });
+
+        it('should say who the user own workspace chat submits to when an approver lookup is passed', () => {
+            // Given the user's own workspace chat in a workspace whose default approver has personal details
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built with a way to look the approver up
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup);
+
+            // Then it names the approver, found from the workspace's approval settings and keyed by their login
+            expect(result).toBe('Submits to Jane Approver');
+        });
+
+        it('should fall back to the policy name for the user own workspace chat when no approver lookup is passed', () => {
+            // Given the user's own workspace chat in a workspace with an approver
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built without an approver lookup, as callers that never show the approver do
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, undefined);
+
+            // Then it shows the workspace name, skipping the approver lookup
+            expect(result).toBe(policyWithApprover.name);
+        });
+
+        it('should fall back to the policy name when the approver has no personal details', () => {
+            // Given the user's own workspace chat whose approver isn't in the personal details
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built with an approver lookup that can't find them
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, {...approverLookup, personalDetailsByLogin: {}});
+
+            // Then it shows the workspace name, since there is no name to show for the approver
+            expect(result).toBe(policyWithApprover.name);
         });
     });
 
@@ -8142,7 +8194,7 @@ describe('ReportUtils', () => {
                     currentUserAccountID,
                     rules: undefined,
                     reportOwnerLogin: undefined,
-                    reportManagerLogin: undefined,
+                    reportManagerLogin: currentUserEmail,
                     policy: undefined,
                     cardList: undefined,
                 }),
@@ -8267,7 +8319,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OWNER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8283,7 +8335,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OTHER_MEMBER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8308,7 +8360,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OWNER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8323,7 +8375,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OWNER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8346,14 +8398,20 @@ describe('ReportUtils', () => {
                 const childReportActions = {[iouAction.reportActionID]: iouAction};
 
                 // When the list maps the owner to a login that submits to the approver holding the report
-                const ownerDetails = {[currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OWNER_EMAIL}};
+                const ownerDetails = {
+                    [currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OWNER_EMAIL},
+                    [THREADING_APPROVER_ACCOUNT_ID]: {accountID: THREADING_APPROVER_ACCOUNT_ID, login: THREADING_APPROVER_EMAIL},
+                };
                 expect(
                     canDeleteReportAction(reportPreviewAction, report.reportID, transaction, transactions, childReportActions, currentUserAccountID, undefined, ownerDetails, undefined),
                 ).toBe(true);
 
                 // Then a list mapping the owner to a member who submits elsewhere flips the answer, which proves the
                 // owner login is resolved from the list the caller passed
-                const otherDetails = {[currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OTHER_MEMBER_EMAIL}};
+                const otherDetails = {
+                    [currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OTHER_MEMBER_EMAIL},
+                    [THREADING_APPROVER_ACCOUNT_ID]: {accountID: THREADING_APPROVER_ACCOUNT_ID, login: THREADING_APPROVER_EMAIL},
+                };
                 expect(
                     canDeleteReportAction(reportPreviewAction, report.reportID, transaction, transactions, childReportActions, currentUserAccountID, undefined, otherDetails, undefined),
                 ).toBe(false);
@@ -11309,6 +11367,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then only users with the beta get the bill in the list
@@ -11338,6 +11397,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: false,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then the chat is shown without reading its actions for replies, because that check only matters for empty chats
@@ -11365,6 +11425,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then the bill stays out, so other lists keep hiding bills
@@ -11391,6 +11452,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then the invoice stays out, so the receiver sees only the bill
@@ -11416,6 +11478,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11443,6 +11506,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11475,6 +11539,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11542,6 +11607,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11568,6 +11634,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11594,6 +11661,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11620,6 +11688,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11659,6 +11728,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11693,6 +11763,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11727,6 +11798,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11755,6 +11827,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -11785,6 +11858,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11810,6 +11884,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then it is excluded, because there would be nothing to render in the option item
@@ -11837,6 +11912,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             // Then it is kept, because a workspace chat renders its name and icon from its policy
@@ -11865,6 +11941,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11921,6 +11998,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11944,6 +12022,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -11975,6 +12054,7 @@ describe('ReportUtils', () => {
                     conciergeReportID,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
         });
@@ -12005,6 +12085,7 @@ describe('ReportUtils', () => {
                     hasGuidesEmails: false,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
         });
@@ -12034,6 +12115,7 @@ describe('ReportUtils', () => {
                     hasGuidesEmails: false,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeNull();
         });
@@ -12063,6 +12145,7 @@ describe('ReportUtils', () => {
                 hasGuidesEmails: false,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             };
 
             // When the param identifies this report as Concierge, the empty chat is kept in the option list...
@@ -12092,6 +12175,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12141,6 +12225,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12164,6 +12249,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12202,6 +12288,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12237,8 +12324,166 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.IS_UNREAD);
+        });
+
+        describe('in focus mode with a one-expense report whose second expense is pending deletion', () => {
+            const readTime = '2024-01-01 10:00:00.000';
+
+            // The expense report itself is read, so whether it shows as unread depends only on its one-transaction thread
+            function buildExpenseReportWithPendingDeletedExpense() {
+                const expenseReport: Report = {
+                    ...LHNTestUtils.getFakeReport([1, 2]),
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    lastReadTime: readTime,
+                    lastVisibleActionCreated: '2024-01-01 09:00:00.000',
+                    lastActorAccountID: 2,
+                };
+                const transactionThread: Report = {
+                    ...LHNTestUtils.getFakeReport([1, 2]),
+                    parentReportID: expenseReport.reportID,
+                    lastReadTime: '2024-01-01 09:00:00.000',
+                    lastVisibleActionCreated: '2024-01-01 11:00:00.000',
+                    lastActorAccountID: 2,
+                };
+                const liveExpenseAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                    ...LHNTestUtils.getFakeReportAction(),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    childReportID: transactionThread.reportID,
+                    pendingAction: null,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'liveTransaction', amount: 100, currency: CONST.CURRENCY.USD},
+                    message: [{type: 'COMMENT', html: '$1.00 expense', text: '$1.00 expense'}],
+                    previousMessage: undefined,
+                };
+                const pendingDeletedExpenseAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                    ...LHNTestUtils.getFakeReportAction(),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'deletedTransaction', amount: 200, currency: CONST.CURRENCY.USD},
+                    message: [{type: 'COMMENT', html: '', text: '', deleted: readTime}],
+                    previousMessage: undefined,
+                };
+                transactionThread.parentReportActionID = liveExpenseAction.reportActionID;
+                return {expenseReport, transactionThread, liveExpenseAction, pendingDeletedExpenseAction};
+            }
+
+            async function setUpExpenseReport() {
+                const fixtures = buildExpenseReportWithPendingDeletedExpense();
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.expenseReport.reportID}`, fixtures.expenseReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.transactionThread.reportID}`, fixtures.transactionThread);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${fixtures.expenseReport.reportID}`, {
+                    [fixtures.liveExpenseAction.reportActionID]: fixtures.liveExpenseAction,
+                    [fixtures.pendingDeletedExpenseAction.reportActionID]: fixtures.pendingDeletedExpenseAction,
+                });
+                await waitForBatchedUpdates();
+                return fixtures;
+            }
+
+            function getReasonInFocusMode(expenseReport: Report, isOffline: boolean) {
+                return reasonForReportToBeInOptionList({
+                    report: expenseReport,
+                    chatReport: mockedChatReport,
+                    currentReportId: '',
+                    isInFocusMode: true,
+                    isDefaultRoomsBetaEnabled: true,
+                    doesReportHaveViolations: false,
+                    excludeEmptyChats: false,
+                    hasDraftComment: false,
+                    isReportArchived: undefined,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    requiresAttention: false,
+                    derivedIsEmptyReport: false,
+                    pendingExpenseActionMetadata: undefined,
+                    isOffline,
+                });
+            }
+
+            it('shows the report as unread while online, because the pending deletion is ignored and the unread thread counts', async () => {
+                // Given a read expense report with one live expense whose thread has a newer message, and a second expense pending deletion
+                const {expenseReport} = await setUpExpenseReport();
+
+                // When the app is online
+                const reason = getReasonInFocusMode(expenseReport, false);
+
+                // Then the pending deletion is skipped, the report is a one-expense report, and its unread thread keeps it in the focus-mode list
+                expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.IS_UNREAD);
+            });
+
+            it('hides the report while offline, because the expense pending deletion still counts and there is no single thread to read from', async () => {
+                // Given the same read expense report with one live expense and one expense pending deletion
+                const {expenseReport} = await setUpExpenseReport();
+
+                // When the app is offline
+                const reason = getReasonInFocusMode(expenseReport, true);
+
+                // Then the expense pending deletion still counts while offline, so the report has two expenses, its thread's unread
+                // message is not used, and the read report stays out of the focus-mode list. This shows the passed isOffline is
+                // used instead of the global network state.
+                expect(reason).toBeNull();
+            });
+
+            it('uses isOffline to decide whether the expense thread is hidden as a one-transaction thread', async () => {
+                // Given the transaction thread of the live expense, on a report that also has an expense pending deletion
+                const {transactionThread} = await setUpExpenseReport();
+                const params = {
+                    report: transactionThread,
+                    chatReport: mockedChatReport,
+                    currentReportId: '',
+                    isInFocusMode: false,
+                    isDefaultRoomsBetaEnabled: true,
+                    doesReportHaveViolations: false,
+                    excludeEmptyChats: false,
+                    hasDraftComment: false,
+                    isReportArchived: undefined,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    requiresAttention: false,
+                    derivedIsEmptyReport: false,
+                    pendingExpenseActionMetadata: undefined,
+                };
+
+                // When the reason is computed online and offline
+                const reasonOnline = reasonForReportToBeInOptionList({...params, isOffline: false});
+                const reasonOffline = reasonForReportToBeInOptionList({...params, isOffline: true});
+
+                // Then online the parent is a one-expense report, so its thread is hidden because the parent row already shows it.
+                // Offline the expense pending deletion still counts, the parent has two expenses, and the thread gets its own row.
+                expect(reasonOnline).toBeNull();
+                expect(reasonOffline).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
+            });
+
+            it('passes isOffline through shouldReportBeInOptionList', async () => {
+                // Given the same read expense report with one live expense and one expense pending deletion
+                const {expenseReport} = await setUpExpenseReport();
+                const params = {
+                    report: expenseReport,
+                    chatReport: mockedChatReport,
+                    currentReportId: '',
+                    isInFocusMode: true,
+                    isDefaultRoomsBetaEnabled: true,
+                    doesReportHaveViolations: false,
+                    excludeEmptyChats: false,
+                    hasDraftComment: false,
+                    isReportArchived: undefined,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    requiresAttention: false,
+                    derivedIsEmptyReport: false,
+                    pendingExpenseActionMetadata: undefined,
+                };
+
+                // When the wrapper is called online and offline
+                const shouldShowOnline = shouldReportBeInOptionList({...params, isOffline: false});
+                const shouldShowOffline = shouldReportBeInOptionList({...params, isOffline: true});
+
+                // Then the result follows the isOffline it was given, the same as reasonForReportToBeInOptionList
+                expect(shouldShowOnline).toBe(true);
+                expect(shouldShowOffline).toBe(false);
+            });
         });
 
         it('should return false in focus mode when the report is unread but muted', async () => {
@@ -12270,6 +12515,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12305,6 +12551,7 @@ describe('ReportUtils', () => {
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
                 requiresAttention: false,
+                isOffline: false,
             });
 
             // Then the report is hidden without the transaction thread lookup, because a muted report is never shown as unread
@@ -12335,6 +12582,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_ADD_WORKSPACE_ROOM_ERRORS);
         });
@@ -12383,6 +12631,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12438,6 +12687,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBe(CONST.REPORT_IN_LHN_REASONS.PINNED_BY_USER);
         });
@@ -12464,6 +12714,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeNull();
         });
@@ -12489,6 +12740,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeTruthy();
         });
@@ -12514,6 +12766,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12539,6 +12792,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12564,6 +12818,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12584,6 +12839,7 @@ describe('ReportUtils', () => {
                     conciergeReportID: undefined,
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
+                    isOffline: false,
                 }),
             ).toBeFalsy();
         });
@@ -12655,6 +12911,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             expect(reason).not.toBe(CONST.REPORT_IN_LHN_REASONS.HAS_IOU_VIOLATIONS);
@@ -12906,6 +13163,7 @@ describe('ReportUtils', () => {
     describe('getWorkspaceNameUpdatedMessage', () => {
         it('return the encoded workspace name updated message', () => {
             const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME,
                 originalMessage: {
                     newName: '&#104;&#101;&#108;&#108;&#111;',
                     oldName: 'workspace 1',
@@ -13733,6 +13991,145 @@ describe('ReportUtils', () => {
             expect(isUnread(report, undefined, false, false)).toBe(false);
         });
 
+        it('returns true when lastReadTime is exactly 1ms before the newest message and the last actor is the current user', async () => {
+            // Given a report another device marked unread from the inbox: the server stores lastReadTime exactly
+            // 1ms before the newest visible message, but this device still has the current user as the last actor
+            // because the actor rewrite is client-only
+            const lastVisibleActionCreated = '2026-10-09 06:36:10.802';
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: '1',
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(lastVisibleActionCreated, 1),
+                lastVisibleActionCreated,
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is unread, because the gap is 1ms before the newest message and no loaded action sits on lastReadTime
+            expect(isUnread(report, undefined, false, false)).toBe(true);
+        });
+
+        it('returns true when lastReadTime is exactly 1ms before a loaded action and the last actor is the current user', async () => {
+            // Given a report another device marked unread before an older message from the other user, so the stored
+            // lastReadTime is 1ms before that action rather than before the newest message
+            const scanReportID = 'manual-mark-scan';
+            const boundaryActionCreated = '2026-10-09 06:36:10.802';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${scanReportID}`, {
+                'boundary-action': {
+                    reportActionID: 'boundary-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID + 1,
+                    created: boundaryActionCreated,
+                    message: [{type: 'COMMENT', text: 'Boundary', html: 'Boundary'}],
+                },
+            });
+            await waitForBatchedUpdates();
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: scanReportID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(boundaryActionCreated, 1),
+                lastVisibleActionCreated: '2026-10-20 10:00:00.000',
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is unread, because the loaded action pins the gap to a deliberate mark even though the newest message is the user's
+            expect(isUnread(report, undefined, false, false)).toBe(true);
+        });
+
+        it('returns false when the only action at the 1ms boundary is deleted or a whisper', async () => {
+            // Given a report whose lastReadTime sits 1ms before actions that never move lastVisibleActionCreated,
+            // so they cannot anchor a manual mark
+            const scanReportID = 'manual-mark-exclusions';
+            const boundaryActionCreated = '2026-10-09 06:36:10.802';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${scanReportID}`, {
+                'deleted-action': {
+                    reportActionID: 'deleted-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID + 1,
+                    created: boundaryActionCreated,
+                    message: [{type: 'COMMENT', text: '', html: '', deleted: '2026-10-09 07:00:00.000'}],
+                },
+                'whisper-action': {
+                    reportActionID: 'whisper-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID + 1,
+                    created: boundaryActionCreated,
+                    message: [{type: 'COMMENT', text: 'Whisper', html: 'Whisper'}],
+                    originalMessage: {whisperedTo: [currentUserAccountID]},
+                },
+            });
+            await waitForBatchedUpdates();
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: scanReportID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(boundaryActionCreated, 1),
+                lastVisibleActionCreated: '2026-10-20 10:00:00.000',
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is read, because neither a deleted action nor a whisper can be the boundary of a manual mark
+            expect(isUnread(report, undefined, false, false)).toBe(false);
+        });
+
+        it('returns false when the gap is a second rather than a millisecond', () => {
+            // Given a report where the user replied to the other user's message a second after reading it, the case
+            // the self-authored suppression exists for
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: '1',
+                lastReadTime: '2024-03-01 12:00:00.000',
+                lastVisibleActionCreated: '2024-03-01 12:00:01.000',
+                lastMessageText: 'Hello',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is read, because a one-second gap is an ordinary read followed by a reply, not a manual mark
+            expect(isUnread(report, undefined, false, false)).toBe(false);
+        });
+
+        it('returns false when lastReadTime lands on a loaded action 1ms before the newest message', async () => {
+            // Given a reject: the reject action is at T, the comment is at T+1ms, and lastReadTime is T.
+            // That is the same 1ms gap as a manual mark, but it is the user's own write, so the row must stay read
+            const rejectReportID = 'reject-pair-not-unread';
+            const rejectActionCreated = '2026-10-09 06:36:10.802';
+            const commentCreated = DateUtils.addMillisecondsFromDateTime(rejectActionCreated, 1);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rejectReportID}`, {
+                'reject-action': {
+                    reportActionID: 'reject-action',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID,
+                    created: rejectActionCreated,
+                    message: [{type: 'COMMENT', text: 'Rejected', html: 'Rejected'}],
+                },
+                'reject-comment': {
+                    reportActionID: 'reject-comment',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: currentUserAccountID,
+                    created: commentCreated,
+                    message: [{type: 'COMMENT', text: 'Reason', html: 'Reason'}],
+                },
+            });
+            await waitForBatchedUpdates();
+            const report = {
+                ...LHNTestUtils.getFakeReport(),
+                reportID: rejectReportID,
+                lastReadTime: rejectActionCreated,
+                lastVisibleActionCreated: commentCreated,
+                lastMessageText: 'Reason',
+                lastActorAccountID: currentUserAccountID,
+            };
+
+            // When checking whether the report is unread
+            // Then it is read, because a read time that equals a loaded action is a paired write, not a manual mark
+            expect(isUnread(report, undefined, false, false)).toBe(false);
+        });
+
         it('returns true when the current user manually marked their own message as unread', () => {
             // Given a thread where only the current user has written, so markCommentAsUnread keeps them as the last actor,
             // and the user marked their message as unread, which rolls lastReadTime back and sets the manual marker
@@ -14481,6 +14878,17 @@ describe('ReportUtils', () => {
 
     describe('parseReportRouteParams', () => {
         const testReportID = '123456789';
+
+        it('returns no reportID when the route repeats reportID in its query', () => {
+            // Given a report link with an unknown sub-path, so its reportID comes from the query, where it is repeated
+            const route = 'r/123/unknown/path?reportID=123&reportID=456';
+
+            // When the route params are parsed
+            const params = parseReportRouteParams(route);
+
+            // Then the repeated reportID, which parses to a list instead of one ID, is not used as a reportID
+            expect(params.reportID).toBe('');
+        });
 
         it('should return empty reportID and isSubReportPageRoute as false if the route is not a report route', () => {
             const result = parseReportRouteParams('/concierge');
@@ -16481,7 +16889,6 @@ describe('ReportUtils', () => {
             const joinRequestReportAction: ReportAction = {
                 ...createRandomReportAction(50400),
                 originalMessage: {
-                    // @ts-expect-error -- empty choice intentionally models an incomplete legacy join request.
                     choice: '',
                     policyID: '1',
                 },
@@ -20305,7 +20712,7 @@ describe('ReportUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, chatReport);
 
             // When we check if the report is eligible for merge
-            const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+            const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
             // Then it should return false because it's not a money request report
             expect(result).toBe(false);
@@ -20316,7 +20723,7 @@ describe('ReportUtils', () => {
             const nonExistentReportID = 'nonexistent123';
 
             // When we check if the report is eligible for merge
-            const result = isMoneyRequestReportEligibleForMerge(nonExistentReportID, true, undefined, undefined);
+            const result = isMoneyRequestReportEligibleForMerge(nonExistentReportID, true, undefined, undefined, undefined);
 
             // Then it should return false because the report doesn't exist
             expect(result).toBe(false);
@@ -20334,7 +20741,7 @@ describe('ReportUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, iouReport);
 
             // When we check if the report is eligible for merge as a submitter
-            const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+            const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
             // Then it should return true because submitters can merge processing IOU reports
             expect(result).toBe(false);
@@ -20352,7 +20759,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as an admin
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
                 // Then it should return true because admins can merge open expense reports
                 expect(result).toBe(true);
@@ -20369,7 +20776,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as an admin
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
                 // Then it should return true because admins can merge processing expense reports
                 expect(result).toBe(true);
@@ -20386,7 +20793,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as an admin
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
                 // Then it should return false because approved reports are not eligible for merge
                 expect(result).toBe(false);
@@ -20406,7 +20813,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return true because submitters can merge open expense reports
                 expect(result).toBe(true);
@@ -20444,7 +20851,7 @@ describe('ReportUtils', () => {
                 });
 
                 // When we check if the report is eligible for merge as a submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, managerEmail);
 
                 // Then it should return true because submitters can merge processing expense reports
                 expect(result).toBe(true);
@@ -20462,7 +20869,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then the result depends on the actual approval level logic in the implementation
                 expect(typeof result).toBe('boolean');
@@ -20480,7 +20887,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a non-submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return false because the user is not the submitter and not an admin
                 expect(result).toBe(false);
@@ -20503,7 +20910,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a manager
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return true because managers can merge processing expense reports
                 expect(result).toBe(true);
@@ -20522,7 +20929,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a manager
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return false because managers can only merge processing expense reports, not open ones
                 expect(result).toBe(false);
@@ -20541,7 +20948,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a non-manager
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return false because the user is not the manager, submitter, or admin
                 expect(result).toBe(false);
@@ -20864,7 +21271,6 @@ describe('ReportUtils', () => {
             const joinRequestReportAction = createMock<ReportAction>({
                 ...createRandomReportAction(50500),
                 originalMessage: {
-                    // @ts-expect-error pending join requests use an empty choice until the admin responds
                     choice: '',
                     policyID,
                 },
@@ -23261,6 +23667,17 @@ describe('ReportUtils', () => {
             expect(result).toBe(false);
         });
 
+        it('returns false when the source report workspace is archived', async () => {
+            // Given an open expense report on a workspace that has since been archived, so nothing new can be added to it
+            const sourceReport = await buildOpenSourceReport();
+
+            // When it's checked whether a duplicate can stay on that report
+            const result = canDuplicateExpenseIntoSourceReport(buildParams(sourceReport, {policy: {...sourcePolicy, archivedDate: '2024-01-01'}}));
+
+            // Then the duplicate falls back to the default workspace routing
+            expect(result).toBe(false);
+        });
+
         it('returns false when the member cannot create expenses on the source workspace', async () => {
             // Given an open expense report on a workspace where the current user has the approve-only role
             const sourceReport = await buildOpenSourceReport();
@@ -23572,6 +23989,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -23635,6 +24053,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
@@ -23836,6 +24255,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             expect(reasonForOptionList).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -23891,6 +24311,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
 
             expect(reasonForOptionList).toBe(null);
@@ -25196,6 +25617,7 @@ describe('ReportUtils', () => {
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
             currentUserAccountID: adminAccountID,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -25381,6 +25803,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
@@ -25587,6 +26010,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonBeforeDelete).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -25613,6 +26037,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonAfterDelete).toBe(CONST.REPORT_IN_LHN_REASONS.IS_ARCHIVED);
@@ -25717,6 +26142,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonBeforeRemoval).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -25761,6 +26187,7 @@ describe('ReportUtils', () => {
             conciergeReportID: undefined,
             derivedIsEmptyReport: undefined,
             pendingExpenseActionMetadata: undefined,
+            isOffline: false,
         });
 
         expect(reasonAfterRemoval).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
@@ -27148,10 +27575,10 @@ describe('ReportUtils', () => {
             };
 
             // When the owner login routes to the approver holding the report, it is still awaiting its first level, so hold is allowed
-            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_TO_MANAGER, undefined)).toBe(true);
+            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN)).toBe(true);
 
             // Then a login that submits elsewhere flips the answer, which proves canModifyHoldStatus reads the parameter
-            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_ELSEWHERE, undefined)).toBe(false);
+            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN)).toBe(false);
         });
 
         it('should carry the reportOwnerLogin through isReportFieldDisabledForUser', () => {
@@ -27726,6 +28153,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
@@ -27783,6 +28211,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.DEFAULT);
 
@@ -30755,6 +31184,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
@@ -30829,6 +31259,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
@@ -33500,67 +33931,67 @@ describe('ReportUtils', () => {
         });
 
         it('returns false for an empty selection', () => {
-            expect(canMergeReports([], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when only 1 report is selected', () => {
-            expect(canMergeReports([makeOpenReport()], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport()], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when currentUserAccountID is 0 (falsy)', () => {
-            expect(canMergeReports([makeOpenReport(), makeOpenReport()], 0, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), makeOpenReport()], 0, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same ownerAccountID (cross-account not supported)
         it('returns false when reports have different ownerAccountIDs', () => {
             const r1 = makeOpenReport({ownerAccountID: OWNER_ID});
             const r2 = makeOpenReport({ownerAccountID: OWNER_ID + 1});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when the first report has no ownerAccountID', () => {
             const r1 = makeOpenReport({ownerAccountID: undefined});
             const r2 = makeOpenReport({ownerAccountID: OWNER_ID});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same policyID (cross-workspace not supported)
         it('returns false when reports belong to different workspaces', () => {
             const r1 = makeOpenReport({policyID: 'p1'});
             const r2 = makeOpenReport({policyID: 'p2'});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when the first report has no policyID', () => {
             const r1 = makeOpenReport({policyID: undefined});
             const r2 = makeOpenReport({policyID: POLICY_ID});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same workflow state
         it('returns false when mixing Open and Processing reports', () => {
             const open = makeOpenReport();
             const processing = makeProcessingReport();
-            expect(canMergeReports([open, processing], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([open, processing], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when stateNum matches but statusNum differs', () => {
             const r1 = makeOpenReport({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
             const r2 = makeOpenReport({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same managerID for Processing reports
         it('returns false when Processing reports have different managerIDs', () => {
             const r1 = makeProcessingReport({managerID: MANAGER_ID});
             const r2 = makeProcessingReport({managerID: MANAGER_ID + 99});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when a Processing report has no managerID', () => {
             const r1 = makeProcessingReport({managerID: MANAGER_ID});
             const r2 = makeProcessingReport({managerID: undefined});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         /**
@@ -33572,7 +34003,7 @@ describe('ReportUtils', () => {
             const r1 = makeOpenReport({managerID: undefined});
             const r2 = makeOpenReport({managerID: 999});
 
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         // Terminal states (settled / approved / closed)
@@ -33583,7 +34014,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                 isWaitingOnBankAccount: false,
             } as Report;
-            expect(canMergeReports([makeOpenReport(), settled], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), settled], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when a report is approved', () => {
@@ -33592,13 +34023,13 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             } as Report;
-            expect(canMergeReports([makeOpenReport(), approved], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), approved], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns true when all reports are approved and the current user is an admin', () => {
             const approved = makeApprovedReport();
             const approved2 = makeApprovedReport();
-            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         it('returns true when editable report field values match', () => {
@@ -33644,7 +34075,7 @@ describe('ReportUtils', () => {
             // Then the merge is blocked so the source report field value cannot be lost.
             expect(result).toBe(false);
             // Eligibility stays independent so the bulk menu can open the RHP and show the mismatch.
-            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         it.each([
@@ -33813,7 +34244,7 @@ describe('ReportUtils', () => {
             const approved2 = makeApprovedReport({managerID: MANAGER_ID + 1});
 
             // When an admin checks whether they can merge the reports.
-            const result = canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, adminPolicy);
+            const result = canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
             // Then the reports are rejected because the v1 same-manager rule must still apply.
             expect(result).toBe(false);
@@ -33825,8 +34256,8 @@ describe('ReportUtils', () => {
             const waitingReport = makeApprovedReport({[flag]: true});
 
             // When an admin checks both a mixed selection and two reports waiting for payment.
-            const mixedResult = canMergeReports([approved, waitingReport], USER_ID, undefined, undefined, undefined, adminPolicy);
-            const allWaitingResult = canMergeReports([waitingReport, makeApprovedReport({[flag]: true})], USER_ID, undefined, undefined, undefined, adminPolicy);
+            const mixedResult = canMergeReports([approved, waitingReport], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            const allWaitingResult = canMergeReports([waitingReport, makeApprovedReport({[flag]: true})], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
             // Then neither selection can delete reports tied to an active reimbursement.
             expect(mixedResult).toBe(false);
@@ -33842,7 +34273,7 @@ describe('ReportUtils', () => {
             const reports = [makeApprovedReport(paid), makeApprovedReport(paid)];
 
             // When eligibility reaches the paid-state check rather than failing the same-state rule.
-            const result = canMergeReports(reports, USER_ID, undefined, undefined, undefined, adminPolicy);
+            const result = canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
             // Then paid reports stay outside the merge scope.
             expect(result).toBe(false);
@@ -33852,13 +34283,13 @@ describe('ReportUtils', () => {
             await waitForBatchedUpdates();
             const approved = makeApprovedReport();
             const approved2 = makeApprovedReport();
-            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, memberPolicy)).toBe(false);
+            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy)).toBe(false);
         });
 
         it('returns false when approved and processing reports are mixed', () => {
             const approved = makeApprovedReport();
             const processing = makeProcessingReport();
-            expect(canMergeReports([approved, processing], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([approved, processing], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when a report is closed', () => {
@@ -33866,14 +34297,14 @@ describe('ReportUtils', () => {
                 ...makeOpenReport(),
                 statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
             } as Report;
-            expect(canMergeReports([makeOpenReport(), closed], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), closed], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // The user must be able to write to each report
         it('returns false when the current user is not able to write to each report', () => {
             const r1 = makeOpenReport({permissions: [CONST.REPORT.PERMISSIONS.READ]});
             const r2 = makeOpenReport();
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // The user must be the report owner, a workspace admin, or the current approver.
@@ -33885,7 +34316,7 @@ describe('ReportUtils', () => {
             const r2 = makeOpenReport();
 
             // When a stranger who is neither the owner, the workspace admin, nor the approver tries to merge them
-            const result = canMergeReports([r1, r2], STRANGER_ID, undefined, undefined, undefined, memberPolicy);
+            const result = canMergeReports([r1, r2], STRANGER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then the merge is rejected, because allowing it would let an unrelated user rewrite someone else's reports
             expect(result).toBe(false);
@@ -33898,8 +34329,8 @@ describe('ReportUtils', () => {
             const r2 = makeOpenReport();
 
             // When the merge is attempted as the workspace admin, and again as a plain member who owns the reports
-            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy);
-            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, memberPolicy);
+            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then both are allowed, because an Open report is editable by its owner regardless of workspace role
             expect(asAdmin).toBe(true);
@@ -33912,8 +34343,8 @@ describe('ReportUtils', () => {
             const r2 = makeProcessingReport();
 
             // When the merge is attempted as the workspace admin, and again as a plain member who owns the reports
-            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy);
-            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, memberPolicy);
+            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then only the admin may merge: a submitter loses edit rights once the report is awaiting approval,
             // so letting them merge would let them alter a report that is already in an approver's queue
@@ -33929,7 +34360,7 @@ describe('ReportUtils', () => {
             // When the approver merges them while holding only a member role, so eligibility can be granted
             // by the approver branch alone. An admin policy would short-circuit before the manager is checked
             // and the test would still pass even if that check regressed.
-            const result = canMergeReports([r1, r2], MANAGER_ID, undefined, undefined, undefined, memberPolicy);
+            const result = canMergeReports([r1, r2], MANAGER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then the merge is allowed, because the approver owns the decision on reports sitting in their queue
             expect(result).toBe(true);
@@ -33937,7 +34368,7 @@ describe('ReportUtils', () => {
 
         it('returns true for three or more valid Open reports', () => {
             const reports = [makeOpenReport(), makeOpenReport(), makeOpenReport()];
-            expect(canMergeReports(reports, USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         it('returns true for two valid Open reports when reportNameValuePairs is provided', () => {
@@ -33946,7 +34377,7 @@ describe('ReportUtils', () => {
             const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${r1.reportID}`]: {},
             };
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(true);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(true);
         });
 
         it('returns false when a report is not writable even when reportNameValuePairs is provided', () => {
@@ -33955,7 +34386,7 @@ describe('ReportUtils', () => {
             const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${r1.reportID}`]: {},
             };
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(false);
         });
 
         /**
@@ -33978,7 +34409,7 @@ describe('ReportUtils', () => {
                 const r2 = makeProcessingReport();
 
                 // When the caller passes a policy on which that same user is only a member
-                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, memberPolicy);
+                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
                 // Then the passed policy wins and the merge is rejected, so the cache can never widen a user's rights
                 expect(result).toBe(false);
@@ -33992,7 +34423,7 @@ describe('ReportUtils', () => {
                 const r2 = makeProcessingReport();
 
                 // When the caller passes the policy on which that user really is an admin
-                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy);
+                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
                 // Then the merge is allowed, so a stale cache can never strip rights the caller's data grants
                 expect(result).toBe(true);
@@ -34004,11 +34435,49 @@ describe('ReportUtils', () => {
                 const r2 = makeProcessingReport();
 
                 // When the merge is attempted with no policy available to the caller
-                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined);
+                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, undefined);
 
                 // Then it is rejected, because admin-only merges must not be granted on the basis of absent data
                 expect(result).toBe(false);
             });
+        });
+    });
+
+    describe('getDefaultGroupAvatar', () => {
+        it.each(['notANumber', '-1', '1.5'])('uses the avatar of a missing reportID when the reportID %s has no avatar bucket', (reportID) => {
+            // Given a reportID that does not map to one of the numbered group avatars
+            // When the default group avatar is read for it
+            const avatar = getDefaultGroupAvatar(reportID);
+
+            // Then the chat still gets an avatar, the same one a chat without a reportID gets
+            expect(avatar).toBe(getDefaultGroupAvatar(undefined));
+        });
+    });
+
+    describe('buildOptimisticDismissedViolationReportAction', () => {
+        it.each([
+            ['an unknown violation', {violationName: 'unknownViolation', reason: 'manual'}],
+            ['an unknown reason', {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'}],
+        ])('builds the action with empty text for %s', (_, originalMessage) => {
+            // Given a dismissed violation that has no dismissal text
+            // When the optimistic action is built
+            const action = buildOptimisticDismissedViolationReportAction(originalMessage);
+
+            // Then it is built instead of throwing, so the dismissal can still be saved, and its text is empty rather than undefined
+            expect(action.message).toEqual([expect.objectContaining({text: ''})]);
+        });
+    });
+
+    describe('getReportDescription', () => {
+        it('returns the stored description when its JSON html is not a string', () => {
+            // Given a report whose description is JSON with an html value that is not text
+            const report: Report = {reportID: '1', description: '{"html":7}'};
+
+            // When the description is read
+            const description = getReportDescription(report);
+
+            // Then the stored description is shown, because a number is not a description
+            expect(description).toBe('{"html":7}');
         });
     });
 });

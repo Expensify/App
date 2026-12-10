@@ -324,6 +324,9 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             path: ROUTES.SETTINGS_BANK_ACCOUNT_PURPOSE,
                             exact: true,
                         },
+                        [SCREENS.SETTINGS.ADD_ABA_BANK_ACCOUNT]: {
+                            path: ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.route,
+                        },
                         [SCREENS.SETTINGS.AGENTS.DYNAMIC_NEW]: {
                             path: DYNAMIC_ROUTES.AGENT_NEW.path,
                             exact: true,
@@ -416,6 +419,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_PAYMENT_CARD_CURRENCY_SELECTOR]: DYNAMIC_ROUTES.PAYMENT_CARD_CURRENCY_SELECTOR.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS]: DYNAMIC_ROUTES.CONTACT_METHODS.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHOD_DETAILS]: DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.path,
+                        [SCREENS.SETTINGS.PROFILE.DYNAMIC_USE_CONTACT_METHOD_FOR_ALERTS]: DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_NEW_CONTACT_METHOD]: DYNAMIC_ROUTES.NEW_CONTACT_METHOD.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE]: DYNAMIC_ROUTES.NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE.path,
                         [SCREENS.SETTINGS.PROFILE.AVATAR]: {
@@ -899,6 +903,13 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXISTING_CONNECTIONS]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_EXISTING_CONNECTIONS.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.ODOO_SUBSIDIARY_SELECTOR]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_SUBSIDIARY_SELECTOR.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.ODOO_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_IMPORT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPORT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_PREFERRED_EXPORTER]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_PREFERRED_EXPORTER.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_VENDOR_BILL_DATE]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_VENDOR_BILL_DATE.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_DEFAULT_COMPANY_CARD_VENDOR]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_DEFAULT_COMPANY_CARD_VENDOR.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_COMPANY_CARD_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_OAUTH]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_OAUTH.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXISTING_CONNECTIONS]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_IMPORT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_EXPORT]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.route},
@@ -2703,7 +2714,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
 };
 
 const normalizedConfigs = Object.keys(config.screens)
-    .map((key) =>
+    .flatMap((key) =>
         createNormalizedConfigs(
             key,
             config.screens,
@@ -2719,7 +2730,6 @@ const normalizedConfigs = Object.keys(config.screens)
             [],
         ),
     )
-    .flat()
     .reduce<Record<string, RouteConfig>>((acc, route) => {
         acc[route.screen] = route;
         return acc;

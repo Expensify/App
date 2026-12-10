@@ -22,7 +22,6 @@ import type CurrencyDropdownAdapter from '@components/FormDropdownField/Currency
 import type DropdownChoiceAdapter from '@components/FormDropdownField/DropdownChoiceAdapter';
 import type MultiChoiceDropdownAdapter from '@components/FormDropdownField/MultiChoiceDropdownAdapter';
 import type MenuItemFieldInput from '@components/MenuItemFieldInput';
-import type NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type PercentageForm from '@components/PercentageForm';
 import type Picker from '@components/Picker';
 import type PushRowWithModal from '@components/PushRowWithModal';
@@ -83,7 +82,6 @@ type ValidInputs =
     | typeof CurrencyPicker
     | typeof AmountFormInline
     | typeof AmountFormKeypad
-    | typeof NumberWithSymbolForm
     | typeof PercentageForm
     | typeof BusinessTypePicker
     | typeof DimensionTypeSelector
