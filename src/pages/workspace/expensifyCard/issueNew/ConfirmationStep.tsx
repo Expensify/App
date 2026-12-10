@@ -59,9 +59,14 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
     const {cardRules} = useExpensifyCardRules(policyID);
 
     const data = issueNewCard?.data;
-    const cardholder = usePersonalDetailByLogin(data?.assigneeEmail, (personalDetail) => {
+    const shippingAddress = data?.shippingAddress;
+    const isShippingAddressStepShown = shouldShowShippingAddressStep(data);
+    const cardholderDisplayName = usePersonalDetailByLogin(data?.assigneeEmail, (personalDetail) => {
         return formatPhoneNumber(personalDetail?.displayName || data?.assigneeEmail || '');
     });
+
+    // The card ships under the legal name the admin entered
+    const cardholder = shippingAddress && isShippingAddressStepShown ? `${shippingAddress.legalFirstName} ${shippingAddress.legalLastName}` : cardholderDisplayName;
     const isSuccessful = issueNewCard?.isSuccessful;
     const hasApprovalError = !!policy?.errorFields?.approvalMode;
     const isSpendRuleApplied = !!issueNewCard?.data.spendRuleEnabled;
@@ -126,7 +131,6 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
         setIssueNewCardStepAndData({step, isEditing: true, policyID});
     };
 
-    const isShippingAddressStepShown = shouldShowShippingAddressStep(data);
     const isPhoneNumberStepShown = shouldShowPhoneNumberStep(issueNewCard);
     const isPhoneNumberMissing = isPhoneNumberStepShown && !data?.shippingAddress?.phoneNumber;
 
@@ -138,7 +142,6 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
         setIssueNewCardStepAndData({step: isShippingAddressStepShown ? CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS : CONST.EXPENSIFY_CARD.STEP.CARD_NAME, policyID});
     };
 
-    const shippingAddress = data?.shippingAddress;
     const shippingAddressTitle = shippingAddress
         ? [...shippingAddress.addressStreet.split('\n'), shippingAddress.addressCity, shippingAddress.addressState, shippingAddress.addressZip, shippingAddress.addressCountry]
               .filter(Boolean)
@@ -212,6 +215,7 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
                     name={translate('workspace.card.issueNewCard.cardholder')}
                     onPress={!issueNewCard?.isChangeAssigneeDisabled ? () => editStep(CONST.EXPENSIFY_CARD.STEP.ASSIGNEE) : undefined}
                     value={cardholder}
+                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                 />
                 <MenuItemField
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.ISSUE_CONFIRM_CARD_TYPE}
