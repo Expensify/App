@@ -1,10 +1,8 @@
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import useScrollToFocusedInput from '@components/SelectionList/hooks/useScrollToFocusedInput';
 
-import useKeyboardState from '@hooks/useKeyboardState';
 import useMobileSelectionMenuModal from '@hooks/useMobileSelectionMenuModal';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
-import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
@@ -136,7 +134,8 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
                 };
             }
 
-            return listRef.current?.[property as keyof FlashListRef<DataType>];
+            // FlashListRef uses ScrollView as a type, which the Strict API does not provide, so this lookup is untyped.
+            return listRef.current?.[property as keyof FlashListRef<DataType>] as unknown;
         },
     }) as TableHandle<DataType, ColumnKey, FilterKey>;
 }
@@ -173,7 +172,6 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     isItemInSearch,
     initialSortColumn,
     initialSortOrder,
-    narrowLayoutSortColumn,
     children,
     selectionEnabled,
     shouldEnableSelectionInNarrowPaneModal,
@@ -234,8 +232,6 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         compareItems,
         initialSortColumn,
         initialSortOrder,
-        narrowLayoutSortColumn,
-        shouldUseNarrowTableLayout,
         onSortingChange,
         columnKeys,
     });
@@ -262,8 +258,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const listRef = useRef<FlashListRef<DataType>>(null);
     // Keeps the table search input visible above the keyboard when it is focused inside the
     // scrolling list (native only; the web variant of the hook is a no-op).
-    const {isKeyboardShown} = useKeyboardState();
-    const {containerRef: listContainerRef, trackScrollOffset, scrollInputIntoView} = useScrollToFocusedInput(listRef, isKeyboardShown);
+    const {containerRef: listContainerRef, trackScrollOffset, scrollInputIntoView} = useScrollToFocusedInput(listRef);
 
     const [tableWidth, setTableWidth] = useState(0);
 
@@ -281,8 +276,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const isDynamicSizingEnabled = shouldUseDynamicColumns && !shouldUseNarrowTableLayout && canMeasureText();
 
     // The saved layout is applied by the dynamic sizing resolver, so resizing requires it.
-    const {isBetaEnabled} = usePermissions();
-    const isColumnResizingEnabled = isDynamicSizingEnabled && !!columnResizingID && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
+    const isColumnResizingEnabled = isDynamicSizingEnabled && !!columnResizingID;
 
     // Columns are sized from the full data set rather than the processed one, so the widths stay put while the user
     // searches or filters instead of reflowing on every keystroke.
@@ -427,7 +421,6 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         activeSorting,
         initialSortColumn,
         initialSortOrder: initialSortOrder ?? CONST.SEARCH.SORT_ORDER.ASC,
-        narrowLayoutSortColumn,
         activeSearchString,
         tableMethods,
         hasActiveFilters,

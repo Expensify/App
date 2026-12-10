@@ -17,18 +17,21 @@ import type {
     SearchFilterKey,
     SearchFooterCount,
     SearchFooterTotal,
+    SearchGroupBy,
     SearchQueryJSON,
     SearchQueryString,
+    SearchQueryTextKey,
+    SearchSortBy,
     SearchWithdrawalType,
     SelectedTransactions,
     SyntaxFilterKey,
     UserFriendlyKey,
-    UserFriendlyValue,
 } from '@components/Search/types';
 
 import type {FeedKeysWithAssignedCards} from '@hooks/useFeedKeysWithAssignedCards';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import NAVIGATORS from '@src/NAVIGATORS';
 import type {OnyxCollectionKey, OnyxCollectionValuesMapping} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,19 +40,16 @@ import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS, {ALLOWED_TYPE_FILTERS, AMOUNT_FILTER_KEYS, DATE_FILTER_KEYS, NEGATABLE_FILTERS} from '@src/types/form/SearchAdvancedFiltersForm';
 import type {
     ExpenseTypeValue,
-    ExpenseTypeValues,
     HasFilterValue,
     HasFilterValues,
     IsFilterValue,
-    IsFilterValues,
     MerchantMatchType,
     ReceiptTypeValue,
     TransactionStatusValue,
     SearchAdvancedFiltersKey,
-    SearchNegatableFilterKeys,
 } from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {SearchDataTypes, SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {SearchDataTypes, SearchResultDataType, SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {NullishDeep, OnyxCollection, OnyxUpdate} from 'react-native-onyx';
@@ -77,8 +77,9 @@ import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
 import type {SearchFullscreenNavigatorParamList} from './Navigation/types';
+import type {SearchKey} from './SearchKeyUtils';
 
-import {getStandardExportTemplateDisplayName} from './AccountingUtils';
+import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName, getExportedToPickerValue, getStandardExportTemplateDisplayName} from './AccountingUtils';
 import {getBankAccountSearchLabel, isBankAccountPartiallySetup} from './BankAccountUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {getCardDescription} from './CardUtils';
@@ -89,17 +90,20 @@ import Log from './Log';
 import {validateAmount} from './MoneyRequestUtils';
 import {getPreservedNavigatorState} from './Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import navigationRef from './Navigation/navigationRef';
-import {isRecord} from './ObjectUtils';
+import {getObjectKeys, hasKey, isRecord} from './ObjectUtils';
 import {temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
+import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
+import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
+import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
+import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
 import {isValidDate} from './ValidationUtils';
 
-type FilterKeys = keyof typeof CONST.SEARCH.SYNTAX_FILTER_KEYS;
 type SearchRootParams = SearchFullscreenNavigatorParamList[typeof SCREENS.SEARCH.ROOT];
 type NavigationRouteLike = {
     /** Unique React Navigation route identifier. */
@@ -181,16 +185,37 @@ function buildMerchantFilterQuery(
     if (!isNegated) {
         operator = selectedMerchantOperator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO ? EXPLICIT_EQUAL_TO_OPERATOR : operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS];
     }
-    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT}${operator}${sanitizeSearchValue(value)}`;
+    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT}${operator}${sanitizeFilterValue(value)}`;
 }
 
 // Pre-computed validation Sets for buildFilterFormValuesFromQuery (avoids recreating per filter iteration)
-const VALID_EXPENSE_TYPES = new Set(Object.values(CONST.SEARCH.TRANSACTION_TYPE));
+const VALID_EXPENSE_TYPES = new Set<string>(Object.values(CONST.SEARCH.TRANSACTION_TYPE));
 const VALID_RECEIPT_TYPES = new Set<string>(Object.values(CONST.SEARCH.RECEIPT_TYPE));
+const VALID_VIOLATION_NAMES = new Set<string>(Object.values(CONST.VIOLATIONS));
+
+// Search, Insights and the CSV export skip the cash expense notice that only Classic records, so violation filter skips it too.
+// customRules and ruleViolation belong to the new rules engine, so they're left out until it ships with clearer names.
+const EXCLUDED_VIOLATION_FILTER_VALUES = new Set<string>([CONST.VIOLATIONS.CASH_EXPENSE_WITH_NO_RECEIPT, CONST.VIOLATIONS.CUSTOM_RULES, CONST.VIOLATIONS.RULE_VIOLATION]);
+const VIOLATION_FILTER_VALUES: OnyxTypes.ViolationName[] = Object.values(CONST.VIOLATIONS).filter((name) => !EXCLUDED_VIOLATION_FILTER_VALUES.has(name));
+
+function isViolationName(name: string): name is OnyxTypes.ViolationName {
+    return VALID_VIOLATION_NAMES.has(name);
+}
+
+/**
+ * Returns the display label for a violation name.
+ * Falls back to the raw identifier when no short-name translation exists.
+ */
+function getViolationDisplayName(violationName: string, translate: LocalizedTranslate): string {
+    return isViolationName(violationName) ? translate(`violations.shortName.${violationName}`) : violationName;
+}
 const VALID_TRANSACTION_STATUSES = new Set<string>(Object.values(CONST.SEARCH.TRANSACTION_STATUS));
-const VALID_HAS_TYPES = new Set(Object.values(CONST.SEARCH.HAS_VALUES));
-const VALID_IS_TYPES = new Set(Object.values(CONST.SEARCH.IS_VALUES));
-const VALID_WITHDRAWAL_TYPES = new Set(Object.values(CONST.SEARCH.WITHDRAWAL_TYPE));
+function mapFilterValue(filterValue: string | string[], mapValue: (value: string) => string): string | string[] {
+    return typeof filterValue === 'string' ? mapValue(filterValue) : filterValue.map(mapValue);
+}
+const VALID_HAS_TYPES = new Set<string>(Object.values(CONST.SEARCH.HAS_VALUES));
+const VALID_IS_TYPES = new Set<string>(Object.values(CONST.SEARCH.IS_VALUES));
+const VALID_WITHDRAWAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.WITHDRAWAL_TYPE));
 const VALID_WITHDRAWAL_STATUSES = new Set<string>(Object.values(CONST.SEARCH.SETTLEMENT_STATUS));
 const VALID_PAID_STATUSES = new Set<string>(Object.values(CONST.SEARCH.PAID_STATUS));
 const VALID_FOOTER_COUNTS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_COUNT));
@@ -204,6 +229,7 @@ const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
 const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
 ]);
@@ -218,32 +244,58 @@ function isFooterTotal(value: string): value is SearchFooterTotal {
 }
 
 const VALID_GROUP_BYS = new Set<string>(Object.values(CONST.SEARCH.GROUP_BY));
+const SEARCH_TYPES_SUPPORTING_GROUP_BY = new Set<string>([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE, CONST.SEARCH.DATA_TYPES.TRIP]);
+const SEARCH_TYPES_REJECTING_UNREPORTED_REPORT_ID = new Set<string>([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE]);
 
-/** Group-bys only Insights queries use. The Search command doesn't return data for them yet (see https://github.com/Expensify/App/issues/105303) */
-const INSIGHTS_ONLY_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.VIOLATION, CONST.SEARCH.GROUP_BY.PAID_BY, CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]);
+/** Group-bys only Insights queries use, because the Search command doesn't return data for them */
+const INSIGHTS_ONLY_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.PAID_BY, CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]);
 
 function isGroupBySupportedBySearch(groupBy: string | undefined): boolean {
     return !groupBy || !INSIGHTS_ONLY_GROUP_BYS.has(groupBy);
 }
 
+function isSearchGroupBy(value: string): value is SearchGroupBy {
+    return VALID_GROUP_BYS.has(value);
+}
+
+function getValidGroupBy(groupBy: string | undefined): SearchGroupBy | undefined {
+    // Insights-only group-bys are treated like unknown values because Search can't group by them
+    return groupBy && isGroupBySupportedBySearch(groupBy) && isSearchGroupBy(groupBy) ? groupBy : undefined;
+}
+
+/**
+ * Whether the table on screen can still sort and edit its columns for the search the user is on. While a new search loads, the page keeps
+ * the previous results on screen. When the new search has another type, grouping or view, its table has other columns and sort options,
+ * so the column actions of the table on screen don't apply.
+ */
+function canEditShownSearchTable(shownQueryJSON: Readonly<SearchQueryJSON>, currentSearchQueryJSON: Readonly<SearchQueryJSON>): boolean {
+    return (
+        shownQueryJSON.type === currentSearchQueryJSON.type &&
+        getValidGroupBy(shownQueryJSON.groupBy) === getValidGroupBy(currentSearchQueryJSON.groupBy) &&
+        shownQueryJSON.view === currentSearchQueryJSON.view
+    );
+}
+
+const SYNTAX_FILTER_KEY_VALUES = Object.values(CONST.SEARCH.SYNTAX_FILTER_KEYS);
+
 // Create reverse lookup maps for O(1) performance
 const createKeyToUserFriendlyMap = () => {
-    const map = new Map<string, string>();
+    const map = new Map<string, UserFriendlyKey>();
 
     // Map SYNTAX_FILTER_KEYS values to their user-friendly names
     for (const [keyName, keyValue] of Object.entries(CONST.SEARCH.SYNTAX_FILTER_KEYS)) {
-        if (!(keyName in CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS)) {
+        if (!hasKey(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS, keyName)) {
             continue;
         }
-        map.set(keyValue, CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS[keyName as keyof typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS]);
+        map.set(keyValue, CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS[keyName]);
     }
 
     // Map SYNTAX_ROOT_KEYS values to their user-friendly names
     for (const [keyName, keyValue] of Object.entries(CONST.SEARCH.SYNTAX_ROOT_KEYS)) {
-        if (!(keyName in CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS)) {
+        if (!hasKey(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS, keyName)) {
             continue;
         }
-        map.set(keyValue, CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS[keyName as keyof typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS]);
+        map.set(keyValue, CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS[keyName]);
     }
 
     return map;
@@ -260,14 +312,19 @@ const keyToUserFriendlyMap = createKeyToUserFriendlyMap();
  */
 function getUserFriendlyKey(
     keyName: SearchFilterKey | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT,
-): UserFriendlyKey {
+): SearchQueryTextKey {
     const isReportField = keyName.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX);
 
     if (isReportField) {
-        return keyName.replace(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX, CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD) as UserFriendlyKey;
+        return `${CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD}${keyName.slice(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX.length)}`;
     }
 
-    return (keyToUserFriendlyMap.get(keyName) ?? keyName) as UserFriendlyKey;
+    return keyToUserFriendlyMap.get(keyName) ?? keyName;
+}
+
+/** Checks whether a value has a user-friendly spelling, ignoring inherited keys like `constructor` */
+function isUserFriendlyValueKey(value: string): value is keyof typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP {
+    return Object.hasOwn(CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP, value);
 }
 
 /**
@@ -276,8 +333,15 @@ function getUserFriendlyKey(
  * @example
  * getUserFriendlyValues("perDiem") // returns "per-diem"
  */
-function getUserFriendlyValue(value: string | undefined): UserFriendlyValue {
-    return CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP[value as keyof typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP] ?? value;
+function getUserFriendlyValue(value: string): string {
+    return isUserFriendlyValueKey(value) ? CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP[value] : value;
+}
+
+const userFriendlyValuesByKey = new Map(Object.entries(CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_BY_KEY).map(([key, values]) => [key, new Set(values)]));
+
+/** Converts a value to its user-friendly spelling only for keys that read that spelling back, so a merchant named `drafts` stays `drafts` */
+function getUserFriendlyValueForKey(key: string, value: string): string {
+    return userFriendlyValuesByKey.get(key)?.has(value) ? getUserFriendlyValue(value) : value;
 }
 
 /**
@@ -292,6 +356,17 @@ function sanitizeSearchValue(str: string) {
         return `"${escaped}"`;
     }
     return escaped;
+}
+
+/** Escapes a filter's value like `sanitizeSearchValue`, and also wraps any value with a quote in it, which the parser would otherwise read as a delimiter */
+function sanitizeFilterValue(str: string) {
+    const sanitized = sanitizeSearchValue(str);
+    return !sanitized.startsWith('"') && /["“”]/.test(str) ? `"${sanitized}"` : sanitized;
+}
+
+/** Escapes a dependent tag's parent path like `sanitizeFilterValue`, writing an empty path as `""` so the parser still reads it */
+function sanitizeTagParentValue(tagParent: string) {
+    return sanitizeFilterValue(tagParent) || '""';
 }
 
 function getKeywordQueryForSearchInput(keywords: string[]) {
@@ -711,11 +786,11 @@ function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]
         if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD) {
             filterValueString += `${delimiter}${escapeKeyword(sanitizeSearchValue(queryFilter.value.toString()))}`;
         } else if (index !== 0 && (previousValueHasSameOp || nextValueHasSameOp)) {
-            filterValueString += `${delimiter}${sanitizeSearchValue(queryFilter.value.toString())}`;
+            filterValueString += `${delimiter}${sanitizeFilterValue(queryFilter.value.toString())}`;
         } else if (queryFilter.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
-            filterValueString += ` ${CONST.SEARCH.NOT_PREFIX}${filterName}:${sanitizeSearchValue(queryFilter.value.toString())}`;
+            filterValueString += ` ${CONST.SEARCH.NOT_PREFIX}${filterName}:${sanitizeFilterValue(queryFilter.value.toString())}`;
         } else if (queryFilter.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_CONTAINS) {
-            filterValueString += ` ${CONST.SEARCH.NOT_PREFIX}${filterName}${operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.NOT_CONTAINS]}${sanitizeSearchValue(queryFilter.value.toString())}`;
+            filterValueString += ` ${CONST.SEARCH.NOT_PREFIX}${filterName}${operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.NOT_CONTAINS]}${sanitizeFilterValue(queryFilter.value.toString())}`;
         } else if (queryFilter.operator === CONST.SEARCH.SYNTAX_OPERATORS.RANGE) {
             const rangeBoundaries = parseRangeQueryValue(queryFilter.value.toString());
             if (rangeBoundaries.from) {
@@ -732,7 +807,7 @@ function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]
             if (!operatorChar) {
                 continue;
             }
-            filterValueString += ` ${filterName}${operatorChar}${sanitizeSearchValue(queryFilter.value.toString())}`;
+            filterValueString += ` ${filterName}${operatorChar}${sanitizeFilterValue(queryFilter.value.toString())}`;
         }
     }
 
@@ -744,8 +819,7 @@ function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]
  * Traverses the AST and returns filters as a QueryFilters object.
  */
 function getFilters(queryJSON: SearchQueryJSON) {
-    const filters = [] as QueryFilters;
-    const filterKeys = Object.values(CONST.SEARCH.SYNTAX_FILTER_KEYS);
+    const filters: QueryFilters = [];
 
     function traverse(node: ASTNode) {
         if (!node.operator) {
@@ -767,7 +841,7 @@ function getFilters(queryJSON: SearchQueryJSON) {
 
         const nodeKey = node.left;
 
-        if (!filterKeys.includes(nodeKey) && !nodeKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX)) {
+        if (!SYNTAX_FILTER_KEY_VALUES.includes(nodeKey) && !nodeKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX)) {
             return;
         }
 
@@ -809,7 +883,7 @@ function getFilterFromQuery(queryJSON: SearchQueryJSON | undefined, filterKey: S
 /**
  * The Spend footer's display selections, read off the query the footer is showing. A value the footer cannot render is
  * dropped rather than displayed, so a hand-typed one behaves like no selection at all. The currency is upper-cased so
- * `footerCurrency:eur` and `footerCurrency:EUR` are one selection rather than two.
+ * `footer-currency:eur` and `footer-currency:EUR` are one selection rather than two.
  */
 function getFooterSelectionFromQuery(queryJSON: SearchQueryJSON | undefined) {
     const count = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT).value?.at(0);
@@ -832,6 +906,13 @@ function getQueryWithoutGroupBy(queryJSON: SearchQueryJSON | Readonly<SearchQuer
         sortBy: isGroupSort ? CONST.SEARCH.TABLE_COLUMNS.DATE : queryJSON.sortBy,
         sortOrder: isGroupSort ? CONST.SEARCH.SORT_ORDER.DESC : queryJSON.sortOrder,
     });
+}
+
+/**
+ * Trip rooms can't be grouped, so a group-by from a saved or typed trip query is dropped.
+ */
+function getQueryJSONWithoutTripGroupBy(queryJSON: SearchQueryJSON | undefined, shouldReturnTripRooms: boolean, rawQuery?: string) {
+    return shouldReturnTripRooms && queryJSON?.groupBy ? buildSearchQueryJSON(getQueryWithoutGroupBy(queryJSON), rawQuery) : queryJSON;
 }
 
 /**
@@ -899,15 +980,40 @@ function queryHasHasFilter(queryJSON: SearchQueryJSON | undefined, hasValues: Re
     );
 }
 
+function isHasFilterValue(value: string): value is HasFilterValue {
+    return VALID_HAS_TYPES.has(value);
+}
+
+/**
+ * Returns the `has` values the query includes, leaving out negated ones such as `-has:submitted-violation`.
+ */
+function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): HasFilterValues {
+    const hasValues: HasFilterValues = [];
+    for (const filterGroup of queryJSON?.flatFilters ?? []) {
+        if (filterGroup.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS) {
+            continue;
+        }
+        for (const filter of filterGroup.filters) {
+            const value = filter.value.toString();
+            if (filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && isHasFilterValue(value)) {
+                hasValues.push(value);
+            }
+        }
+    }
+    return hasValues;
+}
+
 /**
  * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver, an `approver:`, `anyApproval:`, `submitted:` or `approved:` filter, or a
- * `submitted-violation` or `approved-violation` filter. Negated filters count too, because submitting or approving a
- * report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
+ * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:` or `approved:` filter,
+ * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
+ * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
+ * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
  */
 function shouldRefetchSearchOnReportActionChange(queryJSON: SearchQueryJSON): boolean {
     return (
         queryJSON.groupBy === CONST.SEARCH.GROUP_BY.APPROVER ||
+        queryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ||
         queryJSON.flatFilters.some((filter) => WORKFLOW_FILTER_KEYS.has(filter.key)) ||
         queryHasHasFilter(queryJSON, VIOLATION_HAS_VALUES, true)
     );
@@ -918,6 +1024,22 @@ function shouldRefetchSearchOnReportActionChange(queryJSON: SearchQueryJSON): bo
  */
 function hasValuesIncludeViolationFilter(hasValues: readonly string[] | undefined): boolean {
     return VIOLATION_HAS_VALUES.some((violationHasValue) => !!hasValues?.includes(violationHasValue));
+}
+
+/**
+ * Returns the column the rows are sorted by on the client. Like the backend, it sorts by violations only for expense
+ * searches with a positive `has:*-violation` filter, since only those rows carry violation labels, and by date otherwise.
+ */
+function getEffectiveSortBy(queryJSON: SearchQueryJSON | undefined): SearchSortBy | undefined {
+    if (queryJSON?.sortBy !== CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS) {
+        return queryJSON?.sortBy;
+    }
+
+    if (queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE && queryHasViolationFilter(queryJSON)) {
+        return queryJSON.sortBy;
+    }
+
+    return CONST.SEARCH.TABLE_COLUMNS.DATE;
 }
 
 /**
@@ -942,7 +1064,7 @@ function resolvePolicyIDFromName(value: string, policies: OnyxCollection<OnyxTyp
  * - for `POLICY_ID` it tries to substitute an unambiguous workspace name with its ID
  */
 function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string | string[], shouldSkipAmountConversion = false, policies?: OnyxCollection<OnyxTypes.Policy>) {
-    if (AMOUNT_FILTER_KEYS.includes(filterName as SearchAmountFilterKeys)) {
+    if (AMOUNT_FILTER_KEYS.some((key) => key === filterName)) {
         if (shouldSkipAmountConversion) {
             return filterValue;
         }
@@ -956,6 +1078,15 @@ function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string 
         });
     }
 
+    // Auth matches travel values exactly, so a value typed in another case is sent with its stored spelling
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
+        return mapFilterValue(filterValue, normalizeTravelTypeValue);
+    }
+
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
+        return mapFilterValue(filterValue, normalizeTravelPlatformValue);
+    }
+
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID) {
         if (typeof filterValue === 'string') {
             return resolvePolicyIDFromName(filterValue, policies);
@@ -963,7 +1094,11 @@ function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string 
         return filterValue.map((value) => resolvePolicyIDFromName(value, policies));
     }
 
-    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID || filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID) {
+    if (
+        filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID ||
+        filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_ID ||
+        filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID
+    ) {
         const cleanIDs = (value: string) =>
             value
                 .split(',')
@@ -988,6 +1123,16 @@ function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string 
  */
 const customCollator = getCollator(CONST.LOCALES.EN);
 
+/**
+ * Runs the generated search parser. Its result holds the parsed fields only: inputQuery, flatFilters and the hashes are
+ * filled in by getCachedSearchQueryJSON, and filters is null for an empty query.
+ */
+function parseSearchQueryJSON(query: SearchQueryString): SearchQueryJSON {
+    // The parser is generated JavaScript with no types, and nothing checks the shape of its output at runtime.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return parseSearchQuery(query) as SearchQueryJSON;
+}
+
 let defaultSearchQueryJSON: SearchQueryJSON | undefined;
 
 function getDefaultSearchQueryJSON() {
@@ -995,7 +1140,7 @@ function getDefaultSearchQueryJSON() {
         return defaultSearchQueryJSON;
     }
 
-    defaultSearchQueryJSON = parseSearchQuery('') as SearchQueryJSON;
+    defaultSearchQueryJSON = parseSearchQueryJSON('');
     return defaultSearchQueryJSON;
 }
 
@@ -1058,6 +1203,12 @@ function getQueryHashes(query: SearchQueryJSON) {
     orderedQuery += ` ${status.isNegated ? CONST.SEARCH.NOT_PREFIX : ''}${CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}:${status.value?.join(',') ?? ''}`;
 
     orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY}:${query.groupBy}`;
+    if (query.tagLevel !== undefined) {
+        orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${query.tagLevel}`;
+    }
+    if (query.tagParent !== undefined) {
+        orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${JSON.stringify(query.tagParent)}`;
+    }
 
     const policyID = getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
     if (policyID.value) {
@@ -1065,6 +1216,12 @@ function getQueryHashes(query: SearchQueryJSON) {
     }
 
     const filterSet = new Set<string>(orderedQuery);
+    if (query.tagLevel !== undefined) {
+        filterSet.add(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${query.tagLevel}`);
+    }
+    if (query.tagParent !== undefined) {
+        filterSet.add(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${JSON.stringify(query.tagParent)}`);
+    }
 
     // Certain filters shouldn't affect whether two searchers are similar or not, since they dont
     // actually filter out results
@@ -1153,9 +1310,7 @@ function normalizeDatePreset(date: string): string {
  * Whether a filter value can hold a date preset. The filter form reads equal-to report field values as dates and negated ones as text.
  */
 function canFilterValueBeDatePreset(filterKey: string, operator: ASTNode['operator']) {
-    return (
-        (DATE_FILTER_KEYS as readonly string[]).includes(filterKey) || (filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX) && operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO)
-    );
+    return DATE_FILTER_KEYS.some((key) => key === filterKey) || (filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX) && operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO);
 }
 
 /**
@@ -1184,7 +1339,10 @@ function normalizeDatePresetsInQuery(query: SearchQueryString): SearchQueryStrin
 /**
  * Returns whether a given search filter is supported in a given search data type
  */
-function isFilterSupported(filter: SearchAdvancedFiltersKey, type: SearchDataTypes) {
+function isFilterSupported(filter: SearchAdvancedFiltersKey | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE, type: SearchDataTypes) {
+    if (filter === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE) {
+        return isFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, type);
+    }
     const supportedTypeFilters = ALLOWED_TYPE_FILTERS[type];
     if (!supportedTypeFilters) {
         return false;
@@ -1206,7 +1364,7 @@ function isFilterSupported(filter: SearchAdvancedFiltersKey, type: SearchDataTyp
  */
 function getRawFilterListFromQuery(rawQuery: SearchQueryString) {
     try {
-        const rawResult = parseSearchQuery(rawQuery) as SearchQueryJSON;
+        const rawResult = parseSearchQueryJSON(rawQuery);
         const sanitizedFilters = getSanitizedRawFilters(rawResult);
         return sanitizedFilters;
     } catch (error) {
@@ -1235,7 +1393,7 @@ function getCachedSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQue
     }
 
     try {
-        const result = parseSearchQuery(query) as SearchQueryJSON;
+        const result = parseSearchQueryJSON(query);
         const flatFilters = getFilters(result);
         const rawFilterList = rawQuery ? getRawFilterListFromQuery(rawQuery) : result.rawFilterList;
 
@@ -1249,6 +1407,14 @@ function getCachedSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQue
         if (result.limit !== undefined) {
             const num = Number(result.limit);
             result.limit = Number.isInteger(num) && num > 0 ? num : undefined;
+        }
+
+        if (result.tagLevel !== undefined) {
+            const tagLevel = Number(result.tagLevel);
+            result.tagLevel = Number.isSafeInteger(tagLevel) && tagLevel > 0 ? tagLevel : undefined;
+        }
+        if (result.tagParent !== undefined && (result.tagLevel === undefined || typeof result.tagParent !== 'string')) {
+            result.tagParent = undefined;
         }
 
         // Normalize compare before computing hashes so invalid values don't affect hash
@@ -1286,6 +1452,43 @@ function buildSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQuerySt
     return getCachedSearchQueryJSON(query, rawQuery);
 }
 
+/** Returns the validation error for this query from the matching snapshot or from client checks. */
+function getSearchQueryError(queryJSON: Readonly<SearchQueryJSON>, search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>): TranslationPaths | undefined {
+    if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
+        return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
+    }
+
+    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type.
+    if (typeof queryJSON.type !== 'string') {
+        return 'errorPage.wrongTypeSubtitle';
+    }
+
+    const type = queryJSON.type.toLowerCase();
+    // Auth only groups expense, invoice and trip searches. Insights-only group-bys are skipped because the Search
+    // action drops them from the request, so Auth never sees them.
+    if (queryJSON.groupBy && isGroupBySupportedBySearch(queryJSON.groupBy) && !SEARCH_TYPES_SUPPORTING_GROUP_BY.has(type)) {
+        return 'search.searchResults.unsupportedGrouping';
+    }
+
+    for (const filter of queryJSON.flatFilters) {
+        if (filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD && filter.filters.length > CONST.SEARCH.MAX_KEYWORD_TOKENS) {
+            return 'search.searchResults.tooManyKeywords';
+        }
+        if (filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.IS && type !== CONST.SEARCH.DATA_TYPES.CHAT) {
+            return 'search.searchResults.unsupportedFilter';
+        }
+        if (
+            filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID &&
+            SEARCH_TYPES_REJECTING_UNREPORTED_REPORT_ID.has(type) &&
+            filter.filters.some(({value}) => String(value) === CONST.REPORT.UNREPORTED_REPORT_ID)
+        ) {
+            return 'search.searchResults.invalidReportID';
+        }
+    }
+
+    return undefined;
+}
+
 /**
  * Formats a given `SearchQueryJSON` object into the string version of query.
  * This format of query is the most basic string format and is used as the query param `q` in search URLs.
@@ -1298,6 +1501,10 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
     const isViewExplicitlySet = wasViewExplicitlySet(queryJSON);
 
     for (const [, key] of Object.entries(CONST.SEARCH.SYNTAX_ROOT_KEYS)) {
+        if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT && queryJSON?.tagParent !== undefined) {
+            queryParts.push(`${key}:${sanitizeTagParentValue(queryJSON.tagParent)}`);
+            continue;
+        }
         if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW && (!isViewExplicitlySet || !queryJSON?.groupBy)) {
             continue;
         }
@@ -1338,24 +1545,46 @@ const NON_FILTER_CHIP_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
 ]);
-// Keys whose change alone doesn't offer Save. The Spend footer's selections are still saved with a search, but changing
-// them is undone from the footer's own Reset, so they offer neither Save nor Reset in the header.
-const NON_SAVABLE_FILTER_KEYS = new Set<SearchFilterKey>([
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
-]);
-
 function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON | undefined) {
     const resetFilters = (defaultQueryJSON?.flatFilters ?? []).filter((filter) => !NON_FILTER_CHIP_KEYS.has(filter.key));
     const keptFilters = currentQueryJSON.flatFilters.filter((filter) => NON_FILTER_CHIP_KEYS.has(filter.key));
-
-    return buildSearchQueryString({
+    const resetQueryJSON: SearchQueryJSON = {
         ...currentQueryJSON,
         type: defaultQueryJSON?.type ?? currentQueryJSON.type,
         flatFilters: [...resetFilters, ...keptFilters],
-    });
+    };
+
+    // The filters UI pairs the violation grouping with a violation has value (see useUpdateFilterQuery), so resetting
+    // the Has pill away also drops the grouping, along with the sorting, columns and group currency that only exist for it.
+    if (
+        currentQueryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION &&
+        queryHasHasFilter(currentQueryJSON, VIOLATION_HAS_VALUES) &&
+        !queryHasHasFilter(resetQueryJSON, VIOLATION_HAS_VALUES)
+    ) {
+        return buildSearchQueryString({
+            ...resetQueryJSON,
+            flatFilters: resetQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
+            groupBy: undefined,
+            sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            columns: undefined,
+        });
+    }
+
+    // The reverse case: clearing a saved violation grouping's Has pill dropped the grouping, so bringing the Has pill back
+    // also brings back the grouping with the rest of the saved display (sorting, columns, chart view). Otherwise the
+    // search still differs from the saved one and keeps offering Save. A grouping chosen after clearing the Has pill is
+    // the user's own choice, so it stays.
+    if (
+        !currentQueryJSON.groupBy &&
+        defaultQueryJSON?.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION &&
+        !queryHasHasFilter(currentQueryJSON, VIOLATION_HAS_VALUES) &&
+        queryHasHasFilter(resetQueryJSON, VIOLATION_HAS_VALUES)
+    ) {
+        return buildQueryStringWithResetDisplay(resetQueryJSON, defaultQueryJSON);
+    }
+
+    return buildSearchQueryString(resetQueryJSON);
 }
 
 function getDisplayDefaultQueryJSON(currentQueryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON | undefined) {
@@ -1381,56 +1610,14 @@ function buildQueryStringWithResetDisplay(currentQueryJSON: SearchQueryJSON, sea
         rawFilterList: undefined,
         limit: defaultQueryJSON.limit,
         columns: defaultQueryJSON.columns,
+        leftPinnedColumns: defaultQueryJSON.leftPinnedColumns,
+        rightPinnedColumns: defaultQueryJSON.rightPinnedColumns,
         flatFilters: [...keptFilters, ...defaultGroupCurrencyFilters],
     });
 }
 
 function hasFiltersChangedFromDefault(currentQueryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON, ignoredFilterKeys: ReadonlySet<SearchFilterKey> = NON_FILTER_CHIP_KEYS) {
     return getQueryHashWithoutFilters(currentQueryJSON, ignoredFilterKeys) !== getQueryHashWithoutFilters(defaultQueryJSON, ignoredFilterKeys);
-}
-
-function getGroupCurrencyValue(queryJSON: SearchQueryJSON) {
-    return getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY).value?.at(0);
-}
-
-function getColumnsValue(queryJSON: SearchQueryJSON) {
-    return [queryJSON.columns ?? []].flat().join(',');
-}
-
-function getChangedDisplayOptionsCount(currentQueryJSON: SearchQueryJSON | undefined, searchDefaultQueryJSON: SearchQueryJSON | undefined): number {
-    if (!currentQueryJSON) {
-        return 0;
-    }
-
-    const defaultQueryJSON = getDisplayDefaultQueryJSON(currentQueryJSON, searchDefaultQueryJSON);
-    if (!defaultQueryJSON) {
-        return 0;
-    }
-
-    const changedOptions = [
-        currentQueryJSON.sortBy !== defaultQueryJSON.sortBy || currentQueryJSON.sortOrder !== defaultQueryJSON.sortOrder,
-        currentQueryJSON.groupBy !== defaultQueryJSON.groupBy,
-        currentQueryJSON.view !== defaultQueryJSON.view,
-        currentQueryJSON.limit !== defaultQueryJSON.limit,
-        getGroupCurrencyValue(currentQueryJSON) !== getGroupCurrencyValue(defaultQueryJSON),
-        getColumnsValue(currentQueryJSON) !== getColumnsValue(defaultQueryJSON),
-    ];
-
-    return changedOptions.filter(Boolean).length;
-}
-
-function isSearchQuerySavable(currentQueryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined) {
-    if (!currentQueryJSON) {
-        return false;
-    }
-
-    // A query without a default query isn't bound to any suggested or saved search
-    // (e.g. a trip or chat type query), so it's savable as is, even without filters or a keyword.
-    if (!defaultQueryJSON) {
-        return true;
-    }
-
-    return hasFiltersChangedFromDefault(currentQueryJSON, defaultQueryJSON, NON_SAVABLE_FILTER_KEYS) || getChangedDisplayOptionsCount(currentQueryJSON, defaultQueryJSON) > 0;
 }
 
 function getSanitizedRawFilters(queryJSON: SearchQueryJSON): RawQueryFilter[] | undefined {
@@ -1450,11 +1637,11 @@ function getSanitizedRawFilters(queryJSON: SearchQueryJSON): RawQueryFilter[] | 
 
         const rawValue = rawFilter.value;
         const filterKey = rawFilter.key;
-        const isRecognizedFilterKey = Object.values(CONST.SEARCH.SYNTAX_FILTER_KEYS).includes(filterKey as SyntaxFilterKey);
+        const syntaxFilterKey = SYNTAX_FILTER_KEY_VALUES.find((key) => key === filterKey);
         let updatedValue: string | string[] = Array.isArray(rawValue) ? rawValue.map((value) => value?.toString() ?? '') : (rawValue?.toString() ?? '');
 
-        if (isRecognizedFilterKey) {
-            updatedValue = getUpdatedFilterValue(filterKey as SyntaxFilterKey, updatedValue);
+        if (syntaxFilterKey) {
+            updatedValue = getUpdatedFilterValue(syntaxFilterKey, updatedValue);
         }
 
         accumulator.push({
@@ -1486,6 +1673,24 @@ function getSanitizedRawFilters(queryJSON: SearchQueryJSON): RawQueryFilter[] | 
     return sanitizedFilters;
 }
 
+function getUnchangedRepeatedExportClauses(values: string[], flatFilters: QueryFilters | undefined): string | undefined {
+    const {EXPORTED_TO, EXPORTED_TO_TEMPLATE} = CONST.SEARCH.SYNTAX_FILTER_KEYS;
+    const originalClauses = flatFilters?.filter(
+        ({key, filters}) => (key === EXPORTED_TO || key === EXPORTED_TO_TEMPLATE) && filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+    );
+    if (!originalClauses || originalClauses.length === new Set(originalClauses.map(({key}) => key)).size) {
+        return;
+    }
+
+    const originalValues = new Set(originalClauses.flatMap(({key, filters}) => filters.map(({value}) => getExportedToPickerValue(value.toString(), key === EXPORTED_TO_TEMPLATE))));
+    if (originalValues.size !== values.length || !values.every((value) => originalValues.has(value))) {
+        return;
+    }
+
+    // The picker stores one list, so rebuilding it would turn separate AND clauses into an OR list.
+    return originalClauses.map(({key, filters}) => buildFilterValuesString(key, filters).trim()).join(' ');
+}
+
 type BuildQueryStringOptions = {
     sortBy?: string;
     sortOrder?: string;
@@ -1505,20 +1710,12 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
 
     // When switching types/setting the type, ensure we aren't polluting our query with filters that are
     // only available for the previous type. Remove all filters that are not allowed for the new type
-    const providedFilterKeys = Object.keys(supportedFilterValues) as SearchAdvancedFiltersKey[];
-    for (const filter of providedFilterKeys) {
-        const isDateRangeModifier = filter.endsWith(CONST.SEARCH.DATE_MODIFIERS.RANGE);
-        if (isDateRangeModifier) {
-            const dateKey = filter.slice(0, -CONST.SEARCH.DATE_MODIFIERS.RANGE.length);
-            const afterKey = `${dateKey}${CONST.SEARCH.DATE_MODIFIERS.AFTER}` as SearchAdvancedFiltersKey;
-            const beforeKey = `${dateKey}${CONST.SEARCH.DATE_MODIFIERS.BEFORE}` as SearchAdvancedFiltersKey;
-
-            if (
-                isFilterSupported(afterKey, supportedFilterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE) ||
-                isFilterSupported(beforeKey, supportedFilterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE)
-            ) {
-                continue;
-            }
+    // Date ranges need no special case: every type that supports a date's After or Before filter also supports its Range filter.
+    for (const filter of getObjectKeys(supportedFilterValues)) {
+        // Form state, not a filter
+        if (filter === 'isLoading' || filter === 'errors' || filter === 'errorFields') {
+            supportedFilterValues[filter] = undefined;
+            continue;
         }
 
         if (isFilterSupported(filter, supportedFilterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE)) {
@@ -1529,7 +1726,22 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     }
 
     // We separate type and status filters from other filters to maintain hashes consistency for saved searches
-    const {type, groupBy, view, columns, limit, footerCount, footerTotal, footerCurrency, [FILTER_KEYS.MERCHANT_OPERATOR]: merchantOperator, ...otherFilters} = supportedFilterValues;
+    const {
+        type,
+        groupBy,
+        view,
+        columns,
+        leftPinnedColumns,
+        rightPinnedColumns,
+        limit,
+        tagLevel,
+        tagParent,
+        footerCount,
+        footerTotal,
+        footerCurrency,
+        [FILTER_KEYS.MERCHANT_OPERATOR]: merchantOperator,
+        ...otherFilters
+    } = supportedFilterValues;
     const filtersString: string[] = [];
 
     if (options?.sortBy) {
@@ -1548,6 +1760,13 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
         const sanitizedGroupBy = sanitizeSearchValue(groupBy);
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY}:${sanitizedGroupBy}`);
     }
+    const level = Number(tagLevel);
+    if (tagLevel !== undefined && Number.isSafeInteger(level) && level > 0) {
+        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${level}`);
+        if (tagParent !== undefined) {
+            filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${sanitizeTagParentValue(tagParent)}`);
+        }
+    }
 
     // View is only valid when groupBy is set
     if (view && groupBy) {
@@ -1556,11 +1775,24 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     }
 
     if (columns?.length) {
-        // Violations is only meaningful with has:submitted-violation / has:approved-violation.
-        const shouldIncludeViolationsColumn = hasValuesIncludeViolationFilter(supportedFilterValues.has);
-        const filterValueArray = [...new Set<string>(columns)].filter((column) => shouldIncludeViolationsColumn || column !== CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
+        const hasViolationFilter = hasValuesIncludeViolationFilter(supportedFilterValues.has);
+        const filterValueArray = [...new Set<string>(columns)].filter((column) => isColumnAvailableForViolationFilter(column, hasViolationFilter));
         if (filterValueArray.length) {
             filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS}:${filterValueArray.map((value) => sanitizeSearchValue(value)).join(',')}`);
+        }
+    }
+
+    const pinnedColumns = getPinsOnSavedColumns(getPinnedColumns({leftPinnedColumns, rightPinnedColumns}), {
+        type,
+        columns,
+        hasViolationFilter: hasValuesIncludeViolationFilter(supportedFilterValues.has),
+    });
+    for (const [key, pinnedColumnsToSave] of [
+        [CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS, pinnedColumns.left],
+        [CONST.SEARCH.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS, pinnedColumns.right],
+    ] as const) {
+        if (pinnedColumnsToSave.length) {
+            filtersString.push(`${key}:${pinnedColumnsToSave.map((value) => sanitizeSearchValue(value)).join(',')}`);
         }
     }
 
@@ -1605,35 +1837,39 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.WITHDRAWAL_TYPE ||
                     filterKey === FILTER_KEYS.TRANSACTION_STATUS ||
                     filterKey === FILTER_KEYS.ACTION) &&
+                typeof filterValue === 'string' &&
                 filterValue
             ) {
-                const keyInCorrectForm = (Object.keys(CONST.SEARCH.SYNTAX_FILTER_KEYS) as FilterKeys[]).find((key) => CONST.SEARCH.SYNTAX_FILTER_KEYS[key] === filterKey);
-                if (keyInCorrectForm) {
-                    const value = filterValue as string;
+                const syntaxFilterKey = SYNTAX_FILTER_KEY_VALUES.find((key) => key === filterKey);
+                if (syntaxFilterKey) {
                     if (filterKey === FILTER_KEYS.MERCHANT) {
-                        return buildMerchantFilterQuery(value, prefix, isNegated, !!supportedFilterValues.merchantNot, merchantOperator, options?.flatFilters);
+                        return buildMerchantFilterQuery(filterValue, prefix, isNegated, !!supportedFilterValues.merchantNot, merchantOperator, options?.flatFilters);
                     }
-                    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS[keyInCorrectForm]}${operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO]}${sanitizeSearchValue(value)}`;
+                    return `${prefix}${syntaxFilterKey}${operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO]}${sanitizeFilterValue(filterValue)}`;
                 }
             }
-            if ((filterKey === FILTER_KEYS.REPORT_ID || filterKey === FILTER_KEYS.WITHDRAWAL_ID) && filterValue) {
-                const reportIDs = (filterValue as string)
+            if (
+                (filterKey === FILTER_KEYS.REPORT_ID || filterKey === FILTER_KEYS.TRANSACTION_ID || filterKey === FILTER_KEYS.WITHDRAWAL_ID) &&
+                typeof filterValue === 'string' &&
+                filterValue
+            ) {
+                const reportIDs = filterValue
                     .split(',')
                     .map((id) => sanitizeSearchValue(id.trim()))
                     .filter((id) => id.length > 0);
 
-                const keyInCorrectForm = (Object.keys(CONST.SEARCH.SYNTAX_FILTER_KEYS) as FilterKeys[]).find((key) => CONST.SEARCH.SYNTAX_FILTER_KEYS[key] === filterKey);
-                if (keyInCorrectForm && reportIDs.length > 0) {
-                    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS[keyInCorrectForm]}:${reportIDs.join(',')}`;
+                const syntaxFilterKey = SYNTAX_FILTER_KEY_VALUES.find((key) => key === filterKey);
+                if (syntaxFilterKey && reportIDs.length > 0) {
+                    return `${prefix}${syntaxFilterKey}:${reportIDs.join(',')}`;
                 }
             }
 
-            if (filterKey === FILTER_KEYS.KEYWORD && filterValue) {
-                return `${escapeKeyword(filterValue as string)}`;
+            if (filterKey === FILTER_KEYS.KEYWORD && typeof filterValue === 'string' && filterValue) {
+                return `${escapeKeyword(filterValue)}`;
             }
 
-            if (filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX) && filterValue) {
-                const value = sanitizeSearchValue(filterValue as string);
+            if (filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX) && typeof filterValue === 'string' && filterValue) {
+                const value = sanitizeFilterValue(filterValue);
                 const isFieldNegated = filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.NOT_PREFIX);
                 const isTextBasedReportField = filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX) || isNegated;
                 const fieldPrefix = isFieldNegated ? '-' : '';
@@ -1655,7 +1891,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                 if (isRangeDateField) {
                     const suffix = filterKey.replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '');
                     const key = `${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}${suffix}`;
-                    const rangeBoundaries = parseRangeQueryValue(filterValue as string | undefined);
+                    const rangeBoundaries = parseRangeQueryValue(filterValue);
                     const rangeFilters: string[] = [];
                     if (rangeBoundaries.from) {
                         rangeFilters.push(`${key}${operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO]}${rangeBoundaries.from}`);
@@ -1689,6 +1925,9 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.TAX_RATE ||
                     filterKey === FILTER_KEYS.EXPENSE_TYPE ||
                     filterKey === FILTER_KEYS.RECEIPT_TYPE ||
+                    filterKey === FILTER_KEYS.TRAVEL_TYPE ||
+                    filterKey === FILTER_KEYS.TRAVEL_PLATFORM ||
+                    filterKey === FILTER_KEYS.VIOLATION ||
                     filterKey === FILTER_KEYS.TAG ||
                     filterKey === FILTER_KEYS.VENDOR ||
                     filterKey === FILTER_KEYS.CURRENCY ||
@@ -1714,10 +1953,25 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                 filterValue.length > 0
             ) {
                 const filterValueArray = [...new Set<string>(filterValue)];
-                const keyInCorrectForm = (Object.keys(CONST.SEARCH.SYNTAX_FILTER_KEYS) as FilterKeys[]).find((key) => CONST.SEARCH.SYNTAX_FILTER_KEYS[key] === filterKey);
+                if (filterKey === FILTER_KEYS.EXPORTED_TO) {
+                    const originalClauses = isNegated ? undefined : getUnchangedRepeatedExportClauses(filterValueArray, options?.flatFilters);
+                    if (originalClauses) {
+                        return originalClauses;
+                    }
+                    const literals = filterValueArray.filter((value) => !value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX));
+                    const templates = filterValueArray.filter((value) => value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)).map(getExportedToDisplayName);
+                    return [
+                        literals.length ? `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO}:${literals.map(sanitizeFilterValue).join(',')}` : '',
+                        templates.length ? `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE}:${templates.map(sanitizeFilterValue).join(',')}` : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' ');
+                }
 
-                if (keyInCorrectForm) {
-                    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS[keyInCorrectForm]}:${filterValueArray.map((value) => sanitizeSearchValue(value)).join(',')}`;
+                const syntaxFilterKey = SYNTAX_FILTER_KEY_VALUES.find((key) => key === filterKey);
+
+                if (syntaxFilterKey) {
+                    return `${prefix}${syntaxFilterKey}:${filterValueArray.map((value) => sanitizeFilterValue(value)).join(',')}`;
                 }
             }
 
@@ -1798,27 +2052,21 @@ function getAllPolicyValuesMap<T extends OnyxCollectionKey>(
     const resolvedValues = policiesForResolution ? policyID.value.map((id) => resolvePolicyIDFromName(id, policiesForResolution)) : policyID.value;
 
     if (policyID.isNegated) {
-        return Object.keys(policyData).reduce(
-            (acc, curr) => {
-                const id = curr.replace(key, '');
-                if (!resolvedValues.includes(id) && policyData[curr]) {
-                    acc[curr] = policyData[curr];
-                }
-                return acc;
-            },
-            {} as Exclude<OnyxCollection<OnyxCollectionValuesMapping[T]>, undefined>,
-        );
-    }
-
-    return resolvedValues.reduce(
-        (acc, curr) => {
-            if (policyData?.[`${key}${curr}`]) {
-                acc[`${key}${curr}`] = policyData?.[`${key}${curr}`];
+        return Object.keys(policyData).reduce<Exclude<OnyxCollection<OnyxCollectionValuesMapping[T]>, undefined>>((acc, curr) => {
+            const id = curr.replace(key, '');
+            if (!resolvedValues.includes(id) && policyData[curr]) {
+                acc[curr] = policyData[curr];
             }
             return acc;
-        },
-        {} as Exclude<OnyxCollection<OnyxCollectionValuesMapping[T]>, undefined>,
-    );
+        }, {});
+    }
+
+    return resolvedValues.reduce<Exclude<OnyxCollection<OnyxCollectionValuesMapping[T]>, undefined>>((acc, curr) => {
+        if (policyData?.[`${key}${curr}`]) {
+            acc[`${key}${curr}`] = policyData?.[`${key}${curr}`];
+        }
+        return acc;
+    }, {});
 }
 
 /**
@@ -1864,10 +2112,10 @@ type DateFilterRange = {
 };
 
 /**
- * Extracts the effective start and end dates from date filters in a search query.
+ * Extracts the effective start and end dates from a search query's filters on the given date, the expense date by default.
  */
-function getDateFilterRange(queryJSON: SearchQueryJSON): DateFilterRange {
-    const dateFilters = queryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE).flatMap((filter) => filter.filters);
+function getDateFilterRange(queryJSON: SearchQueryJSON, dateFilterKey: SearchDateFilterKeys = CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE): DateFilterRange {
+    const dateFilters = queryJSON.flatFilters.filter((filter) => filter.key === dateFilterKey).flatMap((filter) => filter.filters);
     let start: string | undefined;
     let end: string | undefined;
 
@@ -1932,8 +2180,7 @@ function isSearchBeforeViolationsSnapshotStarted(queryJSON: SearchQueryJSON | un
 /**
  * Returns the start and end date range for a date preset.
  */
-function getDateRangeForPreset(preset: SearchDatePreset): {start: string; end: string} {
-    const now = new Date();
+function getDateRangeForPreset(preset: SearchDatePreset, now = new Date()): {start: string; end: string} {
     let start: Date;
     let end: Date;
     const lastWeek = subWeeks(now, 1);
@@ -2020,22 +2267,20 @@ function buildFilterFormValuesFromQuery(
     cardList: OnyxTypes.CardList | undefined,
     reports: OnyxCollection<OnyxTypes.Report>,
     taxRates: Record<string, string[]>,
-    exportedToFilterOptions?: string[],
     currentUserAccountID?: number,
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
     const filters = queryJSON.flatFilters;
-    const filtersForm = {} as Partial<SearchAdvancedFiltersForm>;
+    const filtersForm: Partial<SearchAdvancedFiltersForm> = {};
     const policyID = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
 
     // Pre-compute dynamic validation Sets once (avoids recreating per filter iteration)
     const validCurrencies = new Set(Object.keys(currencyList));
     const allTaxRateKeys = new Set(Object.values(taxRates).flat());
-    const exportedToValues = new Set<string>(exportedToFilterOptions ?? []);
 
     for (const queryFilter of filters) {
         const filterList = queryFilter.filters;
-        const filterKey = queryFilter.key as SearchAdvancedFiltersKey;
+        const filterKey = queryFilter.key;
         const filterValues = filterList.map((item) => item.value.toString());
 
         const isNegated = filterList.some((item) => item.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO);
@@ -2043,7 +2288,11 @@ function buildFilterFormValuesFromQuery(
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID || filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues;
         }
-        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID || filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID) {
+        if (
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID ||
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID ||
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_ID
+        ) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.join(',');
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT || filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION || filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE) {
@@ -2063,11 +2312,10 @@ function buildFilterFormValuesFromQuery(
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION) {
             const actionValue = filterValues.join(',');
-            filtersForm[addNegation(filterKey, isNegated)] =
-                actionValue && Object.values(CONST.SEARCH.ACTION_FILTERS).includes(actionValue as ValueOf<typeof CONST.SEARCH.ACTION_FILTERS>) ? actionValue : undefined;
+            filtersForm[addNegation(filterKey, isNegated)] = Object.values(CONST.SEARCH.ACTION_FILTERS).find((action) => action === actionValue);
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((expenseType) => VALID_EXPENSE_TYPES.has(expenseType as ExpenseTypeValue)) as ExpenseTypeValues;
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((expenseType): expenseType is ExpenseTypeValue => VALID_EXPENSE_TYPES.has(expenseType));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE) {
             const receiptTypeValues = filterValues.filter((receiptType): receiptType is ReceiptTypeValue => VALID_RECEIPT_TYPES.has(receiptType));
@@ -2077,26 +2325,38 @@ function buildFilterFormValuesFromQuery(
                 filtersForm[FILTER_KEYS.RECEIPT_TYPE] = receiptTypeValues;
             }
         }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.map(normalizeTravelTypeValue).filter(isTravelTypeValue);
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.map(normalizeTravelPlatformValue).filter(isTravelPlatformValue);
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION) {
+            const violationNames = filterValues.filter(isViolationName);
+            if (isNegated) {
+                filtersForm[FILTER_KEYS.VIOLATION_NOT] = violationNames;
+            } else {
+                filtersForm[FILTER_KEYS.VIOLATION] = violationNames;
+            }
+        }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.find((transactionStatus): transactionStatus is TransactionStatusValue =>
                 VALID_TRANSACTION_STATUSES.has(transactionStatus),
             );
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((hasType) => VALID_HAS_TYPES.has(hasType as HasFilterValue)) as HasFilterValues;
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter(isHasFilterValue);
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.IS) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((isType) => VALID_IS_TYPES.has(isType as IsFilterValue)) as IsFilterValues;
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((isType): isType is IsFilterValue => VALID_IS_TYPES.has(isType));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_TYPE) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.find((withdrawalType): withdrawalType is SearchWithdrawalType =>
-                VALID_WITHDRAWAL_TYPES.has(withdrawalType as ValueOf<typeof CONST.SEARCH.WITHDRAWAL_TYPE>),
-            );
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.find((withdrawalType): withdrawalType is SearchWithdrawalType => VALID_WITHDRAWAL_TYPES.has(withdrawalType));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((withdrawalStatus) => VALID_WITHDRAWAL_STATUSES.has(withdrawalStatus)) as Array<
-                ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS>
-            >;
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((withdrawalStatus): withdrawalStatus is ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS> =>
+                VALID_WITHDRAWAL_STATUSES.has(withdrawalStatus),
+            );
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS) {
             const paidStatusValues = filterValues.filter((paidStatus): paidStatus is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(paidStatus));
@@ -2147,8 +2407,12 @@ function buildFilterFormValuesFromQuery(
             // Don't filter attendee values by personalDetails - they can be accountIDs OR display names for name-only attendees
             filtersForm[addNegation(filterKey, isNegated)] = filterValues;
         }
-        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((value) => exportedToValues.has(value));
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO || queryFilter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE) {
+            const isTemplate = queryFilter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE;
+            const values = filterValues.map((value) => getExportedToPickerValue(value, isTemplate));
+            const formKey = addNegation(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, isNegated);
+            // A saved destination can be missing from the current picker options.
+            filtersForm[formKey] = [...new Set([...(filtersForm[formKey] ?? []), ...values])];
         }
 
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAYER) {
@@ -2193,12 +2457,13 @@ function buildFilterFormValuesFromQuery(
                 .join(' ');
         }
 
-        if (DATE_FILTER_KEYS.includes(filterKey as SearchDateFilterKeys)) {
-            const negatedKey = `${filterKey}${CONST.SEARCH.NOT_MODIFIER}` as `${SearchDateFilterKeys}${typeof CONST.SEARCH.NOT_MODIFIER}`;
-            const beforeKey = `${filterKey}${CONST.SEARCH.DATE_MODIFIERS.BEFORE}` as `${SearchDateFilterKeys}${typeof CONST.SEARCH.DATE_MODIFIERS.BEFORE}`;
-            const afterKey = `${filterKey}${CONST.SEARCH.DATE_MODIFIERS.AFTER}` as `${SearchDateFilterKeys}${typeof CONST.SEARCH.DATE_MODIFIERS.AFTER}`;
-            const onKey = `${filterKey}${CONST.SEARCH.DATE_MODIFIERS.ON}` as `${SearchDateFilterKeys}${typeof CONST.SEARCH.DATE_MODIFIERS.ON}`;
-            const rangeKey = `${filterKey}${CONST.SEARCH.DATE_MODIFIERS.RANGE}` as `${SearchDateFilterKeys}${typeof CONST.SEARCH.DATE_MODIFIERS.RANGE}`;
+        const dateFilterKey = DATE_FILTER_KEYS.find((key: string) => key === filterKey);
+        if (dateFilterKey) {
+            const negatedKey = `${dateFilterKey}${CONST.SEARCH.NOT_MODIFIER}` as const;
+            const beforeKey = `${dateFilterKey}${CONST.SEARCH.DATE_MODIFIERS.BEFORE}` as const;
+            const afterKey = `${dateFilterKey}${CONST.SEARCH.DATE_MODIFIERS.AFTER}` as const;
+            const onKey = `${dateFilterKey}${CONST.SEARCH.DATE_MODIFIERS.ON}` as const;
+            const rangeKey = `${dateFilterKey}${CONST.SEARCH.DATE_MODIFIERS.RANGE}` as const;
 
             const beforeFilter = filterList.find((filter) => filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN && isValidDate(filter.value.toString()));
             const afterFilter = filterList.find((filter) => filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN && isValidDate(filter.value.toString()));
@@ -2232,10 +2497,10 @@ function buildFilterFormValuesFromQuery(
 
         const amountFilterKey = AMOUNT_FILTER_KEYS.find((key: string) => key === filterKey);
         if (amountFilterKey) {
-            const negatedKey = `${filterKey}${CONST.SEARCH.NOT_MODIFIER}` as `${SearchAmountFilterKeys}${typeof CONST.SEARCH.NOT_MODIFIER}`;
-            const equalToKey = `${filterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO}` as `${SearchAmountFilterKeys}${typeof CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO}`;
-            const lessThanKey = `${filterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.LESS_THAN}` as `${SearchAmountFilterKeys}${typeof CONST.SEARCH.AMOUNT_MODIFIERS.LESS_THAN}`;
-            const greaterThanKey = `${filterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.GREATER_THAN}` as `${SearchAmountFilterKeys}${typeof CONST.SEARCH.AMOUNT_MODIFIERS.GREATER_THAN}`;
+            const negatedKey = `${amountFilterKey}${CONST.SEARCH.NOT_MODIFIER}` as const;
+            const equalToKey = `${amountFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO}` as const;
+            const lessThanKey = `${amountFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.LESS_THAN}` as const;
+            const greaterThanKey = `${amountFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.GREATER_THAN}` as const;
             const greaterThanOrEqualToKey = `${amountFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.GREATER_THAN_OR_EQUAL_TO}` as const;
             const lessThanOrEqualToKey = `${amountFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.LESS_THAN_OR_EQUAL_TO}` as const;
 
@@ -2283,7 +2548,7 @@ function buildFilterFormValuesFromQuery(
         if (filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX)) {
             const suffix = filterKey.replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, '');
 
-            const textKey = filterKey as ReportFieldTextKey;
+            const textKey: ReportFieldTextKey = `${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}${suffix}`;
             const negatedKey: ReportFieldNegatedKey = `${CONST.SEARCH.REPORT_FIELD.NOT_PREFIX}${suffix}`;
             const dateOnKey: ReportFieldDateKey = `${CONST.SEARCH.REPORT_FIELD.ON_PREFIX}${suffix}`;
             const dateBeforeKey: ReportFieldDateKey = `${CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX}${suffix}`;
@@ -2381,8 +2646,22 @@ function buildFilterFormValuesFromQuery(
         filtersForm[FILTER_KEYS.COLUMNS] = columns;
     }
 
+    if (queryJSON.leftPinnedColumns) {
+        filtersForm[FILTER_KEYS.LEFT_PINNED_COLUMNS] = [queryJSON.leftPinnedColumns].flat();
+    }
+
+    if (queryJSON.rightPinnedColumns) {
+        filtersForm[FILTER_KEYS.RIGHT_PINNED_COLUMNS] = [queryJSON.rightPinnedColumns].flat();
+    }
+
     if (queryJSON.limit !== undefined) {
         filtersForm[FILTER_KEYS.LIMIT] = queryJSON.limit.toString();
+    }
+    if (queryJSON.tagLevel !== undefined) {
+        filtersForm[FILTER_KEYS.TAG_LEVEL] = queryJSON.tagLevel.toString();
+        if (queryJSON.tagParent !== undefined) {
+            filtersForm[FILTER_KEYS.TAG_PARENT] = queryJSON.tagParent;
+        }
     }
 
     const footerSelection = getFooterSelectionFromQuery(queryJSON);
@@ -2506,6 +2785,7 @@ function getFilterDisplayValue({
     if (
         filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT ||
         filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TOTAL ||
+        filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT ||
         filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT ||
         filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_DEBITED ||
         filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_REIMBURSED
@@ -2523,6 +2803,15 @@ function getFilterDisplayValue({
     }
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID) {
         return getPolicyNameWithFallback(filterValue, policies, reports);
+    }
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION) {
+        return getViolationDisplayName(filterValue, translate);
+    }
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
+        return getTravelTypeDisplayName(filterValue, translate);
+    }
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
+        return getTravelPlatformDisplayName(filterValue, translate);
     }
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO) {
         // A query can carry a standard template's ID, so display the label the backend records for it. Custom template names are returned as-is.
@@ -2549,53 +2838,46 @@ function getDisplayQueryFiltersForKey(
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE) {
-        const taxRateIDs = queryFilter.map((filter) => filter.value.toString());
-        const taxRateNames = taxRateIDs
-            .map((id) => {
-                const taxRate = Object.entries(taxRates)
-                    .filter(([, IDs]) => IDs.includes(id))
-                    .map(([name]) => name);
-                return taxRate.length > 0 ? taxRate : id;
-            })
-            .flat();
+        const operator = queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND;
+        const taxRateEntries = Object.entries(taxRates);
+        const taxRateNames = queryFilter.flatMap((filter) => {
+            const taxRateID = filter.value.toString();
+            const names = taxRateEntries.filter(([, taxRateIDs]) => taxRateIDs.includes(taxRateID)).map(([name]) => name);
+            return names.length > 0 ? names : taxRateID;
+        });
 
-        const uniqueTaxRateNames = [...new Set(taxRateNames)];
-
-        return uniqueTaxRateNames.map((taxRate) => ({
-            operator: queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND,
-            value: taxRate,
-        }));
+        return Array.from(new Set(taxRateNames), (value) => ({operator, value}));
     }
 
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED) {
         const cardFeedsForDisplay = getCardFeedsForDisplay(cardFeeds, cardList, translate, feedKeysWithCards);
-        return queryFilter.reduce((acc, filter) => {
+        return queryFilter.reduce<QueryFilter[]>((acc, filter) => {
             const feedKey = filter.value.toString();
             const plaidFeedName = feedKey?.split(CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID)?.at(1);
             if (plaidFeedName) {
                 const idPrefix = feedKey?.split('_')?.at(0) ?? CONST.DEFAULT_NUMBER_ID;
-                const plaidValue = cardFeedsForDisplay[`${idPrefix}_${CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID}${plaidFeedName}` as OnyxTypes.CompanyCardFeed]?.name;
+                const plaidValue = cardFeedsForDisplay[`${idPrefix}_${CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID}${plaidFeedName}`]?.name;
                 if (plaidValue) {
                     acc.push({operator: filter.operator, value: plaidValue});
                 }
                 return acc;
             }
-            const value = cardFeedsForDisplay[feedKey as OnyxTypes.CompanyCardFeed]?.name ?? feedKey;
+            const value = cardFeedsForDisplay[feedKey]?.name ?? feedKey;
             acc.push({operator: filter.operator, value});
 
             return acc;
-        }, [] as QueryFilter[]);
+        }, []);
     }
 
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
-        return queryFilter.reduce((acc, filter) => {
+        return queryFilter.reduce<QueryFilter[]>((acc, filter) => {
             const cardValue = filter.value.toString();
             const cardID = parseInt(cardValue, 10);
             const descriptionCandidate = Number.isNaN(cardID) ? undefined : getCardDescription(cardList?.[cardID], translate);
             const cardDescription = descriptionCandidate === '' ? undefined : descriptionCandidate;
             acc.push({operator: filter.operator, value: cardDescription ?? cardValue});
             return acc;
-        }, [] as QueryFilter[]);
+        }, []);
     }
 
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.BANK_ACCOUNT) {
@@ -2623,7 +2905,7 @@ function getDisplayQueryFiltersForKey(
         operator: filter.operator,
         value: getFilterDisplayValue({
             filterName: key,
-            filterValue: getUserFriendlyValue(filter.value.toString()),
+            filterValue: getUserFriendlyValueForKey(key, filter.value.toString()),
             personalDetails,
             reports,
             cardList,
@@ -2640,6 +2922,10 @@ function getDisplayQueryFiltersForKey(
 }
 
 function formatDefaultRawFilterSegment(rawFilter: RawQueryFilter, policies: OnyxCollection<OnyxTypes.Policy>, reports?: OnyxCollection<OnyxTypes.Report>) {
+    if (rawFilter.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT && typeof rawFilter.value === 'string') {
+        return `${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${sanitizeTagParentValue(rawFilter.value)}`;
+    }
+
     const rawValues = Array.isArray(rawFilter.value) ? rawFilter.value : [rawFilter.value];
     const cleanedValues = rawValues.map((val) => (typeof val === 'string' ? val.trim() : '')).filter((val) => val.length > 0);
 
@@ -2664,7 +2950,7 @@ function formatDefaultRawFilterSegment(rawFilter: RawQueryFilter, policies: Onyx
         return;
     }
 
-    let userFriendlyKey: UserFriendlyKey;
+    let userFriendlyKey: SearchQueryTextKey;
     switch (rawFilter.key) {
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE:
             userFriendlyKey = getUserFriendlyKey(CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
@@ -2682,11 +2968,11 @@ function formatDefaultRawFilterSegment(rawFilter: RawQueryFilter, policies: Onyx
             userFriendlyKey = getUserFriendlyKey(CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT);
             break;
         default:
-            userFriendlyKey = getUserFriendlyKey(rawFilter.key as SearchFilterKey);
+            userFriendlyKey = getUserFriendlyKey(rawFilter.key);
             break;
     }
 
-    const formattedValues = cleanedValues.map((val) => sanitizeSearchValue(getUserFriendlyValue(val)));
+    const formattedValues = cleanedValues.map((val) => sanitizeSearchValue(getUserFriendlyValueForKey(rawFilter.key, val)));
 
     if (!formattedValues.length) {
         return;
@@ -2734,7 +3020,7 @@ function buildUserReadableQueryString({
     reportAttributes,
     bankAccountList,
 }: BuildUserReadableQueryStringParams) {
-    const {type, groupBy, view, columns, rawFilterList, flatFilters: filters = [], limit} = queryJSON;
+    const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit, tagLevel, tagParent} = queryJSON;
 
     if (rawFilterList && rawFilterList.length > 0) {
         const segments: string[] = [];
@@ -2786,7 +3072,7 @@ function buildUserReadableQueryString({
                 continue;
             }
 
-            const segment = buildFilterValuesString(getUserFriendlyKey(rawFilter.key as SearchFilterKey), displayQueryFilters).trim();
+            const segment = buildFilterValuesString(getUserFriendlyKey(rawFilter.key), displayQueryFilters).trim();
 
             if (segment) {
                 segments.push(segment);
@@ -2808,9 +3094,22 @@ function buildUserReadableQueryString({
         title += ` view:${getUserFriendlyValue(view)}`;
     }
 
-    if (columns && columns.length > 0) {
-        const columnValue = Array.isArray(columns) ? columns.map((column) => getUserFriendlyValue(column)).join(',') : getUserFriendlyValue(columns);
-        title += ` columns:${columnValue}`;
+    if (tagLevel !== undefined) {
+        title += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${tagLevel}`;
+        if (tagParent !== undefined) {
+            title += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${sanitizeTagParentValue(tagParent)}`;
+        }
+    }
+
+    for (const [key, columnsValue] of [
+        [CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS, columns],
+        [CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS, leftPinnedColumns],
+        [CONST.SEARCH.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS, rightPinnedColumns],
+    ] as const) {
+        const columnList = [columnsValue ?? []].flat();
+        if (columnList.length > 0) {
+            title += ` ${getUserFriendlyKey(key)}:${columnList.map((column) => getUserFriendlyValue(column)).join(',')}`;
+        }
     }
 
     for (const filterObject of filters) {
@@ -2915,7 +3214,7 @@ function traverseAndUpdatedQuery(
     queryJSON: SearchQueryJSON | Readonly<SearchQueryJSON>,
     computeNodeValue: (left: SyntaxFilterKey, right: string | string[], operator: ASTNode['operator']) => string | string[],
 ) {
-    const standardQuery = cloneDeep(queryJSON) as SearchQueryJSON;
+    const standardQuery: SearchQueryJSON = cloneDeep(queryJSON);
     const filters = standardQuery.filters;
     const traverse = (node: ASTNode) => {
         if (!node.operator) {
@@ -2952,6 +3251,7 @@ function getKeywordQueryWithCurrentSearchContext(queryString: SearchQueryString,
  * Returns new string query, after parsing it and traversing to update some filter values.
  * If there are any personal emails, it will try to substitute them with accountIDs
  * The deprecated Year to date preset is mapped to This year
+ * An expense query grouped by violation with no violation has value gets both violation has values
  */
 function getQueryWithUpdatedValues(query: string, shouldSkipAmountConversion = false, policies?: OnyxCollection<OnyxTypes.Policy>) {
     const queryJSON = buildSearchQueryJSON(query);
@@ -2970,6 +3270,26 @@ function getQueryWithUpdatedValues(query: string, shouldSkipAmountConversion = f
 
     if (hasInFilter && !hasExplicitType) {
         standardizedQuery.type = CONST.SEARCH.DATA_TYPES.CHAT;
+    }
+
+    // A typed violation grouping gets both violation has values, the same as choosing it in the filters UI (see
+    // useUpdateFilterQuery), so the Has pill shows which stages the groups count. A typed violation has value, even a
+    // negated one, already picks the stages, so the query is left alone then.
+    if (
+        standardizedQuery.type === CONST.SEARCH.DATA_TYPES.EXPENSE &&
+        standardizedQuery.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION &&
+        !queryHasHasFilter(standardizedQuery, VIOLATION_HAS_VALUES, true)
+    ) {
+        const violationHasFilters = VIOLATION_HAS_VALUES.map((value) => ({operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value}));
+        // Values next to a negated one are written into its `-has:` list, so they only join a group with no negated values
+        const hasFilterGroup = standardizedQuery.flatFilters.find(
+            (filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS && filter.filters.every((hasFilter) => hasFilter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO),
+        );
+        if (hasFilterGroup) {
+            hasFilterGroup.filters.push(...violationHasFilters);
+        } else {
+            standardizedQuery.flatFilters.push({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS, filters: violationHasFilters});
+        }
     }
 
     return buildSearchQueryString(standardizedQuery);
@@ -3160,9 +3480,7 @@ function shouldHighlight(referenceText: string, searchText: string) {
 const TIME_BASED_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.DAY, CONST.SEARCH.GROUP_BY.MONTH, CONST.SEARCH.GROUP_BY.WEEK, CONST.SEARCH.GROUP_BY.YEAR, CONST.SEARCH.GROUP_BY.QUARTER]);
 
 /**
- * Determines whether sortBy and sortOrder should be fully reset (re-derived by
- * the parser) when filters change.  Returns true only when the groupBy value
- * changes, because each groupBy has its own default sort column and order.
+ * Grouping changes require new sort defaults because each grouping has its own columns and order.
  */
 function shouldResetSort({newGroupBy, oldGroupBy}: {newGroupBy: string | undefined; oldGroupBy: string | undefined}): boolean {
     return newGroupBy !== oldGroupBy;
@@ -3195,8 +3513,8 @@ function shouldResetSortForViewChange({newView, oldView, groupBy}: {newView: str
 }
 
 /**
- * Builds a query string from filter form values, resetting sortBy and sortOrder
- * when the groupBy has changed so the parser can re-derive the correct defaults.
+ * Builds a query string from filter form values, preserving compatible columns and
+ * non-default directions when grouping changes so user choices are not lost.
  * When only the view changes between table and chart with a time-based groupBy,
  * both sortBy and sortOrder are reset to allow the parser to apply the appropriate
  * defaults (e.g., groupMonth asc for charts, groupMonth desc for tables).
@@ -3205,7 +3523,7 @@ function shouldResetSortForViewChange({newView, oldView, groupBy}: {newView: str
  */
 function buildFilterQueryWithSortDefaults(
     filterValues: Partial<SearchAdvancedFiltersForm>,
-    previousState: {view?: string; groupBy?: string},
+    previousState: Pick<Partial<SearchAdvancedFiltersForm>, 'view' | 'groupBy'>,
     currentQueryOptions: BuildQueryStringOptions,
     policies?: OnyxCollection<OnyxTypes.Policy>,
 ): string | undefined {
@@ -3222,9 +3540,30 @@ function buildFilterQueryWithSortDefaults(
             groupBy: filterValues.groupBy,
         });
 
+    let {sortBy, sortOrder} = currentQueryOptions;
+    if (resetSort) {
+        // The parser already remaps date and group default columns. Only custom columns need a compatibility check.
+        const queryWithSortBy = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues, {sortBy}));
+        const isSortByRemapped = queryWithSortBy && queryWithSortBy.sortBy !== sortBy;
+        const isCustomSortBySupported = getCustomColumns(filterValues.groupBy ?? filterValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE).some(
+            (column) => getSortByForColumn(column) === sortBy,
+        );
+
+        // A surviving custom column keeps its chosen direction even when it matches the old grouping's default.
+        // Otherwise, parse without sorting to distinguish the old defaults from a user's chosen direction, including chart defaults.
+        const previousDefaults = buildSearchQueryJSON(buildQueryStringFromFilterFormValues({type: filterValues.type, ...previousState}));
+        if ((isSortByRemapped || !isCustomSortBySupported) && sortOrder === previousDefaults?.sortOrder) {
+            sortOrder = undefined;
+        }
+
+        if (!isSortByRemapped && !isCustomSortBySupported) {
+            sortBy = undefined;
+        }
+    }
+
     const queryString = buildQueryStringFromFilterFormValues(filterValues, {
-        sortBy: resetSort || resetSortForViewChange ? undefined : currentQueryOptions.sortBy,
-        sortOrder: resetSort || resetSortForViewChange ? undefined : currentQueryOptions.sortOrder,
+        sortBy: resetSortForViewChange ? undefined : sortBy,
+        sortOrder: resetSortForViewChange ? undefined : sortOrder,
         flatFilters: currentQueryOptions.flatFilters,
     });
 
@@ -3395,7 +3734,8 @@ function removeNegation(filterKey: string): string {
 }
 
 function isFilterNegatable(key: SearchAdvancedFiltersKey) {
-    return NEGATABLE_FILTERS.has(removeNegation(key) as SearchNegatableFilterKeys);
+    const negatableFilters: ReadonlySet<string> = NEGATABLE_FILTERS;
+    return negatableFilters.has(removeNegation(key));
 }
 
 function isFilterNegated(filterKey: SearchAdvancedFiltersKey) {
@@ -3441,7 +3781,38 @@ function doesQueryMatchDefaultFilterKeysAndType(queryJSON: SearchQueryJSON | und
     return [...defaultQueryFilterKeys].every((value) => queryFilterKeys.has(value)) && queryJSON.type === defaultQueryJSON.type;
 }
 
-function getValidLastQuery(lastQuery: string | undefined, defaultQuery: string) {
+function getActionFilters(searchQueryJSON: SearchQueryJSON) {
+    return searchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION).flatMap((filter) => filter.filters);
+}
+
+/**
+ * Checks whether filter edits still belong to an explicitly selected search.
+ * Submit, Approve, Pay, and Export deliberately use only their type and a single matching positive action,
+ * so defaults like to:, from:, and payer: may be removed through advanced filters, as agreed in https://github.com/Expensify/App/issues/102448.
+ * Removing to: from Approve broadens it beyond the current recipient to all matching reports the user can access.
+ * Every other search keeps the stricter default-filter-keys check.
+ */
+function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
+    if (!searchKey || !TODO_SEARCH_KEYS.has(searchKey)) {
+        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
+    }
+
+    if (!queryJSON || !defaultQueryJSON || queryJSON.type !== defaultQueryJSON.type) {
+        return false;
+    }
+
+    const actionFilters = getActionFilters(queryJSON);
+    const defaultActionFilters = getActionFilters(defaultQueryJSON);
+    return (
+        actionFilters.length === 1 &&
+        defaultActionFilters.length === 1 &&
+        actionFilters[0].operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO &&
+        defaultActionFilters[0].operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO &&
+        actionFilters[0].value === defaultActionFilters[0].value
+    );
+}
+
+function getValidLastQuery(lastQuery: string | undefined, defaultQuery: string, searchKey?: SearchKey) {
     if (!lastQuery) {
         return defaultQuery;
     }
@@ -3458,7 +3829,7 @@ function getValidLastQuery(lastQuery: string | undefined, defaultQuery: string) 
         return defaultQuery;
     }
 
-    if (!doesQueryMatchDefaultFilterKeysAndType(lastQueryJSON, defaultQueryJSON)) {
+    if (!doesQueryMatchSearchContext(lastQueryJSON, defaultQueryJSON, searchKey)) {
         return defaultQuery;
     }
 
@@ -3485,7 +3856,10 @@ function getAllMatchingReportQuery(queryJSON: SearchQueryJSON, excludedTransacti
 }
 
 export {
+    canEditShownSearchTable,
+    getValidGroupBy,
     getAllMatchingReportQuery,
+    getQueryJSONWithoutTripGroupBy,
     getDateRangeDisplayValueFromFormValue,
     getRangeBoundariesFromFormValue,
     getRangeQueryValue,
@@ -3497,8 +3871,6 @@ export {
     getQueryWithoutGroupBy,
     isGroupBySupportedBySearch,
     hasFiltersChangedFromDefault,
-    isSearchQuerySavable,
-    getChangedDisplayOptionsCount,
     isSearchDatePreset,
     normalizeDatePreset,
     normalizeDatePresetsInQuery,
@@ -3507,9 +3879,11 @@ export {
     isSearchBeforeViolationsSnapshotStarted,
     isFilterSupported,
     buildSearchQueryJSON,
+    getSearchQueryError,
     buildSearchQueryString,
     buildQueryStringWithResetFilters,
     buildQueryStringWithResetDisplay,
+    getDisplayDefaultQueryJSON,
     buildUserReadableQueryString,
     buildFilterValuesString,
     getDisplayQueryFiltersForKey,
@@ -3520,6 +3894,8 @@ export {
     buildCannedSearchQuery,
     resolvePolicyIDFromName,
     sanitizeSearchValue,
+    sanitizeFilterValue,
+    sanitizeTagParentValue,
     getKeywordQueryForSearchInput,
     getQueryWithUpdatedValues,
     getQueryWithPreservedSort,
@@ -3557,9 +3933,15 @@ export {
     getFilterFromQuery,
     getValidLastQuery,
     doesQueryMatchDefaultFilterKeysAndType,
+    doesQueryMatchSearchContext,
     queryHasViolationFilter,
+    getPositiveHasFilterValues,
     hasValuesIncludeViolationFilter,
+    getEffectiveSortBy,
+    VIOLATION_HAS_VALUES,
     shouldRefetchSearchOnReportActionChange,
+    getViolationDisplayName,
+    VIOLATION_FILTER_VALUES,
 };
 
 export type {BuildUserReadableQueryStringParams};

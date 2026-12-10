@@ -11,7 +11,7 @@ import RNFS from 'react-native-fs';
 
 import type {FileDownload} from './types';
 
-import {appendTimeToFileName, getFileName, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
+import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload, readBlobAsBase64, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
 import hasGalleryWritePermission from './hasGalleryWritePermission';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
@@ -39,10 +39,12 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
             fetchedAttachment = RNFetchBlob.config({
                 fileCache: true,
                 path: `${path}/${attachmentName}`,
-                addAndroidDownloads: {
-                    useDownloadManager: true,
-                    notification: false,
-                    path: `${path}/Expensify/${attachmentName}`,
+                android: {
+                    downloadManager: {
+                        useDownloadManager: true,
+                        notification: false,
+                        path: `${path}/Expensify/${attachmentName}`,
+                    },
                 },
             }).fetch('GET', url);
         }
@@ -50,12 +52,11 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
         // Resolving the fetched attachment
         fetchedAttachment
             .then((attachment) => {
-                if (!isLocalFile && (!attachment || !attachment.info())) {
-                    return Promise.reject();
-                }
-
                 if (!isLocalFile) {
-                    attachmentPath = (attachment as FetchBlobResponse).path();
+                    if (!attachment || !attachment.info()) {
+                        return Promise.reject();
+                    }
+                    attachmentPath = attachment.path() ?? undefined;
                 }
 
                 return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName);
@@ -85,16 +86,16 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
                 throw new Error('Failed to download file');
             }
             const contentType = response.headers.get('content-type');
-            if (contentType === 'application/json' && fileName?.includes('.csv')) {
+            if (isErrorResponseForFileDownload(contentType, fileName)) {
                 throw new Error();
             }
-            return response.text();
+            return response.blob().then(readBlobAsBase64);
         })
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
             const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
             const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
-            return RNFS.writeFile(downloadPath, fileData, 'utf8').then(() => downloadPath);
+            return RNFS.writeFile(downloadPath, fileData, 'base64').then(() => downloadPath);
         })
         .then((downloadPath) => saveLocalFileToGallery(downloadPath, getFileName(downloadPath)).then(() => downloadPath))
         .then((downloadPath) => {

@@ -63,9 +63,9 @@ function SettingsMenuItem({item, isFocused, keyTitle, isExecuting, isScreenFocus
             hoveredTitleStyle={hoveredTitleStyle}
             title={keyTitle}
             icon={item.icon}
-            iconType={item.iconType}
             disabled={isExecuting && !isFocused}
             onPress={onPress}
+            linkRoute={item.route}
             iconStyles={item.iconStyles}
             badgeText={item.badgeText}
             badgeStyle={item.badgeStyle}

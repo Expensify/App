@@ -83,12 +83,58 @@ function expensifyLoginsSelector(logins: OnyxEntry<Logins>): LoginList | undefin
             partnerUserID: login.partnerUserID,
             validatedDate: login.validatedDate ?? undefined,
             validateCodeSent: login.validateCodeSent,
+            isAlertLogin: login.additionalData?.isAlertLogin,
             errorFields: login.errorFields,
             pendingFields: login.pendingFields,
             pendingAction: login.pendingAction,
         };
     }
     return result;
+}
+
+/**
+ * Selector that filters the `logins` Onyx key to the Integration Server API logins: the standard one (partnerID === 53)
+ * and the ones issued to Integration Server OAuth partners. Those are matched by their partnerUserID too, because a login
+ * pushed to the client before the server started sending integrationPartnerName only gets the name on the next OpenApp.
+ */
+function integrationServerLoginsSelector(logins: OnyxEntry<Logins>) {
+    return Object.values(logins ?? {}).filter(isIntegrationServerLogin);
+}
+
+function integrationServerLoginSelector(partnerUserID: string) {
+    return (logins: OnyxEntry<Logins>) => Object.values(logins ?? {}).find((login) => isIntegrationServerLogin(login) && login.partnerUserID === partnerUserID);
+}
+
+function isIntegrationServerLogin(login: NewLogin): boolean {
+    if (!login.partnerUserID || login.partnerID === CONST.PARTNER_ID.EXPENSIFY) {
+        return false;
+    }
+
+    return login.partnerID === CONST.PARTNER_ID.INTEGRATIONS || !!login.integrationPartnerName || login.partnerUserID.startsWith(CONST.INTEGRATION_SERVER_OAUTH_LOGIN_PREFIX);
+}
+
+function hasIntegrationServerLoginError(logins: OnyxEntry<Logins>): boolean {
+    return Object.values(logins ?? {}).some((login) => isIntegrationServerLogin(login) && !!login.errorFields?.revoke);
+}
+
+/**
+ * Returns the copy for an Integration Server API login: named after the OAuth partner it was issued to, or "Integrations"
+ * for the standard login
+ */
+function getIntegrationServerLoginCopy(login: NewLogin, translate: LocalizedTranslate) {
+    const partnerName = login.integrationPartnerName;
+    if (!partnerName) {
+        return {
+            title: translate('contacts.integrationServerLogin.title'),
+            description: translate('contacts.integrationServerLogin.description'),
+            removeDescription: translate('contacts.integrationServerLogin.removeDescription'),
+        };
+    }
+    return {
+        title: partnerName,
+        description: translate('contacts.integrationServerLogin.partnerDescription', {partnerName}),
+        removeDescription: translate('contacts.integrationServerLogin.partnerRemoveDescription', {partnerName}),
+    };
 }
 
 const DEVICE_PARTNER_IDS = new Set<number>([CONST.PARTNER_ID.IPHONE, CONST.PARTNER_ID.ANDROID, CONST.PARTNER_ID.NEWDOT, CONST.PARTNER_ID.OAUTH]);
@@ -274,7 +320,61 @@ function getContactMethodsOptions(translate: LocalizedTranslate, formatPhoneNumb
     });
 }
 
+/**
+ * Returns the contact method that gets action-required notifications. That's the validated login flagged for alerts while it's
+ * not being removed, and the default contact method otherwise, which is also where the server sends them.
+ */
+function getAlertContactMethod(loginList: LoginList | undefined, defaultEmail: string | undefined) {
+    const alertLogin = Object.values(loginList ?? {}).find((login) => login.isAlertLogin && !!login.validatedDate && !login.pendingFields?.deletedLogin);
+    return alertLogin?.partnerUserID ?? defaultEmail;
+}
+
+type ContactMethodOption = NonNullable<ReturnType<typeof getContactMethodsOptions>[number]>;
+
+type ContactMethodListOption = ContactMethodOption & {
+    isDefault: boolean;
+    isAlert: boolean;
+    isValidated: boolean;
+};
+
+/**
+ * Lists the contact methods with the default first and the alert contact method next, and describes what each one is used for
+ */
+function getContactMethodListOptions(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    loginList: LoginList | undefined,
+    defaultEmail: string | undefined,
+): ContactMethodListOption[] {
+    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
+    const options: ContactMethodListOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
+        .filter((option): option is ContactMethodOption => !!option)
+        .map((option) => {
+            const isDefault = !!defaultEmail && Str.caseInsensitiveEquals(option.partnerUserID, defaultEmail);
+            const isAlert = !!alertContactMethod && Str.caseInsensitiveEquals(option.partnerUserID, alertContactMethod);
+            let description = option.description;
+            if (isDefault && isAlert) {
+                description = translate('contacts.usedForNotificationsAndAlerts');
+            } else if (isAlert) {
+                description = translate('contacts.usedForAlerts');
+            } else if (isDefault) {
+                description = translate('contacts.usedForNotifications');
+            }
+            return {...option, description, isDefault, isAlert, isValidated: !!loginList?.[option.partnerUserID]?.validatedDate};
+        });
+
+    // The sort is stable, so the other contact methods keep their order
+    const getRank = (option: ContactMethodListOption) => {
+        if (option.isDefault) {
+            return 0;
+        }
+        return option.isAlert ? 1 : 2;
+    };
+    return options.sort((a, b) => getRank(a) - getRank(b));
+}
+
 export {
+    DEVICE_PARTNER_IDS,
     generateAccountID,
     getLoginListBrickRoadIndicator,
     getProfilePageBrickRoadIndicator,
@@ -282,6 +382,8 @@ export {
     hasLoginListInfo,
     hashText,
     getContactMethod,
+    getAlertContactMethod,
+    getContactMethodListOptions,
     isCurrentUserValidated,
     getContactMethodsOptions,
     getLoginKey,
@@ -290,5 +392,9 @@ export {
     getDeviceDisplayName,
     hasDeviceManagementError,
     expensifyLoginsSelector,
+    integrationServerLoginSelector,
+    integrationServerLoginsSelector,
+    hasIntegrationServerLoginError,
+    getIntegrationServerLoginCopy,
 };
-export type {AvatarSource};
+export type {AvatarSource, ContactMethodListOption};

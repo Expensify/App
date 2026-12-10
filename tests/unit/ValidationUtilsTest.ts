@@ -4,7 +4,9 @@ import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import {
     containsHtmlTag,
+    getAddressFieldErrors,
     getCountryZipRegexDetails,
+    getDisplayNameErrors,
     getFieldRequiredErrors,
     isValidZipCodeForCountry,
     isValidNameOnCard,
@@ -16,10 +18,10 @@ import {
     isValidAccountRoute,
     isValidAddress,
     isValidDate,
+    isValidDisplayName,
     isValidEmailWithTLD,
     isValidExpirationDate,
     isValidInputLength,
-    isValidLegalName,
     isValidPastDate,
     isValidPaymentZipCode,
     isValidPersonName,
@@ -473,15 +475,67 @@ describe('ValidationUtils', () => {
         });
     });
 
-    describe('ValidateLegalName', () => {
-        test('Valid legal name', () => {
-            expect(isValidLegalName('test name')).toBe(true);
-            expect(isValidLegalName(`X Æ A test`)).toBe(true);
+    describe('isValidDisplayName', () => {
+        it.each(['Smith-Jones', "O'Connor", 'X Æ A test', 'Παπαδόπουλος', '李明'])('accepts %s', (name) => {
+            // Given a name as it is written on bank and identity documents, which can include hyphens, apostrophes and non-Latin letters
+            // When it is checked as the legal name the user enters in the bank account steps
+            const isValid = isValidDisplayName(name);
+
+            // Then it is accepted, so bank account verification can match the name exactly as the bank registered it
+            expect(isValid).toBe(true);
         });
 
-        test('Invalid legal name', () => {
-            expect(isValidLegalName(`a hyphenated-name`)).toBe(false);
-            expect(isValidLegalName('άλφα')).toBe(false);
+        it.each(['Smith, Jane', 'Smith; Jane'])('rejects %s', (name) => {
+            // Given a name containing a comma or a semicolon
+            // When it is checked as the legal name the user enters in the bank account steps
+            const isValid = isValidDisplayName(name);
+
+            // Then it is rejected, since commas and semicolons are the only characters that names cannot contain
+            expect(isValid).toBe(false);
+        });
+    });
+
+    describe('getDisplayNameErrors', () => {
+        it('accepts hyphenated names', () => {
+            // Given a display name with hyphens, which follows the same character rule as legal names
+            // When the display name form validates it
+            const errors = getDisplayNameErrors('Mary-Kate', 'Smith-Jones', translateLocal);
+
+            // Then there are no errors, so the name is saved as the user typed it
+            expect(errors).toEqual({});
+        });
+
+        it('rejects a comma or semicolon in either name', () => {
+            // Given a display name with a semicolon in the first name and a comma in the last name, so both fields are checked
+            // When the display name form validates it
+            const errors = getDisplayNameErrors('Jane;', 'Smith, Jr', translateLocal);
+
+            // Then each name gets the error, since commas and semicolons are the only characters that names cannot contain
+            expect(errors).toEqual({
+                firstName: translateLocal('personalDetails.error.hasInvalidCharacter'),
+                lastName: translateLocal('personalDetails.error.hasInvalidCharacter'),
+            });
+        });
+
+        it('requires a first name but not a last name', () => {
+            // Given an empty display name, which the user may submit by clearing both fields
+            // When the display name form validates it
+            const errors = getDisplayNameErrors('', '', translateLocal);
+
+            // Then only the first name gets an error, since the last name is optional
+            expect(errors).toEqual({firstName: translateLocal('personalDetails.error.requiredFirstName')});
+        });
+
+        it('rejects the reserved words in either name', () => {
+            // Given a display name made of the reserved words, which would let the user pose as Expensify support
+            // When the display name form validates it
+            const errors = getDisplayNameErrors('Expensify', 'Concierge', translateLocal);
+
+            // Then each name gets the reserved word error, since either name alone is enough to pose as Expensify support
+            expect(errors).toEqual({
+                firstName: translateLocal('personalDetails.error.containsReservedWord'),
+                lastName: translateLocal('personalDetails.error.containsReservedWord'),
+            });
         });
     });
 
@@ -1027,6 +1081,64 @@ describe('ValidationUtils', () => {
         test('strict mode flags non-standard angle-bracket content', () => {
             expect(containsHtmlTag('<\u2713>')).toBe(false);
             expect(containsHtmlTag('<\u2713>', true)).toBe(true);
+        });
+    });
+
+    describe('getAddressFieldErrors', () => {
+        const validAddress = {addressLine1: '123 Main Street', addressLine2: 'Apt 4', city: 'Austin', state: 'TX', zipPostCode: '78701', country: CONST.COUNTRY.US};
+
+        it('returns no errors for a valid address', () => {
+            // Given an address within every limit and with a zip that matches its country
+            // When it is validated
+            const errors = getAddressFieldErrors(validAddress, translateLocal);
+
+            // Then no field has an error
+            expect(errors).toEqual({});
+        });
+
+        it('flags address lines and a city over the character limit', () => {
+            // Given address lines and a city one character over the limit
+            const tooLong = 'a'.repeat(CONST.FORM_CHARACTER_LIMIT + 1);
+
+            // When the address is validated
+            const errors = getAddressFieldErrors({...validAddress, addressLine1: tooLong, addressLine2: tooLong, city: tooLong}, translateLocal);
+
+            // Then each of them gets the character limit error
+            const limitError = translateLocal('common.error.characterLimitExceedCounter', tooLong.length, CONST.FORM_CHARACTER_LIMIT);
+            expect(errors).toEqual({addressLine1: limitError, addressLine2: limitError, city: limitError});
+        });
+
+        it('flags a street with only emojis but accepts a PO box', () => {
+            // Given a street made only of emojis, and a PO box, which cards can ship to
+            // When they are validated
+            const emojiErrors = getAddressFieldErrors({...validAddress, addressLine1: '🏠🏠🏠'}, translateLocal);
+            const poBoxErrors = getAddressFieldErrors({...validAddress, addressLine1: 'PO Box 123'}, translateLocal);
+
+            // Then only the emoji street gets the street error
+            expect(emojiErrors).toEqual({addressLine1: translateLocal('bankAccount.error.addressStreet')});
+            expect(poBoxErrors).toEqual({});
+        });
+
+        it('flags a long state or province only outside the US', () => {
+            // Given a state or province over the limit, which only a free text field can hold
+            const tooLong = 'a'.repeat(CONST.STATE_CHARACTER_LIMIT + 1);
+
+            // When it is validated for Canada and for the US
+            const canadaErrors = getAddressFieldErrors({...validAddress, state: tooLong, country: 'CA', zipPostCode: 'M5H 2N2'}, translateLocal);
+            const usErrors = getAddressFieldErrors({...validAddress, state: tooLong}, translateLocal);
+
+            // Then only Canada gets the error, since the US state comes from the state list
+            expect(canadaErrors).toEqual({state: translateLocal('common.error.characterLimitExceedCounter', tooLong.length, CONST.STATE_CHARACTER_LIMIT)});
+            expect(usErrors).toEqual({});
+        });
+
+        it('flags a zip that does not match the country', () => {
+            // Given a Canadian postal code on a US address
+            // When it is validated
+            const errors = getAddressFieldErrors({...validAddress, zipPostCode: 'M5H 2N2'}, translateLocal);
+
+            // Then the zip gets the format error with the US samples
+            expect(errors.zipPostCode).toBe(translateLocal('privatePersonalDetails.error.incorrectZipFormat', '12345, 12345-1234, 12345 1234'));
         });
     });
 });

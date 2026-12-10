@@ -1,16 +1,20 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import useCanSendInvoice from '@hooks/useCanSendInvoice';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import Navigation, {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON, doesQueryMatchDefaultFilterKeysAndType, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, doesQueryMatchSearchContext, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-import {getLastSearchQuery} from '@libs/SearchUIUtils';
+import {getLastSearchQuery, isFlatNavOnlySearchKey} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -47,14 +51,27 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
  */
 function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, suggestedSearches: Record<SearchKey, SearchTypeMenuItem>) {
     const navigation = useNavigation();
+    const {accountID} = useCurrentUserPersonalDetails();
     const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
-    const definedSearchKeyParam = usePreviousDefined(searchKeyParam);
+    const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
     const isSearchScreenFocused = searchKeyParam !== undefined;
 
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches);
+    const {isBetaEnabled} = usePermissions();
+    const canSendInvoices = useCanSendInvoice();
+    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
+
+    // Some searches, like Invoices, exist only for the flatNav beta, and Invoices only for users who see its section. Without
+    // them such a search stays keyless, as it was before, so its last query and column widths are not stored under a search
+    // the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => {
+        if (!isFlatNavOnlySearchKey(searchKey)) {
+            return true;
+        }
+        return isFlatNavEnabled && (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
+    });
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
@@ -81,7 +98,8 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
             return savedSearchIDToSearchKey(savedSearchID);
         }
 
-        return getSearchKeyForDataType(queryJSON?.type);
+        const dataTypeSearchKey = getSearchKeyForDataType(queryJSON?.type);
+        return dataTypeSearchKey && suggestedSearchKeys.includes(dataTypeSearchKey) ? dataTypeSearchKey : undefined;
     };
 
     const getDefaultSearchQueryJSON = (searchKey: SearchKey | undefined) => {
@@ -104,7 +122,7 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     // A saved search is exempt from that validation, because it's the user's own query and they're free to change
     // it however they like without it becoming a different search.
     const isSearchKeyFromParamValid =
-        !!searchKeyFromParam && (!!searchKeyToSavedSearchID(searchKeyFromParam) || doesQueryMatchDefaultFilterKeysAndType(currentSearchQueryJSON, paramDefaultSearchQueryJSON));
+        !!searchKeyFromParam && (!!searchKeyToSavedSearchID(searchKeyFromParam) || doesQueryMatchSearchContext(currentSearchQueryJSON, paramDefaultSearchQueryJSON, searchKeyFromParam));
 
     const currentSearchKey = isSearchKeyFromParamValid ? searchKeyFromParam : getSearchKeyForQuery(currentSearchQueryJSON);
     const currentDefaultSearchQueryJSON = isSearchKeyFromParamValid ? paramDefaultSearchQueryJSON : getDefaultSearchQueryJSON(currentSearchKey);

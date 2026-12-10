@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import usePolicyData from '@hooks/usePolicyData';
+import type PolicyData from '@hooks/usePolicyData/types';
 
 import {
     clearPolicyMemberCategoryVisibilityError,
@@ -12,6 +13,7 @@ import {
     importPolicyCategories,
     renamePolicyCategory,
     setPolicyCategoryReceiptsAndItemizedReceiptRequired,
+    setPolicyCategoryMemberVisibility,
     setPolicyMemberCategoryVisibility,
     setWorkspaceCategoryEnabled,
     setWorkspaceRequiresCategory,
@@ -23,12 +25,13 @@ import {
     DEFAULT_MCC_GROUP,
     isDefaultMccGroupID,
 } from '@libs/actions/Policy/OptimisticPolicyCategoriesAndMccGroups';
+import * as API from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory, Report} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
@@ -38,6 +41,9 @@ import type {MockFetch} from '../utils/TestHelper';
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomPolicyCategories from '../utils/collections/policyCategory';
 import createRandomPolicyTags from '../utils/collections/policyTags';
+import {createExpenseReport} from '../utils/collections/reports';
+import createRandomTransaction from '../utils/collections/transaction';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -96,6 +102,36 @@ describe('actions/PolicyCategory', () => {
                     },
                 });
             });
+        });
+
+        it('Requiring categories on a Control workspace turns Rules on', async () => {
+            // Given a Control workspace with Rules off and categories not required
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                requiresCategory: false,
+                areRulesEnabled: false,
+            };
+
+            mockFetch?.pause?.();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When categories become required
+            const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
+            setWorkspaceRequiresCategory(policyData.current, true, false);
+            await waitForBatchedUpdates();
+
+            // Then Rules is turned on, since required categories are a rule
+            const optimisticPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(optimisticPolicy?.requiresCategory).toBe(true);
+            expect(optimisticPolicy?.areRulesEnabled).toBe(true);
+
+            // And when the request fails, Rules goes back to off
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            const failedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(failedPolicy?.requiresCategory).toBe(false);
+            expect(failedPolicy?.areRulesEnabled).toBe(false);
         });
     });
     describe('setPolicyMemberCategoryVisibility', () => {
@@ -189,6 +225,217 @@ describe('actions/PolicyCategory', () => {
             // Then visibleTo is merged rather than replaced, so the member's key has to be deleted for them to lose access
             const updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
             expect(updatedCategories?.Software?.visibleTo).toEqual(buildVisibleTo(2));
+            await mockFetch?.resume?.();
+        });
+
+        it('restricts every category open to everyone to the same other members when several members lose access', async () => {
+            // Given three categories open to everyone, so the restriction for the other members is shared by all of them
+            mockFetch?.pause?.();
+            const openCategories: PolicyCategories = {
+                Travel: {name: 'Travel', enabled: true, visibleTo: null},
+                Meals: {name: 'Meals', enabled: true, visibleTo: null},
+                Office: {name: 'Office', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, openCategories);
+
+            // When the admin limits two members to Travel only
+            setPolicyMemberCategoryVisibility(policyID, [1, 3], ['Travel'], openCategories, policyMemberAccountIDs, ['alice@example.com', 'carol@example.com']);
+            await waitForBatchedUpdates();
+
+            // Then both other categories are restricted to the only member left out of the change, and Travel stays open
+            const updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Meals?.visibleTo).toEqual(buildVisibleTo(2));
+            expect(updatedCategories?.Office?.visibleTo).toEqual(buildVisibleTo(2));
+            expect(updatedCategories?.Travel?.visibleTo).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+    });
+    describe('setPolicyCategoryMemberVisibility', () => {
+        const policyID = 'policyID';
+
+        /** Builds the policy data the page passes in, with expenses only when a test needs them */
+        const buildPolicyData = (categories: PolicyCategories, reports: Report[] = [], transactionsAndViolations: PolicyData['transactionsAndViolations'] = {}): PolicyData => ({
+            policy: {...createRandomPolicy(0), id: policyID, type: CONST.POLICY.TYPE.CORPORATE, areCategoriesEnabled: true},
+            categories,
+            tags: {},
+            reports,
+            transactionsAndViolations,
+        });
+
+        it('restricts a category open to everyone to the selected members and clears the pending field on success', async () => {
+            // Given a category every member can use
+            mockFetch?.pause?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: null},
+                Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When the admin unchecks member 3 on the Fees "Visible to" page
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [1, 2], [3], buildPolicyData(policyCategories), false);
+            await waitForBatchedUpdates();
+
+            // Then only the checked members can use Fees, the change is pending, and Travel is left for the server's MERGE
+            let updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.visibleTo).toEqual(buildVisibleTo(1, 2));
+            expect(updatedCategories?.Fees?.pendingFields?.visibleTo).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(updatedCategories?.Travel?.visibleTo).toBeUndefined();
+
+            // When the request succeeds
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the change is no longer pending
+            updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.pendingFields?.visibleTo).toBeFalsy();
+        });
+
+        it('patches only the members that change on a category that is already restricted', async () => {
+            // Given Fees restricted to members 1 and 2
+            mockFetch?.pause?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: buildVisibleTo(1, 2)},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When the admin swaps member 2 for member 3
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [1, 3], [2], buildPolicyData(policyCategories), false);
+            await waitForBatchedUpdates();
+
+            // Then visibleTo is merged rather than replaced, so member 2's key has to be deleted for them to lose access
+            const updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.visibleTo).toEqual(buildVisibleTo(1, 3));
+            await mockFetch?.resume?.();
+        });
+
+        it('opens the category to everyone when every member is checked', async () => {
+            // Given Fees restricted to member 1
+            mockFetch?.pause?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: buildVisibleTo(1)},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When the admin checks every member
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [1, 2, 3], [], buildPolicyData(policyCategories), false);
+            await waitForBatchedUpdates();
+
+            // Then visibleTo is cleared, which means everyone, rather than listing every member
+            const updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.visibleTo).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
+        it('disables the category when every member is unchecked', async () => {
+            // Given an enabled category every member can use
+            mockFetch?.pause?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When the admin unchecks every member
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [], [1, 2, 3], buildPolicyData(policyCategories), false);
+            await waitForBatchedUpdates();
+
+            // Then the category is disabled instead of left enabled for nobody, matching what the server does
+            const updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.enabled).toBe(false);
+            expect(updatedCategories?.Fees?.pendingFields?.enabled).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            await mockFetch?.resume?.();
+        });
+
+        it('opens a restricted category to everyone right away when unchecking every member disables it', async () => {
+            // Given Fees restricted to member 1, and a request that hasn't reached the server yet, like when offline
+            mockFetch?.pause?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: buildVisibleTo(1)},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When the admin unchecks every member
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [], [1, 2, 3], buildPolicyData(policyCategories), false);
+            await waitForBatchedUpdates();
+
+            // Then the old restriction is cleared along with disabling Fees, so the Visible to row shows Everyone instead of 1 member
+            let updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.enabled).toBe(false);
+            expect(updatedCategories?.Fees?.visibleTo).toBeUndefined();
+            expect(updatedCategories?.Fees?.pendingFields?.visibleTo).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the request succeeds
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then neither change is pending anymore
+            updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.pendingFields?.enabled).toBeFalsy();
+            expect(updatedCategories?.Fees?.pendingFields?.visibleTo).toBeFalsy();
+        });
+
+        it('puts the restriction back and re-enables the category when unchecking every member fails', async () => {
+            // Given Fees restricted to members 1 and 2, and a request that will fail
+            mockFetch?.fail?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: buildVisibleTo(1, 2)},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When the admin unchecks every member
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [], [1, 2, 3], buildPolicyData(policyCategories), false);
+            await waitForBatchedUpdates();
+
+            // Then Fees is enabled for members 1 and 2 again, since the server kept it that way, and shows the error
+            const updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.enabled).toBe(true);
+            expect(updatedCategories?.Fees?.visibleTo).toEqual(buildVisibleTo(1, 2));
+            expect(updatedCategories?.Fees?.pendingFields?.enabled).toBeFalsy();
+            expect(updatedCategories?.Fees?.pendingFields?.visibleTo).toBeFalsy();
+            expect(updatedCategories?.Fees?.errors).toBeTruthy();
+            mockFetch?.succeed?.();
+        });
+
+        it('puts the previous members back and shows an error on the category on failure', async () => {
+            // Given Fees restricted to members 1 and 2, and a request that will fail
+            mockFetch?.fail?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: buildVisibleTo(1, 2)},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+
+            // When the admin swaps member 2 for member 3
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [1, 3], [2], buildPolicyData(policyCategories), false);
+            await waitForBatchedUpdates();
+
+            // Then member 3 is removed again, member 2 is back, and the category shows the error
+            const updatedCategories = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+            expect(updatedCategories?.Fees?.visibleTo).toEqual(buildVisibleTo(1, 2));
+            expect(updatedCategories?.Fees?.pendingFields?.visibleTo).toBeFalsy();
+            expect(updatedCategories?.Fees?.errors).toBeTruthy();
+            mockFetch?.succeed?.();
+        });
+
+        it('flags expenses on the category when unchecking every member disables it, like the Enable toggle does', async () => {
+            // Given an expense categorized as Fees on a report in the workspace
+            mockFetch?.pause?.();
+            const policyCategories: PolicyCategories = {
+                Fees: {name: 'Fees', enabled: true, visibleTo: null},
+                Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, policyCategories);
+            const report: Report = {...createExpenseReport(1), policyID};
+            const transaction = {...createRandomTransaction(1), reportID: report.reportID, category: 'Fees'};
+            const policyData = buildPolicyData(policyCategories, [report], {
+                [report.reportID]: {transactions: {[transaction.transactionID]: transaction}, violations: {}},
+            });
+
+            // When the admin unchecks every member on the Fees "Visible to" page
+            setPolicyCategoryMemberVisibility(policyID, ['Fees'], [], [1, 2, 3], policyData, false);
+            await waitForBatchedUpdates();
+
+            // Then the expense is flagged right away, since Fees is now disabled, without waiting for the server
+            const violations = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`);
+            expect(violations).toEqual(expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY})]));
             await mockFetch?.resume?.();
         });
     });
@@ -296,6 +543,44 @@ describe('actions/PolicyCategory', () => {
         });
     });
     describe('setWorkspaceCategoriesEnabled', () => {
+        it('rolls back a failed toggle while preserving a newer GL code edit', async () => {
+            // Given a disabled category and a paused request.
+            const fakePolicy = createRandomPolicy(0);
+            const categoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${fakePolicy.id}` as const;
+            const glCodeField = 'GL Code';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await Onyx.set(categoriesKey, {Fees: {name: 'Fees', enabled: false, [glCodeField]: '100'}});
+            mockFetch?.pause?.();
+            const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // When the category is enabled and its GL code is edited while the toggle is pending.
+            setWorkspaceCategoryEnabled({
+                isVendorMatchingBetaEnabled: false,
+                policyData: policyData.current,
+                categoriesToUpdate: {Fees: {name: 'Fees', enabled: true}},
+                isSetupCategoriesTaskParentReportArchived: false,
+                setupCategoryTaskReport: undefined,
+                setupCategoryTaskParentReport: undefined,
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
+                hasOutstandingChildTask: false,
+                parentReportAction: undefined,
+            });
+            await waitForBatchedUpdates();
+            expect((await Onyx.get(categoriesKey))?.Fees?.enabled).toBe(true);
+            await Onyx.merge(categoriesKey, {Fees: {[glCodeField]: '200'}});
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the toggle rolls back and shows its error while the GL code edit survives.
+            const categories = await Onyx.get(categoriesKey);
+            expect(categories?.Fees?.enabled).toBe(false);
+            expect(categories?.Fees?.pendingFields?.enabled).toBeFalsy();
+            expect(categories?.Fees?.errors).toBeTruthy();
+            expect(categories?.Fees?.[glCodeField]).toBe('200');
+        });
+
         it('Enable category', async () => {
             const fakePolicy = createRandomPolicy(0);
             const fakeCategories = createRandomPolicyCategories(3);
@@ -356,6 +641,83 @@ describe('actions/PolicyCategory', () => {
     });
 
     describe('deleteWorkspaceCategories', () => {
+        it.each<{
+            description: string;
+            remaining?: PolicyCategory;
+            shouldKeepMissingCategoryViolation: boolean;
+        }>([
+            {
+                description: 'an enabled category remains',
+                remaining: {name: 'Other', enabled: true},
+                shouldKeepMissingCategoryViolation: true,
+            },
+            {
+                description: 'only a disabled category remains',
+                remaining: {name: 'Other', enabled: false},
+                shouldKeepMissingCategoryViolation: false,
+            },
+            {
+                description: 'the remaining enabled category is pending deletion',
+                remaining: {
+                    name: 'Other',
+                    enabled: true,
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                },
+                shouldKeepMissingCategoryViolation: false,
+            },
+            {
+                description: 'all categories are selected',
+                shouldKeepMissingCategoryViolation: false,
+            },
+        ])('sets requiresCategory correctly when $description', ({remaining, shouldKeepMissingCategoryViolation}) => {
+            // Given a selected enabled category and a remaining category whose availability determines the requirement.
+            const selectedName = 'Travel';
+            const categories: PolicyCategories = {
+                [selectedName]: {name: selectedName, enabled: true},
+            };
+            if (remaining) {
+                categories[remaining.name] = remaining;
+            }
+            const policy = {...createRandomPolicy(0), type: CONST.POLICY.TYPE.CORPORATE, requiresCategory: true};
+            const report = {...createExpenseReport(1), policyID: policy.id};
+            const transaction = {...createRandomTransaction(1), reportID: report.reportID, category: ''};
+            const violationKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const;
+            const policyData: PolicyData = {
+                policy,
+                categories,
+                tags: {},
+                reports: [report],
+                transactionsAndViolations: {
+                    [report.reportID]: {
+                        transactions: {[transaction.transactionID]: transaction},
+                        violations: {
+                            [violationKey]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}],
+                        },
+                    },
+                },
+            };
+            const write = jest.spyOn(API, 'write').mockResolvedValue(undefined);
+
+            try {
+                // When deletion prepares the optimistic category state before the API write.
+                deleteWorkspaceCategories(policyData, [selectedName], false, undefined, undefined, CONST.DEFAULT_NUMBER_ID, false, undefined, false);
+
+                // Then the uncategorized expense keeps its violation only while an enabled category remains.
+                const violationUpdate = write.mock.calls.at(0)?.[2]?.optimisticData?.find((update) => update.key === violationKey);
+                expect(violationUpdate).toBeDefined();
+                const missingCategory = expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.MISSING_CATEGORY})]);
+                if (shouldKeepMissingCategoryViolation) {
+                    expect(violationUpdate?.value).toEqual(missingCategory);
+                } else {
+                    expect(violationUpdate?.value).not.toEqual(missingCategory);
+                }
+                expect(write.mock.calls.at(0)?.[1]).toEqual(expect.objectContaining({categories: JSON.stringify([selectedName])}));
+                expect(categories[selectedName].enabled).toBe(true);
+            } finally {
+                write.mockRestore();
+            }
+        });
+
         it('Delete category', async () => {
             const fakePolicy = createRandomPolicy(0);
             const fakeCategories = createRandomPolicyCategories(3);
@@ -461,6 +823,7 @@ describe('actions/PolicyCategory', () => {
             const fakePolicy: Policy = {
                 ...createRandomPolicy(0),
                 areCategoriesEnabled: false,
+                requiresCategory: false,
             };
             const fakeCategories = createRandomPolicyCategories(3);
             const fakeTags = createRandomPolicyTags('Fake tag', 3);
@@ -510,7 +873,9 @@ describe('actions/PolicyCategory', () => {
                     callback: (policy) => {
                         connection.unsubscribe();
                         expect(policy?.areCategoriesEnabled).toBe(true);
-                        expect(policy?.requiresCategory).toBe(true);
+
+                        // Turning categories on does not require them
+                        expect(policy?.requiresCategory).toBe(false);
                         expect(policy?.pendingFields?.areCategoriesEnabled).toBeFalsy();
                         resolve();
                     },

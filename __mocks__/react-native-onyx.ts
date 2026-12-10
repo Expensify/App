@@ -5,7 +5,7 @@
 import type {ConnectOptions, OnyxKey} from 'react-native-onyx';
 
 // eslint-disable-next-line no-restricted-imports
-import Onyx, {useOnyx} from 'react-native-onyx';
+import Onyx, {useOnyx, useOnyxState} from 'react-native-onyx';
 
 let connectCallbackDelay = 0;
 function addDelayToConnectCallback(delay: number) {
@@ -17,18 +17,17 @@ type ReactNativeOnyxMock = {
 } & typeof Onyx;
 
 type ConnectionCallback<TKey extends OnyxKey> = NonNullable<ConnectOptions<TKey>['callback']>;
-type ConnectionCallbackParams<TKey extends OnyxKey> = Parameters<ConnectionCallback<TKey>>;
 
 const reactNativeOnyxMock: ReactNativeOnyxMock = {
     ...Onyx,
     connectWithoutView: <TKey extends OnyxKey>(mapping: ConnectOptions<TKey>) => {
-        const callback = (...params: ConnectionCallbackParams<TKey>) => {
+        const callback: ConnectionCallback<TKey> = (...params) => {
             if (connectCallbackDelay > 0) {
                 setTimeout(() => {
-                    (mapping.callback as (...args: ConnectionCallbackParams<TKey>) => void)?.(...params);
+                    mapping.callback?.(...params);
                 }, connectCallbackDelay);
             } else {
-                (mapping.callback as (...args: ConnectionCallbackParams<TKey>) => void)?.(...params);
+                mapping.callback?.(...params);
             }
         };
         return Onyx.connectWithoutView({
@@ -41,4 +40,4 @@ const reactNativeOnyxMock: ReactNativeOnyxMock = {
 
 export default reactNativeOnyxMock;
 
-export {useOnyx};
+export {useOnyx, useOnyxState};

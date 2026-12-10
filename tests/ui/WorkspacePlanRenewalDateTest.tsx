@@ -27,7 +27,6 @@ setupGlobalFetchMock();
 
 jest.mock('@libs/Navigation/Navigation');
 jest.mock('@libs/actions/Policy/Plan', () => jest.fn());
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/SelectionList', () => () => null);
 jest.mock(
     '@components/ScreenWrapper',

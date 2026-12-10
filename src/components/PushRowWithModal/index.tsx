@@ -1,17 +1,26 @@
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import FSClassContext from '@components/FSClassView/FSClassContext';
+import MenuItem from '@components/MenuItem';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 
+import useOnyx from '@hooks/useOnyx';
+
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import toggleArrayItem from '@libs/toggleArrayItem';
 
+import {callIfAuthenticated} from '@userActions/Session';
+
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useRef, useState} from 'react';
+import {authTokenTypeSelector} from '@selectors/Session';
+import React, {useContext, useRef, useState} from 'react';
 
 import PushRowModal from './PushRowModal';
 
-type PushRowWithModalBaseProps = {
+type PushRowWithModalBaseProps = ForwardedFSClassProps & {
     /** The list of options that we want to display where key is option code and value is option name */
     optionsList: Record<string, string>;
 
@@ -62,9 +71,15 @@ type PushRowWithModalProps = PushRowWithModalBaseProps & (PushRowWithModalSingle
 
 function PushRowWithModal(props: PushRowWithModalProps) {
     const {optionsList, wrapperStyles, description, modalHeaderTitle, searchInputTitle, shouldAllowChange = true, disabled = false, errorText, onBlur = () => {}} = props;
+    // The modal opens a screen of its own, which would otherwise record the search and the highlighted selection, so without a
+    // class of its own the row passes on the one of its container. The row itself only takes its own class: the container's
+    // could be the `fs-unmask` a screen sets by default, which would override a masked view around the row.
+    const containerFSClass = useContext(FSClassContext);
+    const modalFSClass = props.forwardedFSClass ?? containerFSClass;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const [pendingSelection, setPendingSelection] = useState<string[]>([]);
     const shouldBlurOnCloseRef = useRef(true);
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
 
     let selection: string[] = [];
     if (props.canSelectMultiple) {
@@ -111,21 +126,30 @@ function PushRowWithModal(props: PushRowWithModalProps) {
 
     return (
         <>
-            <MenuItemWithTopDescription
-                description={description}
-                title={selection
-                    .map((key) => optionsList[key])
-                    .filter(Boolean)
-                    .join(', ')}
-                shouldShowRightIcon={shouldAllowChange}
-                onPress={handleModalOpen}
-                wrapperStyle={wrapperStyles}
-                interactive={shouldAllowChange}
-                disabled={disabled}
+            <MenuItem.Root
+                onPress={shouldAllowChange ? callIfAuthenticated(handleModalOpen, session) : undefined}
+                style={wrapperStyles}
+                isDisabled={disabled}
                 sentryLabel={CONST.SENTRY_LABEL.PUSH_ROW_WITH_MODAL.OPEN}
-                brickRoadIndicator={errorText ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
-                errorText={errorText}
-            />
+            >
+                <MenuItemField.Row
+                    name={description}
+                    value={selection
+                        .map((key) => optionsList[key])
+                        .filter(Boolean)
+                        .join(', ')}
+                    forwardedFSClass={props.forwardedFSClass}
+                >
+                    {!!errorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                    {shouldAllowChange && <MenuItem.Chevron />}
+                </MenuItemField.Row>
+                {!!errorText && (
+                    <MenuItem.HelpText
+                        message={errorText}
+                        isError
+                    />
+                )}
+            </MenuItem.Root>
             <PushRowModal
                 isVisible={isModalVisible}
                 canSelectMultiple={!!props.canSelectMultiple}
@@ -136,6 +160,7 @@ function PushRowWithModal(props: PushRowWithModalProps) {
                 optionsList={optionsList}
                 headerTitle={modalHeaderTitle}
                 searchInputTitle={searchInputTitle}
+                forwardedFSClass={modalFSClass}
             />
         </>
     );
