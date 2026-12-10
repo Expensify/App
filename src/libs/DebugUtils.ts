@@ -200,7 +200,7 @@ function onyxDataToDraftData(data: OnyxEntry<Record<string, unknown>>) {
  * @param value - string representation
  * @returns whether the value is an empty value
  */
-function isEmptyValue(value: unknown): boolean {
+function isEmptyValue(value: string): boolean {
     switch (value) {
         case 'undefined':
         case 'null':
@@ -249,23 +249,37 @@ function validateDate(value: string) {
 }
 
 /**
- * Validates if a string is a valid representation of an enum value.
+ * The values an enum accepts, as the text a user types
  */
-function validateConstantEnum(value: unknown, constEnum: ConstantEnum) {
-    const enumValues = Object.values(constEnum).flatMap((val) => {
+function getConstantEnumValues(constEnum: ConstantEnum): string[] {
+    return Object.values(constEnum).flatMap((val) => {
         if (val && typeof val === 'object') {
             return Object.values(val).map(String);
         }
         return String(val);
     });
+}
 
-    if (isEmptyValue(value) || enumValues.some((enumValue) => enumValue === value)) {
+/**
+ * The error for a value that is not one of the enum's values
+ */
+function getInvalidConstantEnumError(enumValues: string[]): SyntaxError {
+    return new SyntaxError('debug.invalidValue', {
+        cause: {expectedValues: `${enumValues.join(' | ')} | undefined`},
+    });
+}
+
+/**
+ * Validates if a string is a valid representation of an enum value.
+ */
+function validateConstantEnum(value: string, constEnum: ConstantEnum) {
+    const enumValues = getConstantEnumValues(constEnum);
+
+    if (isEmptyValue(value) || enumValues.includes(value)) {
         return;
     }
 
-    throw new SyntaxError('debug.invalidValue', {
-        cause: {expectedValues: `${enumValues.join(' | ')} | undefined`},
-    });
+    throw getInvalidConstantEnumError(enumValues);
 }
 
 /**
@@ -379,6 +393,10 @@ function validateObject<T extends Record<string, unknown>>(value: string, type: 
             const expectedValueType = type[key];
             // val is a constant enum
             if (typeof expectedValueType === 'object') {
+                // A JSON value that is not text, such as a number where the enum expects its text, is not one of the enum's values
+                if (typeof val !== 'string') {
+                    throw getInvalidConstantEnumError(getConstantEnumValues(expectedValueType));
+                }
                 validateConstantEnum(val, expectedValueType);
                 continue;
             }
@@ -1656,7 +1674,8 @@ function validateReportActionJSON(json: string) {
             continue;
         }
         try {
-            if (!isEmptyValue(val) && REPORT_ACTION_NUMBER_PROPERTIES.includes(key) && typeof val !== 'number') {
+            const isEmpty = typeof val === 'string' && isEmptyValue(val);
+            if (!isEmpty && REPORT_ACTION_NUMBER_PROPERTIES.includes(key) && typeof val !== 'number') {
                 throw new NumberError();
             }
             validateReportActionDraftProperty(key, onyxDataToString(val));
