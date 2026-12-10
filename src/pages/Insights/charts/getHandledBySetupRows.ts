@@ -1,5 +1,5 @@
 /** Works out which setup rows the Handled by table offers a workspace admin: creating the stage's rule, and adding an AI agent. */
-import {getCorrectedAutoReportingFrequency, isAutoApproveCompliantReportsEnabled, isPolicyAdmin} from '@libs/PolicyUtils';
+import {getCorrectedAutoReportingFrequency, isArchivedOrPendingDeletePolicy, isAutoApproveCompliantReportsEnabled, isPolicyAdmin} from '@libs/PolicyUtils';
 import {isAgentEmail} from '@libs/SessionUtils';
 
 import type {InsightsHandledByStage} from '@pages/Insights/dashboardSpecs';
@@ -41,6 +41,9 @@ function isStageRuleEnabled(policy: Policy, stage: InsightsHandledByStage): bool
  */
 function getHandledBySetupRows({policyIDs, policy, login, stage}: GetHandledBySetupRowsParams): HandledBySetupRow[] {
     if (policyIDs.length !== 1 || !policy || policy.id !== policyIDs.at(0) || !isPolicyAdmin(policy, login)) {
+        return [];
+    }
+    if (isArchivedOrPendingDeletePolicy(policy)) {
         return [];
     }
 
