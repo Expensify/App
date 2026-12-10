@@ -28,7 +28,7 @@ import type SCREENS from '@src/SCREENS';
 
 import type {ReactNode} from 'react';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 
 import ApprovedContent from './WiseOnboardingStatus/ApprovedContent';
 import DirectDebitRequiredContent from './WiseOnboardingStatus/DirectDebitRequiredContent';
@@ -68,11 +68,19 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         goBackToEntryPoint();
     }, [isWiseReimbursementsBetaEnabled, goBackToEntryPoint]);
 
+    // Before the navigator is ready, the params leave the route only after this redirect's own optimistic status has rerun the effect, so it waits for them to go
+    const hasAppliedRedirectRef = useRef(false);
+
     // Wise reloads the app here with how its hosted page ended, so the page applies it once and drops it from the URL, which keeps a reload from applying it again
     useEffect(() => {
-        if (!embeddedFlowStatus || !hasBankAccount) {
+        if (!embeddedFlowStatus) {
+            hasAppliedRedirectRef.current = false;
             return;
         }
+        if (!hasBankAccount || hasAppliedRedirectRef.current) {
+            return;
+        }
+        hasAppliedRedirectRef.current = true;
         const isSuccess = embeddedFlowStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_SUCCESS;
         const isOnboardingOpen = !!onboardingStatus && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.APPROVED && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED;
 

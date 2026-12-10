@@ -5,6 +5,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import openWiseEmbeddedFlow from '@libs/openWiseEmbeddedFlow';
 
@@ -17,7 +18,7 @@ import SCREENS from '@src/SCREENS';
 import type {ValueOf} from 'type-fest';
 
 import {NavigationContainer} from '@react-navigation/native';
-import React from 'react';
+import React, {useState} from 'react';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../../../../utils/getOnyxValue';
@@ -37,7 +38,24 @@ jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) =
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
-async function renderPage(onboardingStatus: OnboardingStatus, redirectParams?: SettingsNavigatorParamList[typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS]) {
+type WiseOnboardingStatusPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS>;
+
+/** The status page on a route that applies setParams only after a timer, as a cold start does until the navigator is ready */
+function WiseOnboardingStatusPageWithLateParams({route, navigation}: WiseOnboardingStatusPageProps) {
+    const [lateNavigation] = useState(() => ({...navigation, setParams: (params: Parameters<typeof navigation.setParams>[0]) => setTimeout(() => navigation.setParams(params), 0)}));
+    return (
+        <WiseOnboardingStatusPage
+            route={route}
+            navigation={lateNavigation}
+        />
+    );
+}
+
+async function renderPage(
+    onboardingStatus: OnboardingStatus,
+    redirectParams?: SettingsNavigatorParamList[typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS],
+    screenComponent: React.ComponentType<WiseOnboardingStatusPageProps> = WiseOnboardingStatusPage,
+) {
     await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
     await Onyx.set(ONYXKEYS.IS_LOADING_PAYMENT_METHODS, false);
     await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
@@ -49,7 +67,7 @@ async function renderPage(onboardingStatus: OnboardingStatus, redirectParams?: S
                 <Stack.Navigator initialRouteName={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}>
                     <Stack.Screen
                         name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}
-                        component={WiseOnboardingStatusPage}
+                        component={screenComponent}
                         initialParams={{bankAccountID: String(BANK_ACCOUNT_ID), ...redirectParams}}
                     />
                 </Stack.Navigator>
@@ -125,6 +143,26 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
         expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
         expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+    });
+
+    it('records the instrument once when the params leave the route only after the account shows in review, as on a cold start', async () => {
+        // Given Wise waits for the authorization, and a route that drops the params late, as before the navigator is ready
+        mockFetch.pause();
+
+        // When Wise sends the admin back here with the instrument it created
+        await renderPage(
+            CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED,
+            {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID},
+            WiseOnboardingStatusPageWithLateParams,
+        );
+        await act(async () => {
+            jest.runOnlyPendingTimers();
+        });
+        await resumeFetch();
+
+        // Then the instrument is sent once, although the account's optimistic status changed while the params were still on the route
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, 1);
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
     });
 
     it("records the authorized instrument and keeps the status when the review asked for the admin's answers meanwhile", async () => {
