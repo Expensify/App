@@ -514,6 +514,17 @@ describe('insightsQueries', () => {
             // Then each response lands in its own entry, so a late failure or the averages of one chart never show on the other
             expect(topSpendersRequest?.hash).not.toBe(spendOverTimeRequest?.hash);
         });
+
+        it('ignores exclusions from other charts in the Home entry key', () => {
+            // Given Home's request for Spend over time
+            const plain = buildHomeInsightsJsonQuery(SPEND_SPEC.headlineChart, FILTERS);
+
+            // When the user excludes a merchant from Top merchants
+            const excluded = buildHomeInsightsJsonQuery(SPEND_SPEC.headlineChart, FILTERS, {[CONST.INSIGHTS.GRAPH.TOP_MERCHANTS]: ['Starbucks']});
+
+            // Then Spend over time keeps the entry it already has cached, so its averages still show offline
+            expect(excluded?.hash).toBe(plain?.hash);
+        });
     });
 
     describe('buildInsightsQueryString', () => {

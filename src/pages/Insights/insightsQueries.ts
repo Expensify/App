@@ -409,8 +409,9 @@ function buildInsightsJsonQuery(
 
 /** Builds the Home widget's request for the one Spend chart it shows, and returns the chart query to read its snapshots back with. */
 function buildHomeInsightsJsonQuery(chart: InsightsChartSpec, filters: InsightsFilters, exclusions: InsightsExclusions = {}): HomeInsightsQuery | undefined {
-    const chartQuery = buildChartQuery(CONST.INSIGHTS.DASHBOARD.SPEND, chart, filters, {}, exclusions);
-    const request = buildInsightsPayload(CONST.INSIGHTS.DASHBOARD.SPEND, filters, [chartQuery], {}, exclusions);
+    const chartExclusions: InsightsExclusions = exclusions[chart.graphKey] ? {[chart.graphKey]: exclusions[chart.graphKey]} : {};
+    const chartQuery = buildChartQuery(CONST.INSIGHTS.DASHBOARD.SPEND, chart, filters, {}, chartExclusions);
+    const request = buildInsightsPayload(CONST.INSIGHTS.DASHBOARD.SPEND, filters, [chartQuery], {}, chartExclusions);
     if (!request) {
         return undefined;
     }
