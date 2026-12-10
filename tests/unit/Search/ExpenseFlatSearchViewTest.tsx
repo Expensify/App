@@ -305,7 +305,7 @@ describe('ExpenseFlatSearchView', () => {
         // When the row gets focus, which turns on the list's Enter shortcut
         fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
 
-        // Then the shortcut skips text fields, so Enter in the search box doesn't open the old row
+        // Then Enter in a text field stays with that field
         expect(getEnterShortcut()?.[2]).toEqual(expect.objectContaining({isActive: true, captureOnInputs: false}));
     });
 
