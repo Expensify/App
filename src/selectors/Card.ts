@@ -1,5 +1,14 @@
 import {getExpensifyCardFeedsForDisplay} from '@libs/CardFeedUtils';
-import {hasActiveExpensifyCard, hasAssignedCardMatching, isActiveCard, isCard, isCardHiddenFromSearch, isCSVFeedOrExpensifyCard, isPersonalCard} from '@libs/CardUtils';
+import {
+    hasActiveExpensifyCard,
+    hasAssignedCardMatching,
+    isActiveCard,
+    isCard,
+    isCardHiddenFromSearch,
+    isCSVFeedOrExpensifyCard,
+    isPersonalCard,
+    mergeCardListWithWorkspaceFeeds,
+} from '@libs/CardUtils';
 import {filterObject} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
@@ -7,6 +16,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardFeeds, CardList, NonPersonalAndWorkspaceCardListDerivedValue, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+import {deepEqual} from 'fast-equals';
 
 /**
  * Builds a lightweight map of "${domainID}_${feedName}" keys that have card entries.
@@ -87,6 +98,41 @@ const defaultExpensifyCardSelector = (allCards: OnyxEntry<NonPersonalAndWorkspac
     return expensifyCardFeedsForDisplaySelector(allCards).at(0);
 };
 
+// WeakMap keys for an absent input, so the cache can be keyed by every pair of inputs it is called with
+const NO_CARD_LIST: CardList = {};
+const NO_WORKSPACE_CARD_FEEDS: NonNullable<OnyxCollection<WorkspaceCardsList>> = {};
+
+// Keyed by the inputs, not a "last input" slot, so callers that pass different inputs at the same time don't
+// evict each other's result
+const personalAndWorkspaceCardListByInputs = new WeakMap<NonNullable<OnyxCollection<WorkspaceCardsList>>, WeakMap<CardList, CardList>>();
+let lastPersonalAndWorkspaceCardList: CardList | undefined;
+
+/**
+ * The user's cards, personal ones included, plus every workspace feed card. Every mounted consumer shares one merge
+ * per write. A merge equal to the last one returns the last object, so a write that leaves the merged list unchanged
+ * doesn't make consumers re-run their own selectors.
+ */
+const personalAndWorkspaceCardListSelector = (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList => {
+    const workspaceCardFeedsKey = workspaceCardFeeds ?? NO_WORKSPACE_CARD_FEEDS;
+    const cardListKey = cardList ?? NO_CARD_LIST;
+
+    let resultsByCardList = personalAndWorkspaceCardListByInputs.get(workspaceCardFeedsKey);
+    if (!resultsByCardList) {
+        resultsByCardList = new WeakMap();
+        personalAndWorkspaceCardListByInputs.set(workspaceCardFeedsKey, resultsByCardList);
+    }
+    const cachedResult = resultsByCardList.get(cardListKey);
+    if (cachedResult) {
+        return cachedResult;
+    }
+
+    const mergedCardList = mergeCardListWithWorkspaceFeeds(workspaceCardFeeds ?? CONST.EMPTY_OBJECT, cardList);
+    const result = lastPersonalAndWorkspaceCardList && deepEqual(mergedCardList, lastPersonalAndWorkspaceCardList) ? lastPersonalAndWorkspaceCardList : mergedCardList;
+    lastPersonalAndWorkspaceCardList = result;
+    resultsByCardList.set(cardListKey, result);
+    return result;
+};
+
 /**
  * Returns a selector that picks a single card from the card list by card ID.
  */
@@ -128,6 +174,7 @@ export {
     companyCardCustomNamesSelector,
     hasIssuedExpensifyCardSelector,
     hasActiveExpensifyCardSelector,
+    personalAndWorkspaceCardListSelector,
     selectNoCardList,
     selectNoWorkspaceCardsLists,
 };
