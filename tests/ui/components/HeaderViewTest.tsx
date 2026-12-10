@@ -22,6 +22,7 @@ import type * as ReportType from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {KeyValueMapping} from 'react-native-onyx';
@@ -268,6 +269,34 @@ describe('HeaderView', () => {
 
         // Then the side panel goes back to the Concierge chat, since the back button is hidden in the wide side panel
         expect(openSidePanel).toHaveBeenCalledWith({forceConcierge: true});
+    });
+
+    it('opens the details page when the room description is pressed', async () => {
+        // Given a room header with a description below the title
+        const report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM),
+            reportName: '#project',
+            description: 'Project planning',
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+        await waitForBatchedUpdates();
+        navigateSpy = jest.spyOn(NavigationActions, 'navigate').mockImplementation(() => {});
+
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <HeaderView
+                    onNavigationMenuButtonClicked={() => {}}
+                    reportID={report.reportID}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the description is pressed instead of the title
+        fireEvent.press(screen.getByText(report.description));
+
+        // Then it opens the same details page as the title
+        expect(navigateSpy).toHaveBeenCalledWith(DYNAMIC_ROUTES.REPORT_DETAILS.path);
     });
 
     it('should display join button', async () => {
