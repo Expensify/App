@@ -673,6 +673,7 @@ const keysToMask = new Set([
     'client_secret',
     'comment',
     'companyTaxID',
+    'conciergeConversationTitle',
     'description',
     'displayName',
     'dob',

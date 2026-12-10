@@ -11,7 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isUnreadConciergeMessage} from '@libs/ConciergeConversationUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getReportActionMessageText} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, getReportActionMessageText, isAddCommentAction} from '@libs/ReportActionsUtils';
 import {isUnread} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
@@ -178,7 +178,8 @@ function ConciergeMessageRow({reportActionID, onPress}: ConciergeMessageRowProps
     const isMessageUnread = isUnreadConciergeMessage(message, conciergeLastReadTime);
 
     const messageText = getReportActionMessageText(message);
-    const title = getFirstLine(messageText);
+    const generatedTitle = isAddCommentAction(message) ? getOriginalMessage(message)?.conciergeConversationTitle : undefined;
+    const title = generatedTitle || getFirstLine(messageText);
 
     return (
         <ConciergeConversationPressable
@@ -193,8 +194,7 @@ function ConciergeMessageRow({reportActionID, onPress}: ConciergeMessageRowProps
         >
             <ConciergeConversationText
                 title={title}
-                // A message without a thread has no replies, so the rest of the message after its heading follows the title
-                lastMessage={messageText.slice(messageText.indexOf(title) + title.length)}
+                lastMessage={generatedTitle ? messageText : messageText.slice(messageText.indexOf(title) + title.length)}
                 isUnread={isMessageUnread}
             />
         </ConciergeConversationPressable>
