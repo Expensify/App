@@ -260,7 +260,7 @@ function updateNetSuiteSyncOptionsOnyxData<TSettingName extends keyof Connection
     return {optimisticData, failureData, successData};
 }
 
-function updateNetSuiteSubsidiary(policyID: string, newSubsidiary: SubsidiaryParam, oldSubsidiary: SubsidiaryParam) {
+function updateNetSuiteSubsidiary(policyID: string, newSubsidiary: SubsidiaryParam, oldSubsidiary: SubsidiaryParam, oldGuestEmployee?: string | null, oldGuestVendor?: string | null) {
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
         optimisticData: [
             {
@@ -273,8 +273,6 @@ function updateNetSuiteSubsidiary(policyID: string, newSubsidiary: SubsidiaryPar
                                 config: {
                                     subsidiary: newSubsidiary.subsidiary,
                                     subsidiaryID: newSubsidiary.subsidiaryID,
-                                    guestExportPoolEmployee: '',
-                                    guestExportPoolVendor: '',
                                     pendingFields: {
                                         subsidiary: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                                     },
@@ -337,6 +335,8 @@ function updateNetSuiteSubsidiary(policyID: string, newSubsidiary: SubsidiaryPar
             },
         ],
     };
+
+    appendGuestExportPoolClears(onyxData, policyID, !!oldGuestEmployee, oldGuestEmployee, !!oldGuestVendor, oldGuestVendor);
 
     const params = {
         policyID,
@@ -707,6 +707,11 @@ function appendGuestExportPoolClears(
     }
 
     onyxData.optimisticData?.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+        value: {connections: {netsuite: {options: {config: optimisticCleared}}}},
+    });
+    onyxData.successData?.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
         value: {connections: {netsuite: {options: {config: optimisticCleared}}}},

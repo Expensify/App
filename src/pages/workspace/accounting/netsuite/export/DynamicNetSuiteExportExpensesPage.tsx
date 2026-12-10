@@ -69,11 +69,13 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
     const selectedGuestID = isGuestVendor ? config?.guestExportPoolVendor : config?.guestExportPoolEmployee;
     const selectedGuestEntity = isGuestVendor ? vendors?.find(({id}) => id === selectedGuestID) : employees?.find(({id}) => id === selectedGuestID);
     const isGuestEntityInactive = isGuestReportExportEntityInactive(isReimbursable, policy);
-    let guestEntityValue = translate('workspace.netsuite.matchEmail');
+    let guestEntityValue: string | undefined = translate('workspace.netsuite.matchEmail');
     if (selectedGuestEntity?.name) {
         guestEntityValue = selectedGuestEntity.name;
     } else if (isGuestEntityInactive) {
         guestEntityValue = translate('workspace.netsuite.inactiveGuestEntity');
+    } else if (selectedGuestID) {
+        guestEntityValue = undefined;
     }
 
     const navigateToStep = (path: Parameters<typeof createDynamicRoute>[0]) => {

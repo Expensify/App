@@ -59,6 +59,8 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
                 subsidiary: currentSubsidiaryName,
                 subsidiaryID: currentSubsidiaryID,
             },
+            netsuiteConfig?.guestExportPoolEmployee,
+            netsuiteConfig?.guestExportPoolVendor,
         );
         Navigation.goBack();
     };
