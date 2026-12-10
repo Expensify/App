@@ -13435,14 +13435,11 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Chilometraggio con il pilota automatico',
-            body: 'Vai direttamente ai tuoi viaggi frequenti e correggi la posizione di una tappa senza ricominciare da capo.',
+        insights: {
+            heading: 'Approfondimenti: le tue spese, spiegate.',
+            body: 'Scopri dove va il tuo denaro, cosa rallenta la chiusura contabile e tutti i numeri dietro tutto questo in un solo clic.',
         },
-        admin: {
-            heading: 'Chilometraggio gestito automaticamente',
-            body: 'Tariffe chilometriche che si aggiornano da sole, più il pieno controllo su come vengono registrati i viaggi.',
-        },
+        tryItOut: 'Provalo',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Inizia <strong>qui!</strong></tooltip>',
