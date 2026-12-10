@@ -6981,12 +6981,12 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             syncExpensifyCardSettlements: 'Sincronizza le liquidazioni della Carta Expensify',
             settlementAccount: {label: 'Conto di regolamento Carta Expensify', description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in Rillet.'},
             settlementStream: {
-                sync: (currency: string) => `Sincronizza i regolamenti Expensify Card in ${currency}`,
-                description: (currency: string) => `Creeremo ogni regolamento in ${currency} come transazione bancaria sul conto indicato di seguito.`,
+                sync: (currency: string) => `Sincronizza i regolamenti della Carta Expensify in ${currency}`,
+                description: (currency: string) => `Creeremo ogni regolamento in ${currency} come transazione bancaria sul conto qui sotto.`,
                 selectAccountFirst: 'Seleziona un conto bancario per attivare questa opzione.',
                 bankAccount: {
                     label: (currency: string) => `Conto di regolamento in ${currency}`,
-                    description: (currency: string) => `Scegli il conto bancario in ${currency} da cui vengono pagati i regolamenti della tua Expensify Card.`,
+                    description: (currency: string) => `Scegli il conto bancario in ${currency} da cui vengono pagati i regolamenti della tua Carta Expensify.`,
                 },
             },
             syncTravelBillingSettlements: 'Sincronizza i pagamenti di fatturazione di viaggio consolidati',

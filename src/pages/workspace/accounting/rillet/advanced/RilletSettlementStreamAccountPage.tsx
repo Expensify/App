@@ -90,6 +90,7 @@ function RilletSettlementStreamAccountPage({
           }))
         : [];
     const {filteredData, textInputOptions} = useSelectionListSearch(data);
+    // When search is shown, useSelectionListSearch pins the selected option to the top, so we skip scrolling to it on mount and let clearing the search return to the top
     const isSearchableList = !!textInputOptions?.label;
 
     const setStreamBankAccount = (item: BankAccountListItem) => {

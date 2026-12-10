@@ -12,7 +12,7 @@ import RilletSettlementStreamSection from '@pages/workspace/accounting/rillet/ad
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {ExpensifyCardSettings, Policy} from '@src/types/onyx';
-import type {RilletSettlementStream} from '@src/types/onyx/Policy';
+import type {RilletBankAccount, RilletSettlementStream} from '@src/types/onyx/Policy';
 
 import type {ReactNode} from 'react';
 import type {GestureResponderEvent} from 'react-native';
@@ -22,7 +22,30 @@ import React from 'react';
 import createMock from '../../../../../utils/createMock';
 
 const POLICY_ID = '1';
-const GBP_BANK_ACCOUNT = {id: 'gbp-bank-1', accountCode: '1010', name: 'GBP Checking', currency: CONST.CURRENCY.GBP, status: CONST.RILLET_ACCOUNT_STATUS.ACTIVE};
+const GBP_BANK_ACCOUNT: RilletBankAccount = {
+    id: 'gbp-bank-1',
+    accountCode: '1010',
+    name: 'GBP Checking',
+    bankName: 'Barclays',
+    currency: CONST.CURRENCY.GBP,
+    status: CONST.RILLET_ACCOUNT_STATUS.ACTIVE,
+};
+const INACTIVE_GBP_BANK_ACCOUNT: RilletBankAccount = {
+    id: 'gbp-bank-inactive',
+    accountCode: '1011',
+    name: 'GBP Closed',
+    bankName: 'Barclays',
+    currency: CONST.CURRENCY.GBP,
+    status: 'INACTIVE',
+};
+const EUR_BANK_ACCOUNT: RilletBankAccount = {
+    id: 'eur-bank-1',
+    accountCode: '1020',
+    name: 'EUR Checking',
+    bankName: 'Deutsche Bank',
+    currency: CONST.CURRENCY.EUR,
+    status: CONST.RILLET_ACCOUNT_STATUS.ACTIVE,
+};
 
 let mockPolicy: Policy | undefined;
 let mockCardSettings: Record<string, ExpensifyCardSettings> = {};
@@ -78,7 +101,12 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
     default: {isHybridApp: jest.fn(() => false)},
 }));
 
-function setPolicy(stream?: RilletSettlementStream, areExpensifyCardsEnabled = true, errorFields?: Record<string, Record<string, string>>) {
+function setPolicy(
+    stream?: RilletSettlementStream,
+    areExpensifyCardsEnabled = true,
+    errorFields?: Record<string, Record<string, string>>,
+    bankAccounts: RilletBankAccount[] = [GBP_BANK_ACCOUNT],
+) {
     mockPolicy = createMock<Policy>({
         id: POLICY_ID,
         areExpensifyCardsEnabled,
@@ -88,7 +116,7 @@ function setPolicy(stream?: RilletSettlementStream, areExpensifyCardsEnabled = t
                     sync: {settlementStreams: stream ? {[CONST.RILLET_SETTLEMENT_STREAM.GBP]: stream} : {}},
                     errorFields,
                 },
-                data: {bankAccounts: [GBP_BANK_ACCOUNT]},
+                data: {bankAccounts},
             },
         },
     });
@@ -217,5 +245,42 @@ describe('RilletSettlementStreamSection', () => {
 
         // Then the brick road indicator renders with error status on the bank account row
         expect(MenuItem.BrickRoadIndicator).toHaveBeenCalledWith(expect.objectContaining({status: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR}), undefined);
+    });
+
+    it('keeps a disabled stream locked when its saved bank account is inactive or in another currency', () => {
+        // Given a disabled GBP stream whose saved bank account became inactive in Rillet
+        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
+        setPolicy({bankAccountID: INACTIVE_GBP_BANK_ACCOUNT.id}, true, undefined, [GBP_BANK_ACCOUNT, INACTIVE_GBP_BANK_ACCOUNT, EUR_BANK_ACCOUNT]);
+
+        // When the GBP section renders
+        renderGBPSection();
+
+        // Then the switch stays locked so the admin must pick an eligible active GBP account, while still displaying the saved account
+        expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: false, disabled: true, showLockIcon: true}));
+        expect(jest.mocked(MenuItemField).mock.calls.at(-1)?.[0].value).toBe('1011 GBP Closed');
+
+        // Given a disabled GBP stream whose saved bank account is denominated in EUR
+        setPolicy({bankAccountID: EUR_BANK_ACCOUNT.id}, true, undefined, [GBP_BANK_ACCOUNT, EUR_BANK_ACCOUNT]);
+
+        // When the GBP section renders again
+        renderGBPSection();
+
+        // Then the switch also stays locked because the backend rejects a currency mismatch
+        expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: false, disabled: true, showLockIcon: true}));
+        expect(jest.mocked(MenuItemField).mock.calls.at(-1)?.[0].value).toBe('1020 EUR Checking');
+    });
+
+    it('keeps an enabled stream unlocked when its saved bank account becomes inactive', () => {
+        // Given an enabled GBP stream whose saved bank account was later marked inactive in Rillet
+        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
+        setPolicy({enabled: true, bankAccountID: INACTIVE_GBP_BANK_ACCOUNT.id}, true, undefined, [GBP_BANK_ACCOUNT, INACTIVE_GBP_BANK_ACCOUNT]);
+
+        // When the GBP section renders and the admin turns it off
+        renderGBPSection();
+        expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: true, disabled: false, showLockIcon: false}));
+        getSwitchProps().onToggle(false);
+
+        // Then the admin can still disable the stream instead of being locked out
+        expect(updateRilletSettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, false, true);
     });
 });

@@ -6735,13 +6735,10 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             syncExpensifyCardSettlements: '同步 Expensify 卡结算',
             settlementAccount: {label: 'Expensify 卡结算账户', description: '选择您的结算账户，我们会在 Rillet 中创建这笔付款。'},
             settlementStream: {
-                sync: (currency: string) => `同步 ${currency} Expensify Card 结算`,
-                description: (currency: string) => `我们会将每笔 ${currency} 结算作为银行交易创建在下方账户中。`,
-                selectAccountFirst: '请先选择一个银行账户再开启此选项。',
-                bankAccount: {
-                    label: (currency: string) => `${currency} 结算账户`,
-                    description: (currency: string) => `选择用于支付 Expensify Card 结算款项的 ${currency} 银行账户。`,
-                },
+                sync: (currency: string) => `同步 ${currency} Expensify 卡清算`,
+                description: (currency: string) => `我们会将每一笔 ${currency} 结算在下方账户中创建为一笔银行交易。`,
+                selectAccountFirst: '选择一个银行账户以开启此功能。',
+                bankAccount: {label: (currency: string) => `${currency}结算账户`, description: (currency: string) => `选择用于支付 Expensify 卡结算款项的 ${currency} 银行账户。`},
             },
             syncTravelBillingSettlements: '同步合并差旅结算',
             travelBillingSettlementAccount: {label: '合并差旅结算账户', description: '选择您的结算账户，我们会在 Rillet 中创建这笔付款。'},

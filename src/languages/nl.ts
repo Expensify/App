@@ -6979,12 +6979,12 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             syncExpensifyCardSettlements: 'Expensify Kaartafrekeningen synchroniseren',
             settlementAccount: {label: 'Rekening voor verrekening van Expensify Kaart', description: 'Kies je vereffeningsrekening en we maken de betaling voor je aan in Rillet.'},
             settlementStream: {
-                sync: (currency: string) => `${currency}-afrekeningen van Expensify Card synchroniseren`,
+                sync: (currency: string) => `Synchroniseer ${currency} Expensify Kaart-afwikkelingen`,
                 description: (currency: string) => `We maken elke ${currency}-afrekening aan als een banktransactie op de onderstaande rekening.`,
                 selectAccountFirst: 'Selecteer een bankrekening om dit in te schakelen.',
                 bankAccount: {
-                    label: (currency: string) => `${currency}-afrekenrekening`,
-                    description: (currency: string) => `Kies de ${currency}-bankrekening waarvan uw Expensify Card-afrekeningen worden betaald.`,
+                    label: (currency: string) => `${currency}-afwikkelingsrekening`,
+                    description: (currency: string) => `Kies de ${currency} bankrekening waarvan de afrekeningen van je Expensify Kaart worden betaald.`,
                 },
             },
             syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',

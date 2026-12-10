@@ -7130,11 +7130,11 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             },
             settlementStream: {
                 sync: (currency: string) => `Συγχρονισμός διακανονισμών κάρτας Expensify σε ${currency}`,
-                description: (currency: string) => `Θα δημιουργήσουμε κάθε διακανονισμό σε ${currency} ως τραπεζική συναλλαγή στον παρακάτω λογαριασμό.`,
+                description: (currency: string) => `Θα δημιουργούμε κάθε διακανονισμό σε ${currency} ως τραπεζική συναλλαγή στον παρακάτω λογαριασμό.`,
                 selectAccountFirst: 'Επιλέξτε έναν τραπεζικό λογαριασμό για να το ενεργοποιήσετε.',
                 bankAccount: {
-                    label: (currency: string) => `Λογαριασμός διακανονισμού ${currency}`,
-                    description: (currency: string) => `Επιλέξτε τον τραπεζικό λογαριασμό ${currency} από τον οποίο πληρώνονται οι διακανονισμοί της κάρτας Expensify.`,
+                    label: (currency: string) => `λογαριασμός διακανονισμού ${currency}`,
+                    description: (currency: string) => `Επιλέξτε τον τραπεζικό λογαριασμό σε ${currency} από τον οποίο καταβάλλονται οι διακανονισμοί της Κάρτας Expensify.`,
                 },
             },
             syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών συγκεντρωτικής χρέωσης ταξιδιών',

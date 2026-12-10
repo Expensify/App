@@ -17,7 +17,13 @@ import {clearRilletErrorField, updateRilletSettlementStreamEnabled} from '@libs/
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
-import {formatRilletBankAccountLabel, getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey, isRilletSettlementStreamAvailable} from '@libs/RilletUtils';
+import {
+    formatRilletBankAccountLabel,
+    getRilletSettlementStreamBankAccountOptions,
+    getRilletSettlementStreamFeedbackKey,
+    getRilletSettlementStreamKey,
+    isRilletSettlementStreamAvailable,
+} from '@libs/RilletUtils';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -46,13 +52,13 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
     }
 
     const isEnabled = stream?.enabled ?? false;
-    const bankAccounts = policy?.connections?.rillet?.data?.bankAccounts;
-    const bankAccount = bankAccounts?.find((account) => account.id === stream?.bankAccountID);
+    const rilletData = policy?.connections?.rillet?.data;
+    const bankAccount = stream?.bankAccountID ? rilletData?.bankAccounts?.find((account) => account.id === stream.bankAccountID) : undefined;
     const enabledFeedbackKey = getRilletSettlementStreamFeedbackKey(streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED);
     const bankAccountFeedbackKey = getRilletSettlementStreamFeedbackKey(streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
 
-    // The backend refuses to turn a stream on before its bank account is selected, so the switch stays locked until then
-    const isLocked = !isEnabled && !bankAccount;
+    // The backend refuses to turn a stream on unless its bank account is active and matches this currency
+    const isLocked = !isEnabled && (!stream?.bankAccountID || !getRilletSettlementStreamBankAccountOptions(currency, rilletData).some((account) => account.id === stream.bankAccountID));
     const title = translate('workspace.rillet.settlementStream.sync', currency);
     const subtitle = isLocked ? translate('workspace.rillet.settlementStream.selectAccountFirst') : translate('workspace.rillet.settlementStream.description', currency);
 
@@ -77,6 +83,7 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
                         onToggle={() => updateRilletSettlementStreamEnabled(policyID, streamKey, !isEnabled, isEnabled)}
                     />
                 </View>
+                {/* Hidden from screen readers because the switch accessibilityLabel already announces the subtitle; accessible covers native and aria-hidden covers web */}
                 <Text
                     style={[styles.mutedNormalTextLabel, styles.mt3]}
                     accessible={false}

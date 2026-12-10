@@ -6989,11 +6989,11 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             settlementAccount: {label: 'Conta de liquidação do Cartão Expensify', description: 'Escolha sua conta de liquidação e nós criaremos o pagamento no Rillet.'},
             settlementStream: {
                 sync: (currency: string) => `Sincronizar liquidações do Cartão Expensify em ${currency}`,
-                description: (currency: string) => `Criaremos cada liquidação em ${currency} como uma transação bancária na conta abaixo.`,
+                description: (currency: string) => `Vamos criar cada liquidação em ${currency} como uma transação bancária na conta abaixo.`,
                 selectAccountFirst: 'Selecione uma conta bancária para ativar isso.',
                 bankAccount: {
                     label: (currency: string) => `Conta de liquidação em ${currency}`,
-                    description: (currency: string) => `Escolha a conta bancária em ${currency} usada para pagar as liquidações do seu Cartão Expensify.`,
+                    description: (currency: string) => `Escolha a conta bancária em ${currency} da qual são pagos os acertos do seu Cartão Expensify.`,
                 },
             },
             syncTravelBillingSettlements: 'Sincronizar liquidações de cobrança consolidada de viagens',

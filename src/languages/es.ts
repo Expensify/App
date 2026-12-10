@@ -6973,8 +6973,8 @@ ${amount} para ${merchant} - ${date}`,
             syncExpensifyCardSettlements: 'Sincronizar liquidaciones de la Tarjeta Expensify',
             settlementAccount: {label: 'Cuenta de liquidación de la Tarjeta Expensify', description: 'Elige tu cuenta de liquidación y crearemos el pago en Rillet.'},
             settlementStream: {
-                sync: (currency: string) => `Sincronizar liquidaciones de Tarjeta Expensify en ${currency}`,
-                description: (currency: string) => `Crearemos cada liquidación en ${currency} como una transacción bancaria en la cuenta siguiente.`,
+                sync: (currency: string) => `Sincroniza las liquidaciones de la Tarjeta Expensify en ${currency}`,
+                description: (currency: string) => `Crearemos cada liquidación en ${currency} como una transacción bancaria en la cuenta de abajo.`,
                 selectAccountFirst: 'Selecciona una cuenta bancaria para activar esto.',
                 bankAccount: {
                     label: (currency: string) => `Cuenta de liquidación en ${currency}`,
