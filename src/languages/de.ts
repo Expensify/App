@@ -1972,6 +1972,7 @@ const translations: TranslationDeepObject<typeof en> = {
             genericCreateFailureMessage: 'Unerwarteter Fehler beim Einreichen dieser Ausgabe. Bitte versuche es später noch einmal.',
             genericCreateInvoiceFailureMessage: 'Unerwarteter Fehler beim Senden dieser Rechnung. Bitte versuche es später noch einmal.',
             genericHoldExpenseFailureMessage: 'Unerwarteter Fehler beim Zurückhalten dieser Ausgabe. Bitte versuche es später erneut.',
+            genericMergeDuplicatesFailureMessage: 'Unerwarteter Fehler beim Zusammenführen dieser Ausgaben. Bitte versuche es später erneut.',
             genericUnholdExpenseFailureMessage: 'Unerwarteter Fehler beim Aufheben der Sperre für diese Ausgabe. Bitte versuche es später noch einmal.',
             receiptDeleteFailureError: 'Unerwarteter Fehler beim Löschen dieses Belegs. Bitte versuche es später noch einmal.',
             receiptFailureMessage:
@@ -2058,6 +2059,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Diese Ausgabe hat ähnliche Details wie eine andere. Bitte überprüfe die Duplikate, um fortzufahren.',
         someDuplicatesArePaid: 'Einige dieser Duplikate wurden bereits genehmigt oder bezahlt.',
         someDuplicatesAreUnavailable: 'Einige dieser Duplikate konnten nicht geladen werden, daher kannst du nur alle behalten.',
+        cardDuplicatesCannotBeMerged: 'Kartenausgaben können nicht miteinander zusammengeführt werden, daher kannst du nur alle behalten.',
+        keepCardDuplicate: 'Kartenausgaben können nicht entfernt werden, behalte daher die Kartenausgabe.',
         reviewDuplicates: 'Duplikate prüfen',
         keepAll: 'Alle behalten',
         keepSelected: 'Auswahl behalten',
@@ -2352,6 +2355,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: 'Details bestätigen',
             pageTitle: 'Bestätige die Details, die du behältst. Die Details, die du nicht behältst, werden gelöscht.',
             confirmButton: 'Ausgaben zusammenführen',
+            sourceExpenseDeleted: 'Eine dieser Ausgaben wurde gelöscht, daher können sie nicht zusammengeführt werden.',
         },
     },
     share: {
@@ -12164,6 +12168,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `Beim Synchronisieren mit ${label}${errorMessage ? ` ("${errorMessage}")` : ''} ist ein Problem aufgetreten. Bitte behebe das Problem in den <a href="${workspaceAccountingLink}">Workspace-Einstellungen</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(${count} Mal wiederholt.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `1 Bericht konnte nicht exportiert werden. Bitte behebe das Problem in den <a href="${workspaceAccountingLink}">Workspace-Einstellungen</a>.`,
+                    other: `${count} Berichte konnten nicht exportiert werden. Bitte behebe das Problem in den <a href="${workspaceAccountingLink}">Workspace-Einstellungen</a>.`,
+                }),
+                reExportFailedReports: 'Fehlgeschlagene Berichte erneut exportieren',
+                reExportQueued: 'Erneuter Export vorgemerkt',
+                reportsAlreadyExporting: 'Der Export dieser Berichte lief bereits.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `Die Verbindung für ${feedName} ist unterbrochen. Um Kartenimporte wiederherzustellen, <a href='${workspaceCompanyCardRoute}'>melden Sie sich bei Ihrer Bank an</a>.`,
                 companyCardConnectionBroken30Days: ({
@@ -12853,6 +12864,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `Der Satz gilt erst ab dem ${startDate}`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `Satz gilt nur bis ${endDate}`,
         cannotMergeDuplicates: 'Sie können Ausgaben nur in Entwürfen oder offenen Berichten zusammenführen. Ziehen Sie den Bericht zurück und versuchen Sie es erneut.',
+        cannotMergeCardDuplicates: 'Kartenausgaben können nicht miteinander zusammengeführt werden. Geh zurück und wähle „Alle behalten“.',
+        cannotRemoveCardDuplicate: 'Kartenausgaben können nicht entfernt werden. Geh zurück und behalte die Kartenausgabe.',
         overCategoryLimitPerNight: (formattedLimit: string) => `Nächtlicher Satz über dem Kategorienlimit von ${formattedLimit}/Person`,
         shortName: {
             allTagLevelsRequired: 'Alle Tags erforderlich',
@@ -13503,14 +13516,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometer im Autopilot',
-            body: 'Springen Sie direkt zu Ihren häufigen Fahrten und korrigieren Sie den Standort eines Stopps, ohne von vorne zu beginnen.',
-        },
-        admin: {
-            heading: 'Kilometer automatisch erledigt',
-            body: 'Kilometersätze, die sich selbst aktuell halten, plus volle Kontrolle darüber, wie Fahrten erfasst werden.',
-        },
+        insights: {heading: 'Insights: Ihre Ausgaben, erklärt.', body: 'Sehen Sie mit einem Klick, wohin Ihr Geld fließt, was Ihren Abschluss verlangsamt und welche Zahlen dahinterstehen.'},
+        tryItOut: 'Probieren Sie es aus',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Beginne <strong>hier!</strong></tooltip>',
@@ -13605,6 +13612,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
     },
     domain: {
         notVerified: 'Nicht verifiziert',
+        accountMergeRequests: 'Anfragen zur Kontenzusammenführung',
         retry: 'Wiederholen',
         requestSent: 'Anfrage gesendet',
         requestAccessError: 'Wir konnten deine Anfrage nicht senden. Bitte versuche es erneut.',
@@ -13761,6 +13769,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             cannotSetVacationDelegateForMember: (email: string) => `Du kannst keine Urlaubsvertretung für ${email} festlegen, weil sie derzeit die Vertretung für folgende Mitglieder sind:`,
             emptyMembers: {title: 'Keine Mitglieder in dieser Gruppe', subtitle: 'Fügen Sie ein Mitglied hinzu oder versuchen Sie, den Filter oben zu ändern.'},
             moveToGroup: 'In Gruppe verschieben',
+            noBulkActionsAvailable: 'Für die ausgewählten Zeilen sind keine Optionen verfügbar.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Wählen Sie aus, wohin Sie 1 Mitglied verschieben möchten.',
                 other: `Wählen Sie aus, wohin Sie ${count} Mitglieder verschieben möchten.`,

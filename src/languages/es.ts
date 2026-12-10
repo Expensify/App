@@ -1973,6 +1973,7 @@ const translations: TranslationDeepObject<typeof en> = {
             noParticipantSelected: 'Por favor, selecciona un participante',
             other: 'Error inesperado. Por favor, inténtalo más tarde.',
             genericHoldExpenseFailureMessage: 'Error inesperado al retener el gasto. Por favor, inténtalo de nuevo más tarde.',
+            genericMergeDuplicatesFailureMessage: 'Error inesperado al combinar estos gastos. Por favor, inténtalo de nuevo más tarde.',
             genericUnholdExpenseFailureMessage: 'Error inesperado al desbloquear el gasto. Por favor, inténtalo de nuevo más tarde.',
             payFailedExpenseDeleted: 'El pago falló porque el informe de gastos fue eliminado.',
             genericCreateFailureMessage: 'Error inesperado al enviar este gasto. Por favor, inténtalo más tarde.',
@@ -2042,6 +2043,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Este gasto tiene detalles similares a otro. Por favor, revisa los duplicados para continuar.',
         someDuplicatesArePaid: 'Algunos de estos duplicados ya han sido aprobados o pagados.',
         someDuplicatesAreUnavailable: 'Algunos de estos duplicados no se pudieron cargar, así que solo puedes conservarlos todos.',
+        cardDuplicatesCannotBeMerged: 'Los gastos con tarjeta no se pueden combinar entre sí, así que solo puedes conservarlos todos.',
+        keepCardDuplicate: 'Los gastos con tarjeta no se pueden eliminar, así que conserva el gasto con tarjeta.',
         reviewDuplicates: 'Revisar duplicados',
         keepAll: 'Mantener todos',
         keepSelected: 'Mantener seleccionado',
@@ -2328,6 +2331,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: 'Confirma los detalles',
             pageTitle: 'Confirma los detalles que conservarás. Los detalles que no conserves serán eliminados.',
             confirmButton: 'Fusionar gastos',
+            sourceExpenseDeleted: 'Uno de estos gastos se eliminó, así que no se pueden combinar.',
         },
     },
     share: {
@@ -12040,6 +12044,13 @@ ${reportName}`,
                 integrationSyncFailed: (label, errorMessage, workspaceAccountingLink) =>
                     `hubo un problema al sincronizar con ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Por favor, soluciona el problema en la <a href="${workspaceAccountingLink}">configuración del espacio de trabajo</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Repetido ${count} veces.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `1 informe no se pudo exportar. Por favor, soluciona el problema en la <a href="${workspaceAccountingLink}">configuración del espacio de trabajo</a>.`,
+                    other: `${count} informes no se pudieron exportar. Por favor, soluciona el problema en la <a href="${workspaceAccountingLink}">configuración del espacio de trabajo</a>.`,
+                }),
+                reExportFailedReports: 'Reexportar informes fallidos',
+                reExportQueued: 'Reintento en cola',
+                reportsAlreadyExporting: 'Estos informes ya se estaban exportando.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `La conexión ${feedName} está rota. Para restaurar las importaciones de tarjetas, <a href='${workspaceCompanyCardRoute}'>inicia sesión en tu banco</a>.`,
                 companyCardConnectionBroken30Days: ({
@@ -13107,6 +13118,8 @@ ${reportName}`,
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `La tasa solo es válida desde ${startDate}`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `La tasa solo es válida hasta ${endDate}`,
         cannotMergeDuplicates: 'Solo puedes combinar gastos en informes en borrador o pendientes. Retíralo e inténtalo de nuevo.',
+        cannotMergeCardDuplicates: 'Los gastos con tarjeta no se pueden combinar entre sí. Vuelve atrás y elige Mantener todos.',
+        cannotRemoveCardDuplicate: 'Los gastos con tarjeta no se pueden eliminar. Vuelve atrás y conserva el gasto con tarjeta.',
         overCategoryLimitPerNight: (formattedLimit: string) => `Tarifa nocturna superior al límite de categoría de ${formattedLimit}/persona`,
         shortName: {
             allTagLevelsRequired: 'Todas las etiquetas obligatorias',
@@ -13748,14 +13761,8 @@ ${reportName}`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometraje en piloto automático',
-            body: 'Accede directamente a tus viajes frecuentes y corrige la ubicación de una parada sin empezar de nuevo.',
-        },
-        admin: {
-            heading: 'Kilometraje gestionado automáticamente',
-            body: 'Tasas de kilometraje que se mantienen actualizadas solas, además de control total sobre cómo se registran los viajes.',
-        },
+        insights: {heading: 'Información: tus gastos, explicados.', body: 'Averigua adónde va tu dinero, qué retrasa tu cierre y las cifras detrás de todo ello con un solo clic.'},
+        tryItOut: 'Pruébalo',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>¡Comienza <strong>aquí</strong>!</tooltip>',
@@ -13857,6 +13864,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: 'No verificado',
+        accountMergeRequests: 'Solicitudes de fusión de cuentas',
         retry: 'Reintentar',
         requestSent: 'Solicitud enviada',
         requestAccessError: 'No pudimos enviar tu solicitud. Por favor, inténtalo de nuevo.',
@@ -14022,6 +14030,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt:
                 'Revisaremos la cuenta para verificar que sea seguro desbloquearla y nos comunicaremos a través de Concierge si tenemos alguna pregunta.',
             moveToGroup: 'Mover al grupo',
+            noBulkActionsAvailable: 'No hay opciones disponibles para las filas seleccionadas.',
             domainGroup: 'Grupo de dominio',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Elige a dónde mover 1 miembro.',

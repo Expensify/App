@@ -1948,6 +1948,7 @@ const translations: TranslationDeepObject<typeof en> = {
             genericCreateFailureMessage: 'この経費の送信中に予期しないエラーが発生しました。後でもう一度お試しください。',
             genericCreateInvoiceFailureMessage: 'この請求書の送信中に予期しないエラーが発生しました。後でもう一度お試しください。',
             genericHoldExpenseFailureMessage: 'この経費を保留中に予期しないエラーが発生しました。後でもう一度お試しください。',
+            genericMergeDuplicatesFailureMessage: 'これらの経費を統合中に予期しないエラーが発生しました。後でもう一度お試しください。',
             genericUnholdExpenseFailureMessage: 'この経費の保留解除中に予期しないエラーが発生しました。後でもう一度お試しください。',
             receiptDeleteFailureError: 'このレシートの削除中に予期しないエラーが発生しました。後でもう一度お試しください。',
             receiptFailureMessage:
@@ -2031,6 +2032,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'この経費は別の経費と詳細がよく似ています。続行するには重複しているものを確認してください。',
         someDuplicatesArePaid: 'これらの重複の一部は、すでに承認または支払い済みです。',
         someDuplicatesAreUnavailable: 'これらの重複の一部を読み込めなかったため、すべてを保持することしかできません。',
+        cardDuplicatesCannotBeMerged: 'カード経費同士は統合できないため、すべてを保持することしかできません。',
+        keepCardDuplicate: 'カード経費は削除できないため、カード経費を保持してください。',
         reviewDuplicates: '重複を確認',
         keepAll: 'すべて保持',
         keepSelected: '選択したものを保持',
@@ -2318,6 +2321,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: '詳細を確認',
             pageTitle: '保持する詳細を確認してください。保持しない詳細は削除されます。',
             confirmButton: '経費を統合',
+            sourceExpenseDeleted: 'これらの経費のいずれかが削除されたため、統合できません。',
         },
     },
     share: {
@@ -11908,6 +11912,13 @@ ${reportName}`,
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `${label}${errorMessage ? ` ("${errorMessage}")` : ''}との同期中に問題が発生しました。<a href="${workspaceAccountingLink}">ワークスペース設定</a>で問題を解決してください。`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `（${count} 回繰り返し）`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => {
+                    const message = `${count} 件のレポートのエクスポートに失敗しました。<a href="${workspaceAccountingLink}">ワークスペース設定</a>で問題を解決してください。`;
+                    return {one: message, other: message};
+                },
+                reExportFailedReports: '失敗したレポートを再エクスポート',
+                reExportQueued: '再試行を予約済み',
+                reportsAlreadyExporting: 'これらのレポートはすでにエクスポート処理中でした。',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `${feedName} との接続が切断されています。カードの取引明細の取込を再開するには、<a href='${workspaceCompanyCardRoute}'>銀行にログイン</a>してください。`,
                 companyCardConnectionBroken30Days: ({
@@ -12588,6 +12599,8 @@ ${reportName}`,
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `料金は${startDate}からのみ有効です`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `料金は${endDate}までのみ有効です`,
         cannotMergeDuplicates: '経費を統合できるのは、下書きまたは未清算のレポートのみです。レポートを取り下げて、もう一度お試しください。',
+        cannotMergeCardDuplicates: 'カード経費同士は統合できません。戻って「すべて保持」を選択してください。',
+        cannotRemoveCardDuplicate: 'カード経費は削除できません。戻ってカード経費を保持してください。',
         overCategoryLimitPerNight: (formattedLimit: string) => `1人あたりのカテゴリ上限額 ${formattedLimit} を超える宿泊単価`,
         shortName: {
             allTagLevelsRequired: 'すべてのタグが必須です',
@@ -13230,14 +13243,8 @@ ${reportName}`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: '走行距離をオートパイロットで',
-            body: 'よく使う移動にすぐアクセスし、最初からやり直さずに移動の経由地を修正できます。',
-        },
-        admin: {
-            heading: '走行距離を自動で管理',
-            body: '常に最新の状態に保たれる走行距離レートに加え、移動の記録方法を完全にコントロールできます。',
-        },
+        insights: {heading: 'インサイト：支出状況をわかりやすく解説します。', body: 'お金の使い道や決算を遅らせている要因、そのすべての数字を 1 回のクリックで確認できます。'},
+        tryItOut: '試してみる',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>まずは<strong>こちらから！</strong></tooltip>',
@@ -13332,6 +13339,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: '未確認',
+        accountMergeRequests: 'アカウント統合リクエスト',
         retry: '再試行',
         requestSent: 'リクエストを送信しました',
         requestAccessError: 'リクエストを送信できませんでした。もう一度お試しください。',
@@ -13487,6 +13495,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt: 'アカウントが安全にロック解除できることを確認するために審査し、質問がある場合はConciergeを通じてご連絡します。',
             emptyMembers: {title: 'このグループにはメンバーがいません', subtitle: 'メンバーを追加するか、上のフィルターを変更してみてください。'},
             moveToGroup: 'グループへ移動',
+            noBulkActionsAvailable: '選択した行に利用できるオプションはありません。',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `${count} 人のメンバーを移動する先を選択してください。`,
                 other: `${count} 人のメンバーを移動する先を選択してください。`,
