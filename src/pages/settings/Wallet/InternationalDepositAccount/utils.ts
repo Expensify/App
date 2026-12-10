@@ -57,7 +57,7 @@ function getSubstepValues(
     const lastName = privatePersonalDetails?.legalLastName ?? '';
     const fullName = `${firstName} ${lastName}`.trim() ? `${firstName} ${lastName}`.trim() : undefined;
     const latestBankAccount = getLatestCreatedBankAccount(bankAccountList);
-    // The undefined values below clear draft values for fields this country does not use
+    // Copy the draft, and use undefined for each account-holder field below that this country does not use. The saved draft is not changed.
     return {
         ...internationalBankAccountDraft,
         bankCountry: internationalBankAccountDraft?.bankCountry ?? corpayFields?.bankCountry ?? address?.country ?? latestBankAccount?.bankCountry ?? country ?? '',
