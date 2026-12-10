@@ -27,6 +27,7 @@ const expenseStatusActionMapping: Record<string, ExpenseStatusPredicate> = {
     [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: (expenseReport) => expenseReport?.stateNum === CONST.REPORT.STATE_NUM.APPROVED && expenseReport.statusNum === CONST.REPORT.STATUS_NUM.APPROVED,
     [CONST.SEARCH.STATUS.EXPENSE.PAID]: (expenseReport) =>
         (expenseReport?.stateNum ?? 0) >= CONST.REPORT.STATE_NUM.APPROVED && expenseReport?.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED,
+    // Canceling a bill payment on a policy with approvals turned off leaves the bill submitted and closed, so Done includes submitted reports too.
     [CONST.SEARCH.STATUS.EXPENSE.DONE]: (expenseReport) =>
         (expenseReport?.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED || expenseReport?.stateNum === CONST.REPORT.STATE_NUM.APPROVED) &&
         expenseReport?.statusNum === CONST.REPORT.STATUS_NUM.CLOSED,
