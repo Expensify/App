@@ -1,6 +1,7 @@
-import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
+import {clearBillPaymentError, createBill, payBill} from '@libs/actions/BillPay';
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
@@ -19,6 +20,9 @@ jest.mock('@libs/API');
 
 const getCurrencyDecimals = () => 2;
 
+// Fixes the key of the error that a failed request adds, so the test can compare the whole error.
+const ERROR_KEY = 1;
+
 describe('Bill Pay actions', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
@@ -27,6 +31,65 @@ describe('Bill Pay actions', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    it('creates a bill with Bill_Create and shows it right away', () => {
+        // Given the details of a vendor's invoice for the technical contact of the user's domain
+        const billInput = {
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            receiverAccountID: 99,
+        };
+
+        // When the user creates the bill
+        const getMicrosecondsSpy = jest.spyOn(DateUtils, 'getMicroseconds').mockReturnValue(ERROR_KEY);
+        const reportID = createBill(billInput);
+        getMicrosecondsSpy.mockRestore();
+
+        // Then Bill_Create gets the invoice details and both optimistic report IDs, so a retry reuses the same bill and invoice
+        const [, params, onyxData] = getRequiredWriteCall(jest.mocked(write).mock.calls, 0);
+        expect(jest.mocked(write).mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_BILL);
+        expect(params).toEqual({
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            reportID,
+            invoiceReportID: params.invoiceReportID,
+        });
+        expect(typeof params.invoiceReportID).toBe('string');
+        expect(params.invoiceReportID).not.toBe(reportID);
+
+        // And the bill shows right away as a submitted bill for the technical contact, with the amount owed as a negative total
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportKey, Onyx.METHOD.SET, true).value).toEqual(
+            expect.objectContaining({
+                reportID,
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: 99,
+                managerID: 99,
+                total: -12500,
+                currency: CONST.CURRENCY.USD,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+            }),
+        );
+
+        // And the pending state clears when the request succeeds
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: {createReport: null}});
+
+        // And a failed request leaves an error on the bill, so the user knows that it was not created
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            pendingFields: {createReport: null},
+            errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY)},
+        });
     });
 
     it('marks a bill as paid with PayMoneyRequest and shows the pay action right away', () => {

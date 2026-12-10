@@ -42,6 +42,9 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `utworzono tę fakturę w imieniu ${sender}`,
         invoiceSubmitted: ({receiver}) => `wysłano tę fakturę do ${receiver}`,
         paymentFailed: 'Nie udało się opłacić tego rachunku. Spróbuj ponownie.',
+        createBill: 'Utwórz rachunek',
+        vendorEmail: 'E-mail dostawcy',
+        createFailed: 'Nie udało się utworzyć tego rachunku. Spróbuj ponownie.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({

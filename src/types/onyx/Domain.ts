@@ -18,6 +18,9 @@ type Domain = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Validation code for the domain */
     validateCode?: string;
 
+    /** Email of the domain's technical contact, who receives the bills created for the domain. Auth sends it only to admins of a paid policy, and only for validated domains. */
+    technicalContactEmail?: string;
+
     isValidationPending?: boolean;
     hasValidationSucceeded?: boolean;
 

@@ -507,6 +507,7 @@ export type {default as GetTransactionsConvertedAmountParams} from './GetTransac
 export type {default as SendInvoiceParams} from './SendInvoiceParams';
 export type {default as PayInvoiceParams} from './PayInvoiceParams';
 export type {default as MarkAsCashParams} from './MarkAsCashParams';
+export type {default as CreateBillParams} from './CreateBillParams';
 export type {default as MergeDuplicatesParams} from './MergeDuplicatesParams';
 export type {default as MergeTransactionParams} from './MergeTransactionParams';
 export type {default as ResolveDuplicatesParams} from './ResolveDuplicatesParams';

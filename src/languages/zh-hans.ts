@@ -42,6 +42,9 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
         paymentFailed: '无法支付此账单。请重试。',
+        createBill: '创建账单',
+        vendorEmail: '供应商邮箱',
+        createFailed: '无法创建此账单。请重试。',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({

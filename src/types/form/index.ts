@@ -139,3 +139,4 @@ export type {OdooCredentialsForm} from './OdooCredentialsForm';
 export type {BusinessCentralCredentialsForm} from './BusinessCentralCredentialsForm';
 export type {ABAWithdrawalAccountForm} from './ABAWithdrawalAccountForm';
 export type {ABADepositAccountForm} from './ABADepositAccountForm';
+export type {CreateBillForm} from './CreateBillForm';
