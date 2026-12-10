@@ -12,6 +12,7 @@ import useCanWriteCardSpendRules from '@hooks/useCanWriteCardSpendRules';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useControlOnlyRuleUpgradeRedirect from '@hooks/useControlOnlyRuleUpgradeRedirect';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultFundID from '@hooks/useDefaultFundID';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -30,6 +31,7 @@ import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {canMemberRead, isGroupPolicy} from '@libs/PolicyUtils';
 import {
     getEligibleSpendRuleCards,
     getSpendRuleDraftFromGeneratedValues,
@@ -91,6 +93,8 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
     const policy = usePolicy(policyID);
 
     const {showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
+    const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
+    const canOpenRulesPage = isGroupPolicy(policy) && canMemberRead(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.RULES);
     const canWriteSpendRules = useCanWriteCardSpendRules(policyID);
     useControlOnlyRuleUpgradeRedirect(policyID, upgradeBackTo);
     const icons = useMemoizedLazyExpensifyIcons(['CreditCardHourglass', 'MoneyCircle', 'CoinsButton', 'Basket']);
@@ -249,7 +253,7 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
 
             if (!isEditingRule) {
                 Tab.setSelectedTab(CONST.TAB.RULES_TAB_TYPE, CONST.TAB.RULES.CARD_RESTRICTIONS);
-                Navigation.goBack(ROUTES.WORKSPACE_RULES.getRoute(policyID));
+                Navigation.goBack(canOpenRulesPage ? ROUTES.WORKSPACE_RULES.getRoute(policyID) : ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(policyID));
                 return;
             }
 
