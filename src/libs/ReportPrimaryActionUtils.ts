@@ -150,7 +150,7 @@ function isSubmitAction(
         return false;
     }
 
-    if (policy?.preventSelfApproval && !isReportSubmitter && isSubmittingToSelf(policy, report, ownerLogin, rules)) {
+    if (policy?.preventSelfApproval && !isReportSubmitter && isSubmittingToSelf(policy, report, ownerLogin, rules, reportTransactions)) {
         return false;
     }
 

@@ -131,7 +131,7 @@ function ReportSubmitToContent({
     }, [debouncedSearchTerm]);
 
     const submitterLogin = getLoginByAccountID(report?.ownerAccountID, personalDetails);
-    const prepopulatedEmail = getSubmitToEmail(policy, report, submitterLogin, rules).trim();
+    const prepopulatedEmail = getSubmitToEmail(policy, report, submitterLogin, rules, false, reportTransactions).trim();
     const prepopulatedAccountID = usePersonalDetailByLogin(prepopulatedEmail, (details) => details?.accountID);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');

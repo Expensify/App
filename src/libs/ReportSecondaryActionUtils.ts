@@ -306,7 +306,7 @@ function isSubmitAction({
     }
 
     // isSubmittingToSelf scans the approval rules, and its result only matters when the workspace prevents self-approval
-    if (policy?.preventSelfApproval && isSubmittingToSelf(policy, report, ownerLogin, rules)) {
+    if (policy?.preventSelfApproval && isSubmittingToSelf(policy, report, ownerLogin, rules, reportTransactions)) {
         return false;
     }
 

@@ -25,6 +25,7 @@ import {usePersonalDetail} from './usePersonalDetails';
 import usePolicyApprovalRules from './usePolicyApprovalRules';
 import usePopoverPosition from './usePopoverPosition';
 import usePrevious from './usePrevious';
+import useReportTransactions from './useReportTransactions';
 import useResponsiveLayout from './useResponsiveLayout';
 import useSafeAreaInsets from './useSafeAreaInsets';
 import useStyleUtils from './useStyleUtils';
@@ -104,6 +105,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
     });
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const reportTransactions = useReportTransactions(reportID);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
     const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [ownerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
@@ -120,7 +122,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         willAlertModalBecomeVisibleRef.current = willAlertModalBecomeVisible;
     }, [willAlertModalBecomeVisible]);
 
-    const submitToContentKey = `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, policyApprovalRules)}`;
+    const submitToContentKey = `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, policyApprovalRules, false, reportTransactions)}`;
 
     const clearDismissGuard = () => {
         setIsDismissGuardActive(false);
