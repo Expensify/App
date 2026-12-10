@@ -37,6 +37,8 @@ You can connect and manage Greenhouse on web and mobile.
 
 ## How to connect Greenhouse to Expensify
 
+To join the Greenhouse waitlist, select **Workspaces > [workspace name] > Connections > Recruiting**, then select **Join waitlist** next to **Greenhouse** if it shows **Coming soon**. If **Connect** is available, follow the steps below.
+
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**.
 2. Click the name of the workspace you want to import candidates into.
 3. In the left menu, select **Recruiting**.
