@@ -99,7 +99,9 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const currentApprover = approvalWorkflow?.approvers[approverIndex];
     const visibleSelectedApprover = removingApprover ?? currentApprover;
     const visibleSelectedApproverEmail = isMemberFirstApprover ? (selectedEmail ?? visibleSelectedApprover?.email) : visibleSelectedApprover?.email;
-    const matchingWorkflows = approvalWorkflows.filter((workflow) => workflow.approvers.at(0)?.email === (choosingApprover?.email ?? visibleSelectedApproverEmail));
+    const memberEmailToMove = approvalWorkflow?.memberWorkflow?.member.email;
+    const eligibleWorkflows = approvalWorkflows.filter((workflow) => workflow.members.some((member) => member.email !== memberEmailToMove));
+    const matchingWorkflows = eligibleWorkflows.filter((workflow) => workflow.approvers.at(0)?.email === (choosingApprover?.email ?? visibleSelectedApproverEmail));
 
     // An approver who left the workspace isn't on employeeList, so they get their own selected row the admin can tap
     // to remove them. It only exists while they hold this slot, so once removed or replaced they can't be picked again.
@@ -118,7 +120,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
             : new Set<string>();
     // Joining an existing destination loads its full chain instead of clearing onward routing.
     if (unsafeLegacyFirstApprovers.size > 0) {
-        for (const workflow of approvalWorkflows) {
+        for (const workflow of eligibleWorkflows) {
             unsafeLegacyFirstApprovers.delete(workflow.approvers.at(0)?.email ?? '');
         }
     }

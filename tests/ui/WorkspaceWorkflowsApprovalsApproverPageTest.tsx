@@ -257,7 +257,8 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
     });
 
     it('keeps Members selection provisional and loads the matching legacy chain only on Confirm', async () => {
-        // Given a preview showing the default approver
+        // Given a preview showing the default approver and a destination with another submitter besides Dave
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[ADMIN_EMAIL]: {submitsTo: BOB_EMAIL}}});
         await startMemberPreview();
         await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
         // When Bob is selected, the draft remains unchanged until Confirm
@@ -434,11 +435,81 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect((await getApproverEmails())?.at(0)).toBe(BOB_EMAIL);
     });
 
+    it('does not exempt an excluded solo workflow from legacy onward-routing safety', async () => {
+        // Given only Dave submits directly to Bob, but the default workflow also forwards reports through Bob
+        await startMemberPreview();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[ADMIN_EMAIL]: {forwardsTo: BOB_EMAIL}}});
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [{email: BOB_EMAIL, displayName: 'bob'}]});
+        });
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+
+        // When confirmation is attempted for Bob without a shared destination to join
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
+        await confirmMemberSelection();
+
+        // Then a new chain cannot clear onward routing still needed by other members
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+        expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+    });
+
+    it.each([0, 1, 2])('excludes the moved-member-only workflow before resolving %s shared destinations', async (sharedCount) => {
+        // Given Bob has Dave's solo workflow and zero, one, or two workflows with other submitters
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+        const soloWorkflow = {members: [{email: DAVE_EMAIL, displayName: 'dave'}], approvers: [{email: BOB_EMAIL, displayName: 'bob'}], isDefault: false};
+        const sharedWorkflows = [ERIN_EMAIL, ADMIN_EMAIL].slice(0, sharedCount).map((email) => ({
+            members: [{email: email === ERIN_EMAIL ? ADMIN_EMAIL : ERIN_EMAIL, displayName: email}],
+            approvers: [
+                {email: BOB_EMAIL, displayName: 'bob'},
+                {email, displayName: email},
+            ],
+            isDefault: false,
+        }));
+        for (const [index, workflow] of [soloWorkflow, ...sharedWorkflows].entries()) {
+            for (const [ruleIndex, rule] of buildApprovalWorkflowRules(workflow).entries()) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}solo-filter-${index}-${ruleIndex}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID});
+            }
+        }
+        await startMemberPreview();
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+
+        // When Bob is selected and confirmed
+        await tapRow(BOB_EMAIL);
+        await confirmMemberSelection();
+
+        // Then only multiple shared destinations open the chooser; one joins directly and none starts a new chain
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        if (sharedCount > 1) {
+            const matches = jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].matches;
+            expect(matches).toHaveLength(sharedCount);
+            expect(matches?.every((workflow) => workflow.members.some((member) => member.email !== DAVE_EMAIL))).toBe(true);
+            expect(draft?.memberWorkflow?.isConfirmed).toBe(false);
+        } else {
+            expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+            expect(draft?.memberWorkflow?.isConfirmed).toBe(true);
+            expect(draft?.approvers.map((approver) => approver?.email)).toEqual(sharedCount === 1 ? [BOB_EMAIL, ERIN_EMAIL] : [BOB_EMAIL]);
+            if (sharedCount === 1) {
+                expect(draft?.memberWorkflow?.destination?.members.map((member) => member.email)).toEqual([ADMIN_EMAIL]);
+                expect(draft?.members.map((member) => member.email)).toEqual([ADMIN_EMAIL, DAVE_EMAIL]);
+            } else {
+                expect(draft?.memberWorkflow?.destination).toBeUndefined();
+                expect(draft?.members.map((member) => member.email)).toEqual([DAVE_EMAIL]);
+            }
+        }
+    });
+
     it.each([true, false])('resolves the new-engine chooser existing/create branch (join=%s)', async (joinExisting) => {
         // Given two different rules-based workflows start with Bob
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
         const destinations = [ERIN_EMAIL, ADMIN_EMAIL].map((email) => ({
-            members: [{email: email === ERIN_EMAIL ? DAVE_EMAIL : ERIN_EMAIL, displayName: email}],
+            members:
+                email === ERIN_EMAIL
+                    ? [
+                          {email: DAVE_EMAIL, displayName: 'dave'},
+                          {email: ADMIN_EMAIL, displayName: 'admin'},
+                      ]
+                    : [{email: ERIN_EMAIL, displayName: email}],
             approvers: [
                 {email: BOB_EMAIL, displayName: 'bob'},
                 {email, displayName: email},
