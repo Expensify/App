@@ -28,9 +28,9 @@ import variables from '@styles/variables';
 import {clearError} from '@userActions/CloseAccount';
 
 import CONST from '@src/CONST';
+import type {SubscriptionType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import {canDowngradeSelector} from '@src/selectors/Account';
 import INPUT_IDS from '@src/types/form/CloseAccountForm';
 import type {Policy} from '@src/types/onyx';
 
@@ -42,17 +42,17 @@ import {View} from 'react-native';
 
 /**
  * Closing the account deletes every workspace the user owns, and the last paid one can't be deleted until its final bill is paid.
- * That bill can only be paid (deleting the workspace) while it's the only paid workspace left, archived ones included.
+ * That bill can only be paid (deleting the workspace) on a monthly subscription while it's the only paid workspace left, archived ones included.
  */
-function shouldCalculateBillBeforeClosingAccount(canDowngrade: boolean | undefined, accountID: number | undefined, policies: OnyxCollection<Policy>) {
-    return !!canDowngrade && getOwnedPaidPolicies(policies, accountID).length === 1;
+function shouldCalculateBillBeforeClosingAccount(subscriptionType: SubscriptionType | undefined, accountID: number | undefined, policies: OnyxCollection<Policy>) {
+    return subscriptionType === CONST.SUBSCRIPTION.TYPE.PAY_PER_USE && getOwnedPaidPolicies(policies, accountID).length === 1;
 }
 
 function CloseAccountPage() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [canDowngrade] = useOnyx(ONYXKEYS.ACCOUNT, {selector: canDowngradeSelector});
+    const [subscriptionType] = useOnyx(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, {selector: (subscription) => subscription?.type});
 
     // The account being closed can be a workspace's RuleBot agent. Closing it would leave the workspace's Agent rules without an enforcer, so it stays open until those rules are removed.
     const ruleBotEnforcedPolicy = getRuleBotEnforcedPolicy(session?.accountID, policies);
@@ -102,7 +102,7 @@ function CloseAccountPage() {
                 reasonForLeaving: values.reasonForLeaving,
                 phoneOrEmail: values.phoneOrEmail,
             }).then(() => {
-                if (shouldCalculateBillBeforeClosingAccount(canDowngrade, session?.accountID, policies)) {
+                if (shouldCalculateBillBeforeClosingAccount(subscriptionType, session?.accountID, policies)) {
                     setIsDeletingPaidWorkspace(true);
                     calculateBillNewDot();
                     return;
