@@ -1,7 +1,8 @@
 import {search} from '@libs/actions/Search';
 import {showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
 import * as API from '@libs/API';
-import ClearUntrackedSearchSnapshots from '@libs/migrations/ClearUntrackedSearchSnapshots';
+import SeedSearchSnapshotAccess from '@libs/migrations/SeedSearchSnapshotAccess';
+import readOnceOnyxValue from '@libs/readOnceOnyxValue';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -193,21 +194,43 @@ describe('trackSearchSnapshotAccess', () => {
         expect(hashes.filter((hash) => hash < 1000)).toHaveLength(MAX);
     });
 
-    it('drops snapshots cached before their use was tracked, once', async () => {
+    it('keeps snapshots cached before their use was tracked as the least recently used ones', async () => {
         // Given Snapshots left by an older version, with no access records
         await Promise.all(range(1, MAX + 10).map(writeSnapshot));
 
         // When The migration runs
-        await ClearUntrackedSearchSnapshots();
+        await SeedSearchSnapshotAccess();
 
-        // Then They're gone, since they could never be evicted otherwise
-        expect(await getSnapshotHashes()).toEqual([]);
+        // Then They stay cached, so an offline launch still shows them, and each gets the oldest possible access time
+        expect(await getSnapshotHashes()).toEqual(range(1, MAX + 10));
+        const access = await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
+        expect(
+            Object.keys(access ?? {})
+                .map(Number)
+                .sort((a, b) => a - b),
+        ).toEqual(range(1, MAX + 10));
+        expect(Object.values(access ?? {}).every((entry) => entry.lastAccessed === 0 && !entry.isPinned)).toBe(true);
 
-        // When A tracked search is cached and the migration runs again on the next launch
+        // When A new search is cached
+        await cacheSearches([MAX + 100]);
+
+        // Then The seeded snapshots are evicted first, down to the cap
+        const hashes = await getSnapshotHashes();
+        expect(hashes).toHaveLength(MAX);
+        expect(hashes).toContain(MAX + 100);
+    });
+
+    it('leaves the access records alone once they exist', async () => {
+        // Given A tracked search and an untracked snapshot written after it
         await cacheSearches([1]);
-        await ClearUntrackedSearchSnapshots();
+        await writeSnapshot(2);
+        const accessBefore = await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
 
-        // Then The tracked snapshot stays
-        expect(await getSnapshotHashes()).toEqual([1]);
+        // When The migration runs again on the next launch
+        await SeedSearchSnapshotAccess();
+
+        // Then Nothing changes, since the access records already exist
+        expect(await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS)).toEqual(accessBefore);
+        expect(await getSnapshotHashes()).toEqual([1, 2]);
     });
 });
