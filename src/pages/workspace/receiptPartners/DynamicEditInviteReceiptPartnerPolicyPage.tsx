@@ -23,6 +23,7 @@ import {clearUberEmployeeError, inviteWorkspaceEmployeesToUber} from '@libs/acti
 import Navigation from '@libs/Navigation/Navigation';
 import OnyxTabNavigator, {TabScreenWithFocusTrapWrapper, TopTab} from '@libs/Navigation/OnyxTabNavigator';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {hasOwnKey} from '@libs/ObjectUtils';
 import {formatMemberForList, getHeaderMessage} from '@libs/OptionsListUtils';
 import type {MemberForList} from '@libs/OptionsListUtils';
 import {isDeletedPolicyEmployee} from '@libs/PolicyUtils';
@@ -49,8 +50,6 @@ type DynamicEditInviteReceiptPartnerPolicyPageProps = PlatformStackScreenProps<W
 const TAB_NAMES = [CONST.TAB.RECEIPT_PARTNERS.ALL, CONST.TAB.RECEIPT_PARTNERS.LINKED, CONST.TAB.RECEIPT_PARTNERS.OUTSTANDING] as const;
 type ReceiptPartnersTab = TupleToUnion<typeof TAB_NAMES>;
 type UberEmployeeStatus = ValueOf<typeof CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS>;
-const UBER_EMPLOYEE_STATUSES = new Set<string>(Object.values(CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS));
-const isUberEmployeeStatus = (status: string | undefined): status is UberEmployeeStatus => !!status && UBER_EMPLOYEE_STATUSES.has(status);
 function DynamicEditInviteReceiptPartnerPolicyPage({route}: DynamicEditInviteReceiptPartnerPolicyPageProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -99,7 +98,7 @@ function DynamicEditInviteReceiptPartnerPolicyPage({route}: DynamicEditInviteRec
         const status = uberEmployeesByEmail[email]?.status;
 
         // A missing or unknown status is treated as not invited
-        return isUberEmployeeStatus(status) ? status : CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS.NONE;
+        return typeof status === 'string' && hasOwnKey(CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS, status) ? status : CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS.NONE;
     };
 
     const list: Array<MemberForList & ListItem> = [];

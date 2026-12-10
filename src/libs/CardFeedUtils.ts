@@ -64,6 +64,13 @@ type CardFeedForDisplay<TFeed extends CardFeedWithNumber = CardFeedWithNumber> =
 type CardFeedsForDisplay = Record<string, CardFeedForDisplay>;
 
 /**
+ * Whether a feed name is a company card feed, that is any feed other than the Expensify Card one, with or without a number.
+ */
+function isCompanyCardFeed(feed: CardFeedWithNumber): feed is CompanyCardFeedWithNumber {
+    return !feed.startsWith(CONST.EXPENSIFY_CARD.BANK);
+}
+
+/**
  * Resolves the display name of a linked policy when preferredPolicy differs from the current policyID.
  */
 function getLinkedPolicyName(allPolicies: OnyxCollection<Policy>, preferredPolicy: string | undefined, currentPolicyID: string, fallbackName: string | undefined): string | undefined {
@@ -367,8 +374,8 @@ function getCardFeedsForDisplayPerPolicy(
     translate: LocalizedTranslate,
     feedKeysWithCards: FeedKeysWithAssignedCards | undefined,
     policies: OnyxCollection<Policy>,
-): Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>> {
-    const cardFeedsForDisplayPerPolicy: Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>> = {};
+): Record<string, CardFeedForDisplay[]> {
+    const cardFeedsForDisplayPerPolicy: Record<string, CardFeedForDisplay[]> = {};
 
     for (const [domainKey, cardFeeds] of Object.entries(allCardFeeds ?? {})) {
         // sharedNVP_private_domain_member_123456 -> 123456
@@ -382,7 +389,7 @@ function getCardFeedsForDisplayPerPolicy(
             const country = feedData && 'country' in feedData ? (feedData.country ?? '') : '';
             const linkedPolicyIDs = feedData && 'linkedPolicyIDs' in feedData ? feedData.linkedPolicyIDs : undefined;
             const id = `${fundID}_${feed}`;
-            const feedEntry: CardFeedForDisplay<CompanyCardFeedWithNumber> = {
+            const feedEntry: CardFeedForDisplay = {
                 id,
                 feed,
                 country,
@@ -510,7 +517,7 @@ function getVisibleCompanyCardFeedsForSelector(
  * @param cardFeedsByPolicy - Card feeds per policy from getCardFeedsForDisplayPerPolicy
  * @returns The matching CardFeedForDisplay or undefined
  */
-function getFeedInfo(feedId: string, cardFeedsByPolicy?: Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>>): CardFeedForDisplay<CompanyCardFeedWithNumber> | undefined {
+function getFeedInfo(feedId: string, cardFeedsByPolicy?: Record<string, CardFeedForDisplay[]>): CardFeedForDisplay | undefined {
     if (!feedId || !cardFeedsByPolicy) {
         return undefined;
     }
@@ -699,6 +706,7 @@ function areCardsCustomExportInErrorFields(
 
 export type {CardFilterItem, CardFeedForDisplay};
 export {
+    isCompanyCardFeed,
     buildCardsData,
     getFeedInfo,
     getLinkedPolicyName,

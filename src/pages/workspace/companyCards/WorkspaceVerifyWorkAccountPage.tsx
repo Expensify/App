@@ -5,7 +5,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
-import {getFeedInfo} from '@libs/CardFeedUtils';
+import {getFeedInfo, isCompanyCardFeed} from '@libs/CardFeedUtils';
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
@@ -62,7 +62,8 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
     };
 
     useEffect(() => {
-        if (!feedInfo) {
+        // This page links company card feeds only, so an Expensify Card feed is never linked from here
+        if (!feedInfo || !isCompanyCardFeed(feedInfo.feed)) {
             return;
         }
         if (isWorkEmailValidated) {

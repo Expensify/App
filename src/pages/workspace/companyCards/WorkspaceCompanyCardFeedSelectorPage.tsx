@@ -28,7 +28,7 @@ import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
-import {getLinkedPolicyName} from '@libs/CardFeedUtils';
+import {getLinkedPolicyName, isCompanyCardFeed} from '@libs/CardFeedUtils';
 import {getCardFeedIcon, getCardFeedWithDomainID, getCustomOrFormattedFeedName, getPlaidInstitutionIconUrl} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {isEmailPublicDomain} from '@libs/LoginUtils';
@@ -51,7 +51,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CardFeedWithDomainID, CardFeedWithNumber, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
+import type {CardFeedWithDomainID} from '@src/types/onyx/CardFeeds';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -62,7 +62,6 @@ import {View} from 'react-native';
 type WorkspaceCompanyCardFeedSelectorPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_SELECT_FEED>;
 
 const isCompanyCardFeedWithDomainID = (feedName: CardFeedWithDomainID): feedName is CompanyCardFeedWithDomainID => !feedName.startsWith(CONST.EXPENSIFY_CARD.BANK);
-const isCompanyCardFeed = (feed: CardFeedWithNumber): feed is CompanyCardFeedWithNumber => !feed.startsWith(CONST.EXPENSIFY_CARD.BANK);
 
 function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedSelectorPageProps) {
     const {policyID} = route.params;
