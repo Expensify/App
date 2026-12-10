@@ -18,7 +18,6 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
-import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {mergeReports} from '@libs/actions/Report';
@@ -51,7 +50,6 @@ function SearchMergeReports() {
     const {currentSearchHash} = useSearchQueryContext();
 
     const [selectedReportIDs] = useOnyx(ONYXKEYS.SEARCH_MERGE_REPORT_IDS);
-    const derivedReportNames = useDerivedReportNamesByReportIDs(selectedReportIDs ?? []);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
@@ -201,7 +199,6 @@ function SearchMergeReports() {
             isVendorMatchingBetaEnabled,
             destinationReportID,
             sourceReportIDs,
-            derivedSourceReportNames: derivedReportNames,
             isASAPSubmitBetaEnabled,
             accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             email: session?.email ?? '',
