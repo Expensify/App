@@ -82,7 +82,7 @@ describe('useResponsiveLayout (web)', () => {
             currentScreen = {...currentScreen, ...nextScreen};
         }
         act(() => {
-            for (const handler of [...changeHandlers]) {
+            for (const handler of changeHandlers) {
                 callDimensionsChangeHandler(handler, {window: currentWindow, screen: currentScreen});
             }
         });
