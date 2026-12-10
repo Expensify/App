@@ -13684,6 +13684,20 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Se abilitata, la persona di contatto principale pagherà tutti gli spazi di lavoro di proprietà dei membri di <strong>${domainName}</strong> e riceverà tutte le ricevute di fatturazione.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'La fatturazione consolidata del dominio non può essere modificata. Riprova più tardi.',
+            consolidatedDomainBillingLockedMessage: 'Solo il contatto principale può attivare la fatturazione consolidata del dominio. Per attivarla, renditi prima il contatto principale.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>La fatturazione consolidata del dominio è attiva, quindi puoi rendere solo te stessə il referente principale. Il referente principale paga per tutti gli spazi di lavoro di proprietà dei membri di <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Inserisci la tua carta di pagamento per diventare il contatto principale',
+            consolidatedBillingPaymentCardTitle: 'Inserisci la tua carta di pagamento per attivare la fatturazione del dominio consolidata',
+            paymentCardSuccessTitle: 'Fantastico! Tutto pronto.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Ora sei il referente principale per <strong>${domainName}</strong>. La tua carta pagherà tutti gli spazi di lavoro di proprietà dei suoi membri.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>La fatturazione di dominio consolidata è attiva per <strong>${domainName}</strong>. La tua carta pagherà per tutti gli spazi di lavoro di proprietà dei suoi membri.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Per diventare il contatto principale con la fatturazione del dominio consolidata attiva, devi prima aggiungere una carta di pagamento. Non puoi aggiungere una carta di pagamento dall’app mobile.',
+            consolidatedBillingNoCardMobileMessage:
+                'Per attivare la fatturazione consolidata del dominio, aggiungi prima una carta di pagamento. Non puoi aggiungere una carta di pagamento dall’app mobile.',
             addAdmin: 'Aggiungi amministratore',
             addAdminError: 'Impossibile aggiungere questo membro come amministratore. Riprova.',
             requests: 'Richieste',

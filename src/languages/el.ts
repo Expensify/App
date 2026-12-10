@@ -13935,6 +13935,21 @@ ${reportName}`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Όταν είναι ενεργοποιημένο, το κύριο άτομο επικοινωνίας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν σε μέλη του <strong>${domainName}</strong> και θα λαμβάνει όλες τις αποδείξεις χρέωσης.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Η ενοποιημένη χρέωση τομέα δεν ήταν δυνατό να αλλάξει. Δοκιμάστε ξανά αργότερα.',
+            consolidatedDomainBillingLockedMessage:
+                'Μόνο το κύριο άτομο επικοινωνίας μπορεί να ενεργοποιήσει τη συγκεντρωτική χρέωση τομέα. Για να την ενεργοποιήσετε, κάντε πρώτα τον εαυτό σας κύριο άτομο επικοινωνίας.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Η ενοποιημένη χρέωση τομέα είναι ενεργή, επομένως μπορείτε να ορίσετε μόνο τον εαυτό σας ως κύρια επαφή. Η κύρια επαφή πληρώνει για όλους τους χώρους εργασίας που ανήκουν σε μέλη του <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Εισαγάγετε την κάρτα πληρωμής σας για να γίνετε το κύριο πρόσωπο επικοινωνίας',
+            consolidatedBillingPaymentCardTitle: 'Εισαγάγετε την κάρτα πληρωμής σας για να ενεργοποιήσετε την ενοποιημένη χρέωση τομέα',
+            paymentCardSuccessTitle: 'Τέλεια! Όλα έτοιμα.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Είστε πλέον το κύριο πρόσωπο επικοινωνίας για το <strong>${domainName}</strong>. Η κάρτα σας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν στα μέλη του.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Η ενοποιημένη χρέωση τομέα είναι ενεργή για το <strong>${domainName}</strong>. Η κάρτα σας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν στα μέλη του.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Για να γίνετε η κύρια επαφή με ενεργοποιημένη την ενοποιημένη χρέωση τομέα, προσθέστε πρώτα μια κάρτα πληρωμής. Δεν μπορείτε να προσθέσετε κάρτα πληρωμής από την εφαρμογή για κινητά.',
+            consolidatedBillingNoCardMobileMessage:
+                'Για να ενεργοποιήσετε την ενοποιημένη χρέωση τομέων, προσθέστε πρώτα μια κάρτα πληρωμής. Δεν μπορείτε να προσθέσετε κάρτα πληρωμής στην εφαρμογή για κινητά.',
             addAdmin: 'Προσθήκη διαχειριστή',
             addAdminError: 'Δεν είναι δυνατή η προσθήκη αυτού του μέλους ως διαχειριστή. Παρακαλούμε δοκιμάστε ξανά.',
             requests: 'Αιτήματα',

@@ -14000,6 +14000,20 @@ ${reportName}`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Cuando está habilitada, el contacto principal pagará todos los espacios de trabajo de los miembros de <strong>${domainName}</strong> y recibirá todos los recibos de facturación.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'No se pudo cambiar la facturación consolidada del dominio. Por favor, inténtalo de nuevo más tarde.',
+            consolidatedDomainBillingLockedMessage: 'Solo el contacto principal puede activar la facturación de dominio consolidada. Para activarla, primero hazte contacto principal.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>La facturación consolidada del dominio está activada, así que solo puedes ponerte a ti mismo como contacto principal. El contacto principal paga por todos los espacios de trabajo propiedad de los miembros de <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Introduce tu tarjeta de pago para convertirte en el contacto principal',
+            consolidatedBillingPaymentCardTitle: 'Introduce tu tarjeta de pago para activar la facturación consolidada del dominio',
+            paymentCardSuccessTitle: '¡Genial! Todo listo.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Ahora eres el contacto principal de <strong>${domainName}</strong>. Tu tarjeta pagará todos los espacios de trabajo propiedad de sus miembros.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>La facturación de dominio consolidada está activada para <strong>${domainName}</strong>. Tu tarjeta pagará por todos los espacios de trabajo propiedad de sus miembros.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Para convertirte en el contacto principal con la facturación de dominio consolidada activada, primero añade una tarjeta de pago. No puedes añadir una tarjeta de pago en la app móvil.',
+            consolidatedBillingNoCardMobileMessage:
+                'Para activar la facturación de dominio consolidada, primero añade una tarjeta de pago. No puedes añadir una tarjeta de pago en la app móvil.',
             addAdmin: 'Añadir administrador',
             addAdminError: 'No se pudo añadir a este miembro como administrador. Por favor, inténtalo de nuevo.',
             requests: 'Solicitudes',

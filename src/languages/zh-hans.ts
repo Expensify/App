@@ -13141,6 +13141,18 @@ ${reportName}`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>启用后，主要联系人将为所有由 <strong>${domainName}</strong> 成员拥有的工作区付款，并接收所有账单收据。</muted-text-label></comment>`,
             consolidatedDomainBillingError: '无法更改合并域账单。请稍后再试。',
+            consolidatedDomainBillingLockedMessage: '只有主联系人可以开启整合域账单。要开启此功能，请先将自己设为主联系人。',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>已启用整合域计费，因此你只能将自己设为主要联系人。主要联系人需为<strong>${domainName}</strong>成员拥有的所有工作区付款。</muted-text>`,
+            primaryContactPaymentCardTitle: '输入您的付款卡以成为主要联系人',
+            consolidatedBillingPaymentCardTitle: '输入您的支付卡以开启整合域计费',
+            paymentCardSuccessTitle: '太棒了！一切就绪。',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>您现在是 <strong>${domainName}</strong> 的主要联系人。您的银行卡将支付由该域成员所拥有的所有工作区费用。</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text><strong>${domainName}</strong> 已启用合并域计费。您的银行卡将为该域成员拥有的所有工作区付款。</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage: '若要在启用合并域账单的情况下成为主要联系人，请先添加一张付款卡。您无法在移动应用中添加付款卡。',
+            consolidatedBillingNoCardMobileMessage: '若要启用整合域账单，请先添加一张支付卡。您无法在移动应用中添加支付卡。',
             addAdmin: '添加管理员',
             addAdminError: '无法将此成员添加为管理员。请重试。',
             requests: '请求',
