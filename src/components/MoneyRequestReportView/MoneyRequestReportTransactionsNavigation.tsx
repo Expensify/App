@@ -16,7 +16,7 @@ import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigati
 import getPlatform from '@libs/getPlatform';
 import {getReportParamsFromRoute} from '@libs/Navigation/helpers/getFocusedReportParams';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
-import {getExpenseCreationTransactionID} from '@libs/ReportActionsUtils';
+import {getExpenseCreationTransactionID, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 import {findSelfDMReportID, isOneTransactionReport} from '@libs/ReportUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
@@ -110,18 +110,24 @@ function usePrevNextParentReportActions(
         const nextActionsReportID = isNextUnreported ? selfDMReportID : nextTransactionReportID;
         // Whether the sibling's parent report has any actions at all, which is what separates "not fetched yet"
         // from "fetched, but this expense has no creation action". Only the former is worth waiting for.
-        const hasPrevParentReportActions = !!Object.keys(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${prevActionsReportID}`] ?? {}).length;
-        const hasNextParentReportActions = !!Object.keys(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${nextActionsReportID}`] ?? {}).length;
+        const prevActions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${prevActionsReportID}`];
+        const nextActions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${nextActionsReportID}`];
+        const hasPrevParentReportActions = !!Object.keys(prevActions ?? {}).length;
+        const hasNextParentReportActions = !!Object.keys(nextActions ?? {}).length;
         const parentActions: PrevNextParentReportActions = {prevParentReportAction: undefined, nextParentReportAction: undefined};
         if (!prevTransactionID && !nextTransactionID) {
-            return {...parentActions, hasPrevParentReportActions, hasNextParentReportActions};
+            return {...parentActions, hasPrevParentReportActions, hasNextParentReportActions, isPrevSentMoneyReport: false, isNextSentMoneyReport: false};
         }
         const parentReportIDs = new Set([currentTransactionReportID, prevActionsReportID, nextActionsReportID]);
         for (const parentReportID of parentReportIDs) {
             const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}` as const;
             collectParentReportActions(allReportActions?.[key], prevTransactionID, nextTransactionID, parentActions);
         }
-        return {...parentActions, hasPrevParentReportActions, hasNextParentReportActions};
+        // A sent-money expense only has a pay action, so its creation action never arrives. Only checked when no creation
+        // action was found, since that is the only case where the replay below needs it.
+        const isPrevSentMoneyReport = !parentActions.prevParentReportAction && Object.values(prevActions ?? {}).some(isSentMoneyReportAction);
+        const isNextSentMoneyReport = !parentActions.nextParentReportAction && Object.values(nextActions ?? {}).some(isSentMoneyReportAction);
+        return {...parentActions, hasPrevParentReportActions, hasNextParentReportActions, isPrevSentMoneyReport, isNextSentMoneyReport};
     };
 
     const [reportedParentReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
@@ -153,6 +159,8 @@ function usePrevNextParentReportActions(
         nextParentReportAction: reportedParentReportActions?.nextParentReportAction ?? snapshotParentReportActions.nextParentReportAction,
         hasPrevParentReportActions: !!reportedParentReportActions?.hasPrevParentReportActions,
         hasNextParentReportActions: !!reportedParentReportActions?.hasNextParentReportActions,
+        isPrevSentMoneyReport: !!reportedParentReportActions?.isPrevSentMoneyReport,
+        isNextSentMoneyReport: !!reportedParentReportActions?.isNextSentMoneyReport,
     };
 }
 
@@ -199,14 +207,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         selector: prevNextTransactionsSelector,
     });
 
-    const {prevParentReportAction, nextParentReportAction, hasPrevParentReportActions, hasNextParentReportActions} = usePrevNextParentReportActions(
-        currentTransaction?.reportID,
-        prevTransactionID,
-        nextTransactionID,
-        prevTransaction?.reportID,
-        nextTransaction?.reportID,
-        snapshot?.data,
-    );
+    const {prevParentReportAction, nextParentReportAction, hasPrevParentReportActions, hasNextParentReportActions, isPrevSentMoneyReport, isNextSentMoneyReport} =
+        usePrevNextParentReportActions(currentTransaction?.reportID, prevTransactionID, nextTransactionID, prevTransaction?.reportID, nextTransaction?.reportID, snapshot?.data);
 
     const prevParentReportID = prevParentReportAction?.reportID ?? prevTransaction?.reportID;
     const nextParentReportID = nextParentReportAction?.reportID ?? nextTransaction?.reportID;
@@ -439,8 +441,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
 
     // Replays a staged press once its parent report's actions arrive, but only if the user is still where they pressed -
     // this screen stays mounted under a pushed RHP, and resuming from there would yank them out with a stale backTo.
-    // The press replays even when no creation action came with them. A sent-money expense only has a pay action, so
-    // waiting for a creation action would leave the press parked, and the resolver falls back to the sibling's report.
+    // It waits for the sibling's creation action, so a thread is never created without its parent. A sent-money expense
+    // only has a pay action, so its press replays once that action arrives instead, and the resolver opens its report.
     useEffect(() => {
         const pending = pendingSiblingRef.current;
         if (!pending) {
@@ -450,17 +452,17 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             pendingSiblingRef.current = null;
             return;
         }
-        if (pending.transactionID === nextTransactionID && (nextParentReportAction || hasNextParentReportActions)) {
+        if (pending.transactionID === nextTransactionID && (nextParentReportAction || isNextSentMoneyReport)) {
             pendingSiblingRef.current = null;
             onNext(undefined);
             return;
         }
-        if (pending.transactionID === prevTransactionID && (prevParentReportAction || hasPrevParentReportActions)) {
+        if (pending.transactionID === prevTransactionID && (prevParentReportAction || isPrevSentMoneyReport)) {
             pendingSiblingRef.current = null;
             onPrevious(undefined);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps -- onNext/onPrevious are rebuilt every render, so listing them would defeat the dependency list
-    }, [isFocused, nextTransactionID, nextParentReportAction, hasNextParentReportActions, prevTransactionID, prevParentReportAction, hasPrevParentReportActions]);
+    }, [isFocused, nextTransactionID, nextParentReportAction, isNextSentMoneyReport, prevTransactionID, prevParentReportAction, isPrevSentMoneyReport]);
 
     const canNavigateToPrevious = canResolveSibling(prevTransactionID, prevTransaction, prevParentReportAction);
     const canNavigateToNext = canResolveSibling(nextTransactionID, nextTransaction, nextParentReportAction);

@@ -186,11 +186,16 @@ jest.mock('@libs/TransactionThreadNavigationUtils', () => ({
 
 const makeIOUAction = (
     transactionID: string,
-    {childReportID, reportID, type = CONST.IOU.REPORT_ACTION_TYPE.CREATE}: {childReportID?: string; reportID: string; type?: ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>},
+    {
+        childReportID,
+        reportID,
+        type = CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+        IOUDetails,
+    }: {childReportID?: string; reportID: string; type?: ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>; IOUDetails?: {amount: number; currency: string; comment: string}},
 ) => ({
     reportActionID: `action_${transactionID}`,
     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-    originalMessage: {IOUTransactionID: transactionID, type},
+    originalMessage: {IOUTransactionID: transactionID, type, IOUDetails},
     childReportID,
     reportID,
 });
@@ -383,14 +388,40 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
                 press('next-button');
                 expect(Navigation.setParams).not.toHaveBeenCalled();
 
-                // When the fetch returns the sibling's only money request action, a pay action, which isn't a creation action
+                // When the fetch returns the sibling's only money request action, a sent-money pay action, which isn't a
+                // creation action
                 mockState.reportActionsCollection = {
-                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {actionNext: makeIOUAction(NEXT_ID, {reportID: 'rNext', type: CONST.IOU.REPORT_ACTION_TYPE.PAY})},
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {
+                        actionNext: makeIOUAction(NEXT_ID, {
+                            reportID: 'rNext',
+                            type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                            IOUDetails: {amount: 1000, currency: CONST.CURRENCY.USD, comment: ''},
+                        }),
+                    },
                 };
                 rerender(<MoneyRequestReportTransactionsNavigation currentTransactionID={CURRENT_ID} />);
 
                 // Then the first press still goes through, instead of waiting for a creation action that will never come
                 expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', anchorTransactionID: NEXT_ID}));
+            });
+
+            it("keeps waiting when the sibling's report actions load without its creation action", () => {
+                // Given an expense opened as its thread, and a sibling whose report actions haven't loaded, so the press
+                // waits for them
+                mockRouteReportID.value = 'threadCur';
+                mockState.reportActionsCollection = {};
+                const {rerender} = renderNavigation();
+                press('next-button');
+
+                // When the sibling's report actions load, but without the sibling's creation action, and the sibling
+                // isn't a sent-money expense
+                mockState.reportActionsCollection = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {actionOther: makeIOUAction('otherTransaction', {reportID: 'rNext'})},
+                };
+                rerender(<MoneyRequestReportTransactionsNavigation currentTransactionID={CURRENT_ID} />);
+
+                // Then the press keeps waiting, so the user doesn't land on the sibling's report instead of its expense
+                expect(Navigation.setParams).not.toHaveBeenCalled();
             });
         });
     });
