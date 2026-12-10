@@ -7,7 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getAddressPartChange} from '@libs/AddressUtils';
+import getAddressPartChange from '@libs/AddressUtils';
 import {getCountryCode} from '@libs/CountryUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import Navigation from '@libs/Navigation/Navigation';

@@ -1,4 +1,4 @@
-import {getAddressPartChange} from '@libs/AddressUtils';
+import getAddressPartChange from '@libs/AddressUtils';
 
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 
