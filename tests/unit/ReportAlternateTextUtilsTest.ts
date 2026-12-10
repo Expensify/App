@@ -1443,6 +1443,7 @@ describe('ReportAlternateTextUtils', () => {
                                       shouldConsiderScanningReceiptOrPendingRoute: true,
                                       isForListPreview: true,
                                       originalReportAction: lastAction,
+                                      bankAccountList: undefined,
                                   },
                                   formatPhoneNumber,
                               ),
@@ -1516,6 +1517,7 @@ describe('ReportAlternateTextUtils', () => {
                         policy: null,
                         isForListPreview: true,
                         originalReportAction: reportPreviewAction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
