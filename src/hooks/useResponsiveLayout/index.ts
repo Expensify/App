@@ -109,6 +109,7 @@ function subscribeToResponsiveBreakpoints(listener: () => void) {
 
 function resolveFullScreenBreakpoints(
     liveBreakpoints: ResponsiveBreakpoints,
+    isFullScreen: boolean,
     fullScreenState: FullScreenStateContextType | null,
     fullScreenActions: FullScreenActionsContextType | null,
 ): ResponsiveBreakpoints {
@@ -116,8 +117,7 @@ function resolveFullScreenBreakpoints(
         return liveBreakpoints;
     }
 
-    const {isFullScreen, lockedWindowDimensionsRef} = fullScreenState;
-    const lockedDimensions = lockedWindowDimensionsRef.current;
+    const lockedDimensions = fullScreenState.lockedWindowDimensionsRef.current;
     if (!lockedDimensions && !isFullScreen) {
         return liveBreakpoints;
     }
@@ -185,6 +185,7 @@ export default function useResponsiveLayout(): ResponsiveLayoutResult {
     const liveBreakpoints = useSyncExternalStore(subscribeToResponsiveBreakpoints, getResponsiveBreakpointsSnapshot);
     const fullScreenState = useContext(FullScreenStateContext);
     const fullScreenActions = useContext(FullScreenActionsContext);
+    const isFullScreen = fullScreenState?.isFullScreen ?? false;
 
     const {
         isInLandscapeMode,
@@ -196,7 +197,7 @@ export default function useResponsiveLayout(): ResponsiveLayoutResult {
         isExtraLargeScreenWidth,
         isExtraSmallScreenWidth,
         isSmallScreen,
-    } = resolveFullScreenBreakpoints(liveBreakpoints, fullScreenState, fullScreenActions);
+    } = resolveFullScreenBreakpoints(liveBreakpoints, isFullScreen, fullScreenState, fullScreenActions);
 
     // Note: activeModalType refers to our react-native-reanimated component wrapper, not react-navigation's modal stack navigators.
     // This means it will only be defined if the component calling this hook is a child of a modal component. See BaseModal for the provider.
