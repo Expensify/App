@@ -716,15 +716,15 @@ describe('BankAccountUtils', () => {
 
     describe('hasInsufficientFundsError', () => {
         it.each(CONST.BANK_ACCOUNT.NOC_CODE.INSUFFICIENT_FUNDS)('returns true when lastNocCode is %s', (code) => {
-            expect(hasInsufficientFundsError({additionalData: {lastNocCode: code}} as AccountData)).toBe(true);
+            expect(hasInsufficientFundsError({additionalData: {lastNocCode: code}})).toBe(true);
         });
 
         it.each(CONST.BANK_ACCOUNT.NOC_CODE.DEBIT_BLOCKED)('returns false when lastNocCode is debit-blocked code %s', (code) => {
-            expect(hasInsufficientFundsError({additionalData: {lastNocCode: code}} as AccountData)).toBe(false);
+            expect(hasInsufficientFundsError({additionalData: {lastNocCode: code}})).toBe(false);
         });
 
         it('returns false when lastNocCode is unrelated', () => {
-            expect(hasInsufficientFundsError({additionalData: {lastNocCode: 'R99'}} as AccountData)).toBe(false);
+            expect(hasInsufficientFundsError({additionalData: {lastNocCode: 'R99'}})).toBe(false);
         });
 
         it('returns false when accountData is undefined', () => {
@@ -732,25 +732,25 @@ describe('BankAccountUtils', () => {
         });
 
         it('returns false when additionalData is missing', () => {
-            expect(hasInsufficientFundsError({} as AccountData)).toBe(false);
+            expect(hasInsufficientFundsError({})).toBe(false);
         });
 
         it('returns false when lastNocCode is missing', () => {
-            expect(hasInsufficientFundsError({additionalData: {}} as AccountData)).toBe(false);
+            expect(hasInsufficientFundsError({additionalData: {}})).toBe(false);
         });
     });
 
     describe('hasDebitBlockedError', () => {
         it.each(CONST.BANK_ACCOUNT.NOC_CODE.DEBIT_BLOCKED)('returns true when lastNocCode is %s', (code) => {
-            expect(hasDebitBlockedError({additionalData: {lastNocCode: code}} as AccountData)).toBe(true);
+            expect(hasDebitBlockedError({additionalData: {lastNocCode: code}})).toBe(true);
         });
 
         it.each(CONST.BANK_ACCOUNT.NOC_CODE.INSUFFICIENT_FUNDS)('returns false when lastNocCode is insufficient-funds code %s', (code) => {
-            expect(hasDebitBlockedError({additionalData: {lastNocCode: code}} as AccountData)).toBe(false);
+            expect(hasDebitBlockedError({additionalData: {lastNocCode: code}})).toBe(false);
         });
 
         it('returns false when lastNocCode is unrelated', () => {
-            expect(hasDebitBlockedError({additionalData: {lastNocCode: 'R99'}} as AccountData)).toBe(false);
+            expect(hasDebitBlockedError({additionalData: {lastNocCode: 'R99'}})).toBe(false);
         });
 
         it('returns false when accountData is undefined', () => {
