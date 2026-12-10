@@ -442,6 +442,29 @@ describe('useGettingStartedItems', () => {
             microtaskQueueSpy.mockRestore();
         });
 
+        it('should still navigate to the Connect page while an HR sync is in progress', async () => {
+            // Given a user who picked QuickBooks Online while a Gusto sync writes to the same sync progress key
+            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, policy: {areConnectionsEnabled: true}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${POLICY_ID}`, {
+                connectionName: CONST.POLICY.CONNECTIONS.NAME.GUSTO,
+                stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.GUSTO_SYNC_TITLE,
+                timestamp: new Date().toISOString(),
+            });
+
+            // When Home builds the item and the admin opens it
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+            const connectItem = result.current.items.find((item) => item.key === 'connectAccounting');
+            connectItem?.onPress?.();
+
+            // Then the QuickBooks Online Connect page still opens, since an HR sync doesn't connect accounting
+            expect(navigateSpy).toHaveBeenNthCalledWith(2, ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.QBO));
+            navigateSpy.mockRestore();
+            microtaskQueueSpy.mockRestore();
+        });
+
         it('should navigate to the Intuit Enterprise Suite Connect page when the user picked it in onboarding', async () => {
             // Given a user who picked Intuit Enterprise Suite, which onboarding reports by its own name while it connects through QBO
             await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE, policy: {areConnectionsEnabled: true}});
