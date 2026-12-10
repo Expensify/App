@@ -1,3 +1,4 @@
+import GrowInView from '@components/GrowInView';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -21,6 +22,7 @@ import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 import {useContext} from 'react';
 import {View} from 'react-native';
 
+import ConciergeDraftStreamingContext from './ConciergeDraftStreamingContext';
 import TableChildrenRenderer, {getElementChildren} from './TableChildrenRenderer';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getRowLinkURL, getTextContent} from './TableRowLink';
@@ -44,7 +46,7 @@ function getRowCellsText(rowTnode: TNode): string {
         .join(', ');
 }
 
-function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
+function TableRow({tnode}: CustomRendererProps<TBlock>) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
@@ -105,6 +107,17 @@ function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
             <TableChildrenRenderer tnode={tnode} />
             {chevron}
         </PressableWithoutFeedback>
+    );
+}
+
+/** While a Concierge reply streams, each new row grows in as it is revealed. */
+function TableRowRenderer(props: CustomRendererProps<TBlock>) {
+    const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
+
+    return (
+        <GrowInView shouldAnimate={isStreamingDraft}>
+            <TableRow {...props} />
+        </GrowInView>
     );
 }
 

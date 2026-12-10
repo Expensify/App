@@ -1,5 +1,3 @@
-import GrowInView from '@components/GrowInView';
-
 import variables from '@styles/variables';
 
 import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
@@ -9,7 +7,6 @@ import {useContext} from 'react';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
-import ConciergeDraftStreamingContext from './ConciergeDraftStreamingContext';
 import HTMLTableScroll from './HTMLTableScroll';
 import TableChildrenRenderer, {getElementChildren} from './TableChildrenRenderer';
 import TableColumnAlignmentContext from './TableColumnAlignmentContext';
@@ -41,7 +38,6 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
     // The comment-level width fills the message exactly; fall back to the HTML content width when the table is rendered
     // outside a comment. A concrete number is required because the scroller needs a fixed viewport and content width.
     const measuredContentWidth = useContext(TableContentWidthContext);
-    const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
     const fallbackContentWidth = useContentWidth();
     const viewportWidth = measuredContentWidth || fallbackContentWidth;
     const chevronWidth = linkColumnIndex === undefined ? 0 : variables.htmlTableChevronColumnWidth;
@@ -49,18 +45,16 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
     const contentWidth = Math.max(viewportWidth, columnsWidth);
 
     return (
-        <GrowInView shouldAnimate={isStreamingDraft}>
-            <TableColumnAlignmentContext.Provider value={columnAlignments}>
-                <TableLinkColumnContext.Provider value={linkColumnIndex}>
-                    <HTMLTableScroll
-                        viewportWidth={viewportWidth}
-                        contentWidth={contentWidth}
-                    >
-                        <TableChildrenRenderer tnode={tnode} />
-                    </HTMLTableScroll>
-                </TableLinkColumnContext.Provider>
-            </TableColumnAlignmentContext.Provider>
-        </GrowInView>
+        <TableColumnAlignmentContext.Provider value={columnAlignments}>
+            <TableLinkColumnContext.Provider value={linkColumnIndex}>
+                <HTMLTableScroll
+                    viewportWidth={viewportWidth}
+                    contentWidth={contentWidth}
+                >
+                    <TableChildrenRenderer tnode={tnode} />
+                </HTMLTableScroll>
+            </TableLinkColumnContext.Provider>
+        </TableColumnAlignmentContext.Provider>
     );
 }
 
