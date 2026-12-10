@@ -233,12 +233,14 @@ jest.mock('@libs/SearchUIUtils', () => {
         getAllMatchingExportQueryAndExclusions,
         getColumnsToShow,
         getTransactionsByReportID,
+        isReportSearchType,
         replaceIncludedFilterValues,
     } = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
     const actualCONSTForSearchUIUtils = jest.requireActual<{default: typeof CONSTType}>('@src/CONST').default;
     return {
         getAllMatchingExpenseActionQuery,
         getAllMatchingExportQueryAndExclusions,
+        isReportSearchType,
         shouldShowDeleteOption: () => false,
         canDeleteAnyLoadedItem: () => false,
         getSelectedGroupFilterEntry: jest.fn(),
