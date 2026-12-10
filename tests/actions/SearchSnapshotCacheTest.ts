@@ -118,6 +118,52 @@ describe('trackSearchSnapshotAccess', () => {
         expect(hashes).toHaveLength(MAX);
     });
 
+    it('keeps a hidden snapshot over searches run while it was shown', async () => {
+        // Given Spend shows a cached query while the user opens Insights dashboards, which track more snapshots than the cap
+        await writeSnapshot(500);
+        const hideSpend = showSearchSnapshots([500]);
+        await cacheSearches(range(2000, MAX + 20));
+
+        // When The user comes back and changes a filter, so Spend hides the query and runs a new search
+        hideSpend();
+        await cacheSearches([MAX + 1]);
+
+        // Then The hidden query counts as used when it was hidden, so going back to it shows the cached results
+        expect(await getSnapshotHashes()).toContain(500);
+    });
+
+    it('keeps snapshots that separate views hide at the same time', async () => {
+        // Given Two views each show a cached query while more searches than the cap run elsewhere
+        await Promise.all([500, 600].map(writeSnapshot));
+        const hideFirst = showSearchSnapshots([500]);
+        const hideSecond = showSearchSnapshots([600]);
+        await cacheSearches(range(2000, MAX + 5));
+
+        // When Both views hide their query in the same render, e.g. a page with several sections unmounts
+        hideFirst();
+        hideSecond();
+        await cacheSearches([MAX + 1]);
+
+        // Then The first view's update doesn't evict the second's snapshot before its recency is refreshed
+        expect(await getSnapshotHashes()).toEqual(expect.arrayContaining([500, 600]));
+    });
+
+    it('keeps a hidden saved search over saved searches opened while it was shown', async () => {
+        // Given A saved search is shown while as many other saved searches as their cap allows are opened
+        await writeSnapshot(7000);
+        const hide = showSearchSnapshots([7000], true);
+        await cacheSearches(range(1000, MAX_PINNED), true);
+
+        // When The view hides it and one more saved search is opened
+        hide();
+        await cacheSearches([5000], true);
+
+        // Then It counts as used when it was hidden and stays pinned, so the oldest of the others is evicted instead
+        const hashes = await getSnapshotHashes();
+        expect(hashes).toContain(7000);
+        expect(hashes).not.toContain(1000);
+    });
+
     it('keeps a query shown with nothing cached out of the cache budget', async () => {
         // Given A full cache
         await cacheSearches(range(1, MAX));
