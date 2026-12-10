@@ -1777,6 +1777,10 @@ const translations = {
             generic: "We couldn't translate this receipt. Please try again.",
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Page ${page} of ${pageCount}`,
+        addImage: 'Add image',
+        addPageHint: 'Take one photo per page, in order. For a long receipt, overlap each part a little.',
+        deleteImage: 'Delete image',
+        deleteImageConfirmation: 'Are you sure you want to delete this image?',
         addAReceipt: {
             phrase1: 'Add a receipt',
             phrase2: 'or drag and drop one here',
@@ -7574,6 +7578,8 @@ const translations = {
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
                 },
             },
+            autoCreateVendor: 'Auto-create vendors',
+            autoCreateVendorDescription: "Automatically create employees' vendor records in Campfire if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
             billPaymentAccount: {
@@ -12013,6 +12019,8 @@ const translations = {
             reports: 'Reports',
             myReports: 'My reports',
             expenses: 'Expenses',
+            myExpenses: 'My expenses',
+            allExpenses: 'All expenses',
             submit: 'Drafts',
             approve: 'Needs approval',
             pay: 'Ready to pay',

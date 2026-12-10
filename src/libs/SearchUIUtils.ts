@@ -106,6 +106,7 @@ import type {
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -164,6 +165,7 @@ import {
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
     isControlPolicy,
+    hasApprovalFlow,
     isGroupPolicy,
     isPaidGroupPolicy,
     getPolicyRole,
@@ -238,7 +240,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -790,7 +792,7 @@ type GetSectionsParams = {
  * changes the sort order.  Every other search key requires the current
  * sortBy/sortOrder to match the menu item's defaults for it to be active.
  */
-const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS]);
 
 const SKIPPED_SEARCH_FILTERS = new Set([
     FILTER_KEYS.GROUP_BY,
@@ -884,6 +886,8 @@ function getSuggestedSearchesVisibility(
     let hasEligibleGroupPolicies = false;
     let shouldShowSpendOverTimeSuggestion = false;
     let shouldShowTripsSuggestion = false;
+    let isSubmitter = false;
+    let isApprover = false;
 
     const hasCardFeed = Object.values(cardFeedsByPolicy ?? {}).some((feeds) => feeds.length > 0);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -934,6 +938,10 @@ function getSuggestedSearchesVisibility(
             arePolicyRulesEnabled(policy, policy.id ? policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`] : undefined) &&
             memberCount >= 2;
 
+        // Same rule as isSubmitterAndApprover, folded into this loop so the policies are not scanned a second time.
+        // Both use hasApprovalFlow and a test keeps their results equal, so change them together.
+        isSubmitter ||= isGroupPolicyEligible;
+        isApprover ||= hasApprovalFlow(policy) && isUserApprover;
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion;
@@ -960,6 +968,8 @@ function getSuggestedSearchesVisibility(
     return {
         visibility: {
             [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: true,
+            // The same users the saved search of this name was seeded for
+            [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -5421,6 +5431,7 @@ function isSavedSearchKey(key: SearchKey): key is SavedSearchKey {
 
 const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchKey>, SentryLabel> = {
     [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.EXPENSES,
+    [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MY_EXPENSES,
     [CONST.SEARCH.SEARCH_KEYS.REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.REPORTS,
     [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.SUBMIT,
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.APPROVE,
@@ -5453,6 +5464,7 @@ function getSearchTypeMenuTabSentryLabel(key: SearchKey): SentryLabel {
 
 const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchKey>, SentryLabel> = {
     [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.EXPENSES,
+    [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MY_EXPENSES,
     [CONST.SEARCH.SEARCH_KEYS.REPORTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.REPORTS,
     [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.SUBMIT,
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.APPROVE,
@@ -5607,8 +5619,8 @@ function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Rec
     };
 }
 
-function isTodoSearch(recentSearchHash: number, suggestedSearches: Record<string, SearchTypeMenuItem>) {
-    const matchedSearchKey = Object.values(suggestedSearches).find((search) => search.recentSearchHash === recentSearchHash)?.key;
+function isTodoSearch(recentSearchHash: number, suggestedSearches: Partial<Record<string, SearchTypeMenuItem>>) {
+    const matchedSearchKey = Object.values(suggestedSearches).find((search) => search?.recentSearchHash === recentSearchHash)?.key;
     return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
 }
 
@@ -5622,10 +5634,6 @@ const SPEND_INSIGHT_KEYS = [
 const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]);
 
 const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
-
-const flatNavOnlyMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
-
-const accountingWorkflowsMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]);
 
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
@@ -5695,6 +5703,9 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
 
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.EXPENSES]) {
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]);
         }
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REPORTS]) {
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]);
@@ -5915,22 +5926,29 @@ function omitTravelApprovalMenuItems(sections: SearchTypeMenuSection[]): SearchT
 
 /** Removes the items that exist only for the flatNav beta */
 function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
-    return omitMenuItems(sections, flatNavOnlyMenuKeys);
+    return omitMenuItems(sections, FLAT_NAV_ONLY_SEARCH_KEYS);
 }
 
-/** Whether the search exists only for the flatNav beta */
-function isFlatNavOnlySearchKey(searchKey: SearchKey): boolean {
-    return flatNavOnlyMenuKeys.has(searchKey);
+/**
+ * Removes the suggested searches that exist only for the flatNav beta (or a subset of them). The searches keep their
+ * lazy getters, because only the top level is copied.
+ */
+function omitFlatNavOnlySuggestedSearches(
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
+    keysToOmit: ReadonlySet<SearchKey> = FLAT_NAV_ONLY_SEARCH_KEYS,
+): Partial<Record<SearchKey, SearchTypeMenuItem>> {
+    const availableSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = {};
+    for (const searchKey of ObjectUtils.typedKeys(suggestedSearches)) {
+        if (!keysToOmit.has(searchKey)) {
+            availableSearches[searchKey] = suggestedSearches[searchKey];
+        }
+    }
+    return availableSearches;
 }
 
-/** Removes the items that need both the flatNav and accountingWorkflows betas */
+/** Removes the items that exist only for the flatNav and accountingWorkflows betas */
 function omitAccountingWorkflowsMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
-    return omitMenuItems(sections, accountingWorkflowsMenuKeys);
-}
-
-/** Whether the search needs both the flatNav and accountingWorkflows betas */
-function isAccountingWorkflowsSearchKey(searchKey: SearchKey): boolean {
-    return accountingWorkflowsMenuKeys.has(searchKey);
+    return omitMenuItems(sections, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
 }
 
 /**
@@ -9019,9 +9037,8 @@ export {
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
-    isFlatNavOnlySearchKey,
+    omitFlatNavOnlySuggestedSearches,
     omitAccountingWorkflowsMenuItems,
-    isAccountingWorkflowsSearchKey,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,

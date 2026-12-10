@@ -2,12 +2,16 @@ import useCardFeedsForDisplay from '@hooks/useCardFeedsForDisplay';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLoadSearchCategoryData from '@hooks/useLoadSearchCategoryData';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
+import type {SearchKey} from '@libs/SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
-import {getSuggestedSearches, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
+import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
+import {getSuggestedSearches, getSuggestedSearchesVisibility, omitFlatNavOnlySuggestedSearches} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -69,16 +73,40 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
 
     const {defaultCardFeed, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
     const [defaultExpensifyCardID] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (card) => defaultExpensifyCardSelector(card)?.id});
-    const [shouldShowExpensifyCard = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => getSuggestedSearchesVisibility(email, {}, policies, undefined).shouldShowExpensifyCard,
+    const [suggestedSearchesFlags] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => {
+            const {visibility, shouldShowExpensifyCard: shouldShowCard} = getSuggestedSearchesVisibility(email, {}, policies, undefined);
+            return {shouldShowExpensifyCard: shouldShowCard, isSubmitterAndApprover: visibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]};
+        },
     });
+    const shouldShowExpensifyCard = suggestedSearchesFlags?.shouldShowExpensifyCard ?? false;
+    const [hasFreshSearchPageData = false] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA);
+    const isSubmitterAndApproverUser = suggestedSearchesFlags?.isSubmitterAndApprover;
     const defaultCardFeedID = defaultCardFeed?.id;
-    const suggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    const {isBetaEnabledOrUnknown} = usePermissions();
+    const allSuggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    // Unknown betas keep My expenses, so a My expenses link opened meanwhile doesn't get the Expenses key for good
+    const isFlatNavEnabled = isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV);
+    let suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = allSuggestedSearches;
+    if (isFlatNavEnabled === false) {
+        suggestedSearches = omitFlatNavOnlySuggestedSearches(allSuggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
+    } else if (isSubmitterAndApproverUser === false && hasFreshSearchPageData) {
+        // Cached policies, or the workspaces OpenApp sends without their members, can wrongly show no dual role. Pruning then would move a My expenses link to another key for good,
+        // so prune only once OpenSearchPage (all workspaces with members) has returned. Pruning later is safe: a key that no longer exists is re-derived from the query.
+        suggestedSearches = omitFlatNavOnlySuggestedSearches(allSuggestedSearches, new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]));
+    }
+    // Without both betas Missing receipt stays keyless, so its last query and column widths are not stored under a search the user doesn't have
+    if (isFlatNavEnabled === false || isBetaEnabledOrUnknown(CONST.BETAS.ACCOUNTING_WORKFLOWS) === false) {
+        suggestedSearches = omitFlatNavOnlySuggestedSearches(suggestedSearches, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
+    }
 
     const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;
     const currentSimilarSearchHash = currentSearchQueryJSON?.similarSearchHash ?? -1;
 
-    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches);
+    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches, {
+        // A false role may still be stale. A My expenses link keeps its key, but a plain query isn't resolved to it, as that would show a tab for a search the user may not have.
+        shouldResolveMyExpensesFromQuery: isSubmitterAndApproverUser !== false,
+    });
     const currentDefaultSearchQueryFilterKeys = new Set(currentDefaultSearchQueryJSON?.flatFilters.map((filter) => filter.key));
 
     const [shouldResetSearchQuery, setShouldResetSearchQuery] = useState(false);

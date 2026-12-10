@@ -28,6 +28,7 @@ import {
     isArchivedPolicy,
     isGroupPolicy,
     isPolicyProvisionedForTravel,
+    isSubmitterAndApprover,
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
@@ -106,6 +107,9 @@ const createIsInternationalCountrySelector =
         Object.values(policies ?? {}).some(
             (policy) => !!policy?.isCollectDepositAccountsEnabled && !isArchivedOrPendingDeletePolicy(policy) && !(countryISO in (policy.reimbursement?.countries ?? {})),
         );
+
+/** Whether the user both submits and approves on the workspaces they are in, which decides who gets the "My expenses" search. */
+const createIsSubmitterAndApproverSelector = (currentUserEmail: string | undefined) => (policies: OnyxCollection<Policy>) => isSubmitterAndApprover(policies, currentUserEmail);
 
 /**
  * Creates a selector returning only the IDs of policies eligible as copy-settings targets, so
@@ -868,6 +872,7 @@ export {
     isAdminForPolicyByIDSelector,
     isCollectingDepositAccountsSelector,
     createIsInternationalCountrySelector,
+    createIsSubmitterAndApproverSelector,
     groupByPolicyAccountIDPoliciesSelector,
     createPolicyViolationVisibilitySelector,
 };

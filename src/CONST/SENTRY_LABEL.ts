@@ -479,6 +479,7 @@ const SENTRY_LABEL = {
     RECEIPT_MODAL: {
         DOWNLOAD_RECEIPT: 'ReceiptModal-DownloadReceipt',
         DELETE_RECEIPT: 'ReceiptModal-DeleteReceipt',
+        DELETE_PAGE: 'ReceiptModal-DeletePage',
         TRANSLATE_RECEIPT: 'ReceiptModal-TranslateReceipt',
         VIEW_ORIGINAL_RECEIPT: 'ReceiptModal-ViewOriginalReceipt',
         CROP: 'ReceiptModal-Crop',
@@ -518,6 +519,7 @@ const SENTRY_LABEL = {
         SAVED_SEARCH_TAB_MENU_DELETE: 'Search-SavedSearchTabMenuDelete',
         TYPE_MENU_TAB: {
             EXPENSES: 'Search-TypeMenuTab-Expenses',
+            MY_EXPENSES: 'Search-TypeMenuTab-MyExpenses',
             REPORTS: 'Search-TypeMenuTab-Reports',
             SUBMIT: 'Search-TypeMenuTab-Submit',
             APPROVE: 'Search-TypeMenuTab-Approve',
@@ -791,6 +793,7 @@ const SENTRY_LABEL = {
         SIDEBAR_TOGGLE: 'Search-SidebarToggle',
         TYPE_MENU_ITEM: {
             EXPENSES: 'Search-TypeMenuItem-Expenses',
+            MY_EXPENSES: 'Search-TypeMenuItem-MyExpenses',
             REPORTS: 'Search-TypeMenuItem-Reports',
             SUBMIT: 'Search-TypeMenuItem-Submit',
             APPROVE: 'Search-TypeMenuItem-Approve',
@@ -1345,6 +1348,7 @@ const SENTRY_LABEL = {
         RESET_SPLIT_SHARES: 'RequestConfirmationList-ResetSplitShares',
         RECEIPT_THUMBNAIL: 'RequestConfirmationList-ReceiptThumbnail',
         PDF_RECEIPT_THUMBNAIL: 'RequestConfirmationList-PDFReceiptThumbnail',
+        ADD_RECEIPT_PAGE: 'RequestConfirmationList-AddReceiptPage',
         AMOUNT_FIELD: 'RequestConfirmationList-AmountField',
         DESCRIPTION_FIELD: 'RequestConfirmationList-DescriptionField',
         DISTANCE_FIELD: 'RequestConfirmationList-DistanceField',
@@ -1789,6 +1793,7 @@ const SENTRY_LABEL = {
         RECEIPT_DELETE_BUTTON: 'IOURequestStep-ReceiptDeleteButton',
         RECEIPT_PREVIEW_ITEM: 'IOURequestStep-ReceiptPreviewItem',
         RECEIPT_PREVIEW_SUBMIT_BUTTON: 'IOURequestStep-ReceiptPreviewSubmitButton',
+        RECEIPT_PAGES_SUBMIT_BUTTON: 'IOURequestStep-ReceiptPagesSubmitButton',
         EDIT_REPORT_CREATE_REPORT: 'IOURequestStep-EditReportCreateReport',
         EDIT_REPORT_AUTO_REPORT: 'IOURequestStep-EditReportAutoReport',
         EDIT_REPORT_REMOVE_FROM_REPORT: 'IOURequestStep-EditReportRemoveFromReport',
@@ -2468,6 +2473,7 @@ const SENTRY_LABEL = {
                 },
             },
             CAMPFIRE: {
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingCampfire-AutoCreateVendorSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingCampfire-AutoSyncSwitch',
                 ACCOUNTING_METHOD: 'WorkspaceAccountingCampfire-AccountingMethod',
                 BILL_PAYMENT_ACCOUNT: 'WorkspaceAccountingCampfire-BillPaymentAccount',
