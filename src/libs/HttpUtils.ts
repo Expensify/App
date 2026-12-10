@@ -358,7 +358,9 @@ function xhr<TKey extends OnyxKey>(
 ): Promise<Response<TKey>> {
     return prepareRequestPayload(command, data, initiatedOffline).then((formData) => {
         const url = getCommandURL({shouldUseSecure, command});
-        const abortSignalController = data.canCancel ? ((hasOwnKey(ABORT_COMMANDS, command) ? abortControllerMap.get(command) : undefined) ?? abortControllerMap.get(ABORT_COMMANDS.All)) : undefined;
+        const abortSignalController = data.canCancel
+            ? ((hasOwnKey(ABORT_COMMANDS, command) ? abortControllerMap.get(command) : undefined) ?? abortControllerMap.get(ABORT_COMMANDS.All))
+            : undefined;
 
         // The header carries the same token as the authToken parameter, which callers can override (e.g. for LogOut or 2FA)
         return processHTTPRequest(url, type, formData, abortSignalController?.signal, false, getJWTAuthorizationHeader(url, data.authToken));
