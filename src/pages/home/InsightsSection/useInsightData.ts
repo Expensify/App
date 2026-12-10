@@ -1,6 +1,5 @@
 import type {ChartView, SearchView} from '@components/Search/types';
 
-import useMultipleSnapshots from '@hooks/useMultipleSnapshots';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
@@ -57,15 +56,16 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${CONST.INSIGHTS.DASHBOARD.SPEND}_${hash}`);
 
     const chartQuery = query?.chartQuery ?? {chart, queryJSON: undefined};
-    const snapshots = useMultipleSnapshots(query?.snapshotHashes.map(String) ?? []);
-    const snapshot = chartQuery.queryJSON ? snapshots[chartQuery.queryJSON.hash] : undefined;
+    const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQuery.queryJSON?.hash}`);
+    const [previousPeriodSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQuery.previousPeriodQueryJSON?.hash}`);
+    const [averageSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQuery.averageQueryJSON?.hash}`);
     const graph = dashboard?.graphs?.[chart.graphKey];
     const chartData = useInsightsChartData(
         {
             ...chartQuery,
             snapshot,
-            previousPeriodSnapshot: chartQuery.previousPeriodQueryJSON ? snapshots[chartQuery.previousPeriodQueryJSON.hash] : undefined,
-            averageSnapshot: chartQuery.averageQueryJSON ? snapshots[chartQuery.averageQueryJSON.hash] : undefined,
+            previousPeriodSnapshot,
+            averageSnapshot,
             average: {
                 [CONST.SEARCH.CHART_METRIC.AMOUNT]: graph?.averageAmount,
                 [CONST.SEARCH.CHART_METRIC.COUNT]: graph?.averageCount,
