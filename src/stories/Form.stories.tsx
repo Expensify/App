@@ -1,8 +1,10 @@
 import AddressSearch from '@components/AddressSearch';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import DatePicker from '@components/DatePicker';
+import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormProviderProps} from '@components/Form/FormProvider';
+import FormSection from '@components/Form/FormSection';
 import InputWrapper from '@components/Form/InputWrapper';
 import Picker from '@components/Picker';
 import StateSelector from '@components/StateSelector';
@@ -13,11 +15,14 @@ import useLocalize from '@hooks/useLocalize';
 
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
+import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/HelpLinks';
+
 import {clearErrors, setDraftValues, setErrors, setIsLoading} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 import styles from '@src/styles';
+import formSpacingStyles from '@src/styles/formSpacing';
 import {defaultTheme} from '@src/styles/theme';
 import type {Form} from '@src/types/form';
 
@@ -210,6 +215,82 @@ function WithNativeEventHandler(props: FormProviderProps & FormProviderOnyxProps
     );
 }
 
+type SharedSpacingProps = FormProviderProps &
+    FormProviderOnyxProps & {
+        /** Shows the account number field, to check that a field rendered under a condition keeps the same gaps */
+        shouldShowAccountNumber: boolean;
+    };
+
+/**
+ * A form built only with the shared form spacing components, so every gap comes from `formSpacing`. Use it to check the
+ * spacing rules from contributingGuides/FORMS.md on screens that are hard to reach in the app.
+ */
+function SharedSpacingTemplate({shouldShowAccountNumber, ...props}: SharedSpacingProps) {
+    // Form consumes data from Onyx, so we initialize Onyx with the necessary data here
+    setIsLoading(props.formID, !!props.formState?.isLoading);
+    setDraftValues(props.formID, props.draftValues);
+    clearErrors(props.formID);
+
+    return (
+        <FormProvider
+            {...props}
+            submitButtonStyles={formSpacingStyles.submitButton}
+        >
+            <FormHeader>
+                <FormHeader.Title>Add your bank account</FormHeader.Title>
+                <FormHeader.Description>We use these details to send you money.</FormHeader.Description>
+            </FormHeader>
+            <FormSection
+                title="Account"
+                shouldShowDivider={false}
+            >
+                <InputWrapper
+                    InputComponent={TextInput}
+                    role={CONST.ROLE.PRESENTATION}
+                    label="Routing number"
+                    accessibilityLabel="Routing number"
+                    inputID="routingNumber"
+                    hint="9 digits, printed on your checks"
+                    shouldSaveDraft
+                />
+                {shouldShowAccountNumber && (
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        role={CONST.ROLE.PRESENTATION}
+                        label="Account number"
+                        accessibilityLabel="Account number"
+                        inputID="accountNumber"
+                    />
+                )}
+                <InputWrapper
+                    InputComponent={DatePicker}
+                    inputID="dob"
+                    label="Date of birth"
+                    wrapperStyle={defaultStyles.mv0}
+                />
+            </FormSection>
+            <FormSection title="Home address">
+                {/* AddressSearch renders several sibling views, so it needs one wrapper or FormFields would put its gap between them */}
+                <View>
+                    <InputWrapper
+                        InputComponent={AddressSearch}
+                        label="Street"
+                        inputID="street"
+                    />
+                </View>
+                <View style={[defaultStyles.mhn5, formSpacingStyles.pushRow]}>
+                    <InputWrapper
+                        InputComponent={StateSelector}
+                        inputID="state"
+                        shouldSaveDraft
+                    />
+                </View>
+                <HelpLinks />
+            </FormSection>
+        </FormProvider>
+    );
+}
+
 // Arguments can be passed to the component by binding
 // See: https://storybook.js.org/docs/react/writing-stories/introduction#using-args
 const Default: FormStory = Template.bind({});
@@ -289,5 +370,34 @@ InputError.args = {
 
 WithNativeEventHandler.args = {...defaultArgs, draftValues: {routingNumber: '', accountNumber: ''}};
 
+const SharedSpacing: StoryFn<SharedSpacingProps> = SharedSpacingTemplate.bind({});
+const SharedSpacingWithErrors: StoryFn<SharedSpacingProps> = SharedSpacingTemplate.bind({});
+
+const sharedSpacingArgs = {
+    ...defaultArgs,
+    shouldShowAccountNumber: true,
+    validate: (values: StorybookFormValues) => {
+        const errors: StorybookFormErrors = {};
+        if (!isRequiredFulfilled(values.routingNumber)) {
+            errors.routingNumber = 'Please enter a routing number';
+        }
+        if (!isRequiredFulfilled(values.dob)) {
+            errors.dob = 'Please enter your date of birth';
+        }
+        if (!isRequiredFulfilled(values.street)) {
+            errors.street = 'Please enter an address';
+        }
+        if (!isRequiredFulfilled(values.state)) {
+            errors.state = 'Please select a state';
+        }
+        return errors;
+    },
+    draftValues: {routingNumber: '00001', accountNumber: '1111222233331111', street: '123 Happy St, HappyLand HP 12345', dob: '1990-01-01', state: 'AL'},
+};
+
+SharedSpacing.args = sharedSpacingArgs;
+// Submitting this one shows every field's error, which is when the gaps under the fields are tallest
+SharedSpacingWithErrors.args = {...sharedSpacingArgs, draftValues: {routingNumber: '', accountNumber: '', street: '', dob: '', state: ''}};
+
 export default story;
-export {Default, Loading, ServerError, InputError, WithNativeEventHandler};
+export {Default, Loading, ServerError, InputError, WithNativeEventHandler, SharedSpacing, SharedSpacingWithErrors};

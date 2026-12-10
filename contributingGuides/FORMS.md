@@ -401,6 +401,66 @@ A new input built on it has to:
 - In `renderFullPageList`, call `onClose` after a pick or Apply. A list that keeps unapplied picks can reset them when `isVisible` changes.
 - Take its Sentry labels with `DropdownRowSentryLabelProps`.
 
+## Vertical Spacing in Forms
+
+Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a form instead of margin helpers like `mb4` or `mb6` on each field. The values live in `src/styles/formSpacing.ts`, so every form that uses these components keeps the same rhythm and a design change happens in one file. Forms move to them one area at a time (see https://github.com/Expensify/App/issues/109125), so forms that don't use them yet keep their own margins.
+
+| Element | Spacing |
+|---|---|
+| Between fields | 16px |
+| Push row, like Country with a chevron, to the field next to it | 8px to the row's edge, its text sits 20px away |
+| Hint or error under a field | 8px |
+| Title to description | 12px |
+| Title or description to the first field | 24px |
+| Help link under the fields, like "How do we protect your data?" | 16px |
+| Section | 16px under the last field, then 12px above and below a divider line (28px from the field to the line), then 16px to the label (28px from the line), 8px from the label to the first field |
+| Above the submit button | 16px when the fields push it down |
+| Step progress bar to the title | 24px |
+
+- `FormHeader` lays out a title and an optional description and leaves the gap before the first field.
+- `FormFields` puts the field gap between its children.
+- `FormSection` is a titled group of fields with a divider line above the title. Pass `shouldShowDivider={false}` for the first section, which has nothing above it to separate.
+- Use the `hint` prop of `TextInput` for a hint under a field. The field places the hint, so the form doesn't set any spacing for it.
+- `DatePicker` ships with its own vertical margin, so pass `wrapperStyle={styles.mv0}` to a `DatePicker` inside `FormFields` or `FormSection`.
+- Pass `formSpacingStyles.submitButton` to `FormProvider`'s `submitButtonStyles` for the gap above the submit button.
+
+### Migrating a form
+
+- Move the title and description into `FormHeader` and drop their `mb3`/`mb5`/`mb6`. `FormHeader` draws the big title that step-by-step flows use, so only move a title that already has that style (`textHeadlineLineHeightXXL`). A form with a smaller title or only an intro sentence keeps it as it is, because design doesn't want existing title styles changed.
+- Move the fields into `FormFields` or `FormSection` and drop `mb4`/`mt4`/`mt5`/`mv2` on the fields and their wrapper views. Give each `DatePicker` `wrapperStyle={styles.mv0}`.
+- Give each field at most one wrapper view (`FSClassView`, an `mhn5` row). Give a push row's wrapper `formSpacingStyles.pushRow` too, so the row's own padding doesn't add to the field gap. Never wrap several fields in one view, because `FormFields` only spaces its direct children. An input that renders several sibling views, like `AddressSearch`, needs its own wrapper.
+- A component that renders several fields, like `AddressFormFields`, uses `FormFields` as its root and sets no margins on its parts. Inside another `FormFields` it counts as one child, so the gap stays the same inside and around it.
+- `{condition && <Field />}` is fine, but a child component that renders an empty view adds a gap.
+- Keep FullStory masking on sensitive fields: `FSClassView`, `forwardedFSClass` or a sensitive `autoComplete`.
+- Put a help link under the fields as the last child of `FormFields` or `FormSection` and drop its `mt4`/`mt6`, so it sits 16px under the last field like another field would.
+
+```tsx
+<FormProvider
+    submitButtonStyles={formSpacingStyles.submitButton}
+    ...
+>
+    <FormHeader>
+        <FormHeader.Title>{translate('personalInfoStep.whatsYourLegalName')}</FormHeader.Title>
+        <FormHeader.Description>{translate('personalInfoStep.legalNameSubtitle')}</FormHeader.Description>
+    </FormHeader>
+    <FormFields>
+        <InputWrapper InputComponent={TextInput} inputID={INPUT_IDS.FIRST_NAME} ... />
+        <InputWrapper InputComponent={TextInput} inputID={INPUT_IDS.LAST_NAME} ... />
+    </FormFields>
+</FormProvider>
+```
+
+A form with sections:
+
+```tsx
+<FormSection title={translate('privatePersonalDetails.basicDetails')} shouldShowDivider={false}>
+    <InputWrapper ... />
+</FormSection>
+<FormSection title={translate('privatePersonalDetails.address')}>
+    <InputWrapper ... />
+</FormSection>
+```
+
 ## Dynamic Form Inputs
 
 For forms whose fields are described by data rather than JSX, use the schema-driven renderer in [DYNAMIC_FORMS.md](DYNAMIC_FORMS.md).
