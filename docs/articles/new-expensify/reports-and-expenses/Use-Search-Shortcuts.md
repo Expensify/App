@@ -7,7 +7,7 @@ internalScope: Audience is all members. Covers using search shortcuts on the Spe
 
 # Use Search Shortcuts
 
-Search shortcuts on the **Spend** page apply pre-built filters that help you quickly find expense reports that need action. These shortcuts are automatically tailored to your role and show only the reports that require your attention.
+Search shortcuts on the **Spend** page apply pre-built filters that help you quickly find expenses and expense reports that need action. These shortcuts are automatically tailored to your role and expenses.
 
 To create your own custom searches with advanced filtering, [learn how to use search operators](/articles/new-expensify/reports-and-expenses/Using-search-operators). 
 
@@ -33,6 +33,10 @@ Shortcuts include:
 - **Drafts** – Reports you need to submit
 - **Needs approval** – Reports awaiting your review
 - **Ready to pay** – Reports ready for reimbursement
+- **Rejected** – Your expenses with unresolved rejections, including expenses on rejected reports
+- **Held** – Your expenses that are on hold
+
+**Rejected** and **Held** appear after you first have a rejected or held expense, respectively, and remain available even when no expenses match.
 
 Workspace Admins and Auditors will see additional search shortcuts for reconciliation in the Accounting section. [Learn how to reconcile expenses with Accounting](/articles/new-expensify/reports-and-expenses/Accounting-Search-Shortcuts). 
 
@@ -40,7 +44,7 @@ Workspace Admins and Auditors will see additional search shortcuts for reconcili
 
 ## What happens after you use search shortcuts
 
- - The selected shortcut opens a filtered list of reports
+ - The selected shortcut opens a filtered list of expenses or reports
  - You can take action directly (submit, approve, or pay)
  - Results update automatically as reports are processed
 
