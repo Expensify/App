@@ -198,6 +198,8 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
             {/* A plain `div` because it relies on DOM pointer capture. Keyboard and screen reader users reach it through the range input inside. */}
             <div
                 ref={ref}
+                data-sentry-label={CONST.SENTRY_LABEL.RESIZE_HANDLE.PANE}
+                data-sentry-label-exact
                 style={{...HANDLE_STYLE, ...styles.cursorColResize}}
                 onPointerEnter={() => setIsHovered(true)}
                 onPointerLeave={() => setIsHovered(false)}

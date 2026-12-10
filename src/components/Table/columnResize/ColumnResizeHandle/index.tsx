@@ -77,7 +77,11 @@ function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
     return (
         <Hoverable>
             {(isHovered) => (
-                <div {...handleProps}>
+                <div
+                    {...handleProps}
+                    data-sentry-label={CONST.SENTRY_LABEL.TABLE.COLUMN_RESIZE_HANDLE}
+                    data-sentry-label-exact
+                >
                     <input
                         {...inputProps}
                         aria-label={translate('common.resizeColumn', {columnName: columnLabel})}
