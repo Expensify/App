@@ -39,10 +39,12 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
             fetchedAttachment = RNFetchBlob.config({
                 fileCache: true,
                 path: `${path}/${attachmentName}`,
-                addAndroidDownloads: {
-                    useDownloadManager: true,
-                    notification: false,
-                    path: `${path}/Expensify/${attachmentName}`,
+                android: {
+                    downloadManager: {
+                        useDownloadManager: true,
+                        notification: false,
+                        path: `${path}/Expensify/${attachmentName}`,
+                    },
                 },
             }).fetch('GET', url);
         }
@@ -50,12 +52,11 @@ function handleDownload(translate: LocalizedTranslate, url: string, fileName?: s
         // Resolving the fetched attachment
         fetchedAttachment
             .then((attachment) => {
-                if (!isLocalFile && (!attachment || !attachment.info())) {
-                    return Promise.reject();
-                }
-
                 if (!isLocalFile) {
-                    attachmentPath = (attachment as FetchBlobResponse).path();
+                    if (!attachment || !attachment.info()) {
+                        return Promise.reject();
+                    }
+                    attachmentPath = attachment.path() ?? undefined;
                 }
 
                 return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName);

@@ -3,9 +3,11 @@ import PressableWithSecondaryInteraction from '@components/PressableWithSecondar
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
@@ -20,7 +22,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
 import {getStableReportSelector} from '@selectors/Report';
 import React from 'react';
 import {View} from 'react-native';
@@ -47,11 +49,13 @@ type ReportActionItemThreadProps = {
 
 function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInteraction, isEditingInline, isActive, processingAgentIDs}: ReportActionItemThreadProps) {
     const styles = useThemeStyles();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {translate, datetimeToCalendarTime} = useLocalize();
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, {selector: getStableReportSelector});
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`, {selector: getStableReportSelector});
     const participantAccountIDs = [currentUserAccountID, Number(reportAction.actorAccountID)];
@@ -94,8 +98,11 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                             introSelected,
                             participantsPersonalDetails,
                             guidedSetupAndTourStatus?.isSelfTourViewed,
-                            guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                             conciergeChat,
+                            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
+                            guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+                            undefined,
+                            isInSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
                         );
                     }}
                     role={CONST.ROLE.BUTTON}

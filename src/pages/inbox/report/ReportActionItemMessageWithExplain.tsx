@@ -21,7 +21,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@selectors/Onboarding';
+import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -64,7 +64,8 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
             introSelected,
             conciergeChat,
             isSelfTourViewed: hasSeenTourSelector(onboarding),
-            hasCompletedGuidedSetupFlow: hasCompletedGuidedSetupFlowSelector(onboarding),
+            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
+            hasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
             delegateAccountID,
             participantsPersonalDetails,
             timezone: personalDetail?.timezone,

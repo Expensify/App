@@ -9,7 +9,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsDashboardID, InsightsSearchKey} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -19,6 +19,7 @@ import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {saveSearchFilters} from './Search';
 import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
@@ -34,7 +35,7 @@ const pendingExplanations = new Map<string, Promise<void>>();
 function requestInsights<TKey extends OnyxKey>(
     command: typeof READ_COMMANDS.GET_INSIGHTS | typeof READ_COMMANDS.GET_INSIGHTS_DETAILS,
     jsonQuery: string,
-    key: `${typeof ONYXKEYS.COLLECTION.INSIGHTS | typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${string}`,
+    storeFailedResponse: (jsonCode: number) => Promise<void>,
     onyxData: OnyxData<TKey>,
     snapshotHashes: number[],
 ): Promise<Response<TKey> | undefined> {
@@ -50,9 +51,7 @@ function requestInsights<TKey extends OnyxKey>(
                     return result ?? undefined;
                 }
                 if (typeof result.jsonCode === 'number') {
-                    Onyx.merge(key, {responseJsonCode: result.jsonCode}).catch((error: unknown) =>
-                        Log.hmmm(`[Insights] failed to store the ${command} response code`, {error: String(error)}),
-                    );
+                    storeFailedResponse(result.jsonCode).catch((error: unknown) => Log.hmmm(`[Insights] failed to store the ${command} response code`, {error: String(error)}));
                 }
                 return undefined;
             })
@@ -100,15 +99,27 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
                 responseJsonCode: null,
             },
         },
-        ...snapshotHashes.map<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>((snapshotHash) => ({
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    for (const snapshotHash of snapshotHashes) {
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}` as const;
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`,
+            key: snapshotKey,
             value: {
                 errors: null,
                 search: {responseJsonCode: null, errorTranslationKey: null},
             },
-        })),
-    ];
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: snapshotKey,
+            value: {
+                search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: queryType, hash: snapshotHash},
+            },
+        });
+    }
+
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -121,20 +132,11 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
         },
     ];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
-        ...snapshotHashes.map<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>((snapshotHash) => ({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`,
-            value: {
-                search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: queryType, hash: snapshotHash},
-            },
-        })),
-    ];
-
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;
     const requestedAt = Date.now();
     latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, key, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
+    const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {responseJsonCode: jsonCode});
+    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
         if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
             return;
         }
@@ -154,7 +156,7 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
-            value: {errors: null, responseJsonCode: null},
+            value: {detailsErrors: null, detailsResponseJsonCode: null, biggestChangesErrors: null, biggestChangesResponseJsonCode: null},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -176,13 +178,44 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
             onyxMethod: Onyx.METHOD.MERGE,
             key,
             value: {
-                responseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
-                errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                detailsResponseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
+                detailsErrors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
             },
         },
     ];
+    const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {detailsResponseJsonCode: jsonCode});
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
+}
+
+/** Fetches only the Details panel's Biggest changes and persists the section's grouping */
+function getInsightsBiggestChanges(hash: number, jsonQuery: string, groupBy: InsightsBiggestChangesGroupBy) {
+    const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {biggestChangesErrors: {[groupBy]: null}, biggestChangesResponseJsonCode: {[groupBy]: null}},
+        },
+    ];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                biggestChangesResponseJsonCode: {[groupBy]: CONST.JSON_CODE.NO_RESPONSE},
+                biggestChangesErrors: {[groupBy]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+            },
+        },
+    ];
+    const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {biggestChangesResponseJsonCode: {[groupBy]: jsonCode}});
+
+    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, storeFailedResponse, {optimisticData, failureData}, []);
+}
+
+/** Saves what Biggest changes groups by, which the next Details request fetches and sends to the backend */
+function setInsightsBiggestChangesGroupBy(groupBy: InsightsBiggestChangesGroupBy) {
+    Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, groupBy);
 }
 
 function setInsightsFilters(searchKey: InsightsSearchKey, query: SearchQueryString) {
@@ -206,4 +239,9 @@ function preloadInsightsExplanation(jsonQuery: string, hash: number): Promise<vo
     return request;
 }
 
-export {getInsights, getInsightsDetails, preloadInsightsExplanation, setInsightsFilters};
+/** Saves the items the user excluded from one chart, replacing its previous list. An empty list clears them, since the server needs a query to save. */
+function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excludedItemKeys: string[]) {
+    saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
+}
+
+export {getInsights, getInsightsBiggestChanges, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsBiggestChangesGroupBy, setInsightsFilters};
