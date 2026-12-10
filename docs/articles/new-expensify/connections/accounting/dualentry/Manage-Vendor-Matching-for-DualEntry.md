@@ -14,9 +14,7 @@ Workspace admins can set a default vendor to use when an expense exports with th
 
 ## Who can use DualEntry vendor matching
 
-In workspaces with a connected and fully configured DualEntry connection, workspace admins can set the **Default vendor for all company cards**.
-
-All members can see the **Vendor** field on expenses they have permission to view. If they can edit an expense, they can select or change its vendor.
+In workspaces connected to DualEntry, all members can see the **Vendor** field on expenses they have permission to view. If they can edit an expense, they can select or change its vendor.
 
 The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices.
 
@@ -34,27 +32,35 @@ The vendor you select must still be active in DualEntry and available to the **C
 
 ![The expense details view for a non-reimbursable company card expense on a DualEntry-connected workspace, with the Vendor row visible directly below Category and a matched vendor name shown]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
 
-## How to set a default company card vendor for DualEntry
+## How to set a default vendor for all company cards
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
-2. Select **Connections**, then select **Configure** next to DualEntry.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**.
+2. Select **Configure** next to DualEntry.
 3. Select **Export**.
 4. Select **Default vendor for all company cards**.
 5. Select a vendor from your imported DualEntry vendor list.
 
 Setting a default is optional. When a company card expense exports to DualEntry, Expensify uses the vendor already assigned to the expense. If the **Vendor** field is blank at export, Expensify uses the workspace default, if one is configured. If no default is set, Expensify uses **Credit Card Misc**, as described below.
 
-## How vendors are matched to DualEntry company card expenses
+## How vendors are matched to company card expenses
 
 Expensify assigns vendors automatically in the following order:
 
- - If a workspace merchant rule specifies a vendor, that vendor is assigned.
+ - If a merchant rule specifies a vendor, that vendor is assigned.
  - Otherwise, Expensify automatically matches the merchant name against your imported DualEntry vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
  - If no match is found, the **Vendor** field remains empty unless a member with permission to edit the expense selects one.
 
 Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
 
 Members with permission to edit an expense can manually select a vendor from its searchable **Vendor** field. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
+
+## How Expensify chooses a vendor when exporting to DualEntry
+
+When company card expenses are exported, Expensify assigns vendors in the following order:
+
+ - If the expense has a vendor in the **Vendor** field, Expensify exports it to that vendor.
+ - If the **Vendor** field is blank and your workspace has a **Default vendor for all company cards** set, Expensify exports the expense to that vendor.
+ - If the **Vendor** field is blank and your workspace has no **Default vendor for all company cards** set, Expensify exports the expense to **Credit card misc**.
 
 ## Which DualEntry vendors are available in Expensify
 
@@ -67,28 +73,18 @@ Vendors assigned to a different company are not available, so changing the **Com
 
 The same list is used everywhere vendors appear in Expensify: automatic matching, the **Vendor** field on an expense, workspace merchant rules, and the **Default vendor for all company cards** setting.
 
-## Where to find your imported DualEntry vendors
+## Where to find your imported DualEntry vendors in Expensify
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
 2. Select **Vendors**.
 3. Use **Find vendor** to search the list by name.
 4. Select a vendor to view its read-only **Name** and **External ID**.
 
 Vendors are managed in DualEntry, and the list refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
 
-## How vendors export to DualEntry
+## How vendors that are no longer valid affect expenses
 
-When company card expenses are exported, Expensify assigns vendors in the following order:
-
-1. The vendor selected on the expense.
-2. The **Default vendor for all company cards** configured in the DualEntry export settings.
-3. A vendor named **Credit Card Misc**, if neither of the above is available.
-
-If no **Credit Card Misc** vendor exists in DualEntry, Expensify creates one on the first export that needs it and reuses it afterward. Expensify does not set it as your **Default vendor for all company cards**, so that setting stays empty until you choose a vendor yourself.
-
-## What happens when a DualEntry vendor is no longer valid
-
-If a vendor assigned to an expense is deactivated in DualEntry, or is no longer available to the selected **Company**, the expense displays a **Vendor no longer valid** error, similar to category, tag, and tax violations.
+If a vendor assigned to an expense is deactivated in DualEntry, or is no longer available to the selected Company, the expense displays a **Vendor no longer valid** error, similar to category, tag, and tax violations.
 
 Select an active vendor on the expense to clear the error. You can also select **None** to leave the **Vendor** field empty.
 
