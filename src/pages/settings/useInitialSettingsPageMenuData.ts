@@ -3,6 +3,8 @@
  */
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
+import useHasPaymentMethodError from '@hooks/useHasPaymentMethodError';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNonPersonalCardList from '@hooks/useNonPersonalCardList';
@@ -13,21 +15,20 @@ import useSignOut from '@hooks/useSignOut';
 
 import {resetExitSurveyForm} from '@libs/actions/ExitSurvey';
 import {closeReactNativeApp} from '@libs/actions/HybridApp';
-import {hasAgentErrorsSelector} from '@libs/AgentUtils';
+import {hasPersonalAgentErrors} from '@libs/AgentUtils';
 import {hasPartiallySetupBankAccount, hasPersonalBankAccountMissingInfo} from '@libs/BankAccountUtils';
 import {hasCardPendingDigitalWalletApproval, hasPendingExpensifyCardAction, hasVirtualExpensifyCardMissingPersonalDetails} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {hasGmailConnectionErrorSelector} from '@libs/OAuthConnectionUtils';
 import {getFreeTrialText, hasSubscriptionRedDotError, shouldShowSubscriptionExpiringSoonUI} from '@libs/SubscriptionUtils';
-import {isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
+import {getDaysSinceClassicRedirectTimestamp, isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
 import {expensifyLoginsSelector, getProfilePageBrickRoadIndicator, hasDeviceManagementError, hasIntegrationServerLoginError} from '@libs/UserUtils';
 
 import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress';
 import useTimeSensitiveWiseMoreInfoNeeded from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded';
 
 import {openExternalLink} from '@userActions/Link';
-import {hasPaymentMethodError} from '@userActions/PaymentMethods';
 import {hasStashedSession, isSupportAuthToken} from '@userActions/Session';
 
 import CONFIG from '@src/CONFIG';
@@ -37,18 +38,15 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {isActingAsDelegateSelector} from '@src/selectors/Account';
 import {isTrackingSelector} from '@src/selectors/GPSDraftDetails';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
-
-import {differenceInDays} from 'date-fns';
 
 import type {MenuData, MenuSection} from './useSettingsNavigationMenuData';
 
 import useSettingsNavigationMenuData from './useSettingsNavigationMenuData';
 
-function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserPersonalDetails): {accountMenuItemsData: MenuSection; generalMenuItemsData: MenuSection} {
+function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; generalMenuItemsData: MenuSection} {
     const {convertToDisplayString} = useCurrencyListActions();
     const openClassic = useOpenClassic();
     const icons = useMemoizedLazyExpensifyIcons(['NewWindow', 'ExpensifyLogoNew', 'TreasureChest', 'Exit']);
@@ -69,9 +67,10 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
     const allCards = useNonPersonalCardList();
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
     const [stripeCustomerId] = useOnyx(ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const hasPaymentMethodErrorValue = useHasPaymentMethodError(bankAccountList, fundList, allCards, session?.email);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [retryBillingSuccessful] = useOnyx(ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_SUCCESSFUL);
     const [billingDisputePending] = useOnyx(ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING);
@@ -94,14 +93,14 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     const [unsharedBankAccount] = useOnyx(ONYXKEYS.UNSHARE_BANK_ACCOUNT);
     const [stashedCredentials] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
     const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
-    const [hasAgentError] = useOnyx(ONYXKEYS.COLLECTION.AGENT, {selector: hasAgentErrorsSelector});
+    const [hasAgentError] = useOnyx(ONYXKEYS.COLLECTION.AGENT, {selector: (agents) => hasPersonalAgentErrors(agents, session?.accountID)});
     const [hasGmailConnectionError] = useOnyx(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS, {selector: hasGmailConnectionErrorSelector});
     const privateSubscription = usePrivateSubscription();
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const isLoadingTryNewDot = isTryNewDotLoading(tryNewDot, false, isLoadingApp);
 
-    const freeTrialText = getFreeTrialText(currentUserPersonalDetails.accountID, translate, policies, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
+    const freeTrialText = getFreeTrialText(hasOwnedPaidPolicy, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
 
     const {
         personalCard: {shouldShowRBR: shouldShowRBRForPersonalCard},
@@ -114,7 +113,7 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     let walletBrickRoadIndicator: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS> | undefined;
     if (
         hasLockedBankAccount ||
-        hasPaymentMethodError(bankAccountList, fundList, allCards, session, policies) ||
+        hasPaymentMethodErrorValue ||
         !isEmptyObject(userWallet?.errors) ||
         !isEmptyObject(walletTerms?.errors) ||
         !isEmptyObject(unsharedBankAccount?.errors) ||
@@ -143,7 +142,7 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     const surveyThresholdInDays = 30;
     let surveyCompletedWithinLastMonth = false;
     if (tryNewDot?.classicRedirect?.timestamp && tryNewDot?.classicRedirect?.dismissed) {
-        const daysSinceLastSurvey = differenceInDays(new Date(), new Date(tryNewDot.classicRedirect.timestamp));
+        const daysSinceLastSurvey = getDaysSinceClassicRedirectTimestamp(tryNewDot.classicRedirect.timestamp);
         surveyCompletedWithinLastMonth = daysSinceLastSurvey < surveyThresholdInDays;
     }
 
