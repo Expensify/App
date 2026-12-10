@@ -1,4 +1,6 @@
 /** The dashboards of Insights, listed under its row in the flat navigation bar. */
+import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
+
 import useLocalize from '@hooks/useLocalize';
 import useSingleExecution from '@hooks/useSingleExecution';
 
@@ -34,6 +36,7 @@ const DASHBOARD_SENTRY_LABELS: Record<InsightsDashboardID, SentryLabel> = {
 /** Lists the dashboards the user can open and positions the marker of the one on screen. */
 function FlatNavInsightsSubnav({activeDashboardID, isVisible}: FlatNavInsightsSubnavProps) {
     const {translate} = useLocalize();
+    const getSignedInLinkRoute = useSignedInLinkRoute();
     const {singleExecution} = useSingleExecution();
     const [accessibleDashboards = getEmptyArray<InsightsDashboardID>()] = useAccessibleDashboards();
 
@@ -51,6 +54,7 @@ function FlatNavInsightsSubnav({activeDashboardID, isVisible}: FlatNavInsightsSu
                         isSelected={dashboardID === activeDashboardID}
                         sentryLabel={DASHBOARD_SENTRY_LABELS[dashboardID]}
                         onPress={singleExecution(() => Navigation.navigate(ROUTES.INSIGHTS.getRoute(dashboardID)))}
+                        linkRoute={getSignedInLinkRoute(ROUTES.INSIGHTS.getRoute(dashboardID))}
                     />
                 </FlatNavSubnavItem>
             ))}

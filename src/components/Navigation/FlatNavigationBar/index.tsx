@@ -256,12 +256,10 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             onPress={navigateToInbox}
                                             linkRoute={ROUTES.INBOX}
                                         />
-                                        <FlatNavDivider />
                                         <FlatNavSpendSections
                                             isSearchSelected={selectedTab === NAVIGATION_TABS.SEARCH}
                                             isVisuallyCollapsed={isVisuallyCollapsed}
                                         />
-                                        <FlatNavDivider />
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.insights')}
@@ -278,7 +276,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                                 isVisible={!isVisuallyCollapsed}
                                             />
                                         )}
-                                        <FlatNavDivider />
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.workspacesTabTitle')}
