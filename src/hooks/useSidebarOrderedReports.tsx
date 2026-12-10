@@ -349,7 +349,8 @@ function SidebarOrderedReportsContextProvider({
         // getUpdatedReports() returns no report keys. Re-evaluate all reports so domain rooms previously
         // filtered out can appear in the LHN.
         if (hasCachedReports && prevGuideAccountIDs !== undefined && guideAccountIDs !== prevGuideAccountIDs) {
-            effectiveUpdatedReports = Object.keys(chatReports ?? {});
+            // Keep deletion updates too, since account switching can clear reports and guide IDs together.
+            effectiveUpdatedReports = Array.from(new Set([...updatedReports, ...Object.keys(chatReports ?? {})]));
         }
 
         // No report changed, so the reports kept from the last run are still the ones to show
