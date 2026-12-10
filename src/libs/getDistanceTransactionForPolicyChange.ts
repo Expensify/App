@@ -120,7 +120,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
     // A matching rate keeps the price unless the exclusion changes the distance the expense reimburses
     const isRepriced = isFallback || reimbursableDistance !== previousCustomUnit?.reimbursableDistance;
     if (isRepriced) {
-        // A new price that rounds to zero keeps the current rate, and the price isn't known until the waypoints have a distance.
+        // Whether the new price rounds to zero isn't known until the waypoints have a distance, so the expense waits for the server.
         if (isFetchingWaypointsFromServer(transaction)) {
             return getUnchangedResult(transaction);
         }
