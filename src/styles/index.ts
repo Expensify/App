@@ -2185,6 +2185,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
         },
 
+        // A modal's bar: full height along the vertical bar's edge, over the content.
+        modalVerticalBar: {
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            zIndex: variables.modalVerticalBarZIndex,
+        },
+
         // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
         verticalBarItemButton: {
             width: variables.iosVerticalBarItemSize,
@@ -3043,6 +3051,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
         },
 
+        tableTopLeftRadius: {
+            borderTopLeftRadius: variables.componentBorderRadius,
+        },
+
         tableBottomRadius: {
             borderBottomLeftRadius: variables.componentBorderRadius,
             borderBottomRightRadius: variables.componentBorderRadius,
@@ -3287,11 +3299,6 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 2,
             opacity: 1,
             backgroundColor: 'transparent',
-        },
-
-        confirmModalPromptScrollable: {
-            maxHeight: 300,
-            paddingRight: 8,
         },
 
         modalBackdrop: {
@@ -4219,6 +4226,10 @@ const staticStyles = (theme: ThemeColors) =>
 
         zIndex1: {
             zIndex: 1,
+        },
+
+        zIndex0: {
+            zIndex: 0,
         },
 
         searchListHeaderContainerStyle: {
