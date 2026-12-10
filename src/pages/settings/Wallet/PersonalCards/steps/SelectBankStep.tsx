@@ -61,9 +61,9 @@ function SelectBankStep() {
 
     const data = Object.values(CONST.PERSONAL_CARDS.BANKS)
         .filter((bank) => {
-            // Mock Bank is for local development, not deployed environments.
+            // Mock Bank supports testing personal card imports in development and staging.
             if (bank === CONST.PERSONAL_CARDS.BANKS.MOCK_BANK) {
-                return CONFIG.ENVIRONMENT === CONST.ENVIRONMENT.DEV;
+                return CONFIG.ENVIRONMENT === CONST.ENVIRONMENT.DEV || CONFIG.ENVIRONMENT === CONST.ENVIRONMENT.STAGING;
             }
             return true;
         })

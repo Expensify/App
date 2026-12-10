@@ -36,9 +36,10 @@ describe('Personal cards bank selection', () => {
     it.each([
         {environment: CONST.ENVIRONMENT.PRODUCTION, activeServer: CONST.SERVER.PRODUCTION, shouldShowMockBank: false},
         {environment: CONST.ENVIRONMENT.PRODUCTION, activeServer: CONST.SERVER.STAGING, shouldShowMockBank: false},
-        {environment: CONST.ENVIRONMENT.STAGING, activeServer: CONST.SERVER.PRODUCTION, shouldShowMockBank: false},
-        {environment: CONST.ENVIRONMENT.STAGING, activeServer: CONST.SERVER.STAGING, shouldShowMockBank: false},
-        {environment: CONST.ENVIRONMENT.STAGING, activeServer: undefined, shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.STAGING, activeServer: CONST.SERVER.PRODUCTION, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.STAGING, activeServer: CONST.SERVER.STAGING, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.STAGING, activeServer: CONST.SERVER.QA, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.STAGING, activeServer: undefined, shouldShowMockBank: true},
         {environment: CONST.ENVIRONMENT.DEV, activeServer: CONST.SERVER.PRODUCTION, shouldShowMockBank: true},
         {environment: CONST.ENVIRONMENT.DEV, activeServer: CONST.SERVER.STAGING, shouldShowMockBank: true},
         {environment: CONST.ENVIRONMENT.DEV, activeServer: CONST.SERVER.QA, shouldShowMockBank: true},
@@ -48,7 +49,7 @@ describe('Personal cards bank selection', () => {
         {environment: CONST.ENVIRONMENT.QA, activeServer: CONST.SERVER.QA, shouldShowMockBank: false},
         {environment: CONST.ENVIRONMENT.ADHOC, activeServer: CONST.SERVER.PRODUCTION, shouldShowMockBank: false},
     ])('sets Mock Bank visibility to $shouldShowMockBank for $environment on $activeServer', ({environment, activeServer, shouldShowMockBank}) => {
-        // Given Mock Bank is reserved for development builds, regardless of the selected server.
+        // Given Mock Bank is reserved for development and staging builds, regardless of the selected server.
         jest.replaceProperty(CONFIG, 'ENVIRONMENT', environment);
         jest.mocked(useOnyx).mockImplementation((key) => [key === ONYXKEYS.ACTIVE_SERVER ? activeServer : undefined, {status: 'loaded'}]);
 
