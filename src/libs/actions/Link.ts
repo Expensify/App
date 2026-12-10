@@ -3,6 +3,8 @@ import type {GenerateSpotnanaTokenParams} from '@libs/API/parameters';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
+import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
+import {getCachedEnvironment} from '@libs/Environment/getEnvironment';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Growl from '@libs/Growl';
@@ -81,10 +83,17 @@ function isAppURLOnSharedProductHost({pathname, search}: URL): boolean {
 }
 
 /**
- * Whether an Expensify Classic link still opens Classic without a token. On the shared product host it opens New Expensify again when the host serves New Expensify on its path.
+ * Whether the shared product host this page is served from is also the Expensify Classic host. In environments where Classic has its own host, the shared product host only serves New Expensify.
+ */
+function isOldDotOnSharedProductHost(): boolean {
+    return isSharedProductHost() && Url.isURLOnOrigin(getOldDotURLFromEnvironment(getCachedEnvironment()), window.location.origin);
+}
+
+/**
+ * Whether an Expensify Classic link still opens Classic without a token. A host that serves both products opens New Expensify again when it serves New Expensify on the link's path.
  */
 function canOpenOldDotLinkWithoutToken(url: string): boolean {
-    if (!isSharedProductHost()) {
+    if (!isOldDotOnSharedProductHost()) {
         return true;
     }
     return !isAppURLOnSharedProductHost(new URL(url, window.location.origin));
@@ -92,13 +101,6 @@ function canOpenOldDotLinkWithoutToken(url: string): boolean {
 
 function showOpenOldDotLinkError() {
     Growl.error({bodyText: translate(IntlStore.getCurrentLocale(), 'common.genericErrorMessage')});
-}
-
-/**
- * Builds the URL of an Expensify Classic link. Classic's session belongs to the host it was opened on, so Classic opened from the shared product host stays on it.
- */
-function buildOldDotLinkURL(url: string, shortLivedAuthToken?: string): Promise<string> {
-    return buildOldDotURL(url, shortLivedAuthToken, isSharedProductHost() ? window.location.origin : undefined);
 }
 
 function openOldDotLink(url: string, shouldOpenInSameTab = false) {
@@ -109,7 +111,7 @@ function openOldDotLink(url: string, shouldOpenInSameTab = false) {
             showOpenOldDotLinkError();
             return;
         }
-        buildOldDotLinkURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
+        buildOldDotURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
         return;
     }
 
@@ -121,11 +123,11 @@ function openOldDotLink(url: string, shouldOpenInSameTab = false) {
                 if (!canOpenWithoutToken && !response?.shortLivedAuthToken) {
                     throw new Error('No short-lived auth token to open Expensify Classic');
                 }
-                return response ? buildOldDotLinkURL(url, response.shortLivedAuthToken) : buildOldDotLinkURL(url);
+                return response ? buildOldDotURL(url, response.shortLivedAuthToken) : buildOldDotURL(url);
             })
             .catch((error: unknown) => {
                 if (canOpenWithoutToken) {
-                    return buildOldDotLinkURL(url);
+                    return buildOldDotURL(url);
                 }
                 Log.warn('[Link] Could not open Expensify Classic on the shared product host without a short-lived auth token', {error});
                 showOpenOldDotLinkError();
