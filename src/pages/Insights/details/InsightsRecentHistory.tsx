@@ -73,7 +73,8 @@ function InsightsRecentHistory({query, history, summary, state, currency, color,
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     const averageGroupBy = periodGroupBy === CONST.SEARCH.GROUP_BY.YEAR ? undefined : periodGroupBy;
-    const shouldShowAverage = !!averageGroupBy && comparison?.type === INSIGHTS_AVERAGE_COMPARISON.CHANGE;
+    const shouldShowAverage =
+        !!averageGroupBy && !!comparison && comparison.type !== INSIGHTS_AVERAGE_COMPARISON.NOT_ENOUGH_HISTORY && comparison.type !== INSIGHTS_AVERAGE_COMPARISON.ZERO_AVERAGE;
     const {rows, averageWidthPercent} = buildRecentHistoryRows(history ?? [], shouldShowAverage ? (summary?.average ?? undefined) : undefined, isPeriodInProgress);
     const shouldShowAverageKey = !!averageGroupBy && averageWidthPercent !== undefined && !!summary;
 
@@ -92,35 +93,37 @@ function InsightsRecentHistory({query, history, summary, state, currency, color,
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsRecentHistorySkeleton />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && (
                 <>
-                    {rows.map((row, index) => {
-                        const amount = convertToDisplayString(row.total, currency);
-                        return (
-                            <View
-                                key={row.start}
-                                style={[styles.p4, styles.gap1, (index < rows.length - 1 || shouldShowAverageKey) && styles.borderBottom]}
-                            >
-                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
-                                    <Text style={styles.flex1}>
-                                        {getInsightsDetailsPeriodName(periodGroupBy, row.start, getYear(parseISO(row.start)) !== currentYear, dateFnsLocale, translate)}
-                                    </Text>
-                                    <View style={styles.flex2}>
-                                        <InsightsMeterBar
-                                            widthPercent={row.widthPercent}
-                                            color={color}
-                                            isHatched={row.isInProgress}
-                                            averageWidthPercent={averageWidthPercent}
-                                        />
-                                    </View>
-                                </View>
-                                <Text
-                                    variant="label"
-                                    style={styles.textSupporting}
+                    <View style={[styles.ph4, styles.pv2, styles.gap5]}>
+                        {rows.map((row) => {
+                            const amount = convertToDisplayString(row.total, currency);
+                            return (
+                                <View
+                                    key={row.start}
+                                    style={styles.gap1}
                                 >
-                                    {row.isInProgress ? translate('search.periodSoFar', {period: amount}) : amount}
-                                </Text>
-                            </View>
-                        );
-                    })}
+                                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
+                                        <Text style={styles.flex1}>
+                                            {getInsightsDetailsPeriodName(periodGroupBy, row.start, getYear(parseISO(row.start)) !== currentYear, dateFnsLocale, translate)}
+                                        </Text>
+                                        <View style={styles.flex2}>
+                                            <InsightsMeterBar
+                                                widthPercent={row.widthPercent}
+                                                color={color}
+                                                isHatched={row.isInProgress}
+                                                averageWidthPercent={averageWidthPercent}
+                                            />
+                                        </View>
+                                    </View>
+                                    <Text
+                                        variant="label"
+                                        style={styles.textSupporting}
+                                    >
+                                        {row.isInProgress ? translate('search.periodSoFar', {period: amount}) : amount}
+                                    </Text>
+                                </View>
+                            );
+                        })}
+                    </View>
                     {shouldShowAverageKey && (
                         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.p4]}>
                             <InsightsAverageMarker
