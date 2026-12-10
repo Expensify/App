@@ -1,5 +1,6 @@
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
 import {isNonRangeInputOrEditable} from '@libs/FormElementUtils';
+import isHTMLElement from '@libs/isHTMLElement';
 import getKeyEventModifiers from '@libs/KeyboardShortcut/getKeyEventModifiers';
 import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposition';
 import {isRangeInput, isRangeInputKey} from '@libs/RangeInputUtils';
@@ -37,7 +38,7 @@ const bindHandlerToKeydownEvent: BindHandlerToKeydownEvent = (getDisplayName, ev
 
     // Loop over all the callbacks
     Object.values(eventHandlers[displayName]).every((callback) => {
-        const nodeName = (event.target as HTMLElement | null)?.nodeName ?? '';
+        const nodeName = isHTMLElement(event.target) ? event.target.nodeName : '';
 
         // Early return for excludedNodes
         if (callback.excludedNodes.includes(nodeName)) {
