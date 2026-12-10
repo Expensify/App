@@ -73,7 +73,7 @@ export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSe
     });
 
     const createReport = async () => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- reads live so the Reports empty view, the only caller inside SearchScopeProvider, checks the same data as every other Create report button. POLICY was already read live.
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- none of this hook's callers render inside a SearchScopeProvider (EmptySearchView calls it above its provider), so useOnyx would read the same live data here. POLICY already had this disable, since it replaced a live read.
         const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy, hasDismissedConfirmation, transactions, reports] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,

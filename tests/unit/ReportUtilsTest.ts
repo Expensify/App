@@ -23246,10 +23246,26 @@ describe('ReportUtils', () => {
         });
 
         it('treats a report as empty when its only transactions are pending deletion', () => {
+            // Given a report whose two expenses were deleted offline. Deleting doesn't update transactionCount, so it still says 2
             const reportID = 'pending-delete-report';
-            const reports = toCollection(buildReport({reportID}));
+            const reports = toCollection(buildReport({reportID, transactionCount: 2}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {}, accountID)).toBe(true);
+            // When the check runs and both loaded expenses are being deleted
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: false}, accountID);
+
+            // Then we go by the loaded expenses, not the outdated count, so the report is empty
+            expect(hasEmptyReports).toBe(true);
+        });
+
+        it.each([{transactionCount: 1}, {total: -1000}, {nonReimbursableTotal: -1000}])('returns false when none of the expenses of a report with %o are loaded', (overrides) => {
+            // Given a report with an expense that hasn't loaded yet
+            const reports = toCollection(buildReport({reportID: 'unloaded-expenses', ...overrides}));
+
+            // When the check runs with no loaded expenses for it
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {}, accountID);
+
+            // Then its count or total shows the expense, so it isn't empty
+            expect(hasEmptyReports).toBe(false);
         });
 
         it('ignores reports owned by other users or policies', () => {
@@ -23374,21 +23390,53 @@ describe('ReportUtils', () => {
         });
 
         it('ignores transactions pending deletion when compiling policy lookup', () => {
+            // Given a report whose two expenses were deleted offline. Deleting doesn't update transactionCount, so it still says 2
             const reportID = 'pending-delete-lookup';
-            const reports = toCollection(buildReport({reportID}));
+            const reports = toCollection(buildReport({reportID, transactionCount: 2}));
             const transactions: Record<string, Transaction[]> = {
                 [reportID]: [
-                    {
-                        ...createTransactionForReport(reportID),
-                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                    },
+                    {...createTransactionForReport(reportID), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    {...createTransactionForReport(reportID, 1), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
                 ],
             };
 
-            expect(getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions)).toEqual({
+            // When the lookup is built
+            const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions);
+
+            // Then we go by the loaded expenses, not the outdated count, so the workspace is marked as having an empty report
+            expect(lookup).toEqual({
                 [policyID]: true,
             });
         });
+
+        it('does not mark a workspace when its report keeps one loaded expense and another is being deleted', () => {
+            // Given a report with zero count and totals, so only its loaded expenses show that it isn't empty
+            const reportID = 'kept-and-deleted';
+            const reports = toCollection(buildReport({reportID}));
+            const transactions: Record<string, Transaction[]> = {
+                [reportID]: [{...createTransactionForReport(reportID), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, createTransactionForReport(reportID, 1)],
+            };
+
+            // When the lookup is built
+            const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions);
+
+            // Then the kept expense means the report isn't empty, so the workspace isn't marked
+            expect(lookup).toEqual({});
+        });
+
+        it.each([{transactionCount: 1}, {total: -1000}, {nonReimbursableTotal: -1000}])(
+            "does not mark a workspace when its report's count or totals show an expense that hasn't loaded (%o)",
+            (overrides) => {
+                // Given a report with an expense that hasn't loaded yet
+                const reports = toCollection(buildReport({reportID: 'unloaded-expenses', ...overrides}));
+
+                // When the lookup is built with no loaded expenses for it
+                const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, {});
+
+                // Then its count or total shows the expense, so the workspace isn't marked
+                expect(lookup).toEqual({});
+            },
+        );
 
         it('handles undefined reports', () => {
             expect(getPolicyIDsWithEmptyReportsForAccount(undefined, accountID, {})).toEqual({});

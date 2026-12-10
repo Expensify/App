@@ -101,7 +101,7 @@ async function storeLiveOpenReport() {
     await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {}});
 }
 
-/** Mirrors the Reports empty view, which renders the create flow inside SearchScopeProvider with an active search hash */
+/** Renders the hook inside a Search scope with an active search hash. No caller does that today. These tests check that the hook would still read live data there. */
 function SearchScopeWrapper({children}: PropsWithChildren) {
     return (
         <SearchScopeProvider>
@@ -172,8 +172,8 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
     });
 
     it('creates on the preferred workspace when rendered inside the Search scope whose snapshot lacks it', async () => {
-        // Given a domain-locked user, and a Search snapshot (what the Reports empty view reads from) that only holds the active
-        // workspace, so a snapshot-backed read would miss the preferred workspace and silently drop the lock
+        // Given a domain-locked user, and a Search snapshot that only holds the active workspace,
+        // so a read from the snapshot would miss the preferred workspace and drop the lock
         await setSecurityGroup(true);
         await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
         const activePolicySnapshotKey = `${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}` as const;

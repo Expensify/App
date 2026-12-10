@@ -528,6 +528,45 @@ describe('useCreateReport', () => {
             expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
             expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
         });
+
+        it('creates the report directly when the existing report has an expense that has not loaded yet', async () => {
+            // Given the workspace's open report has an expense that hasn't loaded yet, only the report itself has
+            await storeEmptyReport();
+            await Onyx.merge(EMPTY_REPORT_KEY, {transactionCount: 1, total: -1000});
+            const onCreateReport = jest.fn();
+            setEligiblePolicies([makePaidPolicy()]);
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
+
+            // When they press "Create report"
+            await act(async () => {
+                await result.current.createReport();
+            });
+
+            // Then its count shows the expense, so the new report is created without the empty report warning
+            expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+        });
+
+        it('opens empty report confirmation when both expenses of the report were deleted offline', async () => {
+            // Given the workspace's open report had its two expenses deleted offline, one at a time, so the report itself was kept.
+            // Deleting doesn't update transactionCount, so it still says 2
+            await storeEmptyReport();
+            await Onyx.merge(EMPTY_REPORT_KEY, {transactionCount: 2});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}txn-1`, {transactionID: 'txn-1', reportID: EMPTY_REPORT_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}txn-2`, {transactionID: 'txn-2', reportID: EMPTY_REPORT_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            const onCreateReport = jest.fn();
+            setEligiblePolicies([makePaidPolicy()]);
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
+
+            // When they press "Create report"
+            await act(async () => {
+                await result.current.createReport();
+            });
+
+            // Then we go by the loaded expenses, not the outdated count, so the empty report warning opens
+            expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
+            expect(onCreateReport).not.toHaveBeenCalled();
+        });
     });
 
     describe('restricted action', () => {

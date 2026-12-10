@@ -11346,9 +11346,23 @@ function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | un
 }
 
 /**
- * Checks if there are any empty (no transactions) open expense reports for a specific policy and user.
- * An empty report is defined as having zero transactions.
+ * Whether a report has no expenses.
+ * If some of its expenses are loaded, we go by them, so an expense deleted while offline doesn't count.
+ * If none are loaded yet, we can't see them, so the report is empty only when its count and totals are all zero.
+ */
+function hasNoExpenses(report: Report, hasLoadedExpenses: boolean, hasExpenseNotBeingDeleted: boolean): boolean {
+    if (hasLoadedExpenses) {
+        return !hasExpenseNotBeingDeleted;
+    }
+    return !report.transactionCount && !report.total && !report.nonReimbursableTotal;
+}
+
+/**
+ * Checks if there are any empty open expense reports for a specific policy and user.
+ * See `hasNoExpenses` for what counts as empty.
  * This excludes reports that are being deleted or have errors.
+ *
+ * @param reportIDsWithActiveTransactions - for each report with loaded expenses, whether at least one of them isn't being deleted. A report missing from it has no loaded expenses.
  */
 function hasEmptyReportsForPolicy(
     reports: OnyxCollection<Report> | undefined,
@@ -11377,13 +11391,13 @@ function hasEmptyReportsForPolicy(
             return false;
         }
 
-        return !reportIDsWithActiveTransactions[report.reportID];
+        return hasNoExpenses(report, report.reportID in reportIDsWithActiveTransactions, !!reportIDsWithActiveTransactions[report.reportID]);
     });
 }
 
 /**
- * Returns a lookup object containing the policy IDs that have empty (no transactions) open expense reports for a specific user.
- * An empty report is defined as having zero transactions.
+ * Returns a lookup object containing the policy IDs that have empty open expense reports for a specific user.
+ * See `hasNoExpenses` for what counts as empty.
  * This excludes reports that are being deleted or have errors.
  */
 function getPolicyIDsWithEmptyReportsForAccount(
@@ -11414,9 +11428,9 @@ function getPolicyIDsWithEmptyReportsForAccount(
             continue;
         }
 
-        // Ignore transactions that are already pending deletion so we treat the report as empty once the removal is queued.
-        const transactions = (reportsTransactionsParam[report.reportID] ?? []).filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-        if (transactions.length === 0) {
+        const transactions = reportsTransactionsParam[report.reportID] ?? [];
+        const hasActiveTransaction = transactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        if (hasNoExpenses(report, transactions.length > 0, hasActiveTransaction)) {
             policyLookup[report.policyID] = true;
         }
     }

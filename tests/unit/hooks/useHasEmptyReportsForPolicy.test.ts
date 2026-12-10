@@ -4,10 +4,13 @@ import useShouldShowEmptyReportConfirmation, {reportIDsWithActiveTransactionsSel
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
+import type {Report, Transaction} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import createRandomTransaction from '../../utils/collections/transaction';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -136,5 +139,20 @@ describe('reportIDsWithActiveTransactionsSelector', () => {
 
         // Then no report is treated as having an expense
         expect(reportIDs).toEqual({});
+    });
+
+    it('maps a report to false when all its loaded expenses are being deleted', () => {
+        // Given one report whose only expense is being deleted, and another with one kept and one deleted expense, the kept one first
+        const transactions: OnyxCollection<Transaction> = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: {...createRandomTransaction(1), reportID: 'deleting', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}2`]: {...createRandomTransaction(2), reportID: 'mixed', pendingAction: null},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3`]: {...createRandomTransaction(3), reportID: 'mixed', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+        };
+
+        // When the selector reads them
+        const reportIDs = reportIDsWithActiveTransactionsSelector(transactions);
+
+        // Then the first report maps to false, and the second maps to true because the later deleted expense doesn't override the kept one
+        expect(reportIDs).toEqual({deleting: false, mixed: true});
     });
 });
