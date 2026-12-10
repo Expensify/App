@@ -1,7 +1,15 @@
 /**
  * Native apps sign in and out without the browser, so they never open the Expensify Classic pages.
  */
-import type {CanOpenClassicSignIn, ForgetClassicSignOut, OpenClassicSignIn, OpenClassicSignOutAfter, PreventClassicSignInDuring} from './types';
+import type {
+    CanOpenClassicSignIn,
+    ForgetClassicSignOut,
+    NoteSignedInSession,
+    OpenClassicSignIn,
+    OpenClassicSignOutAfter,
+    PreventClassicSignInDuring,
+    TakeClassicSignInDestination,
+} from './types';
 
 const openClassicSignIn: OpenClassicSignIn = () => () => {};
 
@@ -13,4 +21,8 @@ const preventClassicSignInDuring: PreventClassicSignInDuring = () => {};
 
 const forgetClassicSignOut: ForgetClassicSignOut = () => {};
 
-export {canOpenClassicSignIn, forgetClassicSignOut, openClassicSignIn, openClassicSignOutAfter, preventClassicSignInDuring};
+const noteSignedInSession: NoteSignedInSession = () => {};
+
+const takeClassicSignInDestination: TakeClassicSignInDestination = () => undefined;
+
+export {canOpenClassicSignIn, forgetClassicSignOut, noteSignedInSession, openClassicSignIn, openClassicSignOutAfter, preventClassicSignInDuring, takeClassicSignInDestination};

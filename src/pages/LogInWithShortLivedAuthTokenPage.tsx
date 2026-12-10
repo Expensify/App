@@ -2,6 +2,7 @@ import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 
 import useOnyx from '@hooks/useOnyx';
 
+import {takeClassicSignInDestination} from '@libs/ClassicSignIn';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -21,10 +22,15 @@ import React, {useEffect} from 'react';
 
 import SessionExpiredPage from './ErrorPage/SessionExpiredPage';
 
+/** Whether Expensify Classic asked for no page in particular. It sends `/` then, which isn't one of this app's routes. */
+function isDefaultExitTo(exitTo: string | undefined): boolean {
+    return exitTo === '/';
+}
+
 type LogInWithShortLivedAuthTokenPageProps = PlatformStackScreenProps<PublicScreensParamList, typeof SCREENS.TRANSITION_BETWEEN_APPS>;
 
 function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenPageProps) {
-    const {shortLivedAuthToken = '', shortLivedToken = '', authTokenType, exitTo, error, isSAML = false} = route?.params ?? {};
+    const {shortLivedAuthToken = '', shortLivedToken = '', authTokenType, exitTo, error, isSAML = false, email} = route?.params ?? {};
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
@@ -50,14 +56,21 @@ function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenP
         // A forced SAML re-auth leaves account.isLoading true until this sign-in, so it must not block a SAML token.
         if (token && (isSAML || !account?.isLoading)) {
             Log.info('LogInWithShortLivedAuthTokenPage - Successfully received shortLivedAuthToken. Signing in...');
+
+            // The page this tab opened before leaving for the Expensify Classic sign-in page, which only matters when Classic asked for no page in particular
+            const signInDestination = !isSAML && isDefaultExitTo(exitTo) ? takeClassicSignInDestination() : undefined;
+            const pathAfterSignIn = isSAML ? lastVisitedPath : signInDestination;
+
+            // The destination opens only for the account Classic signed in, which the link names
+            const loginForPathAfterSignIn = signInDestination ? email : credentials?.login;
+
             // This screen only mounts via PublicScreens, where SESSION is always cleared, so authToken is normally undefined. Read it live instead of hardcoding undefined, so this keeps working correctly
-            signInWithShortLivedAuthToken(token, authToken, isSAML, isSAML ? lastVisitedPath : undefined, credentials?.login).catch((signInError) => {
+            signInWithShortLivedAuthToken(token, authToken, isSAML, pathAfterSignIn, loginForPathAfterSignIn).catch((signInError) => {
                 Log.warn('Unable to sign in with shortLivedAuthToken', {error: signInError});
             });
-            // For SAML sign-ins, navigate to HOME explicitly since the SAML flow
-            // doesn't use exitTo deep link routing. For non-SAML flows, let the
-            // navigation system handle exitTo routing naturally via setUpPoliciesAndNavigate.
-            if (isSAML) {
+            // For SAML sign-ins and remembered destinations, navigate to HOME explicitly since the sign-in opens the path itself.
+            // For other non-SAML flows, let the navigation system handle exitTo routing naturally via setUpPoliciesAndNavigate.
+            if (isSAML || signInDestination) {
                 Navigation.isNavigationReady().then(() => {
                     // We must replace to remove /transition route from history
                     Navigation.navigate(ROUTES.HOME, {forceReplace: true});

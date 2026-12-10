@@ -26,7 +26,7 @@ import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs
 import type {Server} from '@libs/ApiUtils';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
-import {forgetClassicSignOut, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
+import {forgetClassicSignOut, noteSignedInSession, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
 import {hasAuthToken} from '@libs/CurrentUserStore';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
@@ -111,8 +111,8 @@ let hasSwitchedAccountInHybridMode = false;
 let hasLoadedSession = false;
 let wasSignedIn = false;
 
-// Use connectWithoutView since this only reacts to session changes outside React: it stamps a missing creationDate, resolves waitForUserSignIn, hands the new auth token to OldDot in HybridApp
-// and forgets an unfinished Expensify Classic sign out once the user signs in again
+// Use connectWithoutView since this only reacts to session changes outside React: it stamps a missing creationDate, resolves waitForUserSignIn, hands the new auth token to OldDot in HybridApp,
+// forgets an unfinished Expensify Classic sign out once the user signs in again and tells ClassicSignIn that the page has had a session
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (value) => {
@@ -129,8 +129,12 @@ Onyx.connectWithoutView({
             HybridAppModule.sendAuthToken({authToken});
         }
 
-        // The session the page loaded with says nothing about a new sign-in, so only a later change from signed out to signed in counts
         const isSignedIn = !!authToken && !isAnonymousUser(value);
+        if (isSignedIn) {
+            noteSignedInSession();
+        }
+
+        // The session the page loaded with says nothing about a new sign-in, so only a later change from signed out to signed in counts
         if (hasLoadedSession && isSignedIn && !wasSignedIn) {
             forgetClassicSignOut();
         }
@@ -1141,7 +1145,7 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
             navigationRef.resetRoot({...getAdaptedStateFromPath(exitTo as Route), stale: true});
         } catch (error) {
             // A path saved by an older build may no longer exist, and the sign-in already landed on Home.
-            Log.warn('Unable to return to the last visited path after SAML sign in', {error});
+            Log.warn('Unable to open the requested path after a short-lived token sign in', {error});
         }
     });
 

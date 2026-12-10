@@ -5,10 +5,20 @@
 import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
+import {hasSecureLinkKey} from '@libs/Url';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 
-import type {CanOpenClassicSignIn, ForgetClassicSignOut, OpenClassicSignIn, OpenClassicSignOutAfter, PreventClassicSignInDuring} from './types';
+import type {
+    CanOpenClassicSignIn,
+    ForgetClassicSignOut,
+    NoteSignedInSession,
+    OpenClassicSignIn,
+    OpenClassicSignOutAfter,
+    PreventClassicSignInDuring,
+    TakeClassicSignInDestination,
+} from './types';
 
 // Long enough for the Classic sign-out page to load and end the Classic session, so other tabs don't open the sign-in page before that
 const SIGN_OUT_PAGE_LOAD_MS = 30 * 1000;
@@ -26,6 +36,100 @@ let isLeavingPage = false;
 let isSignInRequested = false;
 
 let isSigningOut = false;
+
+// The sign-in page sends the user back within minutes, so an older destination belongs to a sign-in that was abandoned
+const SIGN_IN_DESTINATION_MAX_AGE_MS = 15 * 60 * 1000;
+
+// Home, the sign-in pages and the links that work without a session aren't pages to come back to after signing in
+const FIRST_SEGMENTS_WITHOUT_DESTINATION = new Set(
+    [
+        ROUTES.ROOT,
+        ROUTES.HOME,
+        ROUTES.TRANSITION_BETWEEN_APPS,
+        CONST.OLDDOT_URLS.SIGN_IN,
+        ROUTES.SIGN_IN_MODAL,
+        ROUTES.VALIDATE_LOGIN,
+        ROUTES.UNLINK_LOGIN,
+        ROUTES.CONNECTION_COMPLETE,
+        ROUTES.BANK_CONNECTION_COMPLETE,
+        ROUTES.SAML_SIGN_IN,
+    ].map((route) => route.split('/').at(0)?.toLowerCase()),
+);
+
+// React Navigation rewrites the URL of a signed-out page soon after it mounts, so the page the user opened is only known while the module loads
+const loadedPath = `${window.location.pathname}${window.location.search}`;
+
+// A page that has had a session was signed out by an expiry or another tab, which isn't a link the user opened to sign in
+let hasHadSignedInSession = false;
+
+type StoredSignInDestination = {
+    path: string;
+    storedAt: number;
+};
+
+function isSignInDestination(path: string): boolean {
+    if (!path.startsWith('/') || hasSecureLinkKey(path)) {
+        return false;
+    }
+    const firstSegment = path.slice(1).split(/[/?#]/).at(0)?.toLowerCase();
+    return !FIRST_SEGMENTS_WITHOUT_DESTINATION.has(firstSegment);
+}
+
+function isStoredSignInDestination(value: unknown): value is StoredSignInDestination {
+    return typeof value === 'object' && value !== null && 'path' in value && typeof value.path === 'string' && 'storedAt' in value && typeof value.storedAt === 'number';
+}
+
+function getValidSignInDestination(storedDestination: string): string | undefined {
+    const parsedDestination: unknown = JSON.parse(storedDestination);
+    if (!isStoredSignInDestination(parsedDestination)) {
+        return undefined;
+    }
+    const {path, storedAt} = parsedDestination;
+    const elapsed = Date.now() - storedAt;
+
+    // A time in the future means the clock changed, so the entry says nothing about this sign-in
+    if (elapsed < 0 || elapsed >= SIGN_IN_DESTINATION_MAX_AGE_MS || !isSignInDestination(path)) {
+        return undefined;
+    }
+    return path;
+}
+
+/** Reads the destination the previous page of this tab stored and removes it, so it lives for one trip to the sign-in page and back */
+function readStoredSignInDestination(): string | undefined {
+    if (!isSharedProductHost()) {
+        return undefined;
+    }
+    try {
+        const storedDestination = window.sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION);
+        window.sessionStorage.removeItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION);
+        return storedDestination ? getValidSignInDestination(storedDestination) : undefined;
+    } catch (error) {
+        Log.hmmm('[ClassicSignIn] Unable to read the page to open after signing in', {error});
+        return undefined;
+    }
+}
+
+let signInDestination = readStoredSignInDestination();
+
+function storeSignInDestination() {
+    if (hasHadSignedInSession || !isSignInDestination(loadedPath)) {
+        return;
+    }
+    const destination: StoredSignInDestination = {path: loadedPath, storedAt: Date.now()};
+    try {
+        window.sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION, JSON.stringify(destination));
+    } catch (error) {
+        Log.hmmm('[ClassicSignIn] Unable to remember the page to open after signing in', {error});
+    }
+}
+
+function forgetSignInDestination() {
+    try {
+        window.sessionStorage.removeItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION);
+    } catch (error) {
+        Log.hmmm('[ClassicSignIn] Unable to forget the page to open after signing in', {error});
+    }
+}
 
 /** Keeps the state of a sign out for the browser's other tabs and for this tab after a reload. Storage access throws in hardened browser configurations. */
 function storeSignOut(value: string) {
@@ -94,6 +198,7 @@ function replacePage(path: string) {
 
 function openSignInPage() {
     recordSignInPageOpening();
+    storeSignInDestination();
     replacePage(CONST.OLDDOT_URLS.SIGN_IN);
 }
 
@@ -103,6 +208,9 @@ function openSignOutPage() {
     if (isSigningOut || getStoredSignOut() === SIGN_OUT_PENDING) {
         storeSignOut(String(Date.now()));
     }
+
+    // The user signs out on the way, so a link they opened before belongs to the previous sign-in
+    forgetSignInDestination();
     replacePage(CONST.OLDDOT_URLS.SIGN_OUT);
 }
 
@@ -203,4 +311,14 @@ const forgetClassicSignOut: ForgetClassicSignOut = () => {
     }
 };
 
-export {canOpenClassicSignIn, forgetClassicSignOut, openClassicSignIn, openClassicSignOutAfter, preventClassicSignInDuring};
+const noteSignedInSession: NoteSignedInSession = () => {
+    hasHadSignedInSession = true;
+};
+
+const takeClassicSignInDestination: TakeClassicSignInDestination = () => {
+    const destination = signInDestination;
+    signInDestination = undefined;
+    return destination;
+};
+
+export {canOpenClassicSignIn, forgetClassicSignOut, noteSignedInSession, openClassicSignIn, openClassicSignOutAfter, preventClassicSignInDuring, takeClassicSignInDestination};
