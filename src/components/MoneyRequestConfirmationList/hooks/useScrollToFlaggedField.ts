@@ -18,6 +18,7 @@ type ViewToReveal = {
 };
 
 function useScrollToFlaggedField(listRef: RefObject<SelectionListWithSectionsHandle | null>, transactionIDOnScreen: string | undefined) {
+    const destinationViewRef = useRef<ComponentRef<typeof View>>(null);
     const amountViewRef = useRef<ComponentRef<typeof View>>(null);
     const merchantViewRef = useRef<ComponentRef<typeof View>>(null);
     const descriptionViewRef = useRef<ComponentRef<typeof View>>(null);
@@ -25,6 +26,7 @@ function useScrollToFlaggedField(listRef: RefObject<SelectionListWithSectionsHan
     const taxAmountViewRef = useRef<ComponentRef<typeof View>>(null);
     const attendeesViewRef = useRef<ComponentRef<typeof View>>(null);
     const fieldViewRefs: ConfirmationFieldViewRefs = {
+        destination: destinationViewRef,
         amount: amountViewRef,
         merchant: merchantViewRef,
         description: descriptionViewRef,

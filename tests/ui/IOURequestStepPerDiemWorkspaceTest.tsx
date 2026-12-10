@@ -182,6 +182,29 @@ async function setOffline(isOffline: boolean) {
 
 type WorkspaceScreenProps = PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.CREATE>;
 
+/** The page inside the providers it reads from, so a test can render it again with an updated draft */
+function buildPage(transaction: Transaction, isTabFocused = () => true) {
+    return (
+        <NavigationContext.Provider value={createMock<NavigationProp<ParamListBase>>({isFocused: isTabFocused, addListener: () => () => {}})}>
+            <OnyxListItemProvider>
+                <CurrentUserPersonalDetailsProvider>
+                    <LocaleContextProvider>
+                        <IOURequestStepPerDiemWorkspace
+                            route={createMock<WorkspaceScreenProps['route']>({
+                                key: 'IOURequestStepPerDiemWorkspace',
+                                name: SCREENS.MONEY_REQUEST.CREATE,
+                                params: {iouType: CONST.IOU.TYPE.CREATE, transactionID: TRANSACTION_ID, reportID: '1'},
+                            })}
+                            navigation={createMock<WorkspaceScreenProps['navigation']>({isFocused: () => true, addListener: () => () => {}})}
+                            transaction={transaction}
+                        />
+                    </LocaleContextProvider>
+                </CurrentUserPersonalDetailsProvider>
+            </OnyxListItemProvider>
+        </NavigationContext.Provider>
+    );
+}
+
 /** Renders the page and returns the handler it gives the workspace list, which runs when a workspace is confirmed */
 async function renderPage(transaction: Transaction, shouldUseActualPicker = false, isTabFocused = () => true) {
     let onSelectWorkspace: ((policy: Policy) => void | Promise<void>) | undefined;
@@ -202,25 +225,7 @@ async function renderPage(transaction: Transaction, shouldUseActualPicker = fals
         };
     });
 
-    render(
-        <NavigationContext.Provider value={createMock<NavigationProp<ParamListBase>>({isFocused: isTabFocused, addListener: () => () => {}})}>
-            <OnyxListItemProvider>
-                <CurrentUserPersonalDetailsProvider>
-                    <LocaleContextProvider>
-                        <IOURequestStepPerDiemWorkspace
-                            route={createMock<WorkspaceScreenProps['route']>({
-                                key: 'IOURequestStepPerDiemWorkspace',
-                                name: SCREENS.MONEY_REQUEST.CREATE,
-                                params: {iouType: CONST.IOU.TYPE.CREATE, transactionID: TRANSACTION_ID, reportID: '1'},
-                            })}
-                            navigation={createMock<WorkspaceScreenProps['navigation']>({isFocused: () => true, addListener: () => () => {}})}
-                            transaction={transaction}
-                        />
-                    </LocaleContextProvider>
-                </CurrentUserPersonalDetailsProvider>
-            </OnyxListItemProvider>
-        </NavigationContext.Provider>,
-    );
+    render(buildPage(transaction, isTabFocused));
     await waitForBatchedUpdatesWithAct();
     return (policy: Policy) => act(async () => onSelectWorkspace?.(policy));
 }
@@ -264,6 +269,31 @@ describe('IOURequestStepPerDiemWorkspace', () => {
 
         // Then the footer allows the workspace selection to be confirmed
         expect(jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(false);
+    });
+
+    it('selects the workspace picked in the form over a row marked before it', async () => {
+        // Given two per diem workspaces and a draft on workspace B, whose row the user marked before moving on to the form
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_A_ID}`, createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_B_ID}`, createPerDiemPolicy(POLICY_B_ID, UNIT_B_ID));
+        });
+        const draftOnWorkspaceB: Transaction = {...createEmptyDraft(), participants: [{policyID: POLICY_B_ID, isPolicyExpenseChat: true, selected: true, reportID: '2'}]};
+        await renderPage(draftOnWorkspaceB, true);
+        const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
+        const rowB = picker?.data.find((row) => row.keyForList === POLICY_B_ID);
+        if (!rowB) {
+            throw new Error('Expected a row for workspace B');
+        }
+        await act(async () => picker?.onSelectRow?.(rowB));
+
+        // When the form's "To" row moves the draft to workspace A while the picker stays mounted under it
+        const draftOnWorkspaceA: Transaction = {...createEmptyDraft(), participants: [{policyID: POLICY_A_ID, isPolicyExpenseChat: true, selected: true, reportID: '1'}]};
+        screen.rerender(buildPage(draftOnWorkspaceA));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the picker shows workspace A as selected, because the mark was made for a draft that has since moved on
+        const selectedRows = jest.mocked(SelectionList).mock.lastCall?.[0].data.filter((row) => row.isSelected);
+        expect(selectedRows?.map((row) => row.keyForList)).toEqual([POLICY_A_ID]);
     });
 
     it('clears the destination and subrates when the user goes back and picks another workspace', async () => {

@@ -10,10 +10,12 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getDestinationForDisplay, getSubratesFields, getSubratesForDisplay, getTimeDifferenceIntervals, getTimeForDisplay} from '@libs/PerDiemRequestUtils';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {CustomUnit} from '@src/types/onyx/Policy';
 
+import type {ComponentRef, RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
@@ -29,15 +31,30 @@ type PerDiemFieldsProps = {
     transactionID: string | undefined;
     shouldDisplayFieldError: boolean;
     formError: string;
+
+    /** The destination entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors` */
+    destinationError?: TranslationPaths;
+
+    /** Attached to the destination row, so a blocked confirm can scroll to it */
+    destinationViewRef?: RefObject<ComponentRef<typeof View> | null>;
 };
 
-function PerDiemFields({perDiemCustomUnit, transaction, isReadOnly, didConfirm, transactionID, shouldDisplayFieldError, formError}: PerDiemFieldsProps) {
+function PerDiemFields({
+    perDiemCustomUnit,
+    transaction,
+    isReadOnly,
+    didConfirm,
+    transactionID,
+    shouldDisplayFieldError,
+    formError,
+    destinationError,
+    destinationViewRef,
+}: PerDiemFieldsProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Stopwatch', 'CalendarSolid']);
 
     const hasDestination = !!transaction?.comment?.customUnit?.customUnitRateID;
-    const shouldDisplayDestinationError = formError === 'common.error.fieldRequired' && !hasDestination;
     const subRates = getSubratesFields(perDiemCustomUnit, transaction);
     const shouldDisplaySubrateError = (shouldDisplayFieldError || formError === 'iou.error.invalidSubrateLength') && (subRates.length === 0 || (subRates.length === 1 && !subRates.at(0)));
 
@@ -103,22 +120,24 @@ function PerDiemFields({perDiemCustomUnit, transaction, isReadOnly, didConfirm, 
 
     return (
         <>
-            <ExpenseFieldContainer>
-                <DropdownFieldRow
-                    name={translate('common.destination')}
-                    value={getDestinationForDisplay(perDiemCustomUnit, transaction)}
-                    errorText={shouldDisplayDestinationError ? translate('common.error.fieldRequired') : ''}
-                    onPress={() => {
-                        if (!transactionID) {
-                            return;
-                        }
-                        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION_EDIT.path));
-                    }}
-                    isDisabled={didConfirm}
-                    isInteractive={!isReadOnly}
-                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESTINATION_FIELD}
-                />
-            </ExpenseFieldContainer>
+            <View ref={destinationViewRef}>
+                <ExpenseFieldContainer>
+                    <DropdownFieldRow
+                        name={translate('common.destination')}
+                        value={getDestinationForDisplay(perDiemCustomUnit, transaction)}
+                        errorText={destinationError ? translate(destinationError) : ''}
+                        onPress={() => {
+                            if (!transactionID) {
+                                return;
+                            }
+                            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION_EDIT.path));
+                        }}
+                        isDisabled={didConfirm}
+                        isInteractive={!isReadOnly}
+                        sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESTINATION_FIELD}
+                    />
+                </ExpenseFieldContainer>
+            </View>
             <ExpenseFieldContainer>
                 <DropdownFieldRow
                     name={translate('iou.time')}
