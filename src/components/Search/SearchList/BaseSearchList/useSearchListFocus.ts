@@ -4,7 +4,6 @@
  */
 import {useEditingCellState} from '@components/EditableCell';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
-import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
@@ -126,12 +125,13 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
         onSelectRow(focusedItem);
     };
 
-    // Focus can sit on a control that handles Enter itself while focusedIndex still points to a row, so Enter must not open that row.
+    // A checkbox or a column's resize handle can have focus while focusedIndex still points to a row, so Enter must not open that row.
+    // Rows are buttons themselves, so a list of every role that handles Enter would also turn this off on a focused row.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         captureOnInputs: true,
         shouldBubble: false,
         shouldPreventDefault: false,
-        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && !isRoleHandlingOwnEnter(activeElementRole),
+        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX && activeElementRole !== CONST.ROLE.SLIDER,
         // Propagation is controlled manually in selectFocusedOption based on editing state
         shouldStopPropagation: false,
     });
