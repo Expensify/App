@@ -1548,9 +1548,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('iou.retracted'));
                 } else if (isOldDotReportAction(reportAction)) {
                     setClipboardMessage(getMessageOfOldDotReportAction(translate, reportAction));
-                } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION) {
-                    const originalMessage = getOriginalMessage(reportAction) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage'];
-                    setClipboardText(getDismissedViolationMessageText(translate, originalMessage));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION)) {
+                    setClipboardText(getDismissedViolationMessageText(translate, getOriginalMessage(reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES) {
                     setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
@@ -2030,6 +2029,8 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
+            // Keyboard presses reach this action too. openOverflowMenu's type leaves them out, but the popover handles them: it finds no pointer position and anchors to the menu button.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             openOverflowMenu(event as GestureResponderEvent | MouseEvent, anchorRef ?? {current: null});
             openContextMenu();
         },

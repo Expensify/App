@@ -70,7 +70,7 @@ import {useAnimatedRef} from 'react-native-reanimated';
 
 import type {SuggestionsRef} from './ReportActionCompose';
 
-import {useComposerActions, useComposerEditState, useComposerText} from './ComposerContext';
+import {toSuggestionHotkeyEvent, useComposerActions, useComposerEditState, useComposerText} from './ComposerContext';
 import getUpdatedSyncSelection from './getUpdatedSyncSelection';
 import ReportActionComposeUtils from './ReportActionComposeUtils';
 import shouldYieldFocusToSidePanelComposer from './shouldYieldFocusToSidePanelComposer';
@@ -577,30 +577,30 @@ function ComposerWithSuggestions({
     };
 
     const handleKeyPress = (event: TextInputKeyPressEvent) => {
-        const webEvent = event as unknown as KeyboardEvent;
-        if (!webEvent || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
+        const hotkeyEvent = toSuggestionHotkeyEvent(event);
+        if (!event || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
             return;
         }
 
-        if (suggestionsRef.current?.triggerHotkeyActions(webEvent)) {
+        if (hotkeyEvent && suggestionsRef.current?.triggerHotkeyActions(hotkeyEvent)) {
             return;
         }
 
         // Submit the form when Enter is pressed
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey && !webEvent.shiftKey) {
-            webEvent.preventDefault();
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey && !hotkeyEvent.shiftKey) {
+            hotkeyEvent.preventDefault();
             onEnterKeyPress();
         }
 
         // Trigger the edit box for last sent message if ArrowUp is pressed and the comment is empty and Chronos is not in the participants
         const isEmptyComment = !text || !!text.match(CONST.REGEX.EMPTY_COMMENT);
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey && selection.start <= 0 && isEmptyComment && !includeChronos) {
-            webEvent.preventDefault();
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey && selection.start <= 0 && isEmptyComment && !includeChronos) {
+            hotkeyEvent.preventDefault();
             editLastReportAction();
         }
         // Flag emojis like "Wales" have several code points. Default backspace key action does not remove such flag emojis completely.
         // so we need to handle backspace key action differently with grapheme segmentation.
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey) {
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey) {
             if (selection.start === 0) {
                 return;
             }
