@@ -12,6 +12,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getTrackingCategories, updateXeroImportTrackingCategories} from '@libs/actions/connections/Xero';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
+import {translatePlainTextOrKey} from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
 import StringUtils from '@libs/StringUtils';
@@ -23,7 +24,6 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 import {clearXeroErrorField} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
-import IntlStore from '@src/languages/IntlStore';
 import ROUTES from '@src/ROUTES';
 import type {XeroTrackingCategory} from '@src/types/onyx/Policy';
 
@@ -53,7 +53,7 @@ function XeroTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
                 id: category.id,
                 description: translate('workspace.xero.mapTrackingCategoryTo', decodedCategoryName),
                 onPress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES_MAP.getRoute(policyID, category.id, category.name)),
-                title: IntlStore.hasTranslation(optionPath) ? translate(optionPath) : optionPath,
+                title: translatePlainTextOrKey(optionPath, translate),
             };
         },
     );

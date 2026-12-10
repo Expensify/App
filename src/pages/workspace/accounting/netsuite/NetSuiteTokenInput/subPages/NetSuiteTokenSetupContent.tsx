@@ -6,6 +6,7 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {translatePlainTextOrKey} from '@libs/Localize';
 import {hasOwnKey} from '@libs/ObjectUtils';
 import Parser from '@libs/Parser';
 
@@ -13,7 +14,6 @@ import NetSuiteTokenAuthenticationLink from '@pages/workspace/accounting/netsuit
 import type {CustomSubPageTokenInputProps} from '@pages/workspace/accounting/netsuite/types';
 
 import CONST from '@src/CONST';
-import IntlStore from '@src/languages/IntlStore';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -28,8 +28,8 @@ function NetSuiteTokenSetupContent({onNext, currentPageName, policyID, shouldSho
     // The page name comes from the URL, so its step may have no text; show the path then, as translate() does in production
     const titlePath = `workspace.netsuite.tokenInput.formSteps.${currentStepKey}.title`;
     const descriptionPath = `workspace.netsuite.tokenInput.formSteps.${currentStepKey}.description`;
-    const title = IntlStore.hasTranslation(titlePath) ? translate(titlePath) : titlePath;
-    const description = IntlStore.hasTranslation(descriptionPath) ? translate(descriptionPath) : descriptionPath;
+    const title = translatePlainTextOrKey(titlePath, translate);
+    const description = translatePlainTextOrKey(descriptionPath, translate);
 
     return (
         <View style={styles.flex1}>

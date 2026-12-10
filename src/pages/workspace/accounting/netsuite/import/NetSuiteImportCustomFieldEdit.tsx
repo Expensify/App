@@ -10,18 +10,17 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteCustomLists, updateNetSuiteCustomSegments} from '@libs/actions/connections/NetSuiteCommands';
 import {addErrorMessage} from '@libs/ErrorUtils';
+import {translatePlainTextOrKey} from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
-import {isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
+import {getUpdatedNetSuiteCustomFieldRecords, isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
 import {settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 import type {NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
@@ -68,40 +67,31 @@ function NetSuiteImportCustomFieldEdit({
 
     // The field name comes from the route, so it may have no label; show the path then, as translate() does in production
     const fieldLabelPath = `workspace.netsuite.import.importCustomFields.${importCustomField}.fields.${fieldName}`;
-    const fieldLabel = IntlStore.hasTranslation(fieldLabelPath) ? translate(fieldLabelPath) : fieldLabelPath;
+    const fieldLabel = translatePlainTextOrKey(fieldLabelPath, translate);
 
     const updateRecord = (formValues: Partial<FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_CUSTOM_FIELD_FORM>>) => {
         const formFieldValues: CustomFieldValues = formValues;
         const newValue = formFieldValues[fieldName];
 
         if (customField) {
-            const getUpdatedRecords = <TRecord extends CustomField>(records: TRecord[]): TRecord[] =>
-                records.map((record, index) => {
-                    if (index !== Number(valueIndex) || newValue === undefined) {
-                        return record;
-                    }
-                    if (fieldName !== INPUT_IDS.MAPPING) {
-                        // Every property other than the mapping is a plain string
-                        return {
-                            ...record,
-                            [fieldName]: newValue,
-                        };
-                    }
-                    if (newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG || newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD) {
-                        return {
-                            ...record,
-                            mapping: newValue,
-                        };
-                    }
-                    return record;
-                });
-
             if (importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_SEGMENTS) {
                 const customSegments = config?.syncOptions?.customSegments ?? [];
-                updateNetSuiteCustomSegments(policyID, getUpdatedRecords(customSegments), customSegments, `${importCustomField}_${valueIndex}`, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                updateNetSuiteCustomSegments(
+                    policyID,
+                    getUpdatedNetSuiteCustomFieldRecords(customSegments, valueIndex, fieldName, newValue),
+                    customSegments,
+                    `${importCustomField}_${valueIndex}`,
+                    CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                );
             } else {
                 const customLists = config?.syncOptions?.customLists ?? [];
-                updateNetSuiteCustomLists(policyID, getUpdatedRecords(customLists), customLists, `${importCustomField}_${valueIndex}`, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                updateNetSuiteCustomLists(
+                    policyID,
+                    getUpdatedNetSuiteCustomFieldRecords(customLists, valueIndex, fieldName, newValue),
+                    customLists,
+                    `${importCustomField}_${valueIndex}`,
+                    CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                );
             }
         }
 

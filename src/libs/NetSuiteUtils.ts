@@ -213,6 +213,37 @@ function isNetSuiteCustomFieldPropertyEditable(customField: NetSuiteCustomList |
     return fieldsAllowedToEdit.includes(fieldKey);
 }
 
+/**
+ * Returns the custom field records with one field of the record at valueIndex set to newValue.
+ * The mapping changes only to a value the mapping picker offers. A missing value, or any other mapping, keeps the record as it was.
+ */
+function getUpdatedNetSuiteCustomFieldRecords<TRecord extends NetSuiteCustomList | NetSuiteCustomSegment>(
+    records: TRecord[],
+    valueIndex: number,
+    fieldName: string,
+    newValue: string | undefined,
+): TRecord[] {
+    return records.map((record, index) => {
+        if (index !== Number(valueIndex) || newValue === undefined) {
+            return record;
+        }
+        if (fieldName !== INPUT_IDS.MAPPING) {
+            // Every property other than the mapping is a plain string
+            return {
+                ...record,
+                [fieldName]: newValue,
+            };
+        }
+        if (newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG || newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD) {
+            return {
+                ...record,
+                mapping: newValue,
+            };
+        }
+        return record;
+    });
+}
+
 export {
     getNetSuiteVendorOptions,
     getNetSuitePayableAccountOptions,
@@ -235,4 +266,5 @@ export {
     isNetSuiteCustomSegmentRecord,
     getNameFromNetSuiteCustomField,
     isNetSuiteCustomFieldPropertyEditable,
+    getUpdatedNetSuiteCustomFieldRecords,
 };
