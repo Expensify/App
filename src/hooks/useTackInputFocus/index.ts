@@ -1,7 +1,7 @@
 import useDebouncedState from '@hooks/useDebouncedState';
 import useSidePanelState from '@hooks/useSidePanelState';
 
-import {isNonRangeInputOrTextarea} from '@libs/FormElementUtils';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import isHTMLElement from '@libs/isHTMLElement';
 
 import {useEffect} from 'react';
@@ -19,7 +19,7 @@ export default function useTackInputFocus(enable = false): boolean {
         if (!isHTMLElement(targetElement)) {
             return;
         }
-        if (isNonRangeInputOrTextarea(targetElement)) {
+        if (isTextFieldElement(targetElement)) {
             setIsInputFocus(true);
         }
     };
@@ -29,7 +29,7 @@ export default function useTackInputFocus(enable = false): boolean {
         if (!isHTMLElement(targetElement)) {
             return;
         }
-        if (isNonRangeInputOrTextarea(targetElement)) {
+        if (isTextFieldElement(targetElement)) {
             setIsInputFocus(false);
         }
     };

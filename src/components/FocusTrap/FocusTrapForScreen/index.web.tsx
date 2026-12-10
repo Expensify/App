@@ -5,7 +5,7 @@ import WIDE_LAYOUT_INACTIVE_SCREENS from '@components/FocusTrap/WIDE_LAYOUT_INAC
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
-import {isNonRangeInputOrTextarea} from '@libs/FormElementUtils';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import mergeRefs from '@libs/mergeRefs';
 import {isSidebarScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import sharedTrapStack from '@libs/sharedTrapStack';
@@ -68,7 +68,7 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
             focusTrapOptions={{
                 onActivate: () => {
                     const activeElement = document?.activeElement as HTMLElement;
-                    if (isNonRangeInputOrTextarea(activeElement)) {
+                    if (isTextFieldElement(activeElement)) {
                         return;
                     }
                     activeElement?.blur();

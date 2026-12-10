@@ -4,7 +4,7 @@ import {FullScreenActionsContext, FullScreenStateContext} from '@components/Vide
 import useDebouncedState from '@hooks/useDebouncedState';
 
 import {isMobile as isMobileBrowser, isMobileWebKit} from '@libs/Browser';
-import {isNonRangeInputOrTextarea} from '@libs/FormElementUtils';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 
 import variables from '@styles/variables';
 
@@ -62,7 +62,7 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
 
     const handleFocusIn = useRef((event: FocusEvent) => {
         const targetElement = event.target;
-        if (isNonRangeInputOrTextarea(targetElement)) {
+        if (isTextFieldElement(targetElement)) {
             setCachedViewportHeight(cachedViewportHeightWithKeyboardRef.current);
         }
     });
@@ -81,7 +81,7 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
 
     const handleFocusOut = useRef((event: FocusEvent) => {
         const targetElement = event.target;
-        if (isNonRangeInputOrTextarea(targetElement)) {
+        if (isTextFieldElement(targetElement)) {
             setCachedViewportHeight(initialViewportHeight);
         }
     });

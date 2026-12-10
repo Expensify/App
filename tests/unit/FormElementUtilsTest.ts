@@ -1,4 +1,4 @@
-import {isNonRangeInputOrEditable, isNonRangeInputOrTextarea} from '@libs/FormElementUtils';
+import {isTextEntryElement, isTextFieldElement} from '@libs/FormElementUtils';
 
 function createInput(type: string) {
     const input = document.createElement('input');
@@ -14,15 +14,15 @@ describe('FormElementUtils', () => {
 
         // When each of them is checked
         // Then every element but the range input counts, and contenteditable doesn't
-        expect(isNonRangeInputOrTextarea(createInput('text'))).toBe(true);
-        expect(isNonRangeInputOrTextarea(document.createElement('textarea'))).toBe(true);
-        expect(isNonRangeInputOrTextarea(createInput('checkbox'))).toBe(true);
-        expect(isNonRangeInputOrTextarea(createInput('range'))).toBe(false);
-        expect(isNonRangeInputOrTextarea(editable)).toBe(false);
-        expect(isNonRangeInputOrTextarea(null)).toBe(false);
+        expect(isTextFieldElement(createInput('text'))).toBe(true);
+        expect(isTextFieldElement(document.createElement('textarea'))).toBe(true);
+        expect(isTextFieldElement(createInput('checkbox'))).toBe(true);
+        expect(isTextFieldElement(createInput('range'))).toBe(false);
+        expect(isTextFieldElement(editable)).toBe(false);
+        expect(isTextFieldElement(null)).toBe(false);
 
         // And the editable check also counts contenteditable
-        expect(isNonRangeInputOrEditable(editable)).toBe(true);
-        expect(isNonRangeInputOrEditable(createInput('checkbox'))).toBe(true);
+        expect(isTextEntryElement(editable)).toBe(true);
+        expect(isTextEntryElement(createInput('checkbox'))).toBe(true);
     });
 });
