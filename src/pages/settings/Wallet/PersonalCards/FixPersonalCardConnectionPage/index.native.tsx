@@ -2,6 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import PlaidLink from '@components/PlaidLink';
+import type {PlaidLinkError} from '@components/PlaidLink/types';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
@@ -110,8 +111,7 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
         }
     };
 
-    // Only the message is read, so the error is typed by that instead of the DOM's ErrorEvent, which has no type on iOS and Android.
-    const handlePlaidLinkError = (error: {message: string} | null) => {
+    const handlePlaidLinkError = (error: PlaidLinkError | null) => {
         Log.hmmm('[PlaidLink] Fix personal card error: ', error?.message);
     };
 
