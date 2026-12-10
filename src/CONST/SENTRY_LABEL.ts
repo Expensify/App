@@ -1022,6 +1022,10 @@ const SENTRY_LABEL = {
         ROW_CHECKBOX: 'Table-RowCheckbox',
         ACTIVE_FILTER_CHIP: 'Table-ActiveFilterChip',
         SORT_ORDER_FIELD: 'Table-SortOrderField',
+        COLUMN_RESIZE_HANDLE: 'Table-ColumnResizeHandle',
+    },
+    RESIZE_HANDLE: {
+        PANE: 'ResizeHandle-Pane',
     },
     DROPDOWN_BUTTON: {
         CLOSE_BUTTON: 'DropdownButton-CloseButton',
