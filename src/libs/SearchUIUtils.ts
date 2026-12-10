@@ -3798,16 +3798,14 @@ function getWorkflowStageSections(data: OnyxTypes.SearchResults['data'], transla
 }
 
 /** Merges the AI agents' groups into one, weighting each agent's average time by its report count */
-function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[]): SearchHandledByGroup {
+function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[], totalReportCount: number): SearchHandledByGroup {
     let count = 0;
     let total = 0;
-    let percentOfTotal = 0;
     let durationSum = 0;
     let timedCount = 0;
     for (const agentGroup of agentGroups) {
         count += agentGroup.count;
         total += agentGroup.total;
-        percentOfTotal += agentGroup.percentOfTotal ?? 0;
         if (agentGroup.averageDuration !== null) {
             durationSum += agentGroup.averageDuration * agentGroup.count;
             timedCount += agentGroup.count;
@@ -3818,7 +3816,8 @@ function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[]): SearchH
         count,
         total,
         currency: agentGroups.at(0)?.currency ?? '',
-        percentOfTotal,
+        // Each agent's share arrives rounded, so adding them up can be off by a tenth of a point
+        percentOfTotal: totalReportCount > 0 ? (count / totalReportCount) * 100 : 0,
         averageDuration: timedCount > 0 ? durationSum / timedCount : null,
     };
 }
@@ -3827,6 +3826,7 @@ function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[]): SearchH
 function getHandledBySections(data: OnyxTypes.SearchResults['data'], translate: LocalizedTranslate): [TransactionHandledByGroupListItemType[], number, boolean] {
     const handledBySections: TransactionHandledByGroupListItemType[] = [];
     const agentGroups: SearchHandledByGroup[] = [];
+    let totalReportCount = 0;
 
     for (const key in data) {
         if (!isGroupEntry(key)) {
@@ -3836,6 +3836,7 @@ function getHandledBySections(data: OnyxTypes.SearchResults['data'], translate: 
         if (!('handledBy' in handledByGroup)) {
             continue;
         }
+        totalReportCount += handledByGroup.count;
         if (handledByGroup.handledBy === CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT) {
             agentGroups.push(handledByGroup);
             continue;
@@ -3853,7 +3854,7 @@ function getHandledBySections(data: OnyxTypes.SearchResults['data'], translate: 
         handledBySections.push({
             groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
             transactions: [],
-            ...mergeHandledByAgentGroups(agentGroups),
+            ...mergeHandledByAgentGroups(agentGroups, totalReportCount),
             formattedHandledBy: translate(`insightsPage.handledBy.source.${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`),
             keyForList: `${CONST.SEARCH.GROUP_PREFIX}${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`,
         });
