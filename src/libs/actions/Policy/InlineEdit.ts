@@ -135,7 +135,14 @@ function renameExpensifyCardInline(translate: LocalizedTranslate, workspaceAccou
     updateExpensifyCardTitle(workspaceAccountID, cardID, sanitized, currentName);
 }
 
-function renameDistanceRateInline(translate: LocalizedTranslate, policyID: string, customUnit: CustomUnit, rate: Rate, newName: string): string | undefined {
+function renameDistanceRateInline(
+    translate: LocalizedTranslate,
+    policyID: string,
+    customUnit: CustomUnit,
+    rate: Rate,
+    newName: string,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+): string | undefined {
     // The cell edits the name without the hidden date suffix, so check and save the full name that gets stored
     const nameToSave = DistanceRequestUtils.getRateNameWithDateSuffix(rate, StringUtils.sanitizeName(newName));
     const currentName = rate.name ?? '';
@@ -150,7 +157,7 @@ function renameDistanceRateInline(translate: LocalizedTranslate, policyID: strin
         return getDistanceRateNameErrorMessage(translate, nameError, nameToSave);
     }
 
-    updatePolicyDistanceRateName(policyID, customUnit, [{...rate, name: nameToSave}]);
+    updatePolicyDistanceRateName(policyID, customUnit, [{...rate, name: nameToSave}], reviewWorkspaceSettingsTaskData);
 }
 
 function updateDistanceRateValueInline(
@@ -160,6 +167,7 @@ function updateDistanceRateValueInline(
     rate: Rate,
     newRate: string,
     toLocaleDigit: (arg: string) => string,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ): string | undefined {
     const rateError = getDistanceRateValueError(newRate, toLocaleDigit);
     if (rateError) {
@@ -171,10 +179,17 @@ function updateDistanceRateValueInline(
         return;
     }
 
-    updatePolicyDistanceRateValue(policyID, customUnit, [{...rate, rate: Number(newRate) * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET}]);
+    updatePolicyDistanceRateValue(policyID, customUnit, [{...rate, rate: Number(newRate) * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET}], reviewWorkspaceSettingsTaskData);
 }
 
-function updateDistanceTaxClaimableValueInline(translate: LocalizedTranslate, policyID: string, customUnit: CustomUnit, rate: Rate, newAmount: string): string | undefined {
+function updateDistanceTaxClaimableValueInline(
+    translate: LocalizedTranslate,
+    policyID: string,
+    customUnit: CustomUnit,
+    rate: Rate,
+    newAmount: string,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+): string | undefined {
     const errors = validateTaxClaimableValue({taxClaimableValue: newAmount}, rate, translate);
     if (errors.taxClaimableValue) {
         return errors.taxClaimableValue;
@@ -185,15 +200,20 @@ function updateDistanceTaxClaimableValueInline(translate: LocalizedTranslate, po
         return;
     }
 
-    updateDistanceTaxClaimableValue(policyID, customUnit, [
-        {
-            ...rate,
-            attributes: {
-                ...rate.attributes,
-                taxClaimablePercentage: rate.rate ? (Number(newAmount) * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET) / rate.rate : undefined,
+    updateDistanceTaxClaimableValue(
+        policyID,
+        customUnit,
+        [
+            {
+                ...rate,
+                attributes: {
+                    ...rate.attributes,
+                    taxClaimablePercentage: rate.rate ? (Number(newAmount) * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET) / rate.rate : undefined,
+                },
             },
-        },
-    ]);
+        ],
+        reviewWorkspaceSettingsTaskData,
+    );
 }
 
 function updateMemberRoleInline(policy: OnyxEntry<Policy>, memberLogin: string, accountID: number, currentRole: string | undefined, newRole: ValueOf<typeof CONST.POLICY.ROLE>): void {
