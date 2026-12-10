@@ -2,21 +2,16 @@ import type {TableData, TableRow} from '@components/Table/types';
 
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
 import usePrevious from '@hooks/usePrevious';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShiftRangeSelection from '@hooks/useShiftRangeSelection';
 
 import {applyShiftRangeBatchToKeySet} from '@libs/shiftRangeSelection';
 
-import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useEffectEvent} from 'react';
 
 import type {MiddlewareHookResult} from './types';
 
 type UseSelectionProps<DataType extends TableData> = {
     data: DataType[];
-
-    /** The number of non-disabled items in the original (pre-search/filter) data */
-    originalSelectableCount: number;
 
     selectedKeys: string[];
 
@@ -28,9 +23,6 @@ type UseSelectionProps<DataType extends TableData> = {
 
     /** Callback that is fired when the selection of rows in the table changes */
     onRowSelectionChange?: (selectedRowKeys: string[]) => void;
-
-    /** Whether the selection mode should key off the real screen size instead of shouldUseNarrowLayout (for tables inside a narrow pane modal / RHP) */
-    shouldEnableSelectionInNarrowPaneModal?: boolean;
 
     /** Whether the mobile selection mode is currently on */
     isSelectionModeEnabled: boolean;
@@ -59,7 +51,10 @@ type SelectionMethods = {
     clearSelection: () => void;
 };
 
-type UseSelectionResult<DataType extends TableData> = MiddlewareHookResult<DataType, SelectionMethods, TableRow<DataType>>;
+type UseSelectionResult<DataType extends TableData> = MiddlewareHookResult<DataType, SelectionMethods, TableRow<DataType>> & {
+    /** The number of rows that can be selected after the search and filters are applied */
+    selectableCount: number;
+};
 
 type SelectionState<DataType extends TableData> = {
     /** The keys of the rows that can be selected, in table order */
@@ -135,25 +130,15 @@ function getSelectionState<DataType extends TableData>(data: DataType[], selecte
 
 export default function useSelection<DataType extends TableData>({
     data,
-    originalSelectableCount,
     selectedKeys,
     currentFilters,
     activeSearchString,
     onRowSelectionChange,
-    shouldEnableSelectionInNarrowPaneModal,
     isSelectionModeEnabled,
     setSelectionModeEnabled,
     shouldPreserveSelectionOnSearchAndFilter,
     shouldAlwaysEnableSelection,
 }: UseSelectionProps<DataType>): UseSelectionResult<DataType> {
-    // When a table opts into selection inside a narrow pane modal (RHP), the selection-mode auto-sync keys off the real
-    // screen size (isSmallScreenWidth) so it behaves correctly there (shouldUseNarrowLayout is always true in an RHP).
-    // Otherwise it keeps the original shouldUseNarrowLayout behavior, so central-pane tables are unaffected.
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
-    const selectionUsesNarrowLayout = shouldEnableSelectionInNarrowPaneModal ? isSmallScreenWidth : shouldUseNarrowLayout;
-    const isFocused = useIsFocused();
-
     const {selectableKeys, selectedKeySet, rows: tableRowData} = getSelectionState(data, selectedKeys);
 
     const rangeApi = useShiftRangeSelection<DataType>({
@@ -182,27 +167,6 @@ export default function useSelection<DataType extends TableData>({
     };
 
     useAndroidBackButtonHandler(androidBackButtonDisableSelectionMode);
-
-    // Sync the selection mode with the screen size & selection state
-    useEffect(() => {
-        // Selection mode is app wide, so a table in a background tab would turn off the mode a focused screen just enabled.
-        if (!isFocused) {
-            return;
-        }
-
-        const isMobileMissingSelectionMode = selectionUsesNarrowLayout && !isSelectionModeEnabled && selectedKeys.length;
-        const isDesktopWithoutSelectableKeys = isSelectionModeEnabled && !selectableKeys.length && !selectionUsesNarrowLayout;
-        const isSelectionModeEnabledWithoutSelectableKeys = isSelectionModeEnabled && !selectableKeys.length && !originalSelectableCount;
-
-        if (isMobileMissingSelectionMode) {
-            setSelectionModeEnabled(true);
-        } else if (isDesktopWithoutSelectableKeys || isSelectionModeEnabledWithoutSelectableKeys) {
-            setSelectionModeEnabled(false);
-        }
-        // setSelectionModeEnabled is omitted from the dependencies below because a caller is free to pass an inline
-        // callback, and re-running this effect on every render would fight the selection mode it just set.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isFocused, selectionUsesNarrowLayout, isSelectionModeEnabled, selectedKeys.length, originalSelectableCount, selectableKeys.length]);
 
     // When selection mode is turned off, clear the list of selected keys, so that re-enabling selection mode doesn't retain rows
     const wasSelectionModeEnabled = usePrevious(isSelectionModeEnabled);
@@ -287,6 +251,7 @@ export default function useSelection<DataType extends TableData>({
 
     return {
         middleware,
+        selectableCount: selectableKeys.length,
         methods: {
             handleSelectAll,
             handleMultipleRowSelection,

@@ -110,7 +110,6 @@ function ThreeDotsMenu({
     shouldSelfPosition = false,
     threeDotsMenuRef,
     sentryLabel,
-    isContainerFocused = true,
 }: ThreeDotsMenuProps) {
     const [isCoveredByModal] = useOnyx(ONYXKEYS.MODAL, {selector: isModalCoveringSelector});
 
@@ -209,11 +208,11 @@ function ThreeDotsMenu({
         updateMenuPosition,
     }));
     useEffect(() => {
-        if ((!isBehindModal || !isPopupMenuVisible) && isContainerFocused) {
+        if (!isBehindModal || !isPopupMenuVisible) {
             return;
         }
         hidePopoverMenu();
-    }, [hidePopoverMenu, isBehindModal, isPopupMenuVisible, isContainerFocused]);
+    }, [hidePopoverMenu, isBehindModal, isPopupMenuVisible]);
 
     useLayoutEffect(() => {
         if (!isPopupMenuVisible) {
@@ -296,7 +295,7 @@ function ThreeDotsMenu({
                     setRestoreFocusType(undefined);
                     onModalHide?.();
                 }}
-                isVisible={isPopupMenuVisible && !isBehindModal && isContainerFocused}
+                isVisible={isPopupMenuVisible && !isBehindModal}
                 anchorPosition={position ?? anchorPosition ?? {horizontal: 0, vertical: 0}}
                 anchorAlignment={anchorAlignment}
                 onItemSelected={(item) => {

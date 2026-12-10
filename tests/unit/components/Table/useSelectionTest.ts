@@ -8,15 +8,6 @@ type TestItem = TableData & {
     name: string;
 };
 
-jest.mock('@react-navigation/native', () => ({
-    useIsFocused: jest.fn(() => true),
-}));
-
-jest.mock('@hooks/useResponsiveLayout', () => ({
-    __esModule: true,
-    default: jest.fn(() => ({shouldUseNarrowLayout: false, isSmallScreenWidth: false})),
-}));
-
 function createItems(): TestItem[] {
     return [
         {keyForList: '1', name: 'One'},
@@ -39,7 +30,6 @@ function renderSelection(initialProps: RenderSelectionProps, onRowSelectionChang
         ({data, selectedKeys}: RenderSelectionProps) => {
             const props: UseSelectionProps<TestItem> = {
                 data,
-                originalSelectableCount: data.length,
                 selectedKeys,
                 currentFilters: {},
                 activeSearchString: '',

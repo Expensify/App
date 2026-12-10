@@ -1,5 +1,6 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
+import ThreeDotsMenuBlurListener from '@components/ThreeDotsMenu/ThreeDotsMenuBlurListener';
 import type {ThreeDotsMenuHandle} from '@components/ThreeDotsMenu/types';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -29,7 +30,6 @@ import {createOwnedPaidPoliciesCountsSelector} from '@src/selectors/Policy';
 import type {RefObject} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import {useIsFocused} from '@react-navigation/core';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 
@@ -65,7 +65,6 @@ type WorkspaceRowThreeDotsMenuProps = {
 function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace, pendingDeletePolicyID, threeDotsMenuRef}: WorkspaceRowThreeDotsMenuProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const styles = useThemeStyles();
-    const isFocused = useIsFocused();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowCircleClockwise', 'Box', 'Building', 'Exit', 'Plus', 'Copy', 'Star', 'Trashcan', 'Transfer']);
@@ -86,6 +85,9 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
     const wouldBlockDeletion = (amountOwed ?? 0) > 0 && ownedPaidPoliciesCounts?.active === 1;
 
     const [activeAction, setActiveAction] = useState<ActiveAction>();
+
+    // Set while the menu is open, so only an open menu listens for the screen losing focus
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
 
     useEffect(() => {
         if (isLoadingBill) {
@@ -214,13 +216,15 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                 shouldOverlay
                 shouldSelfPosition
                 disabled={item.disabled}
-                isContainerFocused={isFocused}
                 threeDotsMenuRef={threeDotsMenuRef}
+                onIconPress={() => setIsMenuOpen(true)}
+                onModalHide={() => setIsMenuOpen(false)}
                 menuItems={menuItems}
                 iconStyles={styles.h7}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.LIST.THREE_DOT_MENU}
                 anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
             />
+            {isMenuOpen && <ThreeDotsMenuBlurListener onBlur={() => threeDotsMenuRef.current?.hidePopoverMenu()} />}
             {activeAction === CONST.POLICY.THREE_DOT_MENU_ACTION.LEAVE && (
                 <LeaveWorkspaceFlow
                     policyID={item.policyID}
