@@ -71,6 +71,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {ErrorFields, Errors, PendingAction, PendingFields} from '@src/types/onyx/OnyxCommon';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {ReportNextStep} from '@src/types/onyx/Report';
 import type ReportAction from '@src/types/onyx/ReportAction';
@@ -227,6 +228,9 @@ type RequestMoneyInformation = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     isVendorMatchingBetaEnabled: boolean | undefined;
+
+    /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
+    currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
 type MoneyRequestInformationParams = {
@@ -287,6 +291,9 @@ type MoneyRequestInformationParams = {
     participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
     /** Keeps a newly created optimistic expense report open when auto-submit is deferred for a batch item. */
     shouldDeferAutoSubmit?: boolean;
+
+    /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
+    currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
 type MoneyRequestOptimisticParams = {
@@ -347,6 +354,9 @@ type BuildOnyxDataForMoneyRequestParams = {
     personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     /** Restores the report state in failureData when the final batch item transitions it out of OPEN and fails. */
     previousIOUReportState?: ReportStateAndStatus;
+
+    /** The current user, shown as the sender of the new expense in search results. Optional because completeSplitBill, createSplitsAndOnyxData and getPerDiemExpenseInformation do not pass it yet. */
+    currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
 type BuildOnyxDataForTestDriveIOUParams = {
@@ -461,7 +471,8 @@ function buildOnyxDataForTestDriveIOU(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${testDriveIOUParams.iouOptimisticParams.report.reportID}`,
             value: {
-                ...{lastActionType: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                lastActionType: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                 hasOutstandingChildRequest: false,
                 lastActorAccountID: testDriveIOUParams.currentUserAccountIDParam,
             },
@@ -529,6 +540,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         isVendorMatchingBetaEnabled,
         personalDetailsByLogins,
         previousIOUReportState,
+        currentUserPersonalDetails,
     } = moneyRequestParams;
     const {policy, policyCategories, policyTagList} = policyParams;
     const {
@@ -668,9 +680,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
                 value: {
                     ...iou.report,
                     lastVisibleActionCreated: iou.action.created,
-                    pendingFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-                    },
+                    pendingFields: shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 },
             },
             {
@@ -1088,9 +1098,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
                 value: {
                     ...previousIOUReportState,
                     pendingFields: null,
-                    errorFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {}),
-                    },
+                    errorFields: shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {},
                 },
             },
             {
@@ -1104,23 +1112,21 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iou.report.reportID}`,
-                value: {
-                    ...(shouldCreateNewMoneyRequestReport
-                        ? {
-                              [iou.createdAction.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, errorKey, CONST.IOU.ACTION_PARAMS.MONEY_REQUEST),
-                              },
-                              [iou.action.reportActionID]: {
-                                  // `errorKey + 1` so this doesn't overwrite the transaction's `ReceiptError` when the receipt view merges them.
-                                  errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage', errorKey + 1),
-                              },
-                          }
-                        : {
-                              [iou.action.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, errorKey, CONST.IOU.ACTION_PARAMS.MONEY_REQUEST),
-                              },
-                          }),
-                },
+                value: shouldCreateNewMoneyRequestReport
+                    ? {
+                          [iou.createdAction.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, errorKey, CONST.IOU.ACTION_PARAMS.MONEY_REQUEST),
+                          },
+                          [iou.action.reportActionID]: {
+                              // `errorKey + 1` so this doesn't overwrite the transaction's `ReceiptError` when the receipt view merges them.
+                              errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage', errorKey + 1),
+                          },
+                      }
+                    : {
+                          [iou.action.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, errorKey, CONST.IOU.ACTION_PARAMS.MONEY_REQUEST),
+                          },
+                      },
             },
         );
     }
@@ -1177,6 +1183,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         policy,
         transactionThreadReportID: transactionThreadReport?.reportID,
         isFromOneTransactionReport: isOneTransactionReport(iou.report),
+        currentUserPersonalDetails,
     });
 
     if (searchUpdate) {
@@ -1370,6 +1377,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         parentChatReportActions,
         participantChatReportActions,
         shouldDeferAutoSubmit,
+        currentUserPersonalDetails,
     } = moneyRequestInformation;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
@@ -1871,6 +1879,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         getCurrencyDecimals,
         isVendorMatchingBetaEnabled,
         previousIOUReportState,
+        currentUserPersonalDetails,
     });
 
     return {

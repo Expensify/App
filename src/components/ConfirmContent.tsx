@@ -2,8 +2,11 @@ import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddi
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
+import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import type {ButtonVariant} from '@styles/utils/types';
 import variables from '@styles/variables';
@@ -12,10 +15,10 @@ import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {ReactNode} from 'react';
-import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
 
-import React, {useContext} from 'react';
-import {View} from 'react-native';
+import React, {useContext, useState} from 'react';
+import {PixelRatio, View} from 'react-native';
 
 import ActivityIndicator from './ActivityIndicator';
 import Button from './Button';
@@ -97,7 +100,7 @@ type ConfirmContentProps = {
     /** Element shown on the right of the title and the subtitle, centered against both */
     titleRightElement?: ReactNode;
 
-    /** Whether the prompt should be scrollable when it is taller than the screen (e.g. a long list of items) */
+    /** Whether the prompt scrolls between the title and the buttons when the modal would be taller than the window (e.g. a long list of items) */
     shouldEnablePromptScroll?: boolean;
 
     /** Force the confirm button to use the success style even when no cancel button is shown */
@@ -150,9 +153,27 @@ function ConfirmContent({
     const icons = useMemoizedLazyExpensifyIcons(['Close']);
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: true});
     const {isContentWrappedInScrollView} = useContext(ModalContext);
+    const StyleUtils = useStyleUtils();
+    const {windowHeight} = useWindowDimensions();
+    const insets = useSafeAreaInsets();
+    const [contentHeight, setContentHeight] = useState(0);
+    const [promptHeight, setPromptHeight] = useState(0);
 
     // Nested vertical ScrollViews can't share a drag: iOS keeps it in the inner one, Android gives it to the outer one.
     const shouldScrollPrompt = shouldEnablePromptScroll && !isContentWrappedInScrollView;
+
+    const storeHeight = (event: LayoutChangeEvent, storedHeight: number, setHeight: (height: number) => void) => {
+        const measuredHeight = event.nativeEvent.layout.height;
+        // For the same content Yoga reports one of two adjacent pixel heights, so a one-pixel change is not a real change
+        if (Math.abs(PixelRatio.getPixelSizeForLayoutSize(measuredHeight) - PixelRatio.getPixelSizeForLayoutSize(storedHeight)) <= 1) {
+            return;
+        }
+        setHeight(measuredHeight);
+    };
+
+    // The title, the buttons and the margins around them take the same height whatever the prompt's height is, and the prompt gets the rest of the window
+    const heightAroundPrompt = contentHeight - promptHeight + 2 * styles.m5.margin;
+    const promptMaxHeight = contentHeight ? Math.max(windowHeight - insets.top - heightAroundPrompt, CONST.CONFIRM_CONTENT_MIN_PROMPT_HEIGHT) : undefined;
 
     const isCentered = shouldCenterContent;
 
@@ -194,7 +215,10 @@ function ConfirmContent({
                 </View>
             )}
 
-            <View style={[styles.m5, contentStyles, bottomSafeAreaPaddingStyle]}>
+            <View
+                style={[styles.m5, contentStyles, bottomSafeAreaPaddingStyle]}
+                onLayout={shouldScrollPrompt ? (event) => storeHeight(event, contentHeight, setContentHeight) : undefined}
+            >
                 {shouldShowDismissIcon && (
                     <View style={styles.alignItemsEnd}>
                         <Tooltip text={translate('common.close')}>
@@ -238,7 +262,18 @@ function ConfirmContent({
                             {subtitleContent}
                         </>
                     )}
-                    {shouldScrollPrompt ? <ScrollView style={styles.confirmModalPromptScrollable}>{promptContent}</ScrollView> : promptContent}
+                    {shouldScrollPrompt ? (
+                        // The ScrollView spans the modal's margins, so the scrollbar sits at the modal's edge and content that reaches the edge isn't clipped
+                        <ScrollView
+                            style={[!!promptMaxHeight && StyleUtils.getMaximumHeight(promptMaxHeight), styles.mhn5, styles.alignSelfStretch]}
+                            contentContainerStyle={styles.ph5}
+                            onLayout={(event) => storeHeight(event, promptHeight, setPromptHeight)}
+                        >
+                            {promptContent}
+                        </ScrollView>
+                    ) : (
+                        promptContent
+                    )}
                 </View>
 
                 {shouldStackButtons ? (

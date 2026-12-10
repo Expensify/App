@@ -4,6 +4,7 @@ import useConnectedAccountingIntegration from '@pages/workspace/accounting/useCo
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -12,6 +13,11 @@ const mockSyncConnection = jest.fn();
 let mockConnectedIntegration: ConnectionName | undefined;
 let mockSynchronizationError: string | undefined;
 let mockIsAuthenticationError = false;
+let mockCanWriteAccounting = true;
+let mockIsConnectionUnverified = false;
+let mockHasAccountingConnection = true;
+let mockSettingsPendingAction: PendingAction | undefined;
+let mockHasSettingsErrors = false;
 
 jest.mock('@hooks/useCardFeeds', () => () => [undefined]);
 jest.mock('@hooks/useCardsLists', () => () => [undefined]);
@@ -29,7 +35,7 @@ jest.mock('@hooks/useLocalize', () => () => ({
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
-jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: true, showReadOnlyModal: jest.fn()}));
+jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: mockCanWriteAccounting, showReadOnlyModal: jest.fn()}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useWorkspaceAccountID', () => () => undefined);
 jest.mock('@libs/AccountingUtils', () => ({
@@ -39,7 +45,7 @@ jest.mock('@libs/AccountingUtils', () => ({
 jest.mock('@libs/actions/connections', () => ({
     isAuthenticationError: () => mockIsAuthenticationError,
     isConnectionInProgress: () => false,
-    isConnectionUnverified: () => false,
+    isConnectionUnverified: () => mockIsConnectionUnverified,
     removePolicyConnection: jest.fn(),
     // Lazy wrapper so mockSyncConnection is resolved at call time
     syncConnection: (...args: unknown[]) => {
@@ -54,16 +60,16 @@ jest.mock('@libs/Environment/Environment', () => ({
 }));
 jest.mock('@components/TextLink', () => ({__esModule: true, default: () => null}));
 jest.mock('@libs/PolicyUtils', () => ({
-    areSettingsInErrorFields: () => false,
+    areSettingsInErrorFields: () => mockHasSettingsErrors,
     findCurrentXeroOrganization: () => undefined,
     getConnectedIntegration: () => mockConnectedIntegration,
     getCurrentSageIntacctEntityName: () => '',
     getCurrentXeroOrganizationName: () => '',
     getIntegrationLastSuccessfulDate: () => undefined,
     getXeroTenants: () => [],
-    hasAccountingConnections: () => true,
+    hasAccountingConnections: () => mockHasAccountingConnection,
     hasSupportedOnlyOnOldDotIntegration: () => false,
-    settingsPendingAction: () => undefined,
+    settingsPendingAction: () => mockSettingsPendingAction,
     shouldShowReimbursableExportDestinationAccountError: () => false,
     shouldShowSyncError: () => false,
 }));
@@ -185,17 +191,18 @@ function getCredentialsItemText(policyToRender: Policy) {
 
 function getSettingsMenuItemDescriptions(policyToRender: Policy) {
     const {result} = renderHook(() => useConnectedAccountingIntegration(policyToRender));
-    return result.current.connectionDetails?.settingsMenuItems.map((item) => item.description);
+    const entityRow = result.current.connectionDetails?.entityRow;
+    return entityRow ? [entityRow.description] : [];
 }
 
-function getSettingsMenuItem(policyToRender: Policy, description: string) {
+function getEntityRow(policyToRender: Policy) {
     const {result} = renderHook(() => useConnectedAccountingIntegration(policyToRender));
-    return result.current.connectionDetails?.settingsMenuItems.find((item) => item.description === description);
+    return result.current.connectionDetails?.entityRow;
 }
 
 function getSettingsMenuItemTitles(policyToRender: Policy) {
     const {result} = renderHook(() => useConnectedAccountingIntegration(policyToRender));
-    return result.current.connectionDetails?.settingsMenuItems.map((item) => item.title);
+    return result.current.connectionDetails?.configurationRows.map((item) => item.title);
 }
 
 function getSyncNowItem() {
@@ -209,6 +216,11 @@ describe('useConnectedAccountingIntegration', () => {
         mockConnectedIntegration = undefined;
         mockSynchronizationError = undefined;
         mockIsAuthenticationError = false;
+        mockCanWriteAccounting = true;
+        mockIsConnectionUnverified = false;
+        mockHasAccountingConnection = true;
+        mockSettingsPendingAction = undefined;
+        mockHasSettingsErrors = false;
     });
 
     describe('Sync now menu item', () => {
@@ -377,17 +389,127 @@ describe('useConnectedAccountingIntegration', () => {
         });
     });
 
+    describe('Separate entity and configuration rows', () => {
+        it('keeps the entity readable without actions or configuration rows for read-only members', () => {
+            // Given a connected workspace whose member cannot change accounting settings.
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE;
+            mockCanWriteAccounting = false;
+
+            // When the entity and configuration data are derived independently.
+            const {result} = renderHook(() => useConnectedAccountingIntegration(campfirePolicy));
+
+            // Then the selected entity remains visible without allowing navigation or exposing configuration actions.
+            expect(result.current.connectionDetails?.entityRow).toMatchObject({title: 'Subsidiary One', description: 'workspace.campfire.entity'});
+            expect(result.current.connectionDetails?.entityRow?.onPress).toBeUndefined();
+            expect(result.current.connectionDetails?.configurationRows).toEqual([]);
+        });
+
+        it('hides configuration until verification without hiding the selected entity', () => {
+            // Given a connection that has not yet been verified.
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE;
+            mockIsConnectionUnverified = true;
+
+            // When the connected integration is rendered.
+            const {result} = renderHook(() => useConnectedAccountingIntegration(campfirePolicy));
+
+            // Then the entity can still be corrected but unverified configuration pages are not exposed.
+            expect(result.current.connectionDetails?.entityRow?.title).toBe('Subsidiary One');
+            expect(result.current.connectionDetails?.configurationRows).toEqual([]);
+        });
+
+        it('hides both row groups when the accounting connection is absent', () => {
+            // Given a connector whose saved connection is no longer available.
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE;
+            mockHasAccountingConnection = false;
+
+            // When the settings data are derived.
+            const {result} = renderHook(() => useConnectedAccountingIntegration(campfirePolicy));
+
+            // Then stale entity data do not leak into the page and configuration is unavailable.
+            expect(result.current.connectionDetails?.entityRow).toBeUndefined();
+            expect(result.current.connectionDetails?.configurationRows).toEqual([]);
+        });
+
+        it('only allows entity selection when multiple entities are available', () => {
+            // Given an administrator with two selectable Campfire entities.
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE;
+            const campfireConnection = campfirePolicy.connections?.campfire;
+            if (!campfireConnection) {
+                throw new Error('Expected a Campfire connection');
+            }
+            const {result, rerender} = renderHook(({workspace}) => useConnectedAccountingIntegration(workspace), {initialProps: {workspace: campfirePolicy}});
+            expect(result.current.connectionDetails?.entityRow?.onPress).toEqual(expect.any(Function));
+
+            // When only the currently selected entity remains.
+            rerender({
+                workspace: {
+                    ...campfirePolicy,
+                    connections: {
+                        ...campfirePolicy.connections,
+                        campfire: {
+                            ...campfireConnection,
+                            data: {subsidiaries: campfireConnection.data?.subsidiaries?.slice(0, 1)},
+                        },
+                    },
+                },
+            });
+
+            // Then the value stays visible but no longer offers a selector action or chevron.
+            expect(result.current.connectionDetails?.entityRow?.title).toBe('Subsidiary One');
+            expect(result.current.connectionDetails?.entityRow?.onPress).toBeUndefined();
+        });
+
+        it('retains pending and error feedback on the separate row contracts', () => {
+            // Given a Zoho organization and configuration settings with outstanding changes and validation errors.
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS;
+            mockSettingsPendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
+            mockHasSettingsErrors = true;
+            const zohoConnection = zohoBooksPolicy.connections?.zohoBooks;
+            if (!zohoConnection) {
+                throw new Error('Expected a Zoho Books connection');
+            }
+
+            // When the entity and configuration data are built.
+            const {result} = renderHook(() =>
+                useConnectedAccountingIntegration({
+                    ...zohoBooksPolicy,
+                    connections: {
+                        zohoBooks: {
+                            ...zohoConnection,
+                            config: {
+                                ...zohoConnection.config,
+                                pendingFields: {subsidiaryID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                errorFields: {subsidiaryID: {error: 'Invalid organization'}},
+                            },
+                        },
+                    },
+                }),
+            );
+
+            // Then both groups retain their feedback and configuration ordering is unchanged.
+            expect(result.current.connectionDetails?.entityRow).toMatchObject({pendingAction: 'update', brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR});
+            expect(result.current.connectionDetails?.configurationRows.map((row) => row.title)).toEqual([
+                'workspace.accounting.import',
+                'workspace.accounting.export',
+                'workspace.accounting.advanced',
+            ]);
+            for (const row of result.current.connectionDetails?.configurationRows ?? []) {
+                expect(row).toMatchObject({pendingAction: 'update', brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR});
+            }
+        });
+    });
+
     describe('Entity row for Digits', () => {
         it('should show the connected company in a read-only Entity row', () => {
             // Given a workspace connected to Digits whose sync saved the company the admin signed in to
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.DIGITS;
 
             // When the connected integration's settings rows are built
-            const entityRow = getSettingsMenuItem(digitsPolicy, 'workspace.digits.entity');
+            const entityRow = getEntityRow(digitsPolicy);
 
             // Then the row names the company and can't be pressed, because a Digits sign-in covers exactly one company and there is nothing to switch to
             expect(entityRow?.title).toBe(DIGITS_COMPANY_NAME);
-            expect(entityRow?.interactive).toBe(false);
+            expect(entityRow?.description).toBe('workspace.digits.entity');
             expect(entityRow?.onPress).toBeUndefined();
         });
 
@@ -416,20 +538,48 @@ describe('useConnectedAccountingIntegration', () => {
         });
     });
 
+    describe('COUNT connection', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        });
+
+        it('should show none of the Import, Export and Advanced rows', () => {
+            // Given a workspace connected to COUNT, whose Import, Export and Advanced pages all come in later releases
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(policy);
+
+            // Then no row shows, so admins never open a page that doesn't exist yet
+            expect(titles).toEqual([]);
+        });
+
+        it('should say Reconnect when the COUNT sign-in has expired', () => {
+            // Given a COUNT connection whose last sync failed to authenticate
+            mockSynchronizationError = 'Authentication failed';
+            mockIsAuthenticationError = true;
+
+            // When the overflow menu is built
+            const text = getCredentialsItemText(policy);
+
+            // Then the item says Reconnect, because the admin signs in to COUNT again instead of typing credentials
+            expect(text).toBe('workspace.accounting.reconnect');
+        });
+    });
+
     describe('Odoo connection', () => {
         beforeEach(() => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.ODOO;
         });
 
-        it('should show the Import row but not the Export and Advanced rows', () => {
-            // Given a workspace connected to Odoo, whose Export and Advanced pages come in later releases
+        it('should show the Import and Export rows but not the Advanced row', () => {
+            // Given a workspace connected to Odoo, whose Advanced page comes in a later release
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then only Import shows, so admins never open a page that doesn't exist yet
+            // Then Import and Export show, and Advanced stays hidden so admins never open a page that doesn't exist yet
             expect(titles).toContain('workspace.accounting.import');
-            expect(titles).not.toContain('workspace.accounting.export');
+            expect(titles).toContain('workspace.accounting.export');
             expect(titles).not.toContain('workspace.accounting.advanced');
         });
 
@@ -438,7 +588,7 @@ describe('useConnectedAccountingIntegration', () => {
             const odooPolicy = createOdooPolicy([ODOO_COMPANY_ONE, ODOO_COMPANY_TWO]);
 
             // When the connected integration's settings rows are built
-            const companyRow = getSettingsMenuItem(odooPolicy, 'workspace.odoo.company');
+            const companyRow = getEntityRow(odooPolicy);
 
             // Then the row names the selected company and opens the picker, because the admin may need to switch companies
             expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
@@ -450,12 +600,11 @@ describe('useConnectedAccountingIntegration', () => {
             const odooPolicy = createOdooPolicy([ODOO_COMPANY_ONE]);
 
             // When the connected integration's settings rows are built
-            const companyRow = getSettingsMenuItem(odooPolicy, 'workspace.odoo.company');
+            const companyRow = getEntityRow(odooPolicy);
 
             // Then the row shows the company without a picker, since there is nothing else to choose
             expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
             expect(companyRow?.onPress).toBeUndefined();
-            expect(companyRow?.shouldShowRightIcon).toBe(false);
         });
     });
 });
