@@ -707,6 +707,44 @@ describe('ConciergeDraftContext', () => {
         unmount();
     });
 
+    it('reveals batched server HTML that is followed by a content-free completion', async () => {
+        // Given a draft provider listening for Pusher draft batches
+        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
+        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
+
+        await waitFor(() => {
+            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
+        });
+
+        jest.useFakeTimers();
+        try {
+            // When one batch carries a draft update with server HTML and then a completion with no content
+            act(() => {
+                emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {
+                    events: [
+                        createDraftEvent(LONG_FINAL_RENDERED_TEXT, {sequence: 1, status: 'started', bodyHTML: LONG_FINAL_RENDERED_HTML}),
+                        createDraftEvent('', {
+                            sequence: 2,
+                            status: 'completed',
+                            bodyMarkdown: undefined,
+                            finalRenderedHTML: undefined,
+                        }),
+                    ],
+                });
+            });
+            act(() => {
+                jest.advanceTimersByTime(15_100);
+            });
+
+            // Then the server HTML shows and the completion is kept for the saved reply
+            expect(getFirstMessageText(result.current.draftReportAction)).toBe(LONG_FINAL_RENDERED_TEXT);
+            expect(getCachedDraft(REPORT_ID)?.pusherTerminalEvent?.sequence).toBe(2);
+        } finally {
+            unmount();
+            jest.useRealTimers();
+        }
+    });
+
     it.each(['missing', 'content-free'])('reveals a matching persisted report action with a %s completion event', async (completionEvent) => {
         // Given a paced draft containing literal text that only the server can render
         const bodyMarkdown = 'Here &lt;client team&gt;';

@@ -875,12 +875,16 @@ function handlePusherDraftEvents(runtime: PusherDraftPacingRuntime, eventData: C
             cacheCurrentDraftWithPusherPaceState(runtime);
         }
     } else if (completedEvent) {
-        if (!completedEvent.bodyMarkdown && !completedEvent.finalRenderedHTML && !latestPusherDraftEventRef.current?.bodyMarkdown) {
-            rememberContentFreeCompletedEvent(runtime, completedEvent);
-            return;
-        }
         if (finalRenderedHTMLEvent) {
             startFinalRenderedHTMLReveal(runtime, finalRenderedHTMLEvent);
+            if (isContentFreeTerminalEvent(completedEvent)) {
+                rememberContentFreeCompletedEvent(runtime, completedEvent);
+                cacheCurrentDraftWithPusherPaceState(runtime);
+            }
+            return;
+        }
+        if (isContentFreeTerminalEvent(completedEvent) && !latestPusherDraftEventRef.current?.bodyMarkdown) {
+            rememberContentFreeCompletedEvent(runtime, completedEvent);
             return;
         }
         completedPusherDraftEventRef.current = completedEvent;
