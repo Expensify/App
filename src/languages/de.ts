@@ -7665,7 +7665,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                         title: 'Codierung mit Expensify Travel synchronisieren',
                         subtitle: 'Kategorien, Tags und Berichtsfelder dieses Arbeitsbereichs an Expensify Travel übertragen, damit Reisende sie beim Buchen beantworten.',
                     },
-                    autoEnableNewMembers: {title: 'Reisen für neue Mitglieder automatisch aktivieren', subtitle: 'Jede Person, die diesem Workspace beitritt, kann sofort Reisen buchen.'},
+                    autoEnableNewMembers: {title: 'Reisen für neue Mitglieder automatisch aktivieren', subtitle: 'Alle, die diesem Workspace beitreten, können sofort Reisen buchen.'},
                 },
                 members: {
                     offDescription: 'Kann keine Reise buchen',
