@@ -154,7 +154,9 @@ function CreateDistanceRatePage({
             .map(([code, taxRate]) => ({value: code, label: formatTaxRateName(taxRate.name, taxRate.value)})),
         ...(isAddingUKFuelVATTaxRate ? [{value: newUKFuelVATTaxRateCode, label: CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME}] : []),
     ];
-    const [pickedTaxRateCode, setPickedTaxRateCode] = useState<string>();
+    // Each kind offers different tax rates, so a pick on one kind can't fill in the other
+    const [pickedTaxRateCodeByKind, setPickedTaxRateCodeByKind] = useState<Partial<Record<DistanceRateKind, string>>>({});
+    const pickedTaxRateCode = pickedTaxRateCodeByKind[kind];
     const isPickedTaxRateAvailable = taxRateOptions.some((option) => option.value === pickedTaxRateCode);
     const taxRateCode = isPickedTaxRateAvailable ? pickedTaxRateCode : (ukFuelVATTaxRateCode ?? (isAddingUKFuelVATTaxRate ? newUKFuelVATTaxRateCode : undefined));
 
@@ -567,7 +569,7 @@ function CreateDistanceRatePage({
                                                     label={translate('workspace.taxes.taxRate')}
                                                     selectedTaxRateCode={taxRateCode}
                                                     taxRates={taxRateOptions}
-                                                    onSelectTaxRate={setPickedTaxRateCode}
+                                                    onSelectTaxRate={(code) => setPickedTaxRateCodeByKind((picked) => ({...picked, [kind]: code}))}
                                                     errorText={hasTriedSavingWithoutTaxRate && isTaxRateMissing ? translate('common.error.fieldRequired') : undefined}
                                                 />
                                             </View>
