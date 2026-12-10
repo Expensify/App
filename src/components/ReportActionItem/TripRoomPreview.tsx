@@ -1,5 +1,5 @@
 import Button from '@components/Button';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
@@ -12,7 +12,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTripTransactions from '@hooks/useTripTransactions';
@@ -35,8 +34,6 @@ import {
     getTripTotal,
 } from '@libs/TripReservationUtils';
 
-import variables from '@styles/variables';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
@@ -49,6 +46,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {FlatList, View} from 'react-native';
+
+import TripReservationIcon from './TripReservationIcon';
 
 type TripRoomPreviewProps = {
     action: ReportAction;
@@ -64,14 +63,11 @@ const selectCurrency = (report: OnyxEntry<Report>) => report?.currency;
 
 type ReservationViewProps = {
     reservation: Reservation;
-    onPress?: () => void;
     isCancelled?: boolean;
 };
 
-function ReservationView({reservation, onPress, isCancelled}: ReservationViewProps) {
-    const theme = useTheme();
+function ReservationView({reservation, isCancelled}: ReservationViewProps) {
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plane', 'PlaneCircleSlash', 'Bed', 'BedCircleSlash', 'CarWithKey', 'CarCircleSlash', 'Train', 'TrainCircleSlash', 'Luggage']);
 
@@ -80,7 +76,7 @@ function ReservationView({reservation, onPress, isCancelled}: ReservationViewPro
 
     const description = translate(`travel.${reservation.type}`);
 
-    const titleStyle = [styles.mt1, isCancelled && styles.textSupporting];
+    const titleStyle = isCancelled ? styles.textSupporting : undefined;
 
     let titleComponent = (
         <Text
@@ -110,24 +106,23 @@ function ReservationView({reservation, onPress, isCancelled}: ReservationViewPro
     const displayDescription = formatCancelledDescription(translate('iou.canceled'), description, isCancelled);
 
     return (
-        <MenuItemWithTopDescription
-            sentryLabel={CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.RESERVATION}
-            description={displayDescription}
-            descriptionTextStyle={[styles.textLabelSupporting, styles.lh16]}
-            titleComponent={titleComponent}
-            accessibilityLabel={isCancelled ? displayDescription : undefined}
-            secondaryIcon={reservationIcon}
-            secondaryIconFill={theme.icon}
-            wrapperStyle={[styles.taskDescriptionMenuItem, styles.p0]}
-            shouldGreyOutWhenDisabled={false}
-            numberOfLinesTitle={0}
-            shouldRemoveBackground
-            onPress={onPress}
-            iconHeight={variables.iconSizeNormal}
-            iconWidth={variables.iconSizeNormal}
-            iconStyles={[StyleUtils.getTripReservationIconContainer(false), styles.mr3, styles.alignSelfCenter]}
-            isSmallAvatarSubscriptMenu
-        />
+        // The card owns presses and long presses, including those on reservation content.
+        <View style={styles.pointerEventsNone}>
+            <MenuItem.Root
+                accessibilityLabel={displayDescription}
+                style={[styles.taskDescriptionMenuItem, styles.p0]}
+            >
+                <MenuItem.Row>
+                    <MenuItem.Leading>
+                        <TripReservationIcon src={reservationIcon} />
+                    </MenuItem.Leading>
+                    <MenuItem.Content>
+                        <MenuItem.FieldName style={styles.lh16}>{displayDescription}</MenuItem.FieldName>
+                        {titleComponent}
+                    </MenuItem.Content>
+                </MenuItem.Row>
+            </MenuItem.Root>
+        </View>
     );
 }
 
@@ -139,14 +134,11 @@ type BookingViewProps = {
 
     /** Called when the user dismisses the booking's error */
     onClearErrors: () => void;
-
-    onPress: () => void;
 };
 
-function BookingView({booking, bookingApproval, onClearErrors, onPress}: BookingViewProps) {
+function BookingView({booking, bookingApproval, onClearErrors}: BookingViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plane', 'PlaneCircleSlash', 'Bed', 'BedCircleSlash', 'CarWithKey', 'CarCircleSlash', 'Train', 'TrainCircleSlash', 'Luggage']);
 
@@ -164,37 +156,32 @@ function BookingView({booking, bookingApproval, onClearErrors, onPress}: Booking
             shouldForceOpacity={!!bookingApproval?.pendingAction}
             errorRowStyles={styles.mt2}
         >
-            {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- Matches the reservation rows above; the compound MenuItem has no leaf for the trip reservation icon. */}
-            <MenuItemWithTopDescription
-                sentryLabel={CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.BOOKING}
-                description={description}
-                descriptionTextStyle={[styles.textLabelSupporting, styles.lh16]}
-                title={getBookingTitle(translate, booking.reservations)}
-                titleStyle={[styles.mt1, isCancelled && styles.textSupporting]}
-                numberOfLinesTitle={1}
-                accessibilityLabel={isCancelled ? description : undefined}
-                secondaryIcon={getTripReservationIcon(expensifyIcons, firstReservation?.type, isCancelled)}
-                secondaryIconFill={theme.icon}
-                wrapperStyle={[styles.taskDescriptionMenuItem, styles.p0]}
-                shouldGreyOutWhenDisabled={false}
-                shouldRemoveBackground
-                onPress={onPress}
-                iconHeight={variables.iconSizeNormal}
-                iconWidth={variables.iconSizeNormal}
-                iconStyles={[StyleUtils.getTripReservationIconContainer(false), styles.mr3, styles.alignSelfCenter]}
-                isSmallAvatarSubscriptMenu
-                shouldShowRightComponent={!!statusBadge}
-                rightComponent={
-                    !!statusBadge && (
-                        <StatusBadge
-                            text={statusBadge.text}
-                            backgroundColor={statusBadge.backgroundColor}
-                            textColor={statusBadge.textColor}
-                            badgeStyles={styles.ml3}
-                        />
-                    )
-                }
-            />
+            {/* Only the content is inert, so the booking error's dismiss button stays interactive. */}
+            <View style={styles.pointerEventsNone}>
+                <MenuItem.Root
+                    accessibilityLabel={isCancelled ? description : undefined}
+                    style={[styles.taskDescriptionMenuItem, styles.p0]}
+                >
+                    <MenuItem.Row>
+                        <MenuItem.Leading>
+                            <TripReservationIcon src={getTripReservationIcon(expensifyIcons, firstReservation?.type, isCancelled)} />
+                        </MenuItem.Leading>
+                        <MenuItem.Content>
+                            <MenuItem.FieldName style={styles.lh16}>{description}</MenuItem.FieldName>
+                            <MenuItem.FieldValue style={isCancelled && styles.textSupporting}>{getBookingTitle(translate, booking.reservations)}</MenuItem.FieldValue>
+                        </MenuItem.Content>
+                        {!!statusBadge && (
+                            <MenuItem.Trailing>
+                                <StatusBadge
+                                    text={statusBadge.text}
+                                    backgroundColor={statusBadge.backgroundColor}
+                                    textColor={statusBadge.textColor}
+                                />
+                            </MenuItem.Trailing>
+                        )}
+                    </MenuItem.Row>
+                </MenuItem.Root>
+            </View>
         </OfflineWithFeedback>
     );
 }
@@ -241,7 +228,6 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
     const renderItem = ({item}: ListRenderItemInfo<ReservationData>) => (
         <ReservationView
             reservation={item.reservation}
-            onPress={navigateToTrip}
             isCancelled={item.isCancelled}
         />
     );
@@ -251,7 +237,6 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
             booking={item}
             bookingApproval={reportNameValuePairs?.tripData?.bookingApprovalState?.[item.pnrID]}
             onClearErrors={() => clearTravelBookingErrors(chatReportID, item.pnrID)}
-            onPress={navigateToTrip}
         />
     );
 
