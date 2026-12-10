@@ -7,6 +7,7 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import Text from '@components/Text';
 
 import {useCompanyCardBankIcons} from '@hooks/useCompanyCardIcons';
+import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -19,7 +20,6 @@ import variables from '@styles/variables';
 
 import {setAddNewPersonalCardStepAndData} from '@userActions/PersonalCards';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -34,6 +34,7 @@ function SelectBankStep() {
     const illustrations = useThemeIllustrations();
     const companyCardBankIcons = useCompanyCardBankIcons();
     const {isOffline} = useNetwork();
+    const {environment} = useEnvironment();
 
     const [addNewPersonalCard] = useOnyx(ONYXKEYS.ADD_NEW_PERSONAL_CARD);
     const [bankSelected, setBankSelected] = useState<ValueOf<typeof CONST.PERSONAL_CARDS.BANKS> | null | undefined>(addNewPersonalCard?.data?.selectedBank);
@@ -63,7 +64,7 @@ function SelectBankStep() {
         .filter((bank) => {
             // Mock Bank supports testing personal card imports in non-production environments.
             if (bank === CONST.PERSONAL_CARDS.BANKS.MOCK_BANK) {
-                return CONFIG.ENVIRONMENT !== CONST.ENVIRONMENT.PRODUCTION;
+                return environment !== CONST.ENVIRONMENT.PRODUCTION;
             }
             return true;
         })
