@@ -7606,7 +7606,14 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                         subtitle: 'Push de categorieën, tags en rapportvelden van deze workspace naar Expensify Travel zodat reizigers ze bij het boeken invullen.',
                     },
                 },
-                members: {offDescription: 'Kan geen reis boeken', onDescription: 'Kan reizen boeken', travelAccess: 'Toegang tot reizen'},
+                members: {
+                    offDescription: 'Kan geen reis boeken',
+                    onDescription: 'Kan reizen boeken',
+                    travelAccess: 'Toegang tot reizen',
+                    changeTravelAccess: 'Reistoegang wijzigen',
+                    turnOnTravel: 'Reizen inschakelen',
+                    turnOffTravel: 'Reizen uitschakelen',
+                },
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Reisboeking',

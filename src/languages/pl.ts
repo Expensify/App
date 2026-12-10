@@ -7689,7 +7689,14 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                         subtitle: 'Przekaż kategorie, tagi i pola raportu tego workspace’u do Expensify Travel, żeby podróżujący odpowiadali na nie podczas rezerwacji.',
                     },
                 },
-                members: {offDescription: 'Nie można zarezerwować podróży', onDescription: 'Może rezerwować podróże', travelAccess: 'Dostęp do podróży'},
+                members: {
+                    offDescription: 'Nie można zarezerwować podróży',
+                    onDescription: 'Może rezerwować podróże',
+                    travelAccess: 'Dostęp do podróży',
+                    changeTravelAccess: 'Zmień dostęp do podróży',
+                    turnOnTravel: 'Włącz podróże',
+                    turnOffTravel: 'Wyłącz podróże',
+                },
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Rezerwacja podróży',

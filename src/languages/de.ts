@@ -7666,7 +7666,14 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                         subtitle: 'Kategorien, Tags und Berichtsfelder dieses Arbeitsbereichs an Expensify Travel übertragen, damit Reisende sie beim Buchen beantworten.',
                     },
                 },
-                members: {offDescription: 'Kann keine Reise buchen', onDescription: 'Kann Reisen buchen', travelAccess: 'Reisezugriff'},
+                members: {
+                    offDescription: 'Kann keine Reise buchen',
+                    onDescription: 'Kann Reisen buchen',
+                    travelAccess: 'Reisezugriff',
+                    changeTravelAccess: 'Reisezugriff ändern',
+                    turnOnTravel: 'Reisen aktivieren',
+                    turnOffTravel: 'Reisen deaktivieren',
+                },
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Reisebuchung',

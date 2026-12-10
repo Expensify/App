@@ -7508,7 +7508,14 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                         subtitle: 'このワークスペースのカテゴリ、タグ、レポートフィールドを Expensify Travel にプッシュして、出張者が予約時にそれらに回答できるようにします。',
                     },
                 },
-                members: {offDescription: '出張を予約できません', onDescription: '出張の手配ができます', travelAccess: '出張アクセス'},
+                members: {
+                    offDescription: '出張を予約できません',
+                    onDescription: '出張の手配ができます',
+                    travelAccess: '出張アクセス',
+                    changeTravelAccess: '出張へのアクセスを変更',
+                    turnOnTravel: '出張をオンにする',
+                    turnOffTravel: '出張をオフにする',
+                },
                 travelBilling: {
                     travelBookingSection: {
                         title: '出張予約',

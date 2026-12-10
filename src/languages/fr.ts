@@ -7683,7 +7683,14 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                             'Envoyez les catégories, tags et champs de note de frais de cet espace de travail vers Expensify Travel pour que les voyageurs y répondent au moment de la réservation.',
                     },
                 },
-                members: {offDescription: 'Impossible de réserver un voyage', onDescription: 'Peut réserver des voyages', travelAccess: 'Accès aux déplacements'},
+                members: {
+                    offDescription: 'Impossible de réserver un voyage',
+                    onDescription: 'Peut réserver des voyages',
+                    travelAccess: 'Accès aux déplacements',
+                    changeTravelAccess: "Modifier l'accès aux voyages",
+                    turnOnTravel: 'Activer les voyages',
+                    turnOffTravel: 'Désactiver les voyages',
+                },
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Réservation de voyage',

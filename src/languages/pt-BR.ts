@@ -7615,7 +7615,14 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                         subtitle: 'Envie as categorias, tags e campos de relatório deste workspace para o Expensify Travel para que os viajantes os respondam no momento da reserva.',
                     },
                 },
-                members: {offDescription: 'Não é possível reservar viagem', onDescription: 'Pode reservar viagens', travelAccess: 'Acesso de viagem'},
+                members: {
+                    offDescription: 'Não é possível reservar viagem',
+                    onDescription: 'Pode reservar viagens',
+                    travelAccess: 'Acesso de viagem',
+                    changeTravelAccess: 'Alterar acesso a viagens',
+                    turnOnTravel: 'Ativar viagens',
+                    turnOffTravel: 'Desativar viagens',
+                },
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Reserva de viagem',
