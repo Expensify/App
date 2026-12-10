@@ -195,7 +195,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                             openSidePanel({reportID: route.params.reportID});
                             return;
                         }
-                        Navigation.setParams({reportActionID: ''}, route.key);
+                        Navigation.setParams({reportActionID: '', reportActionAlignment: undefined}, route.key);
                     }}
                 />
             )}

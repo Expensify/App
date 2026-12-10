@@ -133,7 +133,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         act(() => newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})));
         // Then reveal the cached live tail and release the override after scrolling
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
-        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: '', reportActionAlignment: undefined}]]);
         act(() => result.current.completeLiveTailPruneAfterScrollToBottom());
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
     });
@@ -200,7 +200,7 @@ describe('useReportActionsNewActionLiveTail', () => {
             }),
         );
 
-        expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
+        expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: '', reportActionAlignment: undefined});
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
     });
 

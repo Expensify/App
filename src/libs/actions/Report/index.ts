@@ -1441,7 +1441,8 @@ function addActions({
                 openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
                 return;
             }
-            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID}));
+            const threadRoute = getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID});
+            Navigation.navigate(conciergeReportActionID ? appendParam(threadRoute, REPORT_LINK_ROUTE_PARAMS.REPORT_ACTION_ALIGNMENT, 'start') : threadRoute);
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);

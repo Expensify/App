@@ -2971,6 +2971,32 @@ describe('actions/Report', () => {
         expect(relevant.slice(1).every((r) => r.command === WRITE_COMMANDS.ADD_ATTACHMENT)).toBe(true);
     });
 
+    it('opens a preloaded Concierge answer at its beginning in a full report', async () => {
+        // Given a cached Insights answer can be longer than the report viewport.
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+
+        // When the question opens its preloaded answer outside the side panel.
+        const answerID = Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Explain this insight',
+            preloadedResponse: '<p>A preloaded answer</p>',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: '9002',
+        });
+        await waitForBatchedUpdates();
+
+        // Then navigation carries the answer's start alignment rather than the ordinary final-link behavior.
+        expect(answerID).toBeDefined();
+        expect(Navigation.navigate).toHaveBeenCalledWith(`r/9002/${answerID}?reportActionAlignment=start`);
+    });
+
     it('opens the new Concierge thread in the side panel instead of navigating the main pane', async () => {
         // Given a question sent to Concierge from the side panel, which opens the thread itself
         setHasRadio(false);
