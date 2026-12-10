@@ -10686,7 +10686,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             },
             defaultCompanyCardVendor: {
                 label: 'Domyślny dostawca karty firmowej',
-                description: 'Wybierz domyślnego dostawcę Dynamics 365 Business Central dla wydatków, które nie zostaną dopasowane automatycznie.',
+                description:
+                    'Wybierz domyślnego dostawcę Dynamics 365 Business Central dla wydatków, które nie zostaną dopasowane automatycznie. Dostawca jest opcjonalny przy eksportowaniu do dziennika głównego, gdy ustawiono konto karty firmowej.',
             },
             companyCardAccount: {
                 label: 'Konto karty firmowej',

@@ -10627,7 +10627,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             defaultCompanyCardVendor: {
                 label: 'Fornitore predefinito della carta aziendale',
-                description: 'Scegli un fornitore Dynamics 365 Business Central predefinito per le spese che non vengono abbinate automaticamente.',
+                description:
+                    'Scegli un fornitore predefinito di Dynamics 365 Business Central per le spese che non vengono abbinate automaticamente. Il fornitore è facoltativo per le esportazioni del giornale generale quando è impostato un conto carta aziendale.',
             },
             companyCardAccount: {
                 label: 'Conto carta aziendale',

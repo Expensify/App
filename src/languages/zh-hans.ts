@@ -10191,7 +10191,7 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
-                description: '为未自动匹配的费用选择默认的 Dynamics 365 Business Central 供应商。',
+                description: '为未能自动匹配的报销选择一个默认的 Dynamics 365 Business Central 供应商。当已设置公司卡账户时，导出到总帐分录可不指定供应商。',
             },
             companyCardAccount: {
                 label: '公司卡账户',
