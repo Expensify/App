@@ -603,6 +603,8 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 expectedDate: 'string',
                 expiresAt: 'string',
                 tax: 'number',
+                isFloatingRate: 'boolean',
+                notices: 'array',
             });
         case 'wiseQuoteRequest':
             return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
@@ -610,6 +612,14 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 amount: 'number',
                 bankAccountID: 'number',
                 isFXCostPaidByCompany: 'boolean',
+                hasResponse: 'boolean',
+            });
+        case 'wiseQuoteError':
+            return validateObject<ObjectElement<Report, 'wiseQuoteError'>>(value, {
+                code: CONST.WISE.QUOTE_ERROR_CODE,
+                limit: 'number',
+                limitCurrency: 'string',
+                paymentCurrency: 'string',
             });
         case 'nextStep':
             return validateObject<ObjectElement<Report, 'nextStep'>>(value, {
@@ -672,6 +682,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 withdrawalIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 wiseQuote: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 wiseQuoteRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                wiseQuoteError: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 avatarUrl: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 chatType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasOutstandingChildRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1600,6 +1611,7 @@ function getReasonForShowingRowInLHN({
     derivedIsEmptyReport,
     transactionViolations,
     pendingExpenseActionMetadata,
+    isOffline,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -1616,6 +1628,7 @@ function getReasonForShowingRowInLHN({
     derivedIsEmptyReport: boolean | undefined;
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     pendingExpenseActionMetadata: OnyxEntry<ReportMetadata>;
+    isOffline: boolean;
 }): TranslationPaths | null {
     if (!report) {
         return null;
@@ -1640,6 +1653,7 @@ function getReasonForShowingRowInLHN({
         hasGuidesEmails,
         transactionViolations,
         pendingExpenseActionMetadata,
+        isOffline,
     });
 
     if (!([CONST.REPORT_IN_LHN_REASONS.HAS_ADD_WORKSPACE_ROOM_ERRORS, CONST.REPORT_IN_LHN_REASONS.HAS_IOU_VIOLATIONS] as Array<typeof reason>).includes(reason) && hasRBR) {

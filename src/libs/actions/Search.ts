@@ -97,6 +97,7 @@ import {
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
 import {hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
+import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -107,6 +108,7 @@ import type {
     BankAccountList,
     BillingGraceEndPeriod,
     ExportTemplate,
+    InsightsExclusionsSearchKey,
     InsightsSearchKey,
     IntroSelected,
     LastPaymentMethod,
@@ -133,7 +135,7 @@ import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion'
 import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
 import type Nullable from '@src/types/utils/Nullable';
 
-import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import {SafeString} from 'expensify-common';
@@ -146,7 +148,7 @@ import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 import {buildBulkActionOnyxData} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
 import {payMoneyRequest} from './IOU/PayMoneyRequest';
-import {prepareRejectMoneyRequestData, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
+import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
@@ -302,7 +304,7 @@ type HandleActionButtonPressParams = {
     personalPolicyID: string | undefined;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
-    onUndelete?: () => void;
+    onUndelete?: () => void | Promise<void>;
     onPendingCardTransactionsBlock?: () => void;
     onAllHeldExpensesBlock?: () => void;
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
@@ -655,6 +657,41 @@ function getSearchPayOnyxData(hash: number, reportID: string, currentSearchKey?:
 
 function getSearchApproveOnyxData(hash: number, reportID: string, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
     return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]);
+}
+
+// An unapproved report goes back to submitted, so it no longer belongs in the lists of reports waiting to be paid or exported.
+// Search rows render from the snapshot, so a report shown there is moved to submitted too, which keeps the row and its actions current while the request is queued offline.
+function getSearchUnapproveOnyxData(hash: number, reportID: string, snapshotReport: OnyxEntry<Report>, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
+    const searchActionOnyxData = getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT]);
+    if (!snapshotReport) {
+        return searchActionOnyxData;
+    }
+
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
+    optimisticSnapshotData[reportKey] = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+    const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
+    failureSnapshotData[reportKey] = {stateNum: snapshotReport.stateNum ?? null, statusNum: snapshotReport.statusNum ?? null};
+
+    return {
+        optimisticData: [
+            ...(searchActionOnyxData.optimisticData ?? []),
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`,
+                value: {data: optimisticSnapshotData},
+            },
+        ],
+        successData: searchActionOnyxData.successData,
+        failureData: [
+            ...(searchActionOnyxData.failureData ?? []),
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`,
+                value: {data: failureSnapshotData},
+            },
+        ],
+    };
 }
 
 type GetPayActionCallbackParams = {
@@ -1073,7 +1110,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
-function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey, query: SearchQueryString) {
+function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey, query: SearchQueryString) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SEARCH_FILTERS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1146,8 +1183,27 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         includeLockedBankAccounts: params?.includeLockedBankAccounts ?? true,
     };
 
+    // Only a successful read marks the data fresh, so a failed one is requested again.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: true,
+        },
+    ];
+
+    // A refresh after reconnecting can fail after an earlier success, so the failure clears the flag the success set.
+    // It's cleared to null, not set to false, so a failed first request changes nothing and focus doesn't request again at once.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: null,
+        },
+    ];
+
     if (hashWithStaleError === undefined) {
-        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams);
+        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {successData, failureData});
         return;
     }
 
@@ -1163,7 +1219,7 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         },
     ];
 
-    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData});
+    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData, successData, failureData});
 }
 
 function openSearchCardFiltersPage() {
@@ -1867,6 +1923,7 @@ function getFooterConvertedAmounts({
     transactionIDList,
     reportIDList,
     sources,
+    shouldTrackQueryTotal = false,
 }: {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
@@ -1875,6 +1932,11 @@ function getFooterConvertedAmounts({
     reportIDList?: string;
     /** Default-currency source figures to stamp the requested conversions against (for stale detection on edit). */
     sources?: SearchFooterConversion['sources'];
+    /**
+     * Whether the request asks for the query's own total, read under the query's hash. That total is cleared while the request is in flight, so an
+     * earlier answer never stands in for this one, and a failure is recorded under the hash, where only asking that query again clears it.
+     */
+    shouldTrackQueryTotal?: boolean;
 }) {
     if (!targetCurrency) {
         return;
@@ -1889,6 +1951,12 @@ function getFooterConvertedAmounts({
         filters: backendQueryJSON.filters ?? null,
     });
 
+    const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
+    // Each transaction's own failure, which only asking for that transaction again clears
+    const transactionIDs = transactionIDList ? transactionIDList.split(',') : [];
+    const getTransactionFailures = (hasFailed: true | null) =>
+        transactionIDs.length > 0 ? {failedTransactions: Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, {[targetCurrency]: hasFailed}]))} : {};
+
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
         {
@@ -1901,10 +1969,31 @@ function getFooterConvertedAmounts({
             // Stamp the source figures this request converts (and clear any prior failure for this currency) so a later
             // edit that moves them is detected as stale and the footer can retry. The command merges its converted
             // figures into the same key, so the stamp and the converted value live side by side.
-            optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {...(sources && {sources}), failedCurrencies: {[targetCurrency]: null}}}],
+            optimisticData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {
+                        ...(sources && {sources}),
+                        ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
+                        ...getTransactionFailures(null),
+                        failedCurrencies: {[targetCurrency]: null},
+                    },
+                },
+            ],
             // A failed read leaves no converted value, so record the failure; the footer then falls back to the default
             // total instead of the stale converted value (or a skeleton that would stay until the next edit/reconnect).
-            failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {failedCurrencies: {[targetCurrency]: true}}}],
+            failureData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {
+                        failedCurrencies: {[targetCurrency]: true},
+                        ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}}),
+                        ...getTransactionFailures(true),
+                    },
+                },
+            ],
         },
     );
 }
@@ -2205,6 +2294,7 @@ function rejectMoneyRequestInBulk(
     rules: OnyxCollection<Rule>,
     reportTransactionsCollection: Record<string, Transaction>,
     isChatReportArchived: boolean,
+    allReports: OnyxCollection<Report>,
     hash?: number,
 ) {
     const optimisticData: Array<RejectMoneyRequestData['optimisticData'][number] | OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
@@ -2238,6 +2328,7 @@ function rejectMoneyRequestInBulk(
             shouldUseBulkAction: true,
             reportTransactionsCollection,
             isChatReportArchived,
+            allReports,
         });
         if (data) {
             optimisticData.push(...data.optimisticData);
@@ -2344,6 +2435,7 @@ function rejectMoneyRequestsOnSearch({
                 rules,
                 reportTransactionsCollection,
                 isChatReportArchived,
+                allReports,
                 hash,
             );
         } else {
@@ -2372,6 +2464,7 @@ function rejectMoneyRequestsOnSearch({
                     },
                     reportTransactionsCollection,
                     isChatReportArchived,
+                    allReports,
                 });
             }
         }
@@ -2401,6 +2494,70 @@ function rejectMoneyRequestsOnSearch({
         }
     }
     return urlToNavigateBack;
+}
+
+type RejectExpenseReportsOnSearchParams = {
+    hash: number;
+
+    /** Rejected reports leave the snapshot only on the Approve to-do, since they no longer wait on the current user there */
+    currentSearchKey: SearchKey | undefined;
+
+    reportIDs: string[];
+
+    /** The one reason the user entered, posted on every rejected report */
+    comment: string;
+
+    /** The search results, which hold the reports the user selected but hasn't opened */
+    searchData: SearchResultDataType | undefined;
+
+    allReports: OnyxCollection<Report>;
+    currentUserAccountID: number;
+    currentUserDisplayName: string | undefined;
+    currentUserAvatarSource: AvatarSource | undefined;
+    isTrackIntentUser: boolean | undefined;
+    delegateAccountID: number | undefined;
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Rejects each selected report back to its submitter, with one RejectExpenseReport call per report. Each call carries its own
+ * failure data, so a report the server can't reject rolls back and shows its error while the other reports stay rejected.
+ */
+function rejectExpenseReportsOnSearch({
+    hash,
+    currentSearchKey,
+    reportIDs,
+    comment,
+    searchData,
+    allReports,
+    currentUserAccountID,
+    currentUserDisplayName,
+    currentUserAvatarSource,
+    isTrackIntentUser,
+    delegateAccountID,
+    rules,
+}: RejectExpenseReportsOnSearchParams) {
+    for (const reportID of reportIDs) {
+        // The live report comes first because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
+        const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        if (!report?.ownerAccountID) {
+            Log.info('[BulkRejectReports] Skipping report: report or its submitter not found in Onyx or the search snapshot', false, {reportID});
+            continue;
+        }
+
+        rejectExpenseReport(
+            report,
+            report.ownerAccountID,
+            comment,
+            currentUserAccountID,
+            currentUserDisplayName,
+            currentUserAvatarSource,
+            isTrackIntentUser,
+            delegateAccountID,
+            rules,
+            getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE]),
+        );
+    }
 }
 
 type Params = Record<string, ExportSearchItemsToCSVParams>;
@@ -2650,6 +2807,15 @@ function queueBulkApproveReports(jsonQuery: string) {
 }
 
 /**
+ * Queues a bulk unapprove for every report matching the given search query. The backend pages through all matches itself,
+ * so this covers reports beyond the currently loaded page(s) when "Select all" is checked in Search.
+ */
+function queueBulkUnapproveReports(jsonQuery: string) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.UNAPPROVE);
+    write(WRITE_COMMANDS.QUEUE_BULK_UNAPPROVE_REPORT, {jsonQuery, bulkActionID}, onyxData);
+}
+
+/**
  * Queues a bulk submit for every report matching the given search query. The backend pages through all matches itself,
  * so this covers reports beyond the currently loaded page(s) when "Select all" is checked in Search.
  */
@@ -2809,8 +2975,9 @@ function shouldShowBulkOptionForRemainingTransactions(selectedTransactions: Sele
     if (!selectedTransactions || isEmpty(selectedTransactions)) {
         return true;
     }
+    const selectedReportIDSet = new Set(selectedReportIDs);
     const neededFilterTransactions = transactionKeys?.filter(
-        (transactionIDKey) => selectedTransactions[transactionIDKey]?.reportID && !selectedReportIDs?.includes(selectedTransactions[transactionIDKey]?.reportID),
+        (transactionIDKey) => selectedTransactions[transactionIDKey]?.reportID && !selectedReportIDSet.has(selectedTransactions[transactionIDKey]?.reportID),
     );
     if (!neededFilterTransactions?.length) {
         return true;
@@ -2831,21 +2998,17 @@ function getPayOption(
 ) {
     const transactionKeys = Object.keys(selectedTransactions ?? {});
     const firstTransaction = selectedTransactions?.[transactionKeys.at(0) ?? ''];
-    const firstReport = selectedReports.at(0);
     const getSelectedReportType = (report: SelectedReports | undefined) => report?.type ?? getReportType(report);
     const hasLastPaymentMethod =
         selectedReports.length > 0
             ? selectedReports.every((report) => !!getLastPolicyPaymentMethod(report.policyID, personalPolicyID, lastPaymentMethods))
             : transactionKeys.every((transactionIDKey) => !!getLastPolicyPaymentMethod(selectedTransactions[transactionIDKey].policyID, personalPolicyID, lastPaymentMethods));
 
+    const firstReportType = getSelectedReportType(selectedReports.at(0));
     const shouldShowBulkPayOption =
         selectedReports.length > 0
-            ? selectedReports.every(
-                  (report) =>
-                      report.canPay &&
-                      getSelectedReportType(report) === getSelectedReportType(firstReport) &&
-                      shouldShowBulkOptionForRemainingTransactions(selectedTransactions, selectedReportIDs, transactionKeys),
-              )
+            ? selectedReports.every((report) => report.canPay && getSelectedReportType(report) === firstReportType) &&
+              shouldShowBulkOptionForRemainingTransactions(selectedTransactions, selectedReportIDs, transactionKeys)
             : transactionKeys.every(
                   (transactionIDKey) =>
                       selectedTransactions[transactionIDKey].action === CONST.SEARCH.ACTION_TYPES.PAY &&
@@ -3132,11 +3295,13 @@ export {
     getFooterConvertedAmounts,
     clearFooterConversion,
     rejectMoneyRequestsOnSearch,
+    rejectExpenseReportsOnSearch,
     exportSearchItemsToCSV,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
     queueBulkPayReports,
     queueBulkApproveReports,
+    queueBulkUnapproveReports,
     queueBulkSubmitReports,
     queueBulkChangeReportPolicy,
     queueBulkDeleteReports,
@@ -3149,6 +3314,7 @@ export {
     getSearchPayOnyxData,
     getChatReportWithFallback,
     getSearchApproveOnyxData,
+    getSearchUnapproveOnyxData,
     handleActionButtonPress,
     doesSearchActionUsePressTimeInputs,
     submitMoneyRequestOnSearch,

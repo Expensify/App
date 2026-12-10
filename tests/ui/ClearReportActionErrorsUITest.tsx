@@ -16,16 +16,19 @@ import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
 
 import ReportActionItem from '@pages/inbox/report/ReportActionItem';
 
+import initOnyxDerivedValues from '@userActions/OnyxDerived';
+
 import CONST from '@src/CONST';
 import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
+import type {Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 
 import {PortalProvider} from '@gorhom/portal';
 import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomTransaction from '../utils/collections/transaction';
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
 import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
@@ -69,6 +72,7 @@ describe('ClearReportActionErrors UI', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
+        initOnyxDerivedValues();
         jest.spyOn(NativeNavigation, 'useRoute').mockReturnValue({key: '', name: ''});
         jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(getIOUActionForReportID);
     });
@@ -392,8 +396,8 @@ describe('ClearReportActionErrors UI', () => {
     });
 
     describe('Send money error dismissal', () => {
-        it('should pass the report actions read on press to cleanUpMoneyRequest when a failed payment is dismissed', async () => {
-            // Given a failed send-money payment action, and a stubbed cleanup so the test does not navigate away
+        it('should pass the report actions and transactions read on press to cleanUpMoneyRequest when a failed payment is dismissed', async () => {
+            // Given a failed send-money payment action with its transaction on the report, and a stubbed cleanup so the test does not navigate away
             const action: ReportAction = {
                 ...buildOptimisticIOUReportAction({
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -410,6 +414,7 @@ describe('ClearReportActionErrors UI', () => {
                 errors: DEFAULT_ERRORS,
             };
             const report = createMockReport({reportID: REPORT_ID, ownerAccountID: ACTOR_ACCOUNT_ID});
+            const transaction: Transaction = {...createRandomTransaction(1), transactionID: SEND_MONEY_TRANSACTION_ID, reportID: REPORT_ID};
             const spy = jest.spyOn(DeleteMoneyRequestActions, 'cleanUpMoneyRequest').mockImplementation(() => {});
 
             await act(async () => {
@@ -417,6 +422,7 @@ describe('ClearReportActionErrors UI', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
                     [REPORT_ACTION_ID]: action,
                 });
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${SEND_MONEY_TRANSACTION_ID}`, transaction);
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -427,11 +433,13 @@ describe('ClearReportActionErrors UI', () => {
             fireEvent.press(screen.getByLabelText('Dismiss'));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the cleanup receives the live report actions, which its error-clearing walk reads instead of the module-level fallback
+            // Then the cleanup receives the live report actions, which its error-clearing walk reads instead of the module-level fallback,
+            // and the report's transactions, which it needs to decide whether the report goes away with the payment
             expect(spy).toHaveBeenCalledTimes(1);
             const callParams = spy.mock.calls.at(0)?.at(0);
             expect(callParams?.transactionID).toBe(SEND_MONEY_TRANSACTION_ID);
             expect(callParams?.relatedReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]?.[REPORT_ACTION_ID]).toBeDefined();
+            expect(callParams?.iouReportTransactions.map(({transactionID}) => transactionID)).toEqual([SEND_MONEY_TRANSACTION_ID]);
             spy.mockRestore();
         });
     });
