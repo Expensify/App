@@ -55,7 +55,7 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import type {SearchQueryItem} from './SearchList/ListItem/SearchQueryListItem';
 import type {SubstitutionMap} from './SearchRouter/getQueryWithSubstitutions';
-import type {UserFriendlyKey} from './types';
+import type {SearchQueryTextKey} from './types';
 
 import getAutocompleteInitialFocus from './getAutocompleteInitialFocus';
 import AvatarWithTextCell from './SearchList/ListItem/AvatarWithTextCell';
@@ -132,7 +132,7 @@ const setPerformanceTimersEnd = () => {
     endSpan(CONST.TELEMETRY.SPAN_OPEN_SEARCH_ROUTER);
 };
 
-function getAutocompleteDisplayText(filterKey: UserFriendlyKey, value: string) {
+function getAutocompleteDisplayText(filterKey: SearchQueryTextKey, value: string) {
     const isEncodedTemplate = filterKey === CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO && value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX);
     const displayKey = isEncodedTemplate ? CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE : filterKey;
     return `${displayKey}:${isEncodedTemplate ? getExportedToDisplayName(value) : value}`;
