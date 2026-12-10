@@ -41,6 +41,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `a envoyé cette facture à ${receiver}`,
         invoiceCreated: ({sender}) => `a créé cette facture au nom de ${sender}`,
         invoiceSubmitted: ({receiver}) => `a envoyé cette facture à ${receiver}`,
+        paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1891,7 +1892,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `approuvé${memo ? `, indiquant « ${memo} »` : ''}`,
         rejectedThisReport: 'rejeté',
         waitingOnBankAccount: (submitterDisplayName: string) => `a commencé le paiement, mais attend que ${submitterDisplayName} ajoute un compte bancaire personnel.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `a commencé le paiement, mais attend que ${vendorDisplayName} ajoute un compte bancaire.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `a commencé le paiement, mais attend que ${vendorDisplayName} ajoute un compte bancaire.`
+                : 'a commencé le paiement, mais attend que le fournisseur ajoute un compte bancaire.',
         adminCanceledRequest: 'a annulé le paiement',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `a annulé le paiement de ${amount}, car ${submitterDisplayName} n’a pas activé son Portefeuille Expensify dans un délai de 30 jours`,
