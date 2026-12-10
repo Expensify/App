@@ -3820,9 +3820,8 @@ function getCardSections(
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
             const card = cardList?.[cardGroup.cardID];
-            // Show the name an admin gave the Expensify Card, as its card details page does. Search opens with only some cards,
-            // so a card that isn't loaded uses the group's card name, which Search sets to the bank when the card has no title.
-            // Travel cards are left out because their expenses show the travel billing name rather than a card title.
+            // Search sends the card's title as the group's card name, or the bank when the card has no title. Travel cards are
+            // skipped because Search sends a fixed label for them instead of a title.
             let expensifyCardTitle: string | undefined;
             if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
                 const searchCardTitle = cardGroup.cardName && cardGroup.cardName !== CONST.EXPENSIFY_CARD.BANK ? cardGroup.cardName : undefined;
