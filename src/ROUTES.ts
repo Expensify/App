@@ -5960,6 +5960,30 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/odoo/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/company-card-account` as const,
     },
+    POLICY_ACCOUNTING_ODOO_ADVANCED: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPORT_METHOD: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/export-method',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/export-method` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_BILL_PAYMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/bill-payment-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/bill-payment-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/expensify-card-settlement-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/expensify-card-settlement-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/travel-billing-settlement-journal',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/travel-billing-settlement-journal` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/advanced/travel-billing-payable-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/advanced/travel-billing-payable-account` as const,
+    },
     POLICY_ACCOUNTING_COUNT_OAUTH: {
         route: 'workspaces/:policyID/accounting/count/oauth',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/oauth` as const,

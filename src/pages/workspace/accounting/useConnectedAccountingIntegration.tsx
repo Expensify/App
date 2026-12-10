@@ -482,8 +482,6 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // The Odoo Advanced page is added in a later release, so its row stays hidden until then.
-        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
         // COUNT's Import, Export and Advanced pages are all added in later releases, so it shows none of these rows yet.
         const hasConfigurationPages = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const configurationRows: AccountingConfigurationRow[] =
@@ -524,20 +522,16 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                                 },
                             ]
                           : []),
-                      ...(shouldShowAdvancedOptions
-                          ? [
-                                {
-                                    icon: icons.Gear,
-                                    title: translate('workspace.accounting.advanced'),
-                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
-                                    onPress: integrationData?.onAdvancedPagePress,
-                                    brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
-                                        ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                        : undefined,
-                                    pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
-                                },
-                            ]
-                          : []),
+                      {
+                          icon: icons.Gear,
+                          title: translate('workspace.accounting.advanced'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
+                          onPress: integrationData?.onAdvancedPagePress,
+                          brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
+                              ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                              : undefined,
+                          pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
+                      },
                   ]
                 : [];
 

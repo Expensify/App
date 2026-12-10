@@ -2,21 +2,30 @@
 import {write} from '@libs/API';
 import type {
     ConnectPolicyToOdooParams,
+    UpdateOdooAccountingMethodParams,
+    UpdateOdooAutoSyncParams,
+    UpdateOdooBillPaymentJournalParams,
     UpdateOdooCreditCardAccountParams,
     UpdateOdooDefaultVendorParams,
     UpdateOdooEnableNewCategoriesParams,
     UpdateOdooExportDateParams,
     UpdateOdooExporterParams,
     UpdateOdooFieldMappingParams,
+    UpdateOdooSettlementsJournalParams,
     UpdateOdooSubsidiaryParams,
+    UpdateOdooSyncExpensifyCardSettlementsParams,
+    UpdateOdooSyncReimbursedReportsParams,
     UpdateOdooSyncTaxRatesParams,
+    UpdateOdooSyncTravelInvoicingSettlementsParams,
+    UpdateOdooTravelInvoicingPayableAccountParams,
+    UpdateOdooTravelInvoicingSettlementsJournalParams,
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OdooCoding, OdooConnectionsConfig, OdooExport} from '@src/types/onyx/Policy';
+import type {OdooCoding, OdooConnectionsConfig, OdooExport, OdooSync} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -72,6 +81,8 @@ type OdooConfigChange = {
         fieldMappings?: Record<string, OdooMappingValue | null>;
     };
     export?: {[TSettingName in keyof OdooExport]?: OdooExport[TSettingName] | null};
+    autoSync?: {enabled: boolean | null};
+    sync?: {[TSettingName in keyof OdooSync]?: OdooSync[TSettingName] | null};
 };
 
 function prepareOdooConfigOnyxData(policyID: string, offlineFeedbackKey: string, configChange: OdooConfigChange, oldConfig: OdooConfigChange) {
@@ -200,6 +211,96 @@ function updateOdooCreditCardAccount(policyID: string, creditCardAccountID: Odoo
     );
 }
 
+function updateOdooAutoSync(policyID: string, enabled: boolean, oldEnabled?: boolean) {
+    const parameters: UpdateOdooAutoSyncParams = {policyID, enabled};
+    write(
+        WRITE_COMMANDS.UPDATE_ODOO_AUTO_SYNC,
+        parameters,
+        prepareOdooConfigOnyxData(policyID, CONST.ODOO_CONFIG.AUTO_SYNC, {autoSync: {enabled}}, {autoSync: {enabled: oldEnabled ?? null}}),
+    );
+}
+
+function updateOdooAccountingMethod(policyID: string, accountingMethod: UpdateOdooAccountingMethodParams['accountingMethod'], oldAccountingMethod?: OdooExport['accountingMethod']) {
+    const parameters: UpdateOdooAccountingMethodParams = {policyID, accountingMethod};
+    write(WRITE_COMMANDS.UPDATE_ODOO_ACCOUNTING_METHOD, parameters, prepareOdooExportOnyxData(policyID, CONST.ODOO_CONFIG.ACCOUNTING_METHOD, accountingMethod, oldAccountingMethod));
+}
+
+function updateOdooTravelInvoicingPayableAccount(
+    policyID: string,
+    travelInvoicingPayableAccountID: UpdateOdooTravelInvoicingPayableAccountParams['travelInvoicingPayableAccountID'],
+    oldTravelInvoicingPayableAccountID?: OdooExport['travelInvoicingPayableAccountID'],
+) {
+    const parameters: UpdateOdooTravelInvoicingPayableAccountParams = {policyID, travelInvoicingPayableAccountID};
+    write(
+        WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT,
+        parameters,
+        prepareOdooExportOnyxData(policyID, CONST.ODOO_CONFIG.TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID, travelInvoicingPayableAccountID, oldTravelInvoicingPayableAccountID),
+    );
+}
+
+/** Builds the Onyx data for one payment or settlement setting, which the backend stores under config.sync */
+function prepareOdooSyncOnyxData<TSettingName extends keyof OdooSync>(policyID: string, settingName: TSettingName, value: OdooSync[TSettingName], oldValue?: OdooSync[TSettingName]) {
+    return prepareOdooConfigOnyxData(policyID, settingName, {sync: {[settingName]: value}}, {sync: {[settingName]: oldValue ?? null}});
+}
+
+function updateOdooSyncReimbursedReports(policyID: string, enabled: boolean, oldEnabled?: boolean) {
+    const parameters: UpdateOdooSyncReimbursedReportsParams = {policyID, enabled};
+    write(WRITE_COMMANDS.UPDATE_ODOO_SYNC_REIMBURSED_REPORTS, parameters, prepareOdooSyncOnyxData(policyID, CONST.ODOO_CONFIG.SYNC_REIMBURSED_REPORTS, enabled, oldEnabled));
+}
+
+function updateOdooBillPaymentJournal(
+    policyID: string,
+    billPaymentJournalID: UpdateOdooBillPaymentJournalParams['billPaymentJournalID'],
+    oldBillPaymentJournalID?: OdooSync['billPaymentJournalID'],
+) {
+    const parameters: UpdateOdooBillPaymentJournalParams = {policyID, billPaymentJournalID};
+    write(
+        WRITE_COMMANDS.UPDATE_ODOO_BILL_PAYMENT_JOURNAL,
+        parameters,
+        prepareOdooSyncOnyxData(policyID, CONST.ODOO_CONFIG.BILL_PAYMENT_JOURNAL_ID, billPaymentJournalID, oldBillPaymentJournalID),
+    );
+}
+
+function updateOdooSyncExpensifyCardSettlements(policyID: string, enabled: boolean, oldEnabled?: boolean) {
+    const parameters: UpdateOdooSyncExpensifyCardSettlementsParams = {policyID, enabled};
+    write(WRITE_COMMANDS.UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS, parameters, prepareOdooSyncOnyxData(policyID, CONST.ODOO_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS, enabled, oldEnabled));
+}
+
+function updateOdooSettlementsJournal(
+    policyID: string,
+    settlementsJournalID: UpdateOdooSettlementsJournalParams['settlementsJournalID'],
+    oldSettlementsJournalID?: OdooSync['settlementsJournalID'],
+) {
+    const parameters: UpdateOdooSettlementsJournalParams = {policyID, settlementsJournalID};
+    write(
+        WRITE_COMMANDS.UPDATE_ODOO_SETTLEMENTS_JOURNAL,
+        parameters,
+        prepareOdooSyncOnyxData(policyID, CONST.ODOO_CONFIG.SETTLEMENTS_JOURNAL_ID, settlementsJournalID, oldSettlementsJournalID),
+    );
+}
+
+function updateOdooSyncTravelInvoicingSettlements(policyID: string, enabled: boolean, oldEnabled?: boolean) {
+    const parameters: UpdateOdooSyncTravelInvoicingSettlementsParams = {policyID, enabled};
+    write(
+        WRITE_COMMANDS.UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS,
+        parameters,
+        prepareOdooSyncOnyxData(policyID, CONST.ODOO_CONFIG.SYNC_TRAVEL_INVOICING_SETTLEMENTS, enabled, oldEnabled),
+    );
+}
+
+function updateOdooTravelInvoicingSettlementsJournal(
+    policyID: string,
+    travelInvoicingSettlementsJournalID: UpdateOdooTravelInvoicingSettlementsJournalParams['travelInvoicingSettlementsJournalID'],
+    oldTravelInvoicingSettlementsJournalID?: OdooSync['travelInvoicingSettlementsJournalID'],
+) {
+    const parameters: UpdateOdooTravelInvoicingSettlementsJournalParams = {policyID, travelInvoicingSettlementsJournalID};
+    write(
+        WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL,
+        parameters,
+        prepareOdooSyncOnyxData(policyID, CONST.ODOO_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID, travelInvoicingSettlementsJournalID, oldTravelInvoicingSettlementsJournalID),
+    );
+}
+
 export {
     connectToOdoo,
     clearOdooErrorField,
@@ -211,4 +312,13 @@ export {
     updateOdooExportDate,
     updateOdooDefaultVendor,
     updateOdooCreditCardAccount,
+    updateOdooAutoSync,
+    updateOdooAccountingMethod,
+    updateOdooTravelInvoicingPayableAccount,
+    updateOdooSyncReimbursedReports,
+    updateOdooBillPaymentJournal,
+    updateOdooSyncExpensifyCardSettlements,
+    updateOdooSettlementsJournal,
+    updateOdooSyncTravelInvoicingSettlements,
+    updateOdooTravelInvoicingSettlementsJournal,
 };

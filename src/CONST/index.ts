@@ -4989,6 +4989,15 @@ const CONST = {
         NON_REIMBURSABLE: 'nonReimbursable',
         CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
         DEFAULT_VENDOR_ID: 'defaultVendorID',
+        AUTO_SYNC: 'autoSync',
+        ACCOUNTING_METHOD: 'accountingMethod',
+        SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
+        BILL_PAYMENT_JOURNAL_ID: 'billPaymentJournalID',
+        SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'syncExpensifyCardSettlements',
+        SETTLEMENTS_JOURNAL_ID: 'settlementsJournalID',
+        SYNC_TRAVEL_INVOICING_SETTLEMENTS: 'syncTravelInvoicingSettlements',
+        TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID: 'travelInvoicingSettlementsJournalID',
+        TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
     },
 
     ODOO_MAPPING_VALUE: {
@@ -5015,6 +5024,11 @@ const CONST = {
         BANK_AND_CASH: 'asset_cash',
         CREDIT_CARD: 'liability_credit_card',
         CURRENT_LIABILITIES: 'liability_current',
+    },
+
+    /** Odoo journal types. Bill payments and settlements go through bank journals only. */
+    ODOO_JOURNAL_TYPE: {
+        BANK: 'bank',
     },
 
     COUNT_CONFIG: {

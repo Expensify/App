@@ -571,16 +571,14 @@ describe('useConnectedAccountingIntegration', () => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.ODOO;
         });
 
-        it('should show the Import and Export rows but not the Advanced row', () => {
-            // Given a workspace connected to Odoo, whose Advanced page comes in a later release
+        it('should show the Import, Export and Advanced rows', () => {
+            // Given a workspace connected to Odoo, which now has all three settings pages
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then Import and Export show, and Advanced stays hidden so admins never open a page that doesn't exist yet
-            expect(titles).toContain('workspace.accounting.import');
-            expect(titles).toContain('workspace.accounting.export');
-            expect(titles).not.toContain('workspace.accounting.advanced');
+            // Then all three rows show, so admins can reach the auto-sync and settlement settings
+            expect(titles).toEqual(expect.arrayContaining(['workspace.accounting.import', 'workspace.accounting.export', 'workspace.accounting.advanced']));
         });
 
         it('should let the admin open the company picker when Odoo has more than one company', () => {

@@ -1161,6 +1161,15 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_DEFAULT_COMPANY_CARD_VENDOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooDefaultCompanyCardVendorPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_COMPANY_CARD_ACCOUNT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/export/OdooCompanyCardAccountPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_ADVANCED]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooAdvancedPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPORT_METHOD]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooExportMethodPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_BILL_PAYMENT_JOURNAL]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooBillPaymentJournalPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooExpensifyCardSettlementJournalPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooTravelBillingSettlementJournalPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/advanced/OdooTravelBillingPayableAccountPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.COUNT_OAUTH]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/CountOAuthPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXISTING_CONNECTIONS]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/count/CountExistingConnectionsPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: () =>

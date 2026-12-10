@@ -63,6 +63,7 @@ import {
     getForwardsToAccount,
     getForwardsToFromRules,
     getGroupPoliciesWhereReportCanBeCreated,
+    getIntegrationAccountingMethod,
     getIntegrationLastSuccessfulDate,
     getManagerAccountID,
     getMemberAccountIDsForWorkspace,
@@ -211,6 +212,7 @@ import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import createCollection from '../utils/collections/createCollection';
@@ -9986,6 +9988,25 @@ describe('PolicyUtils', () => {
 
                 // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('odoo-exporter@example.com');
+            });
+        });
+
+        describe('getIntegrationAccountingMethod', () => {
+            it('reads the Odoo export method, and treats a missing one as accrual', () => {
+                // Given one Odoo workspace that exports when reports are paid and one that never set an export method
+                const cashPolicy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {export: {accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH}}}},
+                });
+                const unsetPolicy = createMock<Policy>({
+                    ...createRandomPolicy(1),
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {}}},
+                });
+
+                // When their accounting methods are read
+                // Then the cash workspace reads as cash, so its reports only offer export once paid, and the other falls back to accrual like the backend does
+                expect(getIntegrationAccountingMethod(cashPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH);
+                expect(getIntegrationAccountingMethod(unsetPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL);
             });
         });
     });
