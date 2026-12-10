@@ -35,7 +35,7 @@ describe('polyfillDateTimeFormatRange', () => {
     });
 
     it('collapses a range the way formatRange does once the language data has loaded', async () => {
-        // Given an engine without `formatRange`, with the English and German data that IntlStore loads for those languages
+        // Given an engine without `formatRange`, with the English and German data loaded
         installPolyfillWithoutNativeFormatRange();
         await import('@formatjs/intl-datetimeformat/locale-data/en');
         await import('@formatjs/intl-datetimeformat/locale-data/de');
