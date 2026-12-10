@@ -55,7 +55,7 @@ function DynamicNetSuiteExportExpensesVendorSelectPage({policy}: WithPolicyConne
     const netsuiteVendorOptions: SelectorType[] = shouldShowClearOption ? [clearOption, ...vendorOptions] : vendorOptions;
 
     const initiallyFocusedOptionKey = netsuiteVendorOptions?.find((mode) => mode.isSelected)?.keyForList;
-    const {filteredData, textInputOptions} = useSelectionListSearch(netsuiteVendorOptions, translate('common.noResultsFound'), true);
+    const {filteredData, textInputOptions} = useSelectionListSearch(netsuiteVendorOptions, translate('common.noResultsFound'), false, true);
 
     const goBack = () => {
         Navigation.goBack(backPath);
