@@ -65,7 +65,7 @@ If a company card expense has no vendor and you haven't chosen a **Default vendo
 If you track card spend in more than one Digits account, you can send each card program or individual card to its own account instead of the **Company card account**.
 
 1. On the Digits connection, select **Export**.
-2. Turn on **Configure exporting to multiple accounts**. It's off by default.
+2. Enable **Configure exporting to multiple accounts**. It's disabled by default.
 3. Select **Card program account**, choose a card program, and then choose its Digits account.
 4. Select **Per-card account**, choose a card program and a card, and then choose the card's Digits account.
 
@@ -75,9 +75,11 @@ When Expensify exports a company card expense, it uses the card's account first.
 
 To remove an account you chose, select the option that starts with **Default -** in the account list. A card then follows its card program's account, and a card program follows the **Company card account**.
 
-You can also change a card's account on its card details page. Go to **Workspaces > [workspace name] > Company cards**, select the card, and under **Accounting** select **Exports to [account name]**. An account the card inherits shows **(default)**. You need permission to manage company cards to change it.
+You can also change a card's account on its card details page. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Company cards**, select the card, and under **Accounting** select **Exports to [account name]**.
 
-If you turn off **Configure exporting to multiple accounts**, Expensify keeps the accounts you chose but stops using them, and company card expenses export to the **Company card account** again.
+An account the card inherits shows **(default)**. You need permission to manage company cards to change it.
+
+If you disable **Configure exporting to multiple accounts**, Expensify keeps the accounts you chose but stops using them, and company card expenses export to the **Company card account** again.
 
 **Note:** **Configure exporting to multiple accounts** only appears when the workspace has at least one assigned company card.
 
