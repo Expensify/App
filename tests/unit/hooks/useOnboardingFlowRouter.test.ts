@@ -7,6 +7,7 @@ import {deferPendingNativeShareUntilOnboardingExit, openPendingNativeShare} from
 import type * as NetworkStateModule from '@libs/NetworkState';
 import {didUserLogInDuringSession} from '@libs/SessionUtils';
 
+import {resetAppDataSync} from '@userActions/Welcome/AppDataSync';
 import {startOnboardingFlow} from '@userActions/Welcome/OnboardingFlow';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -82,11 +83,17 @@ async function renderRouter() {
     return result;
 }
 
+/** Lets the OpenApp of this sign-in finish successfully. Its successData records the success, which onboarding waits for. */
+async function finishOpenApp() {
+    await Onyx.set(ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID, `openApp${Date.now()}`);
+    await setQueuedRequests([]);
+}
+
 /** Mounts the router while the OpenApp of this sign-in is in flight, then lets that request finish. */
 async function renderRouterThroughOpenApp() {
     await setQueuedRequests([OPEN_APP_REQUEST]);
     const result = await renderRouter();
-    await setQueuedRequests([]);
+    await finishOpenApp();
     return result;
 }
 
@@ -99,11 +106,14 @@ describe('useOnboardingFlowRouter', () => {
         jest.clearAllMocks();
         mockedDidUserLogInDuringSession.mockReturnValue(true);
         await Onyx.clear();
+        resetAppDataSync();
         // The stored flags read "loaded". On their own they say nothing about the OpenApp of this sign-in
         await Onyx.multiSet({
             [ONYXKEYS.IS_LOADING_APP]: false,
             [ONYXKEYS.HAS_LOADED_APP]: true,
             [ONYXKEYS.ACCOUNT]: {isFromPublicDomain: true},
+            // The router only trusts the cached onboarding NVP once this page load's OpenApp or ReconnectApp has landed
+            [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: true,
         });
         await waitForBatchedUpdates();
     });
@@ -187,7 +197,7 @@ describe('useOnboardingFlowRouter', () => {
 
             // When it finishes for an account that does not need onboarding
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-            await setQueuedRequests([]);
+            await finishOpenApp();
 
             // Then the share opens
             expect(mockedOpenPendingNativeShare).toHaveBeenCalled();
@@ -201,12 +211,27 @@ describe('useOnboardingFlowRouter', () => {
 
             // When OpenApp finishes and says the account still needs onboarding
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await setQueuedRequests([]);
+            await finishOpenApp();
 
             // Then onboarding starts and the share is handed to the onboarding exit without ever being opened
             expect(mockedOpenPendingNativeShare).not.toHaveBeenCalled();
             expect(mockedDeferPendingNativeShare).toHaveBeenCalled();
             expect(mockedStartOnboardingFlow).toHaveBeenCalled();
+        });
+
+        it('keeps the share waiting when the OpenApp of this sign-in fails', async () => {
+            // Given an account that still needs onboarding by its cached data, whose OpenApp is in flight
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await setQueuedRequests([OPEN_APP_REQUEST]);
+            await renderRouter();
+
+            // When that OpenApp leaves the queue without succeeding, so it never says whether the user was invited
+            await setQueuedRequests([]);
+
+            // Then the share is neither opened nor handed to an onboarding exit that may never come, and onboarding does not start
+            expect(mockedOpenPendingNativeShare).not.toHaveBeenCalled();
+            expect(mockedDeferPendingNativeShare).not.toHaveBeenCalled();
+            expect(mockedStartOnboardingFlow).not.toHaveBeenCalled();
         });
 
         it('does not wait for OpenApp in a session that was already signed in at startup', async () => {

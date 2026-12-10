@@ -112,6 +112,14 @@ jest.mock('@components/Search/SearchList/ListItem/TransactionGroupListItem', () 
     };
 });
 
+const mockShownSnapshotHashes: {current: number[] | undefined} = {current: undefined};
+jest.mock('@hooks/useShowSearchSnapshots', () => ({
+    __esModule: true,
+    default: (hashes: number[] | undefined) => {
+        mockShownSnapshotHashes.current = hashes;
+    },
+}));
+
 // Renders the real list, but lets a test activate any row.
 jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof MockBaseSearchListModule}>('../../utils/mockBaseSearchList').default);
 
@@ -293,6 +301,7 @@ beforeEach(() => {
         delete mockRowExpanded[key];
     }
     resetMockBaseSearchList();
+    mockShownSnapshotHashes.current = undefined;
     jest.mocked(search).mockClear();
     Onyx.merge(ONYXKEYS.COLLECTION.REPORT, {});
     Onyx.merge(ONYXKEYS.COLLECTION.POLICY, {});
@@ -525,6 +534,23 @@ describe('ExpenseGroupedSearchView open groups on narrow layouts', () => {
         // Then it stays closed and nothing is selected
         expect(mockRowExpanded['group-0']).toBe(false);
         expect(onSelectRow).not.toHaveBeenCalled();
+    });
+
+    it("keeps an open group's snapshot shown, since the row that opened it is recycled once scrolled away", async () => {
+        // Given groups whose expenses load from their own snapshots
+        renderView({
+            data: createMockGroupData([
+                {transactionCount: 1, hasTransactionsQuery: true},
+                {transactionCount: 1, hasTransactionsQuery: true},
+            ]),
+        });
+        await waitForBatchedUpdates();
+
+        // When the first group is clicked open
+        act(() => mockRowToggle['group-0']?.());
+
+        // Then the list keeps that group's snapshot shown, so the cache cannot evict it
+        expect(mockShownSnapshotHashes.current).toEqual([100]);
     });
 
     it('closes an open group once every expense in it is pending delete', async () => {

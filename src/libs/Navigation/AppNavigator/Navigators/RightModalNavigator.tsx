@@ -36,7 +36,7 @@ import SearchAdvancedFiltersProvider from '@pages/Search/SearchAdvancedFiltersPr
 import {MergeATSApprovalDraftProvider} from '@pages/workspace/recruiting/approver/MergeATSApprovalDraftContext';
 import {MergeATSFiltersDraftProvider} from '@pages/workspace/recruiting/merge/filters/MergeATSFiltersDraftContext';
 
-import type {OverlayPositionValue} from '@styles/index';
+import type {OverlayEdgeBand, OverlayPositionValue} from '@styles/index';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -63,6 +63,10 @@ type RightModalNavigatorProps = PlatformStackScreenProps<AuthScreensParamList, t
 const Stack = createRightModalNavigator<RightModalNavigatorParamList, typeof NAVIGATORS.RIGHT_MODAL_NAVIGATOR>();
 
 const defaultSingleRHPWidth = variables.rhpWidth;
+
+// The card wrapper swallows taps in the margin above and below a floating card, so these bands make that margin dismiss it.
+const FLOATING_CARD_TOP_GAP_BAND: OverlayEdgeBand = {edge: 'top', height: variables.rhpFloatingCardMargin};
+const FLOATING_CARD_BOTTOM_GAP_BAND: OverlayEdgeBand = {edge: 'bottom', height: variables.rhpFloatingCardMargin};
 
 function MissingPersonalDetailsWithPINContext(props: Record<string, unknown>) {
     return (
@@ -155,6 +159,9 @@ function RightModalDialogFrame({hasDialogSemantics, style, contentStyle, onConta
             aria-label={isOuterDialog && hasName ? dialogAriaLabel : undefined}
             // Focusable so SRs / claimDialogFocus can land on the dialog when it has no nested controls.
             tabIndex={isOuterDialog ? -1 : undefined}
+            // Reanimated copies style objects on web, so react-native-web no longer recognizes the `box-none` style and
+            // the full-screen box would catch clicks meant for the overlay behind it. The prop keeps clicks passing through.
+            pointerEvents="box-none"
             style={[resizeHandle?.dialogStyle ?? [StyleSheet.absoluteFill, styles.pointerEventsBoxNone], isHomeTodoPanelMovingNow && homeTodoPanelStyle]}
         >
             <Animated.View
@@ -191,7 +198,7 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         isWideRHPFocused,
         isSuperWideRHPFocused,
     } = useWideRHPState();
-    const {windowWidth, windowHeight} = useWindowDimensions();
+    const {windowWidth} = useWindowDimensions();
     const modalStackScreenOptions = useModalStackScreenOptions();
     const styles = useThemeStyles();
     const {sidePanelOffset} = useSidePanelState();
@@ -251,7 +258,6 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
     // Where the focused card starts, measured from the right window edge and from the left.
     const tertiaryOverlayColumn = Animated.add(sidePanelOffset.current, Animated.add(focusedRHPWidth, RHP_FLOATING_CARD_INSET));
     const tertiaryOverlayCardBandLeft = Animated.subtract(windowWidth, tertiaryOverlayColumn);
-    const tertiaryOverlayVerticalGapInset = windowHeight - variables.rhpFloatingCardMargin;
 
     // With a report or expense stacked in the RHP every card draws its own modal, so the frame is invisible.
     const shouldUseCenteredFrame =
@@ -307,9 +313,8 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
 
     return (
         <NarrowPaneContextProvider>
-            {/* The handle is a sibling of the screens, so their focus traps would otherwise keep Tab from reaching it. A trap tabs
-                through its containers' descendants only, so the handle's parent is the container. */}
-            <FocusTrapExtraContainersContext.Provider value={resizeHandleElement?.parentElement ? [resizeHandleElement.parentElement] : []}>
+            {/* The handle is a sibling of the screens, so their focus traps would otherwise keep Tab from reaching it. */}
+            <FocusTrapExtraContainersContext.Provider value={resizeHandleElement ? [resizeHandleElement] : []}>
                 <NoDropZone>
                     {!shouldUseNarrowLayout && (
                         <RHPOverlay
@@ -616,14 +621,14 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                             <RHPOverlay
                                 progress={floatingCardGapProgress}
                                 positionLeftValue={tertiaryOverlayCardBandLeft}
-                                positionBottomValue={tertiaryOverlayVerticalGapInset}
+                                edgeBand={FLOATING_CARD_TOP_GAP_BAND}
                                 onPress={handleFloatingCardGapPress}
                                 transparent
                             />
                             <RHPOverlay
                                 progress={floatingCardGapProgress}
                                 positionLeftValue={tertiaryOverlayCardBandLeft}
-                                positionTopValue={tertiaryOverlayVerticalGapInset}
+                                edgeBand={FLOATING_CARD_BOTTOM_GAP_BAND}
                                 onPress={handleFloatingCardGapPress}
                                 transparent
                             />

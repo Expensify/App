@@ -27,9 +27,11 @@ import convertToLTRForComposer from '@libs/convertToLTRForComposer';
 import {containsOnlyEmojis, extractEmojis, getAddedEmojis, getTextVSCursorOffset, insertTextVSBetweenDigitAndEmoji, replaceAndExtractEmojis} from '@libs/EmojiUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {detectAndRewritePaste} from '@libs/MarkdownLinkHelpers';
+import NativeModules from '@libs/NativeModules';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import Parser from '@libs/Parser';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
@@ -62,7 +64,7 @@ import type {BlurEvent, LayoutChangeEvent, MeasureInWindowOnSuccessCallback, Tex
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import lodashDebounce from 'lodash/debounce';
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
-import {DeviceEventEmitter, NativeModules, StyleSheet, View} from 'react-native';
+import {DeviceEventEmitter, StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 import {useAnimatedRef} from 'react-native-reanimated';
 
@@ -144,6 +146,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
 type SwitchToCurrentReportProps = {
     preexistingReportID: string;
     reportToCopyDraftTo: string;
+    isSharedWithOtherComposer: boolean;
     callback: () => void;
 };
 const {RNTextInputReset} = NativeModules;
@@ -406,17 +409,21 @@ function ComposerWithSuggestions({
     };
 
     useEffect(() => {
-        const switchToCurrentReport = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, ({reportToCopyDraftTo, callback}: SwitchToCurrentReportProps) => {
-            if (!commentRef.current) {
-                callback();
-                return;
-            }
+        const switchToCurrentReport = DeviceEventEmitter.addListener(
+            `switchToPreExistingReport_${reportID}`,
+            ({reportToCopyDraftTo, isSharedWithOtherComposer, callback}: SwitchToCurrentReportProps) => {
+                // When Help and the main pane show the same report, only the focused composer can have text newer than the saved draft
+                if (isSharedWithOtherComposer ? !composerRef.current?.isFocused() : !commentRef.current) {
+                    callback();
+                    return;
+                }
 
-            // Mark that we're transitioning to a preexisting report
-            // This prevents SilentCommentUpdater from overwriting the draft
-            isTransitioningToPreExistingReport.current = true;
-            saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
-        });
+                // Mark that we're transitioning to a preexisting report
+                // This prevents SilentCommentUpdater from overwriting the draft
+                isTransitioningToPreExistingReport.current = true;
+                saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
+            },
+        );
 
         return () => {
             switchToCurrentReport.remove();
@@ -781,7 +788,7 @@ function ComposerWithSuggestions({
         }
 
         // if we're typing on another input/text area, do not focus
-        if (([CONST.ELEMENT_NAME.INPUT, CONST.ELEMENT_NAME.TEXTAREA] as string[]).includes((e.target as Element | null)?.nodeName ?? '')) {
+        if (isTextFieldElement(e.target)) {
             return;
         }
 

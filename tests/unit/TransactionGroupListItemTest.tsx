@@ -21,6 +21,7 @@ import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRout
 import Navigation from '@libs/Navigation/Navigation';
 import type * as SearchKeyUtils from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import type * as SearchUIUtilsModule from '@libs/SearchUIUtils';
 
 import TransactionGroupListItem from '@src/components/Search/SearchList/ListItem/TransactionGroupListItem';
 import CONST from '@src/CONST';
@@ -51,11 +52,12 @@ jest.mock('@libs/SearchKeyUtils', () => ({
 }));
 
 jest.mock('@libs/SearchUIUtils', () => ({
+    ...jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils'),
     getSections: jest.fn(() => []),
     isCorrectSearchUserName: jest.fn(() => true),
     getTableMinWidth: jest.fn(() => 0),
     getSuggestedSearches: jest.fn(() => ({})),
-    getSuggestedSearchesVisibility: jest.fn(() => ({shouldShowExpensifyCard: false})),
+    getSuggestedSearchesVisibility: jest.fn(() => ({visibility: {}, shouldShowExpensifyCard: false})),
     isTodoSearch: jest.fn(() => false),
     isCreatedDateType: jest.fn(() => false),
     isCashBackWithdrawalGroup: jest.fn((item: Record<string, unknown>) => item.groupedBy === 'withdrawal-id' && !!item.isCashBack),
@@ -234,6 +236,7 @@ const mockTransaction: TransactionListItemType = {
         avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_15.png',
         displayName: 'Main Applause QA',
     },
+    reportManagerLogin: undefined,
 };
 
 const mockNonEmptyReport: TransactionReportGroupListItemType = {

@@ -6,7 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {markQueryAsRefinement} from '@libs/SearchQueryRefinement';
-import {buildFilterQueryWithSortDefaults, buildSearchQueryJSON, hasValuesIncludeViolationFilter, VIOLATION_HAS_VALUES} from '@libs/SearchQueryUtils';
+import {buildFilterQueryWithSortDefaults, buildSearchQueryJSON, hasValuesIncludeViolationFilter, isFilterSupported, VIOLATION_HAS_VALUES} from '@libs/SearchQueryUtils';
 import {filterValidHasValues} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -34,17 +34,33 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
             updatedFilterFormValues.hasNot = filterValidHasValues(updatedFilterFormValues.hasNot, updatedFilterFormValues.type, translate);
         }
 
-        // The filters UI pairs the violation grouping with a violation has value, so the Has pill shows which stages the
-        // groups count. Choosing the grouping adds both stages, and removing them (by clearing the Has pill, or by
-        // switching to a type that has no violations) drops the grouping. A query that reached the page without one, like
-        // an older saved search, is left alone, since Auth reads both stages for it. Typed queries get both stages from
-        // getQueryWithUpdatedValues.
-        if (updatedFilterFormValues.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION && !hasValuesIncludeViolationFilter(updatedFilterFormValues.has)) {
-            if (currentValues.groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION) {
-                updatedFilterFormValues.has = [...(updatedFilterFormValues.has ?? []), ...VIOLATION_HAS_VALUES];
-            } else if (hasValuesIncludeViolationFilter(currentValues.has)) {
+        const hasViolationStages = hasValuesIncludeViolationFilter(updatedFilterFormValues.has);
+
+        // Positive violation filters and grouping depend on explicit Has stages once selected. Clearing those stages,
+        // including through a Type change, clears their dependents; typed queries without explicit stages stay implicit.
+        if (hasValuesIncludeViolationFilter(currentValues.has) && !hasViolationStages) {
+            updatedFilterFormValues.violationName = undefined;
+            if (updatedFilterFormValues.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION) {
                 updatedFilterFormValues.groupBy = undefined;
             }
+        }
+
+        const isViolationGroupingAdded = updatedFilterFormValues.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION && currentValues.groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION;
+        const isPositiveViolationEdited =
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION in newValues &&
+            !!updatedFilterFormValues.violationName?.length &&
+            isFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, updatedFilterFormValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE);
+
+        // Only explicit Violation or grouping edits add stages. Negated Has must remain a single filter, not gain a conflicting positive Has.
+        if (!hasViolationStages && !updatedFilterFormValues.hasNot?.length && (isViolationGroupingAdded || isPositiveViolationEdited)) {
+            updatedFilterFormValues.has = [...(updatedFilterFormValues.has ?? []), ...VIOLATION_HAS_VALUES];
+        }
+
+        // The group currency only sets the currency of the group totals, so it goes with the grouping, whether the grouping was cleared
+        // or the new type can't be grouped and building the query drops it.
+        const isGrouped = !!updatedFilterFormValues.groupBy && isFilterSupported(CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY, updatedFilterFormValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE);
+        if (!!currentValues.groupBy && !isGrouped) {
+            updatedFilterFormValues.groupCurrency = undefined;
         }
 
         if (updatedFilterFormValues.groupBy !== currentValues.groupBy) {

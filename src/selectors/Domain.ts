@@ -1,6 +1,16 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardFeeds, Domain, DomainAccountMergeRequest, DomainErrors, DomainPendingActions, DomainSecurityGroup, DomainSettings, SamlMetadata} from '@src/types/onyx';
+import type {
+    CardFeeds,
+    Domain,
+    DomainAccountMergeRequest,
+    DomainAccountMergeRequestsToReview,
+    DomainErrors,
+    DomainPendingActions,
+    DomainSecurityGroup,
+    DomainSettings,
+    SamlMetadata,
+} from '@src/types/onyx';
 import type {SecurityGroupKey, UserSecurityGroupData} from '@src/types/onyx/Domain';
 import type {DomainSecurityGroupErrors} from '@src/types/onyx/DomainErrors';
 import type {DomainSecurityGroupPendingActions} from '@src/types/onyx/DomainPendingActions';
@@ -31,7 +41,9 @@ const domainSamlSettingsStateSelector = (domain: OnyxEntry<Domain>) =>
 
 const domainNameSelector = (domain: OnyxEntry<Domain>) => (domain?.email ? Str.extractEmailDomain(domain.email) : undefined);
 
-const isDomainValidatedSelector = (domain: OnyxEntry<Domain>) => domain?.validated;
+const domainValidatedSelector = (domain: OnyxEntry<Domain>) => !!domain?.validated;
+
+const domainIsLoadingMembersSelector = (domain: OnyxEntry<Domain>) => !!domain?.isLoadingMembers;
 
 const domainSettingsPrimaryContactSelector = (domainSettings: OnyxEntry<DomainSettings>) => domainSettings?.settings?.technicalContactEmail;
 
@@ -191,6 +203,8 @@ function groupsSelector(domain: OnyxEntry<Domain>): DomainSecurityGroupWithID[] 
 
 const accountLockSelector = (accountID: number) => (domain: OnyxEntry<Domain>) => domain?.[`${CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX}${accountID}`];
 
+const unlockRequestedSelector = (accountID: number) => (domain: OnyxEntry<Domain>) => domain?.[`${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`];
+
 function selectRestrictedPrimaryPolicyID(groupID?: string) {
     return (domain: OnyxEntry<Domain>): string | undefined => {
         const targetGroup = groupsSelector(domain)?.find((g) => g.id === groupID);
@@ -302,6 +316,40 @@ function getPendingDomainAdminRequests(
     return count > 0 ? {count, domainAccountIDs} : EMPTY_PENDING_DOMAIN_ADMIN_REQUESTS;
 }
 
+type PendingAccountMergeApprovals = {
+    /** Total pending account merge requests the current user can approve across every domain they administer */
+    count: number;
+    /** accountIDs of the domains that contributed at least one pending request, for navigation and GBR indicators */
+    domainAccountIDs: number[];
+};
+
+const EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS: PendingAccountMergeApprovals = {count: 0, domainAccountIDs: []};
+
+/** Counts the merge requests the current user can review (approve or deny) from the collection the backend hydrates, and collects their distinct target domains. */
+function getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>): PendingAccountMergeApprovals {
+    if (!reviewableMergeRequestsByDomain) {
+        return EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
+    }
+
+    let count = 0;
+    const domainAccountIDs = new Set<number>();
+    for (const [key, domainRequests] of Object.entries(reviewableMergeRequestsByDomain)) {
+        if (!domainRequests) {
+            continue;
+        }
+
+        const domainCount = Object.values(domainRequests).filter((request) => !!request).length;
+        if (domainCount === 0) {
+            continue;
+        }
+
+        count += domainCount;
+        domainAccountIDs.add(Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, '')));
+    }
+
+    return count > 0 ? {count, domainAccountIDs: [...domainAccountIDs]} : EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
+}
+
 /** Creates a selector that extracts the pending action for a security group's setting */
 function domainSecurityGroupSettingPendingActionSelector(settingName: keyof DomainSecurityGroupPendingActions, groupID?: string) {
     return (domainPendingActions: OnyxEntry<DomainPendingActions>) => {
@@ -335,7 +383,8 @@ export {
     domainSettingsPrimaryContactSelector,
     domainSamlSettingsStateSelector,
     domainNameSelector,
-    isDomainValidatedSelector,
+    domainValidatedSelector,
+    domainIsLoadingMembersSelector,
     metaIdentitySelector,
     adminAccountIDsSelector,
     memberAccountIDsSelector,
@@ -349,12 +398,14 @@ export {
     groupsSelector,
     vacationDelegateSelector,
     accountLockSelector,
+    unlockRequestedSelector,
     isAdminSelector,
     domainAccessSelector,
     hasPendingAdminshipRequestSelector,
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
     getPendingDomainAdminRequests,
+    getPendingAccountMergeApprovals,
     selectGroupByID,
     domainSecurityGroupSettingPendingActionSelector,
     domainSecurityGroupSettingErrorsSelector,

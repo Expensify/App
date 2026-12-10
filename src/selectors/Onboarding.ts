@@ -85,6 +85,22 @@ function guidedSetupAndTourStatusSelector(onboarding: OnyxValue<typeof ONYXKEYS.
 }
 
 /**
+ * Same as guidedSetupAndTourStatusSelector, plus the stored hasCompletedGuidedSetupFlow as-is (`undefined` when the NVP
+ * has no flag). Pass the stored flag to openReport, so its own fallback still applies when the flag is missing instead of
+ * the `true` that hasCompletedGuidedSetupFlowSelector answers for a missing flag, which would skip the guided setup.
+ */
+function guidedSetupAndTourStatusWithStoredFlagSelector(onboarding: OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>): {
+    isSelfTourViewed: boolean;
+    hasCompletedGuidedSetupFlow: boolean;
+    storedHasCompletedGuidedSetupFlow: boolean | undefined;
+} {
+    return {
+        ...guidedSetupAndTourStatusSelector(onboarding),
+        storedHasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
+    };
+}
+
+/**
  * Selector to check if the user selected a track-intent onboarding choice
  */
 function isTrackIntentUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NVP_INTRO_SELECTED>): boolean {
@@ -98,12 +114,23 @@ function isLookingAroundUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NV
     return introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
 }
 
+/**
+ * Accounts that never get onboarding: a member of a group workspace, invited to NewDot, or migrated from OldDot.
+ * The onboarding guard and router skip these accounts, and AuthScreens uses it to pick ReconnectApp, so all three have to agree.
+ * Sessions that skip onboarding for any account are checked separately, in isOnboardingSkippedForSession.
+ */
+function isExemptFromOnboarding(hasNonPersonalPolicy: boolean | undefined, wasInvitedToNewDot: boolean | undefined, hasBeenAddedToNudgeMigration: boolean | undefined): boolean {
+    return !!hasNonPersonalPolicy || !!wasInvitedToNewDot || !!hasBeenAddedToNudgeMigration;
+}
+
 export {
     hasCompletedGuidedSetupFlowSelector,
+    isExemptFromOnboarding,
     tryNewDotOnyxSelector,
     hasSeenTourSelector,
     wasInvitedToNewDotSelector,
     guidedSetupAndTourStatusSelector,
+    guidedSetupAndTourStatusWithStoredFlagSelector,
     isTrackIntentUserSelector,
     isLookingAroundUserSelector,
 };

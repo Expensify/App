@@ -188,6 +188,7 @@ function PreferencesPage() {
                                 <MenuItemField.Row
                                     name={translate('privatePersonalDetails.address')}
                                     value={formattedHomeAddress}
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >
                                     <MenuItem.Chevron />
                                 </MenuItemField.Row>

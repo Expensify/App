@@ -27,16 +27,17 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearPolicyErrorField, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
-import {clearApprovalWorkflow, clearApprovalWorkflowRulesErrors, selectApprovalWorkflowForEdit, setApprovalWorkflow} from '@libs/actions/Workflow';
+import {clearApprovalWorkflow, clearApprovalWorkflowRulesErrors, initializeApprovalCreationDraft, selectApprovalWorkflowForEdit} from '@libs/actions/Workflow';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import {getHRFinalApprover, isHRAdvancedMode} from '@libs/merge/HRUtils';
 import {isRecruitingAdvancedMode} from '@libs/merge/RecruitingUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getApprovalWorkflow, hasDynamicExternalWorkflow, isControlPolicy, isGroupPolicy, isSubmitPolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
-import {getApprovalWorkflowSource, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration, sortApprovalWorkflowsByErrors} from '@libs/WorkflowUtils';
+import {getApprovalsUpgradeRoute, getApprovalWorkflowSource, hasApprovalWorkflowForks, isApprovalWorkflowLockedByIntegration, sortApprovalWorkflowsByErrors} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -194,7 +195,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
 
     const isSubmitPolicyWorkspace = isSubmitPolicy(policy);
 
-    const {approvalWorkflows, filteredApprovalWorkflows, availableMembers, usedApproverEmails, isAdvanceApproval, rulesCollection, personalDetails} = useApprovalWorkflows(policy);
+    const {approvalWorkflows, filteredApprovalWorkflows, availableMembers, usedApproverEmails, isAdvanceApproval, rulesCollection} = useApprovalWorkflows(policy);
 
     const updateApprovalMode = isAdvanceApproval ? CONST.POLICY.APPROVAL_MODE.ADVANCED : CONST.POLICY.APPROVAL_MODE.BASIC;
 
@@ -202,7 +203,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
         setWorkspaceApprovalMode(policy, policy?.owner ?? '', CONST.POLICY.APPROVAL_MODE.OPTIONAL, currentUserAccountID, currentUserEmail, isTrackIntentUser, rulesCollection, {
             transactionViolations,
             isASAPSubmitBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.ASAP_SUBMIT),
-            personalDetailsList: personalDetails,
+            personalDetailsList: getAllPersonalDetails(),
             // Optional approval mode has no approvers, so personalDetailsByLogins isn't needed.
             personalDetailsByLogins: undefined,
         });
@@ -243,29 +244,15 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
 
     // User should be allowed to add new Approval Workflow only if he's upgraded to Control Plan, otherwise redirected to the Upgrade Page
     const addApprovalAction = () => {
-        setApprovalWorkflow({
-            ...INITIAL_APPROVAL_WORKFLOW,
-            availableMembers,
-            usedApproverEmails,
-        });
+        initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
 
-        if (isSubmitPolicyWorkspace) {
-            navigateToSubmitWorkspaceApprovalsUpgrade();
-            return;
-        }
-
+        const expensesFromRoute = createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path);
         if (!isControlPolicy(policy)) {
-            Navigation.navigate(
-                ROUTES.WORKSPACE_UPGRADE.getRoute(
-                    policyID,
-                    CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias,
-                    createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path),
-                ),
-            );
+            Navigation.navigate(getApprovalsUpgradeRoute(policy, expensesFromRoute));
             return;
         }
 
-        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path));
+        Navigation.navigate(expensesFromRoute);
     };
 
     const isHRAdvancedModeEnabled = isHRAdvancedMode(policy);
@@ -448,7 +435,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
                     {
                         transactionViolations,
                         isASAPSubmitBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.ASAP_SUBMIT),
-                        personalDetailsList: personalDetails,
+                        personalDetailsList: getAllPersonalDetails(),
                         personalDetailsByLogins: getPersonalDetailsByLogin(),
                     },
                 );

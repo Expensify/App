@@ -1,5 +1,7 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
+import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
+
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
@@ -32,10 +34,13 @@ const APPROVER_ACCOUNT_ID = 2;
 const SUBMITTER_EMAIL = 'submitter@example.com';
 const APPROVER_EMAIL = 'approver@example.com';
 const CURRENT_USER_LOGIN = 'admin@example.com';
+const OUTSIDE_APPROVER_ACCOUNT_ID = 3;
+const OUTSIDE_APPROVER_EMAIL = 'outside.approver@example.com';
 
 const personalDetails: PersonalDetailsList = {};
 personalDetails[SUBMITTER_ACCOUNT_ID] = buildPersonalDetails(SUBMITTER_EMAIL, SUBMITTER_ACCOUNT_ID, 'Submitter');
 personalDetails[APPROVER_ACCOUNT_ID] = buildPersonalDetails(APPROVER_EMAIL, APPROVER_ACCOUNT_ID, 'Approver');
+personalDetails[OUTSIDE_APPROVER_ACCOUNT_ID] = buildPersonalDetails(OUTSIDE_APPROVER_EMAIL, OUTSIDE_APPROVER_ACCOUNT_ID, 'Outside Approver');
 
 function indexMap<T>(...values: T[]): Record<string, T> {
     return Object.fromEntries(values.map((value, index) => [String(index), value]));
@@ -165,6 +170,22 @@ describe('useApprovalWorkflows', () => {
 
         await waitFor(() => {
             expect(result.current.approvalWorkflows).toHaveLength(0);
+        });
+    });
+
+    it('should show the display name of a rule approver who is not on the employee list', async () => {
+        // Given a rule that routes the submitter's reports to someone outside employeeList, who still has personal details
+        mockIsBetaEnabled([CONST.BETAS.MULTIPLE_APPROVERS]);
+        await seedForwardApproveRules(POLICY_ID, SUBMITTER_EMAIL, OUTSIDE_APPROVER_EMAIL, 'rule');
+        const policy = {...createRandomPolicy(1), id: POLICY_ID, approver: OUTSIDE_APPROVER_EMAIL, employeeList: {[SUBMITTER_EMAIL]: {email: SUBMITTER_EMAIL}}};
+
+        // When the hook builds the workflows from only the personal details it subscribes to
+        const {result} = renderHook(() => useApprovalWorkflows(policy), {wrapper: PersonalDetailsByLoginProvider});
+
+        // Then both the member and the outside approver get their names, so the subscription covers every login the workflows show
+        await waitFor(() => {
+            expect(result.current.approvalWorkflows.at(0)?.members.map((member) => member.displayName)).toEqual(['Submitter User']);
+            expect(result.current.approvalWorkflows.at(0)?.approvers.map((approver) => approver.displayName)).toEqual(['Outside Approver User']);
         });
     });
 });
