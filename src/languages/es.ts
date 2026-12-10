@@ -9723,6 +9723,8 @@ ${reportName}`,
                 enableFeatureSubtitle: (featureName, moreFeaturesLink) => `Ir a [más características](${moreFeaturesLink}) y habilita ${featureName} para desbloquear esta función.`,
                 preventPayoutNonReimbursableReportsTitle: 'Evitar marcar como pagados los informes no reembolsables',
                 preventPayoutNonReimbursableReportsSubtitle: 'No permitir que los administradores marquen los informes no reembolsables como pagados.',
+                preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle: (paymentsLink) =>
+                    `Para usar esta función, activa los [pagos](${paymentsLink}). Mientras los pagos estén desactivados, no podrás marcar informes como pagados.`,
             },
             agentsPromoBanner: {
                 title: '¿No ves la regla que necesitas? Añade un agente',
