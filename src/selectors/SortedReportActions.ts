@@ -204,4 +204,3 @@ function getSortedReportActionsData(allReportActions: OnyxCollection<ReportActio
 }
 
 export {computeForReport, getReportSortedActionsResult, getSortedReportActionsData};
-export type {GetReportActions};
