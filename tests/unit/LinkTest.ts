@@ -659,6 +659,21 @@ describe('Link.openOldDotLink', () => {
         expect(Growl.error).not.toHaveBeenCalled();
     });
 
+    it('keeps Expensify Classic on a shared product host that is also the Expensify Classic host', async () => {
+        // Given the page served from a host that serves both products, to a browser whose cookie makes the host serve New Expensify on the inbox without a token
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        arrangePageOrigin(oldDotEnvironmentURL, true);
+        mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
+
+        // When opening the Expensify Classic inbox
+        openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+        await waitForBatchedUpdates();
+
+        // Then it opens on the page's own host with a token, which makes the host serve Classic
+        expect(openedURLs).toEqual([`${addTrailingForwardSlash(oldDotEnvironmentURL)}${CONST.OLDDOT_URLS.INBOX}?authToken=short-lived-token&email=`]);
+        expect(Growl.error).not.toHaveBeenCalled();
+    });
+
     it('opens Expensify Classic on its own host from a shared product host that only serves New Expensify', async () => {
         // Given the page served from a shared product host on another origin than Expensify Classic
         arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
