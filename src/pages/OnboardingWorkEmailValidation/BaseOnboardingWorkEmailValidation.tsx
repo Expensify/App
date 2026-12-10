@@ -53,7 +53,7 @@ import {View} from 'react-native';
 import type {BaseOnboardingWorkEmailValidationProps} from './types';
 
 type AccountMergeResult = Awaited<ReturnType<typeof MergeIntoAccountAndLogin>>;
-type PendingAccountMerge = AccountMergeResult & {sourceAccountID: number | undefined; appDataRefreshID?: string};
+type PendingAccountMerge = AccountMergeResult & {sourceAccountID: number | undefined};
 
 function isMergedAccountActive(activeAccountID: number | undefined, mergeResult: PendingAccountMerge) {
     if (!activeAccountID || !Number.isSafeInteger(activeAccountID) || activeAccountID <= 0) {

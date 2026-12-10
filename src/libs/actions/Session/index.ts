@@ -2009,7 +2009,7 @@ function MergeIntoAccountAndLogin(
     validateCode: string,
     accountID: number | undefined,
     completedTaskReportActionID?: string,
-): Promise<{didMerge: boolean; shouldRedirectToClassicAfterMerge: boolean; conciergeReportID: string | undefined; destinationAccountID?: number}> {
+): Promise<{didMerge: boolean; shouldRedirectToClassicAfterMerge: boolean; conciergeReportID: string | undefined; destinationAccountID?: number; appDataRefreshID?: string}> {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY | typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
