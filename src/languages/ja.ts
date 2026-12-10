@@ -1324,6 +1324,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `毎月平均 ${amount}`,
             quarterlyAverageValue: (amount: string) => `四半期平均 ${amount}`,
             yearlyAverageValue: (amount: string) => `年間平均 ${amount}`,
+            versusPreviousPeriod: (date: string) => `${date} 対前期間`,
+            versusAverage: (date: string) => `${date} と平均の比較`,
         },
         compliance: 'コンプライアンス',
         runningTotal: '累計合計',
@@ -10462,7 +10464,8 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: 'デフォルトの会社カードベンダー',
-                description: '自動的に一致しない経費に使用する、デフォルトの Dynamics 365 Business Central ベンダーを選択してください。',
+                description:
+                    '自動で一致しない経費に使用する既定の Dynamics 365 Business Central 仕入先を選択します。会社カード口座が設定されている場合、総勘定元帳仕訳のエクスポートでは仕入先は任意です。',
             },
             companyCardAccount: {
                 label: '会社カード口座',
@@ -10553,6 +10556,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: 'プロジェクトと顧客を有効にできません',
             projectsAndCustomersCannotBeEnabledDescription: 'プロジェクトと顧客は、エクスポートオプションが「仕入請求書」の場合にのみ有効化できます',
             enableNewCategoriesDescription: '新しい Dynamics 365 Business Central アカウントは、カテゴリとして利用できるようになります。',
+        },
+        count: {
+            importDescription: 'COUNT からインポートするコーディング設定を選択してください。',
+            accountTypesDescription: '有効な COUNT 経費勘定は、カテゴリとしてインポートされます。',
+            enableNewAccountsTitle: '新しくインポートされた口座を有効にする',
+            enableNewAccountsDescription: '新しい COUNT アカウントがカテゴリとして利用できるようになります。',
+            tagGroupsImport: 'オンにした COUNT のタググループはタグとしてインポートされます',
         },
     },
     getAssistancePage: {
@@ -11814,9 +11824,11 @@ ${reportName}`,
         refresh: '更新',
     },
     fileDownload: {
+        inProgress: 'ダウンロード中...',
         success: {
             title: 'ダウンロードしました！',
             message: '添付ファイルを正常にダウンロードしました！',
+            open: '開く',
             qrMessage:
                 '写真フォルダまたはダウンロードフォルダで、自分のQRコードのコピーを確認してください。プロのコツ：プレゼンテーションに追加して、聴衆がスキャンしてあなたと直接つながれるようにしましょう。',
         },

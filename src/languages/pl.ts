@@ -1377,6 +1377,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} średnio miesięcznie`,
             quarterlyAverageValue: (amount: string) => `Średnio kwartalnie: ${amount}`,
             yearlyAverageValue: (amount: string) => `średnio ${amount} rocznie`,
+            versusPreviousPeriod: (date: string) => `${date} vs poprzedni okres`,
+            versusAverage: (date: string) => `${date} vs średnia`,
         },
         compliance: 'Zgodność',
         runningTotal: 'Suma narastająco',
@@ -10685,7 +10687,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             },
             defaultCompanyCardVendor: {
                 label: 'Domyślny dostawca karty firmowej',
-                description: 'Wybierz domyślnego dostawcę Dynamics 365 Business Central dla wydatków, które nie zostaną dopasowane automatycznie.',
+                description:
+                    'Wybierz domyślnego dostawcę Dynamics 365 Business Central dla wydatków, które nie zostaną dopasowane automatycznie. Dostawca jest opcjonalny przy eksportowaniu do dziennika głównego, gdy ustawiono konto karty firmowej.',
             },
             companyCardAccount: {
                 label: 'Konto karty firmowej',
@@ -10783,6 +10786,13 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             projectsAndCustomersCannotBeEnabled: 'Nie można włączyć projektów i klientów',
             projectsAndCustomersCannotBeEnabledDescription: 'Projekty i klienci mogą być włączone tylko wtedy, gdy opcja eksportu to „Faktura zakupu”',
             enableNewCategoriesDescription: 'Nowe konta Dynamics 365 Business Central będą dostępne jako kategorie.',
+        },
+        count: {
+            importDescription: 'Wybierz, które konfiguracje kodowania zaimportować z COUNT.',
+            accountTypesDescription: 'Twoje aktywne konta wydatków COUNT zostaną zaimportowane jako kategorie.',
+            enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',
+            enableNewAccountsDescription: 'Nowe konta COUNT będą dostępne jako kategorie.',
+            tagGroupsImport: 'Grupy tagów COUNT, które włączysz, są importowane jako tagi',
         },
     },
     getAssistancePage: {
@@ -12069,9 +12079,11 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         refresh: 'Odśwież',
     },
     fileDownload: {
+        inProgress: 'Trwa pobieranie...',
         success: {
             title: 'Pobrano!',
             message: 'Załącznik został pomyślnie pobrany!',
+            open: 'Otwórz',
             qrMessage:
                 'Sprawdź folder ze zdjęciami lub pobranymi plikami, aby znaleźć kopię swojego kodu QR. Wskazówka: dodaj go do prezentacji, aby Twoi odbiorcy mogli go zeskanować i połączyć się z Tobą bezpośrednio.',
         },

@@ -1330,6 +1330,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} promedio mensual`,
             quarterlyAverageValue: (amount: string) => `${amount} promedio trimestral`,
             yearlyAverageValue: (amount: string) => `Promedio anual de ${amount}`,
+            versusPreviousPeriod: (date: string) => `${date} frente al periodo anterior`,
+            versusAverage: (date: string) => `${date} vs promedio`,
         },
         compliance: 'Cumplimiento',
         runningTotal: 'Total acumulado',
@@ -10577,7 +10579,8 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: 'Proveedor predeterminado de la tarjeta de empresa',
-                description: 'Elige un proveedor predeterminado de Dynamics 365 Business Central para los gastos que no se asignen automáticamente.',
+                description:
+                    'Elige un proveedor predeterminado de Dynamics 365 Business Central para los gastos que no se asignen automáticamente. Un proveedor es opcional para las exportaciones al diario general cuando se ha configurado una cuenta de tarjeta de empresa.',
             },
             companyCardAccount: {
                 label: 'Cuenta de tarjeta de empresa',
@@ -10668,6 +10671,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: 'No se pueden habilitar Proyectos y Clientes',
             projectsAndCustomersCannotBeEnabledDescription: 'Los proyectos y los clientes solo se pueden habilitar si la opción de exportación es «Factura de compra».',
             enableNewCategoriesDescription: 'Las nuevas cuentas de Dynamics 365 Business Central estarán disponibles como categorías.',
+        },
+        count: {
+            importDescription: 'Elige qué configuraciones de codificación quieres importar desde COUNT.',
+            accountTypesDescription: 'Tus cuentas de gastos activas de COUNT se importarán como categorías.',
+            enableNewAccountsTitle: 'Habilitar cuentas recién importadas',
+            enableNewAccountsDescription: 'Las nuevas cuentas de COUNT estarán disponibles como categorías.',
+            tagGroupsImport: 'Los grupos de etiquetas de COUNT que actives se importan como etiquetas',
         },
     },
     getAssistancePage: {
@@ -11941,9 +11951,11 @@ ${reportName}`,
         refresh: 'Actualizar',
     },
     fileDownload: {
+        inProgress: 'Descarga en curso...',
         success: {
             title: '¡Descargado!',
             message: 'Archivo descargado correctamente',
+            open: 'Abrir',
             qrMessage:
                 'Busca la copia de tu código QR en la carpeta de fotos o descargas. Consejo: Añádelo a una presentación para que el público pueda escanearlo y conectar contigo directamente.',
         },

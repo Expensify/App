@@ -1339,6 +1339,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} media mensile`,
             quarterlyAverageValue: (amount: string) => `media trimestrale di ${amount}`,
             yearlyAverageValue: (amount: string) => `media annua di ${amount}`,
+            versusPreviousPeriod: (date: string) => `${date} vs periodo precedente`,
+            versusAverage: (date: string) => `${date} vs media`,
         },
         compliance: 'Conformità',
         runningTotal: 'Totale progressivo',
@@ -10626,7 +10628,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             defaultCompanyCardVendor: {
                 label: 'Fornitore predefinito della carta aziendale',
-                description: 'Scegli un fornitore Dynamics 365 Business Central predefinito per le spese che non vengono abbinate automaticamente.',
+                description:
+                    'Scegli un fornitore predefinito di Dynamics 365 Business Central per le spese che non vengono abbinate automaticamente. Il fornitore è facoltativo per le esportazioni del giornale generale quando è impostato un conto carta aziendale.',
             },
             companyCardAccount: {
                 label: 'Conto carta aziendale',
@@ -10717,6 +10720,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             projectsAndCustomersCannotBeEnabled: 'Impossibile abilitare Progetti e Clienti',
             projectsAndCustomersCannotBeEnabledDescription: 'Progetti e clienti possono essere abilitati solo se l’opzione di esportazione è “Fattura di acquisto”',
             enableNewCategoriesDescription: 'I nuovi account Dynamics 365 Business Central saranno disponibili come categorie.',
+        },
+        count: {
+            importDescription: 'Scegli quali configurazioni di codifica importare da COUNT.',
+            accountTypesDescription: 'I tuoi conti spese COUNT attivi verranno importati come categorie.',
+            enableNewAccountsTitle: 'Attiva i conti appena importati',
+            enableNewAccountsDescription: 'I nuovi conti COUNT saranno disponibili come categorie.',
+            tagGroupsImport: 'I gruppi di tag COUNT che attivi vengono importati come tag',
         },
     },
     getAssistancePage: {
@@ -12005,9 +12015,11 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         refresh: 'Aggiorna',
     },
     fileDownload: {
+        inProgress: 'Download in corso...',
         success: {
             title: 'Scaricato!',
             message: 'Allegato scaricato correttamente!',
+            open: 'Apri',
             qrMessage:
                 'Controlla la cartella delle foto o dei download per una copia del tuo codice QR. Suggerimento: aggiungilo a una presentazione così il tuo pubblico potrà scannerizzarlo e connettersi direttamente con te.',
         },

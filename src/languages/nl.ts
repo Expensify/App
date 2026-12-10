@@ -1335,6 +1335,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} maandelijks gem.`,
             quarterlyAverageValue: (amount: string) => `${amount} kwartaalgemiddelde`,
             yearlyAverageValue: (amount: string) => `${amount} gemiddeld per jaar`,
+            versusPreviousPeriod: (date: string) => `${date} vs vorige periode`,
+            versusAverage: (date: string) => `${date} vs gemiddelde`,
         },
         compliance: 'Naleving',
         runningTotal: 'Doorlopend totaal',
@@ -10604,7 +10606,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             },
             defaultCompanyCardVendor: {
                 label: 'Standaard leverancier bedrijfspas',
-                description: 'Kies een standaard Dynamics 365 Business Central-leverancier voor uitgaven die niet automatisch worden gekoppeld.',
+                description:
+                    'Kies een standaard Dynamics 365 Business Central-leverancier voor onkosten die niet automatisch worden gematcht. Een leverancier is optioneel voor exports van de algemene journaalposten wanneer een bedrijfskaartrekening is ingesteld.',
             },
             companyCardAccount: {
                 label: 'Bedrijfskaartrekening',
@@ -10699,6 +10702,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             projectsAndCustomersCannotBeEnabled: 'Projecten en klanten kunnen niet worden ingeschakeld',
             projectsAndCustomersCannotBeEnabledDescription: 'Projecten en klanten kunnen alleen worden ingeschakeld als de exportoptie is ingesteld op “Inkoopfactuur”',
             enableNewCategoriesDescription: 'Nieuwe Dynamics 365 Business Central-accounts zijn beschikbaar als categorieën.',
+        },
+        count: {
+            importDescription: 'Kies welke coderingsconfiguraties je wilt importeren uit COUNT.',
+            accountTypesDescription: 'Je actieve COUNT-uitgavenrekeningen worden geïmporteerd als categorieën.',
+            enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
+            enableNewAccountsDescription: 'Nieuwe COUNT-rekeningen zijn beschikbaar als categorieën.',
+            tagGroupsImport: 'COUNT-taggroepen die je inschakelt, worden als tags geïmporteerd',
         },
     },
     getAssistancePage: {
@@ -11981,9 +11991,11 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         refresh: 'Vernieuwen',
     },
     fileDownload: {
+        inProgress: 'Bezig met downloaden...',
         success: {
             title: 'Gedownload!',
             message: 'Bijlage is gedownload!',
+            open: 'Openen',
             qrMessage:
                 'Controleer je foto- of downloadmap voor een kopie van je QR-code. Protip: voeg hem toe aan een presentatie, zodat je publiek hem kan scannen en direct met je kan verbinden.',
         },

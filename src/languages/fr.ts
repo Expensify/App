@@ -1343,6 +1343,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} moyenne mensuelle`,
             quarterlyAverageValue: (amount: string) => `Moyenne trimestrielle de ${amount}`,
             yearlyAverageValue: (amount: string) => `${amount} en moyenne par an`,
+            versusPreviousPeriod: (date: string) => `${date} par rapport à la période précédente`,
+            versusAverage: (date: string) => `${date} vs moyenne`,
         },
         compliance: 'Conformité',
         runningTotal: 'Total cumulé',
@@ -10717,7 +10719,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             defaultCompanyCardVendor: {
                 label: 'Fournisseur de carte entreprise par défaut',
-                description: 'Choisissez un fournisseur Dynamics 365 Business Central par défaut pour les dépenses qui ne correspondent pas automatiquement.',
+                description:
+                    'Choisissez un fournisseur Dynamics 365 Business Central par défaut pour les dépenses qui ne correspondent pas automatiquement. Un fournisseur est facultatif pour les exports de journaux généraux lorsqu’un compte de carte d’entreprise est défini.',
             },
             companyCardAccount: {
                 label: 'Compte de carte d’entreprise',
@@ -10812,6 +10815,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             projectsAndCustomersCannotBeEnabled: 'Les projets et les clients ne peuvent pas être activés',
             projectsAndCustomersCannotBeEnabledDescription: 'Les projets et les clients peuvent uniquement être activés si l’option d’exportation est « Facture d’achat ».',
             enableNewCategoriesDescription: 'Les nouveaux comptes Dynamics 365 Business Central seront disponibles en tant que catégories.',
+        },
+        count: {
+            importDescription: 'Choisissez quelles configurations de codage importer depuis COUNT.',
+            accountTypesDescription: 'Vos comptes de dépenses COUNT actifs seront importés en tant que catégories.',
+            enableNewAccountsTitle: 'Activer les comptes nouvellement importés',
+            enableNewAccountsDescription: 'Les nouveaux comptes COUNT seront disponibles en tant que catégories.',
+            tagGroupsImport: 'Les groupes de tags COUNT que vous activez sont importés en tant que tags',
         },
     },
     getAssistancePage: {
@@ -12096,9 +12106,11 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         refresh: 'Actualiser',
     },
     fileDownload: {
+        inProgress: 'Téléchargement en cours...',
         success: {
             title: 'Téléchargement effectué !',
             message: 'Pièce jointe téléchargée avec succès !',
+            open: 'Ouvrir',
             qrMessage:
                 'Vérifiez vos dossiers de photos ou de téléchargements pour une copie de votre code QR. Astuce : ajoutez-le à une présentation pour que votre audience puisse le scanner et se connecter directement avec vous.',
         },

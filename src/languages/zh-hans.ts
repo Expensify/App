@@ -1294,6 +1294,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `每月平均 ${amount}`,
             quarterlyAverageValue: (amount: string) => `${amount} 季度平均`,
             yearlyAverageValue: (amount: string) => `每年平均 ${amount}`,
+            versusPreviousPeriod: (date: string) => `${date} 与上一期间比较`,
+            versusAverage: (date: string) => `${date} 与平均值对比`,
         },
         compliance: '合规',
         runningTotal: '累计总额',
@@ -10190,7 +10192,7 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
-                description: '为未自动匹配的费用选择默认的 Dynamics 365 Business Central 供应商。',
+                description: '为未能自动匹配的报销选择一个默认的 Dynamics 365 Business Central 供应商。当已设置公司卡账户时，导出到总帐分录可不指定供应商。',
             },
             companyCardAccount: {
                 label: '公司卡账户',
@@ -10281,6 +10283,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: '无法启用项目和客户',
             projectsAndCustomersCannotBeEnabledDescription: '仅当导出选项为“采购发票”时，才能启用项目和客户',
             enableNewCategoriesDescription: '新的 Dynamics 365 Business Central 科目将可作为类别使用。',
+        },
+        count: {
+            importDescription: '选择要从 COUNT 导入的编码配置。',
+            accountTypesDescription: '您在 COUNT 中的有效费用账户将作为类别导入。',
+            enableNewAccountsTitle: '启用新导入的账户',
+            enableNewAccountsDescription: '新的 COUNT 账户将可用作类别。',
+            tagGroupsImport: '启用的 COUNT 标签组将作为标签导入',
         },
     },
     getAssistancePage: {
@@ -11508,9 +11517,11 @@ ${reportName}`,
         refresh: '刷新',
     },
     fileDownload: {
+        inProgress: '正在下载...',
         success: {
             title: '已下载！',
             message: '附件已成功下载！',
+            open: '打开',
             qrMessage: '请在相册或下载文件夹中查找你的二维码副本。专业提示：将它添加到演示文稿中，方便观众扫描并直接与你建立联系。',
         },
         generalError: {

@@ -4930,6 +4930,7 @@ export type {
     BusinessCentralCodingOfflineFeedbackKeys,
     CountConnectionsConfig,
     CountMappingValue,
+    CountTagGroup,
 };
 
 /**

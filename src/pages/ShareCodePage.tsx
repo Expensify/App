@@ -81,7 +81,7 @@ function getLogoForWorkspace(report: OnyxEntry<Report>, policy?: OnyxEntry<Polic
         return undefined;
     }
 
-    return policy.avatarURL as ImageSourcePropType;
+    return {uri: policy.avatarURL};
 }
 
 /**
@@ -173,7 +173,13 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
     if (isReport) {
         logo = getLogoForWorkspace(report, policy);
     } else if (!LocalAvatarLogo) {
-        logo = getAvatarURL({avatarSource: currentUserPersonalDetails?.avatar, accountID: currentUserPersonalDetails?.accountID}) as ImageSourcePropType;
+        const avatarURL = getAvatarURL({avatarSource: currentUserPersonalDetails?.avatar, accountID: currentUserPersonalDetails?.accountID});
+        // A URL becomes an image source and an empty URL means no logo; an SVG component cannot be a QR logo image
+        if (typeof avatarURL === 'string') {
+            logo = avatarURL ? {uri: avatarURL} : undefined;
+        } else if (typeof avatarURL !== 'function') {
+            logo = avatarURL;
+        }
     }
 
     // Default logos (avatars) are SVG and they require some special logic to display correctly

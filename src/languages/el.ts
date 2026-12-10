@@ -1379,6 +1379,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} μέσος όρος μηνιαίως`,
             quarterlyAverageValue: (amount: string) => `μέσος όρος τριμήνου ${amount}`,
             yearlyAverageValue: (amount: string) => `${amount} μέσος ετήσιος`,
+            versusPreviousPeriod: (date: string) => `${date} σε σύγκριση με την προηγούμενη περίοδο`,
+            versusAverage: (date: string) => `${date} έναντι μέσου όρου`,
         },
         compliance: 'Συμμόρφωση',
         runningTotal: 'Τρέχον σύνολο',
@@ -10845,7 +10847,8 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: 'Προεπιλεγμένος προμηθευτής εταιρικής κάρτας',
-                description: 'Επιλέξτε έναν προεπιλεγμένο προμηθευτή Dynamics 365 Business Central για έξοδα που δεν αντιστοιχίζονται αυτόματα.',
+                description:
+                    'Επιλέξτε έναν προεπιλεγμένο προμηθευτή Dynamics 365 Business Central για δαπάνες που δεν αντιστοιχίζονται αυτόματα. Ο προμηθευτής είναι προαιρετικός για εξαγωγές γενικού ημερολογίου όταν έχει οριστεί λογαριασμός εταιρικής κάρτας.',
             },
             companyCardAccount: {
                 label: 'Λογαριασμός εταιρικής κάρτας',
@@ -10939,6 +10942,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: 'Δεν είναι δυνατή η ενεργοποίηση έργων και πελατών',
             projectsAndCustomersCannotBeEnabledDescription: 'Τα έργα και οι πελάτες μπορούν να ενεργοποιηθούν μόνο αν η επιλογή εξαγωγής είναι «Τιμολόγιο αγοράς»',
             enableNewCategoriesDescription: 'Οι νέοι λογαριασμοί Dynamics 365 Business Central θα είναι διαθέσιμοι ως κατηγορίες.',
+        },
+        count: {
+            importDescription: 'Επιλέξτε ποιες ρυθμίσεις κωδικοποίησης θα εισαγάγετε από το COUNT.',
+            accountTypesDescription: 'Οι ενεργοί λογαριασμοί εξόδων COUNT σας θα εισαχθούν ως κατηγορίες.',
+            enableNewAccountsTitle: 'Ενεργοποίηση νεοεισαγόμενων λογαριασμών',
+            enableNewAccountsDescription: 'Νέοι λογαριασμοί COUNT θα είναι διαθέσιμοι ως κατηγορίες.',
+            tagGroupsImport: 'Οι ομάδες ετικετών COUNT που ενεργοποιείτε εισάγονται ως ετικέτες',
         },
     },
     getAssistancePage: {
@@ -12253,9 +12263,11 @@ ${reportName}`,
         refresh: 'Ανανέωση',
     },
     fileDownload: {
+        inProgress: 'Λήψη σε εξέλιξη...',
         success: {
             title: 'Έγινε λήψη!',
             message: 'Το συνημμένο λήφθηκε με επιτυχία!',
+            open: 'Άνοιγμα',
             qrMessage:
                 'Ελέγξτε τις φωτογραφίες ή τον φάκελο λήψεων για ένα αντίγραφο του κωδικού QR σας. Συμβουλή: προσθέστε τον σε μια παρουσίαση ώστε το κοινό σας να τον σαρώσει και να συνδεθεί απευθείας μαζί σας.',
         },
