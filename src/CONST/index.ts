@@ -906,6 +906,7 @@ const CONST = {
         PRODUCT_UPDATE_AUGUST_2026: 'productUpdateAugust2026',
         PRODUCT_UPDATE_SEPTEMBER_2026: 'productUpdateSeptember2026',
         PRODUCT_UPDATE_OCTOBER_2026: 'productUpdateOctober2026',
+        PRODUCT_UPDATE_DECEMBER_2026_INSIGHTS: 'productUpdateDecember2026Insights',
     },
     BANK_ACCOUNT: {
         PLAID_WRONG_ACCOUNT_ERROR_FIELD: 'plaidWrongAccount',
@@ -2393,6 +2394,7 @@ const CONST = {
                 DONATION: 'DONATION', // Deprecated OldDot Action
                 DYNAMIC_EXTERNAL_WORKFLOW_ROUTED: 'DYNAMICEXTERNALWORKFLOWROUTED',
                 EXPENSIFY_CARD_SYSTEM_MESSAGE: 'EXPENSIFYCARDSYSTEMMESSAGE',
+                EXPORT_FAILED: 'EXPORTFAILED',
                 EXPORTED_TO_CSV: 'EXPORTCSV', // OldDot Action
                 EXPORTED_TO_INTEGRATION: 'EXPORTINTEGRATION', // OldDot Action
                 EXPORTED_TO_QUICK_BOOKS: 'EXPORTED', // Deprecated OldDot Action
@@ -3353,6 +3355,10 @@ const CONST = {
         ATTRIBUTE_ENHANCE_OUTCOME: 'enhance_outcome',
         ATTRIBUTE_DETECT_DURATION_MS: 'detect_duration_ms',
         ATTRIBUTE_WARP_DURATION_MS: 'warp_duration_ms',
+        ATTRIBUTE_LIGHTING_DURATION_MS: 'lighting_duration_ms',
+        ATTRIBUTE_LIGHTING_OUTCOME: 'lighting_outcome',
+        ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
+        ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
@@ -3383,6 +3389,12 @@ const CONST = {
         ENHANCE_OUTCOME: {
             CROPPED: 'cropped',
             NO_DOCUMENT: 'no_document',
+            SKIPPED: 'skipped',
+            FAILED: 'failed',
+            TIMED_OUT: 'timed_out',
+        },
+        ENHANCE_STEP_OUTCOME: {
+            APPLIED: 'applied',
             SKIPPED: 'skipped',
             FAILED: 'failed',
             TIMED_OUT: 'timed_out',
@@ -4973,11 +4985,38 @@ const CONST = {
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
         SYNC_TAX_RATES: 'syncTaxRates',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
+        EXPORTER: 'exporter',
+        EXPORT_DATE: 'exportDate',
+        REIMBURSABLE: 'reimbursable',
+        NON_REIMBURSABLE: 'nonReimbursable',
+        CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        DEFAULT_VENDOR_ID: 'defaultVendorID',
     },
 
     ODOO_MAPPING_VALUE: {
         NONE: 'NONE',
         TAG: 'TAG',
+    },
+
+    ODOO_EXPORT_REIMBURSABLE: {
+        VENDOR_BILL: 'VENDOR_BILL',
+    },
+
+    ODOO_EXPORT_NON_REIMBURSABLE: {
+        JOURNAL_ENTRY: 'JOURNAL_ENTRY',
+    },
+
+    ODOO_EXPORT_DATE: {
+        LAST_EXPENSE: 'LAST_EXPENSE',
+        REPORT_EXPORTED: 'REPORT_EXPORTED',
+        REPORT_SUBMITTED: 'REPORT_SUBMITTED',
+    },
+
+    /** Odoo's own account type values, as the sync stores them on each account */
+    ODOO_ACCOUNT_TYPE: {
+        BANK_AND_CASH: 'asset_cash',
+        CREDIT_CARD: 'liability_credit_card',
+        CURRENT_LIABILITIES: 'liability_current',
     },
 
     COUNT_CONFIG: {
@@ -5707,7 +5746,6 @@ const CONST = {
             COMPLETE: 'complete',
             FAILED: 'failed',
         },
-        AUTO_REIMBURSEMENT_MAX_LIMIT_CENTS: 2000000,
 
         // Auto-reimbursement and auto-approval defaults are 0, but when enabled will use the suggested limit
         AUTO_REIMBURSEMENT_LIMIT_DEFAULT_CENTS: 0,
@@ -8681,6 +8719,9 @@ const CONST = {
         WIDTH: 130,
     },
 
+    /** The least height a scrolling prompt keeps in a Confirmation Modal on a window too short for the title and the buttons */
+    CONFIRM_CONTENT_MIN_PROMPT_HEIGHT: 120,
+
     // We need to store this server side error in order to not show the blocking screen when the error is for invalid code
     MERGE_ACCOUNT_INVALID_CODE_ERROR: '401 Not authorized - Invalid validateCode',
     MERGE_ACCOUNT_2FA_ERROR: 'is a login for an Expensify account with Two-Factor Authentication (2FA) enabled',
@@ -10669,6 +10710,7 @@ const CONST = {
         HAS_WALLET_TERMS_ERRORS: 'hasWalletTermsErrors',
         HAS_LOGIN_LIST_INFO: 'hasLoginListInfo',
         HAS_HOME_ADDRESS_INFO: 'hasHomeAddressInfo',
+        HAS_MISSING_DISPLAY_NAME_INFO: 'hasMissingDisplayNameInfo',
         HAS_SUBSCRIPTION_INFO: 'hasSubscriptionInfo',
         HAS_PHONE_NUMBER_ERROR: 'hasPhoneNumberError',
         HAS_PENDING_CARD_INFO: 'hasPendingCardInfo',
@@ -10805,6 +10847,12 @@ const CONST = {
                 CONFIRMATION: 5,
                 SUCCESS: 6,
             },
+        },
+    },
+
+    ABA_DEPOSIT_ACCOUNT: {
+        SUB_PAGE_NAMES: {
+            SUCCESS: 'success',
         },
     },
 
@@ -11220,6 +11268,15 @@ const CONST = {
                 CLOSE_ACCOUNT: 'closeAccount',
                 MOVE_TO_GROUP: 'moveToGroup',
             },
+            ROW_TYPE: {
+                GROUP_HEADER: 'groupHeader',
+                MERGE_REQUEST: 'mergeRequest',
+                MEMBER: 'member',
+            },
+            GROUP_ORDER: {
+                MERGE_REQUESTS: 0,
+                MEMBERS: 1,
+            },
         },
 
         ADMINS: {
@@ -11327,7 +11384,8 @@ const CONST = {
             TOP_EXPENSES: 'topExpenses',
         },
         BIGGEST_CHANGES_LIMIT: 5,
-        BIGGEST_CHANGE_MAX_SHOWN_PERCENT: 1000,
+        /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
+        MAX_SHOWN_CHANGE_PERCENT: 1000,
     },
 
     SECTION_LIST_ITEM_TYPE: {

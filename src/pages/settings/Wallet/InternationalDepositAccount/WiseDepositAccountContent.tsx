@@ -11,6 +11,7 @@ import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TermsOfServiceLabel from '@components/TermsOfServiceLabel';
 
+import useABADepositAccountCheck from '@hooks/useABADepositAccountCheck';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
@@ -112,6 +113,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const kycWallRef = useContext(KYCWallContext);
     const storedCountry = wiseBankAccountFields?.country ?? country ?? '';
     const [selectedCountry, setSelectedCountry] = useState(COUNTRIES.includes(storedCountry) ? storedCountry : '');
+    const {isCheckingABAWorkspace, navigateToABAFormIfNeeded} = useABADepositAccountCheck(selectedCountry);
     // The terms tick is kept on this screen only, not in the draft, so a new visit to the flow asks for it again
     const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
     const [shouldShowTermsError, setShouldShowTermsError] = useState(false);
@@ -240,6 +242,9 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     };
 
     const confirmCountry = () => {
+        if (navigateToABAFormIfNeeded()) {
+            return;
+        }
         if (COUNTRIES_US_BANK_FLOW.includes(selectedCountry)) {
             navigateToUSBankAccountFlow(isUserValidated);
             return;
@@ -382,6 +387,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
                 countries={COUNTRIES}
                 onCountrySelected={setSelectedCountry}
                 onConfirm={confirmCountry}
+                isLoading={isCheckingABAWorkspace}
             />
         </ScreenWrapper>
     );
