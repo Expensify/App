@@ -1333,6 +1333,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: '远高于',
             farBelow: '远低于',
             average: '平均值',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} 笔被标记的报销`,
+                other: (count: number) => `${formattedCount ?? count} 笔被标记的报销`,
+            }),
+            violationRate: (percentage: string) => `违规率：${percentage}`,
         },
         generatingAIInsights: '正在生成 AI 洞察…',
         generatingAIInsightsSubtitle: '这不会花费超过一分钟',

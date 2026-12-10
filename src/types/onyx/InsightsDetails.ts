@@ -14,6 +14,7 @@ type InsightsDetailsSummary = {
      * The item's percentage of all spend in the period.
      * On Spend over time, the period's percentage of all spend in the Date range instead.
      * On Compliance, the violation rate: flagged expenses as a percentage of all the item's expenses.
+     * Missing on Compliance when the backend lacks full data on which expenses were on the report.
      */
     shareOfTotal?: number;
 

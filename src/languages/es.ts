@@ -1373,6 +1373,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Muy por encima',
             farBelow: 'Muy por debajo',
             average: 'de la media',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} gasto marcado`,
+                other: (count: number) => `${formattedCount ?? count} gastos marcados`,
+            }),
+            violationRate: (percentage: string) => `Tasa de infracciones del ${percentage}`,
         },
         generatingAIInsights: 'Generando información con IA...',
         generatingAIInsightsSubtitle: 'Esto no debería llevar más de un minuto',
