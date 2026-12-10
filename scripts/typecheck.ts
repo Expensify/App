@@ -194,7 +194,7 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
                 output: [
                     ...lines,
                     `${NATIVE_BASELINE_PATH} can't be read: ${error instanceof Error ? error.message : String(error)}`,
-                    `If it has merge conflict markers, delete it and run \`${UPDATE_ALL_COMMAND}\` to recreate it from the current errors.`,
+                    `If it has merge conflict markers, take main's copy with \`git checkout origin/main -- ${NATIVE_BASELINE_PATH}\` and run \`npm run typecheck\` again.`,
                 ].join('\n'),
             };
         }
