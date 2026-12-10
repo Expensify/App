@@ -2,7 +2,8 @@ import type {AnyNode, Document} from 'domhandler';
 
 import render from 'dom-serializer';
 import {ElementType} from 'domelementtype';
-import {parseDocument} from 'htmlparser2';
+import {DomUtils, parseDocument} from 'htmlparser2';
+import sortedLastIndex from 'lodash/sortedLastIndex';
 
 /**
  * Tags whose content can't be split mid-element without looking broken
@@ -13,11 +14,12 @@ const ATOMIC_TAGS = new Set(['mention-user', 'mention-report', 'emoji', 'a', 'co
 /**
  * One reveal point. `path` is the index path from the doc root to the anchor
  * node; `textEndIdx` (when present) is the character offset to truncate that
- * node's text data to.
+ * node's text data to. `textLength` is how many text characters the anchor adds.
  */
 type Anchor = {
     path: number[];
     textEndIdx?: number;
+    textLength: number;
 };
 
 /**
@@ -36,7 +38,7 @@ function collectAnchors(doc: Document): Anchor[] {
             // One anchor per character — atomic tags below emit a single anchor
             // per subtree, so mentions/emoji/anchors/code stay whole.
             for (let i = 1; i <= text.length; i += 1) {
-                anchors.push({path: path.slice(), textEndIdx: i});
+                anchors.push({path: path.slice(), textEndIdx: i, textLength: 1});
             }
             return;
         }
@@ -46,11 +48,11 @@ function collectAnchors(doc: Document): Anchor[] {
         const elem = node;
         const tagName = elem.name.toLowerCase();
         if (ATOMIC_TAGS.has(tagName)) {
-            anchors.push({path: path.slice()});
+            anchors.push({path: path.slice(), textLength: DomUtils.textContent(elem).length});
             return;
         }
         if (!elem.children || elem.children.length === 0) {
-            anchors.push({path: path.slice()});
+            anchors.push({path: path.slice(), textLength: 0});
             return;
         }
         for (const [i, child] of elem.children.entries()) {
@@ -102,10 +104,12 @@ function buildClippedNodes(doc: Document, anchor: Anchor): AnyNode[] {
 /**
  * Progressive HTML stages of a reveal. Stage 0 is empty, and each next stage
  * adds one character or one atomic tag. `at` works like `Array.prototype.at`.
+ * `textLengths` has, for each stage, how many text characters it shows, without its tags.
  */
 type RevealStages = {
     length: number;
     at: (index: number) => string | undefined;
+    textLengths: number[];
 };
 
 /**
@@ -118,6 +122,10 @@ function tokenizeForReveal(html: string): RevealStages {
     const doc = parseDocument(html, {recognizeSelfClosing: true});
     const anchors = collectAnchors(doc);
     const length = anchors.length + 1;
+    const textLengths = [0];
+    for (const anchor of anchors) {
+        textLengths.push((textLengths.at(-1) ?? 0) + anchor.textLength);
+    }
 
     // A long reply has thousands of stages and its reveal shows a few hundred, so a stage is serialized only when asked for.
     const at = (index: number): string | undefined => {
@@ -135,7 +143,7 @@ function tokenizeForReveal(html: string): RevealStages {
         return render(buildClippedNodes(doc, anchor), {decodeEntities: true});
     };
 
-    return {length, at};
+    return {length, at, textLengths};
 }
 
 /**
@@ -160,9 +168,22 @@ function findRevealStage(stages: RevealStages, html: string): number {
     return -1;
 }
 
+/**
+ * Index of the last stage that shows no more text than `textLength`. It finds where a reveal should continue
+ * when the HTML on screen came from another renderer, so `findRevealStage` has no stage with the same HTML.
+ */
+function findRevealStageByTextLength(stages: RevealStages, textLength: number): number {
+    return Math.max(0, sortedLastIndex(stages.textLengths, textLength) - 1);
+}
+
+/** Number of text characters in the HTML, without its tags. */
+function getHtmlTextLength(html: string): number {
+    return DomUtils.textContent(parseDocument(html, {recognizeSelfClosing: true})).length;
+}
+
 /** Stages of an empty reply, where the empty stage 0 is the only one. */
 const EMPTY_REVEAL_STAGES = tokenizeForReveal('');
 
 export default tokenizeForReveal;
-export {EMPTY_REVEAL_STAGES, findRevealStage};
+export {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByTextLength, getHtmlTextLength};
 export type {RevealStages};

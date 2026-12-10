@@ -7,7 +7,7 @@ import Log from '@libs/Log';
 import Pusher from '@libs/Pusher';
 import type {ConciergeDraftEvent, ConciergeDraftEventsEvent} from '@libs/Pusher/types';
 import stripFollowupListFromHtml from '@libs/ReportActionFollowupUtils/stripFollowupListFromHtml';
-import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
+import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByTextLength, getHtmlTextLength} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 import type {RevealStages} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 import {getReportActionHtml} from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
@@ -390,7 +390,14 @@ function getRevealStageForCurrentDraft(runtime: PusherDraftPacingRuntime, event:
         return 0;
     }
 
-    return Math.max(0, findRevealStage(tokens, currentHTML));
+    const stage = findRevealStage(tokens, currentHTML);
+    if (stage >= 0) {
+        return stage;
+    }
+
+    // While the markdown streams, the HTML on screen comes from the app's own parser, which can differ from the
+    // server's HTML, for example in headings. Continue from the same amount of text so the reply does not start over.
+    return findRevealStageByTextLength(tokens, getHtmlTextLength(currentHTML));
 }
 
 function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {

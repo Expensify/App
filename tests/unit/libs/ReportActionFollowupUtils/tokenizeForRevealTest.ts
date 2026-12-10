@@ -1,5 +1,5 @@
 // cspell:ignore dani
-import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
+import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByTextLength, getHtmlTextLength} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 
 import {isTag} from 'domhandler';
 import {parseDocument} from 'htmlparser2';
@@ -224,6 +224,23 @@ describe('tokenizeForReveal', () => {
         // Then the reveal still continues from that stage instead of starting over
         expect(stages.at(5)).toBe('<p>a</p><noscript>&lt;</noscript>');
         expect(foundStages).toEqual(Array.from({length: stages.length}, (_, index) => index));
+    });
+
+    it('finds the stage with the same amount of text when the HTML on screen came from another renderer', () => {
+        // Given the saved reply, and the same reply as the app renders it while the markdown streams, where the heading is still plain text
+        const stages = tokenizeForReveal('Hi Kai,<h2>1. Create expenses</h2>Submit it to your <strong>workspace</strong>, see <a href="https://example.com">the docs</a>.');
+        const streamedHTML = 'Hi Kai,<br /><br />## 1. Create expenses<br /><br />Submit it to your <strong>w</strong>';
+
+        // When the reveal looks for the HTML on screen among the stages
+        const exactStage = findRevealStage(stages, streamedHTML);
+        const stage = findRevealStageByTextLength(stages, getHtmlTextLength(streamedHTML));
+
+        // Then no stage has that HTML, but the stage with as much text keeps what is already shown, and a link counts as its text
+        expect(exactStage).toBe(-1);
+        expect(stages.at(stage)).toBe('Hi Kai,<h2>1. Create expenses</h2>Submit it to your <strong>work</strong>');
+        expect(findRevealStageByTextLength(stages, 0)).toBe(0);
+        expect(findRevealStageByTextLength(stages, 10_000)).toBe(stages.length - 1);
+        expect(stages.textLengths.at(-1)).toBe(getHtmlTextLength(stages.at(-1) ?? ''));
     });
 
     it('makes every stage longer than the one before it, so a stage can be found by its length', () => {
