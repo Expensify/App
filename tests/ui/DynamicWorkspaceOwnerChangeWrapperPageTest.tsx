@@ -29,6 +29,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@react-navigation/native', () => ({
@@ -137,7 +138,7 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
     it('offers to take over all of the owner workspaces when the user can take over billing for them together', async () => {
         // Given the owner has two paid workspaces the user is an admin on, and the server can take over both together
         await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: OWNER_EMAIL, displayName: 'Test Card'}});
+        await setPersonalDetailsList({[OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: OWNER_EMAIL, displayName: 'Test Card'}});
 
         // When the user opens the transfer flow for the first workspace
         renderOwnerChangePage();

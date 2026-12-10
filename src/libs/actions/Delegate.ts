@@ -67,7 +67,7 @@ const KEYS_TO_PRESERVE_DELEGATE_ACCESS = [
     // Keep personal details through the switch so the nav avatar and user names render
     // instantly instead of showing a skeleton while OpenApp responds. OpenApp overwrites
     // this key with fresh data when its response lands, so stale entries are short lived.
-    ONYXKEYS.PERSONAL_DETAILS_LIST,
+    ONYXKEYS.COLLECTION.PERSONAL_DETAILS,
 ];
 
 /** Atomically reset Onyx for a delegate-access transition. `extraSeeds` are written in the same step as the clear. */

@@ -18,6 +18,7 @@ import type {OnyxMultiSetInput} from 'react-native-onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 // Mock dependencies
@@ -1135,7 +1136,7 @@ describe('useSidebarOrderedReports', () => {
         const displayedReports = createMockReports({report9: {}});
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}});
+            await mergePersonalDetailsList({[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}9`, displayedReports['9']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}10`, createMockReports({report10: {}})['10']);
         });
@@ -1145,7 +1146,7 @@ describe('useSidebarOrderedReports', () => {
 
         // When only the login changes, which no single report records
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {login: 'new@example.com'}});
+            await mergePersonalDetailsList({[CURRENT_USER_ACCOUNT_ID]: {login: 'new@example.com'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -1160,7 +1161,7 @@ describe('useSidebarOrderedReports', () => {
         const displayedReports = createMockReports({report11: {}});
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'},
                 [OTHER_ACCOUNT_ID]: {accountID: OTHER_ACCOUNT_ID, login: 'test@example.com'},
             });

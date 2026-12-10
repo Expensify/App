@@ -22,6 +22,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -266,7 +267,7 @@ describe('DynamicSplitExpensePage', () => {
                     ],
                 },
             },
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetailsList,
+            ...withPersonalDetails(personalDetailsList),
         });
         renderPage();
         await waitForBatchedUpdatesWithAct();

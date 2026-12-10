@@ -20,6 +20,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
+import {withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -292,7 +293,7 @@ async function applyRandomChange(random: ReturnType<typeof createRandom>, step: 
 async function setUpAccount({reports, reportActions, transactions}: ReturnType<typeof getInitialData>) {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_LOGIN},
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
+        ...withPersonalDetails({
             [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_LOGIN, displayName: 'Current User'},
             ...Object.fromEntries(OTHER_ACCOUNT_IDS.map((accountID) => [accountID, {accountID, login: `user${accountID}@test.com`, displayName: `User ${accountID}`}])),
             ...Object.fromEntries(
@@ -301,7 +302,7 @@ async function setUpAccount({reports, reportActions, transactions}: ReturnType<t
                     {accountID: DIRECT_CHAT_ACCOUNT_ID + index, login: `person${index}@test.com`, displayName: `Person ${index}`},
                 ]),
             ),
-        },
+        }),
         [ONYXKEYS.NVP_PRIORITY_MODE]: CONST.PRIORITY_MODE.DEFAULT,
     });
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);

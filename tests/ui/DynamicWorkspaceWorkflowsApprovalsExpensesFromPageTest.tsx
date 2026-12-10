@@ -33,6 +33,7 @@ import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {getShowConfirmModalOption, MockModalActions, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -338,7 +339,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
         // When the admin selects the invitee and personal details update
         await selectMember(INVITEE_EMAIL);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_EMAIL, displayName: 'Updated name'}});
+            await mergePersonalDetailsList({[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_EMAIL, displayName: 'Updated name'}});
         });
 
         // Then tentative invitees survive without changing either shared draft

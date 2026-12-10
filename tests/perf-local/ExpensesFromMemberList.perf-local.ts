@@ -30,6 +30,7 @@ import Onyx from 'react-native-onyx';
 import {measureAsyncFunction} from 'reassure';
 
 import createMock from '../utils/createMock';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const POLICY_ID = 'expenses-from-perf-policy';
@@ -143,7 +144,7 @@ describe('Approval workflow "Expenses from" member toggle', () => {
             };
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+                await setPersonalDetailsList(personalDetails);
                 await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, workflow);
             });
 

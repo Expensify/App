@@ -27,6 +27,7 @@ import Onyx from 'react-native-onyx';
 import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
 
 import createMock from '../utils/createMock';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {buildPersonalDetails, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -138,7 +139,7 @@ describe('WorkspaceInviteMessageComponent - Category visibility row', () => {
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 [ADMIN_ACCOUNT_ID]: buildPersonalDetails(ADMIN_EMAIL, ADMIN_ACCOUNT_ID, 'admin'),
                 [INVITEE_ACCOUNT_ID]: buildPersonalDetails(INVITEE_EMAIL, INVITEE_ACCOUNT_ID, 'invitee'),
                 [ERRORED_MEMBER_ACCOUNT_ID]: buildPersonalDetails(ERRORED_MEMBER_EMAIL, ERRORED_MEMBER_ACCOUNT_ID, 'errored'),

@@ -14,12 +14,13 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PersonalDetailsList} from '@src/types/onyx';
+import type {PersonalDetails} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../../utils/createMock';
+import {mergePersonalDetailsList, withPersonalDetails} from '../../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 type ParsableStyle = Parameters<ReturnType<typeof useStyleUtils>['parseStyleFromFunction']>[0];
@@ -142,11 +143,11 @@ jest.mock('@pages/ErrorPage/NotFoundPage', () => {
 
 const mockUseOnyx = jest.mocked(useOnyx);
 
-// Runs the selector a component passed to useOnyx over a given personal details list
-function selectFromPersonalDetails(selector: unknown, personalDetails: PersonalDetailsList) {
+// Runs the selector a component passed to useOnyx over a given personal detail
+function selectFromPersonalDetails(selector: unknown, personalDetail: PersonalDetails) {
     // jest erases the generic type info, so the selector needs a narrowing assertion back to its real signature.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return (selector as (personalDetailsList: PersonalDetailsList) => NonNullable<unknown> | undefined)(personalDetails);
+    return (selector as (value: PersonalDetails) => NonNullable<unknown> | undefined)(personalDetail);
 }
 
 const TEST_ACCOUNT_ID = 12345;
@@ -162,8 +163,8 @@ describe('DynamicEditAgentPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockUseOnyx.mockImplementation((key, options) => {
-            if (key === ONYXKEYS.PERSONAL_DETAILS_LIST && options?.selector) {
-                return [selectFromPersonalDetails(options.selector, {[TEST_ACCOUNT_ID]: {accountID: TEST_ACCOUNT_ID, displayName: 'Default Agent'}}), {status: 'loaded'}];
+            if (key === `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${TEST_ACCOUNT_ID}` && options?.selector) {
+                return [selectFromPersonalDetails(options.selector, {accountID: TEST_ACCOUNT_ID, displayName: 'Default Agent'}), {status: 'loaded'}];
             }
             if (typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.AGENT)) {
                 return [{prompt: 'Default prompt'}, {status: 'loaded'}];
@@ -174,8 +175,8 @@ describe('DynamicEditAgentPage', () => {
 
     it('renders agent name from personalDetails', () => {
         mockUseOnyx.mockImplementation((key, options) => {
-            if (key === ONYXKEYS.PERSONAL_DETAILS_LIST && options?.selector) {
-                return [selectFromPersonalDetails(options.selector, {[TEST_ACCOUNT_ID]: {accountID: TEST_ACCOUNT_ID, displayName: 'Test Agent'}}), {status: 'loaded'}];
+            if (key === `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${TEST_ACCOUNT_ID}` && options?.selector) {
+                return [selectFromPersonalDetails(options.selector, {accountID: TEST_ACCOUNT_ID, displayName: 'Test Agent'}), {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
@@ -221,11 +222,8 @@ describe('DynamicEditAgentPage', () => {
 
     it('navigates to the agent chat history search when the view agent history menu item is pressed', () => {
         mockUseOnyx.mockImplementation((key, options) => {
-            if (key === ONYXKEYS.PERSONAL_DETAILS_LIST && options?.selector) {
-                return [
-                    selectFromPersonalDetails(options.selector, {[TEST_ACCOUNT_ID]: {accountID: TEST_ACCOUNT_ID, displayName: 'Test Agent', login: 'agent@expensify.com'}}),
-                    {status: 'loaded'},
-                ];
+            if (key === `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${TEST_ACCOUNT_ID}` && options?.selector) {
+                return [selectFromPersonalDetails(options.selector, {accountID: TEST_ACCOUNT_ID, displayName: 'Test Agent', login: 'agent@expensify.com'}), {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
@@ -340,7 +338,7 @@ describe('DynamicEditAgentPage', () => {
             const optimisticAccountID = 5728193046572819;
             const realAccountID = 12346;
             const route = createMock<DynamicEditAgentPageRoute>({params: {accountID: optimisticAccountID}});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [optimisticAccountID]: {accountID: optimisticAccountID, displayName: 'Pending agent', isOptimisticPersonalDetail: true},
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, {prompt: 'Pending instructions', fallbackDisplayName: 'Pending agent'});
@@ -358,7 +356,7 @@ describe('DynamicEditAgentPage', () => {
             // processing CreateAgent has written the real data and removed the optimistic copies.
             await act(async () => {
                 await Onyx.multiSet({
-                    [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, displayName: 'Created agent'}},
+                    ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, displayName: 'Created agent'}, [optimisticAccountID]: null}),
                     [`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}` as const]: {prompt: 'Created instructions'},
                     [`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}` as const]: null,
                     [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: {[optimisticAccountID]: realAccountID},
@@ -375,7 +373,7 @@ describe('DynamicEditAgentPage', () => {
 
             // When the real agent is deleted, retaining its mapping must not resurrect the old data.
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[realAccountID]: null});
+                await mergePersonalDetailsList({[realAccountID]: null});
                 await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`, null);
                 await waitForBatchedUpdates();
             });
@@ -390,7 +388,7 @@ describe('DynamicEditAgentPage', () => {
             const optimisticAccountID = 7392018465730291;
             const realAccountID = 12348;
             const route = createMock<DynamicEditAgentPageRoute>({params: {accountID: optimisticAccountID}});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [optimisticAccountID]: {accountID: optimisticAccountID, displayName: 'Pending agent', isOptimisticPersonalDetail: true},
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, {prompt: 'Pending instructions', fallbackDisplayName: 'Pending agent'});
@@ -427,7 +425,7 @@ describe('DynamicEditAgentPage', () => {
 
             // When the personal details list arrives with the real agent's server details and without the temporary entry
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [realAccountID]: {accountID: realAccountID, displayName: 'Created agent', login: 'agent+12348@expensify.com'},
                     [optimisticAccountID]: null,
                 });
@@ -448,7 +446,7 @@ describe('DynamicEditAgentPage', () => {
             const optimisticAccountID = 8203917465028173;
             const realAccountID = 12349;
             const route = createMock<DynamicEditAgentPageRoute>({params: {accountID: optimisticAccountID}});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [optimisticAccountID]: {accountID: optimisticAccountID, displayName: 'Pending agent', isOptimisticPersonalDetail: true},
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, {prompt: 'Pending instructions', fallbackDisplayName: 'Pending agent'});
@@ -463,7 +461,7 @@ describe('DynamicEditAgentPage', () => {
             // When the mapping and the personal details list have arrived, but not the real agent's record
             await act(async () => {
                 await Onyx.merge(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING, {[optimisticAccountID]: realAccountID});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [realAccountID]: {accountID: realAccountID, displayName: 'Created agent', login: 'agent+12349@expensify.com'},
                     [optimisticAccountID]: null,
                 });
@@ -502,7 +500,7 @@ describe('DynamicEditAgentPage', () => {
             const realAccountID = 12350;
             const route = createMock<DynamicEditAgentPageRoute>({params: {accountID: optimisticAccountID}});
             await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, {prompt: 'Pending instructions', fallbackDisplayName: 'Pending agent'});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[realAccountID]: {accountID: realAccountID, displayName: 'Created agent', login: 'agent+12350@expensify.com'}});
+            await mergePersonalDetailsList({[realAccountID]: {accountID: realAccountID, displayName: 'Created agent', login: 'agent+12350@expensify.com'}});
             const {toJSON} = render(
                 <DynamicEditAgentPage
                     route={route}
@@ -555,7 +553,7 @@ describe('DynamicEditAgentPage', () => {
             const optimisticAccountID = 6849302751684930;
             const realAccountID = 12347;
             await Onyx.multiSet({
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[realAccountID]: {accountID: realAccountID, displayName: 'Already created agent'}},
+                ...withPersonalDetails({[realAccountID]: {accountID: realAccountID, displayName: 'Already created agent'}}),
                 [`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}` as const]: {prompt: 'Already created instructions'},
                 [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: {[optimisticAccountID]: realAccountID},
             });

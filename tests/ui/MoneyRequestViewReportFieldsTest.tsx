@@ -22,6 +22,7 @@ import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -649,7 +650,7 @@ describe('MoneyRequestViewReportFields', () => {
         const secondApproverAccountID = 3;
         const secondApproverLogin = 'approver2@test.com';
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [accountID]: {accountID, login: submitterLogin},
                 [firstApproverAccountID]: {accountID: firstApproverAccountID, login: firstApproverLogin},
                 [secondApproverAccountID]: {accountID: secondApproverAccountID, login: secondApproverLogin},

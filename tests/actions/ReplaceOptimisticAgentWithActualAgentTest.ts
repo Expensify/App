@@ -9,6 +9,7 @@ import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocus
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import type * as NavigationModule from '@libs/Navigation/Navigation';
 import type * as PersonalDetailsStoreModule from '@libs/PersonalDetailsStore';
+import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 
 import {deleteAgent} from '@userActions/Agent';
 import {clear as clearPersistedRequests, getAll as getPersistedRequests, save as savePersistedRequest} from '@userActions/PersistedRequests';
@@ -32,6 +33,7 @@ import Onyx from 'react-native-onyx';
 import type * as GetOnyxValueModule from '../utils/getOnyxValue';
 
 import getOnyxValue from '../utils/getOnyxValue';
+import {getPersonalDetailsList, mergePersonalDetailsList, withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 type Navigation = typeof NavigationModule.default;
@@ -109,13 +111,13 @@ function buildRealAgentPersonalDetail(accountID: number) {
 }
 
 async function addRealAgents(...realAccountIDs: number[]) {
-    await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, Object.fromEntries(realAccountIDs.map((accountID) => [accountID, buildRealAgentPersonalDetail(accountID)])));
+    await mergePersonalDetailsList(Object.fromEntries(realAccountIDs.map((accountID) => [accountID, buildRealAgentPersonalDetail(accountID)])));
     await Promise.all(realAccountIDs.map((accountID) => Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`, {prompt: 'Created instructions'})));
 }
 
 // The agent as createAgent() leaves it in this tab until CreateAgent's response arrives.
 async function addOptimisticAgent(optimisticAccountID: number) {
-    await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[optimisticAccountID]: {accountID: optimisticAccountID, displayName: 'Concierge Travel', isOptimisticPersonalDetail: true}});
+    await mergePersonalDetailsList({[optimisticAccountID]: {accountID: optimisticAccountID, displayName: 'Concierge Travel', isOptimisticPersonalDetail: true}});
     await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, {prompt: 'Book my flights', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
     await waitForBatchedUpdates();
 }
@@ -124,7 +126,7 @@ async function addOptimisticAgent(optimisticAccountID: number) {
 // personal detail out, in one personal details write.
 function applyCreateAgentResponse(optimisticAccountID: number, realAccountID: number) {
     return Onyx.update([
-        {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.PERSONAL_DETAILS_LIST, value: {[realAccountID]: buildRealAgentPersonalDetail(realAccountID), [optimisticAccountID]: null}},
+        buildPersonalDetailsUpdate({[realAccountID]: buildRealAgentPersonalDetail(realAccountID), [optimisticAccountID]: null}),
         {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`, value: {prompt: 'Book my flights'}},
     ]);
 }
@@ -312,7 +314,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
                 [optimisticAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN},
             },
         });
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await mergePersonalDetailsList({
             [optimisticAccountID]: {displayName: 'Concierge Travel', isOptimisticPersonalDetail: true},
         });
         await addRealAgents(realAccountID);
@@ -323,14 +325,14 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         await waitForBatchedUpdates();
 
         const reportAfterFirstRun = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-        const personalDetailsAfterFirstRun = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetailsAfterFirstRun = await getPersonalDetailsList();
         const promptAfterFirstRun = await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`);
 
         replaceOptimisticAgentWithActualAgent(optimisticAccountID, realAccountID);
         await waitForBatchedUpdates();
 
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toStrictEqual(reportAfterFirstRun);
-        expect(await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST)).toStrictEqual(personalDetailsAfterFirstRun);
+        expect(await getPersonalDetailsList()).toStrictEqual(personalDetailsAfterFirstRun);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`)).toStrictEqual(promptAfterFirstRun);
     });
 
@@ -361,7 +363,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
             errorFields: {avatar: {[errorTimestamp]: 'Unexpected error updating the avatar'}},
         };
 
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[realAccountID]: realPersonalDetail, [optimisticAccountID]: optimisticPersonalDetail});
+        await mergePersonalDetailsList({[realAccountID]: realPersonalDetail, [optimisticAccountID]: optimisticPersonalDetail});
         await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`, realAgentPrompt);
         await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, {
             prompt: 'Book my flights and hotels',
@@ -377,7 +379,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         // Then the real agent keeps exactly the server's data and the temporary agent record is gone. The personal details
         // list is left alone: CreateAgent's success data removes the temporary entry in the response's own write, and any
         // other write of that list would save it whole from this tab's cache. The mapping remains available to other tabs.
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails?.[realAccountID]).toStrictEqual(realPersonalDetail);
         expect(personalDetails?.[optimisticAccountID]).toStrictEqual(optimisticPersonalDetail);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`)).toStrictEqual(realAgentPrompt);
@@ -405,7 +407,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
 
         // Then neither agent is left and nothing is kept for a retry. The cleanup needs the real agent's record and details,
         // which the deletion removed, so only the successful deletion can clear the optimistic agent.
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails?.[realAccountID]).toBeUndefined();
         expect(personalDetails?.[optimisticAccountID]).toBeUndefined();
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`)).toBeUndefined();
@@ -428,7 +430,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
 
         // Then the real agent, which still exists on the server, stays with its error. CreateAgent's response removed the
         // temporary personal detail, and this tab removes the temporary agent record because its cache holds the real agent.
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails?.[realAccountID]).toStrictEqual(buildRealAgentPersonalDetail(realAccountID));
         expect(personalDetails?.[optimisticAccountID]).toBeUndefined();
         const realAgent = await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`);
@@ -505,7 +507,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
 
         const optimisticPersonalDetail = {accountID: optimisticAccountID, displayName: 'Concierge Travel', isOptimisticPersonalDetail: true};
         const optimisticAgentPrompt = {prompt: 'Book my flights'};
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[optimisticAccountID]: optimisticPersonalDetail});
+        await mergePersonalDetailsList({[optimisticAccountID]: optimisticPersonalDetail});
         await addRealAgents(realAccountID);
         await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, optimisticAgentPrompt);
         await waitForBatchedUpdates();
@@ -518,7 +520,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         // the open screen is not stranded on a deleted key
         expect(resolveAgentAccountID(optimisticAccountID)).toBe(realAccountID);
         expect(mockSetParams).not.toHaveBeenCalled();
-        expect((await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST))?.[optimisticAccountID]).toStrictEqual(optimisticPersonalDetail);
+        expect((await getPersonalDetailsList())?.[optimisticAccountID]).toStrictEqual(optimisticPersonalDetail);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toStrictEqual(optimisticAgentPrompt);
         expect((await getOnyxValue(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING))?.[optimisticAccountID]).toBe(realAccountID);
 
@@ -531,7 +533,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         // CreateAgent's to change
         expect(mockSetParams).toHaveBeenCalledTimes(1);
         expect(mockSetParams).toHaveBeenCalledWith({accountID: String(realAccountID)}, 'agents-edit-route-key', 'agent-settings-stack-key');
-        expect((await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST))?.[optimisticAccountID]).toStrictEqual(optimisticPersonalDetail);
+        expect((await getPersonalDetailsList())?.[optimisticAccountID]).toStrictEqual(optimisticPersonalDetail);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toBeUndefined();
         expect((await getOnyxValue(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING))?.[optimisticAccountID]).toBe(realAccountID);
     });
@@ -580,14 +582,14 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         const personalDetail = {accountID, displayName: 'Concierge Travel', login: 'agent+8102837465910283@expensify.com'};
         const agentPrompt = {prompt: 'Book my flights'};
 
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: personalDetail});
+        await mergePersonalDetailsList({[accountID]: personalDetail});
         await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`, agentPrompt);
         await waitForBatchedUpdates();
 
         await Onyx.merge(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING, {[accountID]: accountID});
         await waitForBatchedUpdates();
 
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails?.[accountID]).toStrictEqual(personalDetail);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`)).toStrictEqual(agentPrompt);
         const mapping = await getOnyxValue(ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING);
@@ -602,7 +604,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         const negativeMappedPersonalDetail = {accountID: negativeMappedAccountID, displayName: 'Concierge Hotels', isOptimisticPersonalDetail: true};
         const agentPrompt = {prompt: 'Book my flights', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
 
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await mergePersonalDetailsList({
             [zeroMappedAccountID]: zeroMappedPersonalDetail,
             [negativeMappedAccountID]: negativeMappedPersonalDetail,
         });
@@ -614,7 +616,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         await waitForBatchedUpdates();
 
         // Then the optimistic data is kept and the unusable entries are gone from the mapping
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails).toStrictEqual({
             [zeroMappedAccountID]: zeroMappedPersonalDetail,
             [negativeMappedAccountID]: negativeMappedPersonalDetail,
@@ -645,7 +647,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
 
         mockIsReady.mockReturnValue(true);
         mockGetRootState.mockReturnValue(buildAgentEditNavigationState(optimisticAccountID));
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[optimisticAccountID]: optimisticPersonalDetail});
+        await mergePersonalDetailsList({[optimisticAccountID]: optimisticPersonalDetail});
         await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, optimisticAgent);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID, type: CONST.REPORT.TYPE.CHAT, participants});
         await waitForBatchedUpdates();
@@ -661,7 +663,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         expect(resolveAgentAccountID(optimisticAccountID)).toBe(realAccountID);
         expect(mergeSpy).not.toHaveBeenCalled();
         expect(updateSpy).not.toHaveBeenCalled();
-        expect((await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST))?.[optimisticAccountID]).toStrictEqual(optimisticPersonalDetail);
+        expect((await getPersonalDetailsList())?.[optimisticAccountID]).toStrictEqual(optimisticPersonalDetail);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toStrictEqual(optimisticAgent);
         expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.participants).toStrictEqual(participants);
         mergeSpy.mockRestore();
@@ -696,7 +698,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         const updateSpy = jest.spyOn(Onyx, 'update');
 
         // When the personal details list with the real agent, and without the temporary entry, reaches this tab first
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[realAccountID]: buildRealAgentPersonalDetail(realAccountID), [optimisticAccountID]: null});
+        await mergePersonalDetailsList({[realAccountID]: buildRealAgentPersonalDetail(realAccountID), [optimisticAccountID]: null});
         await waitForBatchedUpdates();
 
         // Then the tab still waits, because the real agent's record is not here yet: its open screen keeps the temporary agent
@@ -716,12 +718,12 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         expect(mockUnsubscribeFromPersonalDetails).toHaveBeenCalledTimes(1);
 
         // When an unrelated personal details change follows
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ownerAccountID]: {accountID: ownerAccountID, displayName: 'Owner'}});
+        await mergePersonalDetailsList({[ownerAccountID]: {accountID: ownerAccountID, displayName: 'Owner'}});
         await waitForBatchedUpdates();
 
         // Then nothing more is written, the DM is repaired and the personal details are as the response left them
         expect(updateSpy).toHaveBeenCalledTimes(1);
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails?.[optimisticAccountID]).toBeUndefined();
         expect(personalDetails?.[realAccountID]).toStrictEqual(buildRealAgentPersonalDetail(realAccountID));
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toBeUndefined();
@@ -756,7 +758,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toBeDefined();
 
         // When the personal details list with the real agent, and without the temporary entry, arrives after it
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[realAccountID]: buildRealAgentPersonalDetail(realAccountID), [optimisticAccountID]: null});
+        await mergePersonalDetailsList({[realAccountID]: buildRealAgentPersonalDetail(realAccountID), [optimisticAccountID]: null});
         await waitForBatchedUpdates();
 
         // Then the personal details change ends the retry: the temporary agent record is removed and the tab stops
@@ -764,9 +766,10 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         // it whole from this tab's cache and could drop another tab's newer entries.
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toBeUndefined();
         expect(mockUnsubscribeFromPersonalDetails).toHaveBeenCalledTimes(1);
-        expect(mergeSpy.mock.calls.filter(([key]) => key === ONYXKEYS.PERSONAL_DETAILS_LIST)).toHaveLength(1);
-        expect(setSpy.mock.calls.filter(([key]) => key === ONYXKEYS.PERSONAL_DETAILS_LIST)).toHaveLength(0);
-        expect(updateSpy.mock.calls.flatMap(([updates]) => updates).filter((update) => update.key === ONYXKEYS.PERSONAL_DETAILS_LIST)).toHaveLength(0);
+        const isPersonalDetailsKey = (key: unknown) => key === ONYXKEYS.PERSONAL_DETAILS_LIST || String(key).startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS);
+        expect(mergeSpy.mock.calls.filter(([key]) => isPersonalDetailsKey(key))).toHaveLength(1);
+        expect(setSpy.mock.calls.filter(([key]) => isPersonalDetailsKey(key))).toHaveLength(0);
+        expect(updateSpy.mock.calls.flatMap(([updates]) => updates).filter((update) => isPersonalDetailsKey(update.key))).toHaveLength(0);
         mergeSpy.mockRestore();
         setSpy.mockRestore();
         updateSpy.mockRestore();
@@ -787,7 +790,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         // When another tab's cleanup reaches it before the real agent does, as after a successful deletion
         await Onyx.set(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`, null);
         await waitForBatchedUpdates();
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[optimisticAccountID]: null});
+        await mergePersonalDetailsList({[optimisticAccountID]: null});
         await waitForBatchedUpdates();
 
         // Then it stops listening without writing anything, since there is nothing left to clear
@@ -834,7 +837,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
 
         // Then neither agent is left and nothing is kept for a retry. The real agent's record and details the cleanup waits
         // for are gone, so the successful deletion clears the optimistic agent itself.
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails?.[optimisticAccountID]).toBeUndefined();
         expect(personalDetails?.[realAccountID]).toBeUndefined();
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`)).toBeUndefined();
@@ -860,7 +863,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
 
         // Then the real agent, which still exists on the server, stays with its error. CreateAgent's response removed the
         // temporary personal detail, and this tab removes the temporary agent record because its cache holds the real agent.
-        const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetails = await getPersonalDetailsList();
         expect(personalDetails?.[realAccountID]).toStrictEqual(buildRealAgentPersonalDetail(realAccountID));
         expect(personalDetails?.[optimisticAccountID]).toBeUndefined();
         const realAgent = await getOnyxValue(`${ONYXKEYS.COLLECTION.AGENT}${realAccountID}`);
@@ -885,7 +888,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
             await Onyx.update(deleteOnyxData.failureData ?? []);
         }
         await waitForBatchedUpdates();
-        const personalDetailsBefore = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
+        const personalDetailsBefore = await getPersonalDetailsList();
         expect(personalDetailsBefore?.[realAccountID]).toBeUndefined();
         const mergeSpy = jest.spyOn(Onyx, 'merge');
         const updateSpy = jest.spyOn(Onyx, 'update');
@@ -898,7 +901,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
         // failed deletion that agent still exists on the server.
         expect(mergeSpy).not.toHaveBeenCalled();
         expect(updateSpy).not.toHaveBeenCalled();
-        expect(await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST)).toStrictEqual(personalDetailsBefore);
+        expect(await getPersonalDetailsList()).toStrictEqual(personalDetailsBefore);
         mergeSpy.mockRestore();
         updateSpy.mockRestore();
     });
@@ -967,7 +970,7 @@ describe('replaceOptimisticAgentWithActualAgent', () => {
             ColdStartOnyx.init({keys: coldStartOnyxKeys});
             await ColdStartOnyx.clear();
             await ColdStartOnyx.multiSet({
-                [coldStartOnyxKeys.PERSONAL_DETAILS_LIST]: {[realAccountID]: buildRealAgentPersonalDetail(realAccountID)},
+                ...withPersonalDetails({[realAccountID]: buildRealAgentPersonalDetail(realAccountID)}),
                 [coldStartOnyxKeys.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: {[optimisticAccountID]: realAccountID, [secondOptimisticID]: 12003},
             });
             await ColdStartOnyx.set(`${coldStartOnyxKeys.COLLECTION.AGENT}${realAccountID}`, {prompt: 'Saved instructions'});

@@ -15,6 +15,7 @@ import type {PersonalDetailsList, Report, Transaction} from '@src/types/onyx';
 import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -109,7 +110,7 @@ describe('TransactionPreview personal details', () => {
     });
 
     beforeEach(async () => {
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+        await setPersonalDetailsList(personalDetails);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, iouReport);
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
         await waitForBatchedUpdatesWithAct();
@@ -130,7 +131,7 @@ describe('TransactionPreview personal details', () => {
 
         // When both people are renamed, which the card only hears through its narrowed subscription
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [SUBMITTER_ACCOUNT_ID]: {displayName: 'Renamed submitter'},
                 [APPROVER_ACCOUNT_ID]: {displayName: 'Renamed approver'},
             });
@@ -150,7 +151,7 @@ describe('TransactionPreview personal details', () => {
 
         // When a person who is neither the submitter nor the approver is renamed, as happens constantly on large accounts
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[UNRELATED_ACCOUNT_ID]: {displayName: 'Renamed unrelated'}});
+            await mergePersonalDetailsList({[UNRELATED_ACCOUNT_ID]: {displayName: 'Renamed unrelated'}});
         });
         await waitForBatchedUpdatesWithAct();
 

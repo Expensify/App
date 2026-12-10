@@ -41,6 +41,7 @@ import {actionR14932 as mockAction} from '../../__mocks__/reportData/actions';
 import {chatReportR14932 as mockChatReport, iouReportR14932 as mockIOUReport} from '../../__mocks__/reportData/reports';
 import {transactionR14932 as mockTransaction} from '../../__mocks__/reportData/transactions';
 import {violationsR14932 as mockViolations} from '../../__mocks__/reportData/violations';
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -306,7 +307,7 @@ describe('MoneyRequestReportPreview', () => {
 
         const renderSettledPreview = async (chatReport: Report) => {
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [INVOICE_RECEIVER_ACCOUNT_ID]: {accountID: INVOICE_RECEIVER_ACCOUNT_ID, login: 'payer@test.com', displayName: 'Payer'},
                     [UNRELATED_ACCOUNT_ID]: {accountID: UNRELATED_ACCOUNT_ID, login: 'unrelated@test.com', displayName: 'Unrelated'},
                 });
@@ -324,7 +325,7 @@ describe('MoneyRequestReportPreview', () => {
 
         const renamePerson = async (accountID: number) => {
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {displayName: `Renamed ${accountID}`}});
+                await mergePersonalDetailsList({[accountID]: {displayName: `Renamed ${accountID}`}});
             });
             await waitForBatchedUpdatesWithAct();
         };
@@ -1306,7 +1307,7 @@ describe('MoneyRequestReportPreview', () => {
             jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithoutThread);
             await renderAndPopulateCarousel();
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithUnrelatedPerson);
+                await mergePersonalDetailsList(personalDetailsWithUnrelatedPerson);
                 await waitForBatchedUpdatesWithAct();
             });
 
@@ -1325,7 +1326,7 @@ describe('MoneyRequestReportPreview', () => {
             const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
             await renderAndPopulateCarousel();
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithUnrelatedPerson);
+                await mergePersonalDetailsList(personalDetailsWithUnrelatedPerson);
                 await waitForBatchedUpdatesWithAct();
             });
             await pressSecondTransaction();

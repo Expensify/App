@@ -16,6 +16,7 @@ import type {ReactNode} from 'react';
 import {createElement} from 'react';
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const mockGetCurrencyDecimals = jest.fn(() => 2);
@@ -161,7 +162,7 @@ it('only builds a missing-expense placeholder while the preview count exceeds th
     const displayName = 'Fixture User';
     await act(async () => {
         await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email});
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: {accountID: currentUserAccountID, displayName}});
+        await setPersonalDetailsList({[currentUserAccountID]: {accountID: currentUserAccountID, displayName}});
     });
     await waitFor(() => expect(result.current.reportActions.at(1)?.actorAccountID).toBe(currentUserAccountID));
     const hydratedPlaceholder = result.current.reportActions.at(1);
@@ -174,7 +175,7 @@ it('only builds a missing-expense placeholder while the preview count exceeds th
     const delegateEmail = 'delegate@example.com';
     await act(async () => {
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: delegateEmail}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[delegateAccountID]: {accountID: delegateAccountID, login: delegateEmail}});
+        await mergePersonalDetailsList({[delegateAccountID]: {accountID: delegateAccountID, login: delegateEmail}});
     });
     await waitFor(() => expect(result.current.reportActions.at(1)?.delegateAccountID).toBe(delegateAccountID));
     const delegatedPlaceholder = result.current.reportActions.at(1);

@@ -13,6 +13,7 @@ import * as OnyxDerivedUtils from '@userActions/OnyxDerived/utils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Report, Transaction, TransactionViolation, ReportAction, ReportActions} from '@src/types/onyx';
 
@@ -27,6 +28,7 @@ import {createRandomCompanyCard, createRandomExpensifyCard} from '../utils/colle
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import getOnyxValue from '../utils/getOnyxValue';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -476,7 +478,7 @@ describe('OnyxDerived', () => {
         it('should not recompute reportAttributes when personalDetailsList changes without displayName change', async () => {
             // Set up initial state with report and personalDetailsList
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`, mockReport);
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 '1': {
                     accountID: 1,
                     displayName: 'John Doe',
@@ -495,7 +497,7 @@ describe('OnyxDerived', () => {
             const generateReportAttributesSpy = jest.spyOn(require('@libs/ReportUtils'), 'generateReportAttributes');
 
             // Change only the login (not displayName) - this should trigger the optimization
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 '1': {
                     login: 'john.newemail@example.com',
                 },
@@ -518,7 +520,7 @@ describe('OnyxDerived', () => {
         it('should recompute reportAttributes when personalDetailsList displayName changes', async () => {
             // Set up initial state with report and personalDetailsList
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`, mockReport);
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 '1': {
                     accountID: 1,
                     displayName: 'John Doe',
@@ -533,7 +535,7 @@ describe('OnyxDerived', () => {
             const initialDerivedReportAttributes = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
 
             // Change the displayName - this should trigger full recomputation
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 '1': {
                     displayName: 'Jane Doe',
                     firstName: 'Jane',
@@ -554,19 +556,12 @@ describe('OnyxDerived', () => {
                 [`${ONYXKEYS.COLLECTION.REPORT}ref_report`]: {...mockReport, reportID: 'ref_report', ownerAccountID: 2},
                 [`${ONYXKEYS.COLLECTION.REPORT}unrelated_report`]: {...mockReport, reportID: 'unrelated_report', policyID: '456', ownerAccountID: 3},
             };
-            const personalDetails = {
-                '2': {accountID: 2, displayName: 'Alice', login: 'alice@example.com'},
-                '3': {accountID: 3, displayName: 'Bob', login: 'bob@example.com'},
-            };
-            const changedPersonalDetails = {...personalDetails, '2': {accountID: 2, displayName: 'Alice Smith', login: 'alice@example.com'}};
-
-            // PERSONAL_DETAILS_LIST is a valid runtime source key (hasKeyTriggeredCompute reads it), but the
-            // sourceValues type only models collection keys, so there's no representable type for this marker.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
-            const personalDetailsSource = {
-                sourceValues: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: true},
-                triggeredKeys: new Set([ONYXKEYS.PERSONAL_DETAILS_LIST]),
-            } as unknown as Parameters<typeof reportAttributes.compute>[1];
+            const alice = {accountID: 2, displayName: 'Alice', login: 'alice@example.com'};
+            const bob = {accountID: 3, displayName: 'Bob', login: 'bob@example.com'};
+            const renamedAlice = {...alice, displayName: 'Alice Smith'};
+            const personalDetails = {[`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: alice, [`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}3`]: bob};
+            const changedPersonalDetails = {...personalDetails, [`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: renamedAlice};
+            const triggeredKeys = new Set<OnyxKey>([ONYXKEYS.COLLECTION.PERSONAL_DETAILS]);
 
             reportAttributes.onReset?.();
             // First personal-details compute computes both reports (no prior currentValue) and seeds the baseline.
@@ -590,9 +585,9 @@ describe('OnyxDerived', () => {
                     undefined,
                     undefined,
                 ],
-                personalDetailsSource,
+                {sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: personalDetails}, triggeredKeys},
             );
-            // When only account 2's display name changes
+            // When only account 2's display name changes, which the engine hands over as the only changed member
             const afterChange = reportAttributes.compute(
                 [
                     reports,
@@ -613,7 +608,7 @@ describe('OnyxDerived', () => {
                     undefined,
                     undefined,
                 ],
-                {...personalDetailsSource, currentValue: initial},
+                {sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: {[`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: renamedAlice}}, triggeredKeys, currentValue: initial},
             );
 
             // Then only account 2's report is recomputed; the other is kept by reference
@@ -899,7 +894,7 @@ describe('OnyxDerived', () => {
             beforeEach(async () => {
                 // The submitter sends reports to the first approver, who forwards them to the second
                 await Onyx.set(ONYXKEYS.SESSION, {accountID: SUBMITTER_ACCOUNT_ID, email: SUBMITTER_LOGIN});
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await setPersonalDetailsList({
                     [SUBMITTER_ACCOUNT_ID]: {accountID: SUBMITTER_ACCOUNT_ID, login: SUBMITTER_LOGIN},
                     [FIRST_APPROVER_ACCOUNT_ID]: {accountID: FIRST_APPROVER_ACCOUNT_ID, login: FIRST_APPROVER_LOGIN},
                     [SECOND_APPROVER_ACCOUNT_ID]: {accountID: SECOND_APPROVER_ACCOUNT_ID, login: SECOND_APPROVER_LOGIN},
@@ -1380,7 +1375,7 @@ describe('OnyxDerived', () => {
     describe('skipping the write when compute returns the current value', () => {
         beforeEach(async () => {
             jest.restoreAllMocks();
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
+            await setPersonalDetailsList(PERSONAL_DETAILS);
             await waitForBatchedUpdates();
         });
 
@@ -1389,7 +1384,7 @@ describe('OnyxDerived', () => {
             const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
             // When a member is renamed, which recomputes the guides to the value already held
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+            await mergePersonalDetailsList({[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
             await waitForBatchedUpdates();
 
             // Then nothing is written, so subscribers aren't notified and the value isn't rewritten to disk
@@ -1402,7 +1397,7 @@ describe('OnyxDerived', () => {
             const endSpanSpy = jest.spyOn(ActiveSpans, 'endSpan');
 
             // When a recompute returns the current value and skips the write
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+            await mergePersonalDetailsList({[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
             await waitForBatchedUpdates();
 
             // Then the early return still goes through finally, so no compute span is left open
@@ -1416,7 +1411,7 @@ describe('OnyxDerived', () => {
             const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
             // When the same personal details come back, as on signing in again
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
+            await setPersonalDetailsList(PERSONAL_DETAILS);
             await waitForBatchedUpdates();
 
             // Then the engine writes the value again instead of treating the pre-clear value as current
@@ -1424,7 +1419,7 @@ describe('OnyxDerived', () => {
             expect(await getOnyxValue(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS)).toEqual([GUIDE_ACCOUNT_ID]);
         });
 
-        it('should restore derived keys after a clear that keeps PERSONAL_DETAILS_LIST', async () => {
+        it('should restore derived keys after a clear that keeps personal details', async () => {
             // Given the derived keys are computed, and Onyx is cleared with the keep list the delegate switch uses.
             // A preserved dependency is never notified, so the engine never resets and keeps the pre-clear value,
             // while Onyx drops the derived keys because they are not preserved.
@@ -1432,7 +1427,7 @@ describe('OnyxDerived', () => {
             await waitForBatchedUpdates();
 
             // When a personal details write changes a name but no login, as OpenApp does on return
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+            await mergePersonalDetailsList({[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
             await waitForBatchedUpdates();
 
             // Then both derived keys are written again rather than staying empty until a login set changes
@@ -1444,7 +1439,7 @@ describe('OnyxDerived', () => {
         });
     });
 
-    describe('consumers without a selector on PERSONAL_DETAILS_LIST writes', () => {
+    describe('consumers without a selector on personal details writes', () => {
         beforeAll(async () => {
             await IntlStore.load(CONST.LOCALES.EN);
         });
@@ -1452,7 +1447,7 @@ describe('OnyxDerived', () => {
         beforeEach(async () => {
             await act(async () => {
                 await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
+                await setPersonalDetailsList(PERSONAL_DETAILS);
             });
             await waitForBatchedUpdatesWithAct();
         });
@@ -1466,7 +1461,7 @@ describe('OnyxDerived', () => {
 
             // When a member renames themselves, which leaves both derived values with the same content
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
+                await mergePersonalDetailsList({[MEMBER_ACCOUNT_ID]: {displayName: 'Renamed member'}});
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -1483,7 +1478,7 @@ describe('OnyxDerived', () => {
 
             // When a second guide's personal details arrive
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [NEW_GUIDE_ACCOUNT_ID]: {accountID: NEW_GUIDE_ACCOUNT_ID, login: `new.guide@${CONST.EMAIL.GUIDES_DOMAIN}`},
                 });
             });
@@ -1502,7 +1497,7 @@ describe('OnyxDerived', () => {
 
             // When a new member's personal details arrive
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                await mergePersonalDetailsList({
                     [NEW_MEMBER_ACCOUNT_ID]: {accountID: NEW_MEMBER_ACCOUNT_ID, login: 'new.member@example.com'},
                 });
             });
