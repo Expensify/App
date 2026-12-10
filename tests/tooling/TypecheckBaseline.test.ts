@@ -284,6 +284,14 @@ describe('TypecheckBaseline', () => {
             // When it is parsed / Then it throws, so a broken baseline can't quietly allow or block errors
             expect(() => TypecheckBaseline.parseBaseline(text)).toThrow('Invalid typecheck baseline row 1');
         });
+
+        it('rejects a merge conflict marker with the line it is on', () => {
+            // Given a baseline left with conflict markers after a merge
+            const text = ['"src/a.ts"\t1', '<<<<<<< HEAD', '"src/b.ts"\t2', '=======', '"src/b.ts"\t3', '>>>>>>> origin/main', ''].join('\n');
+
+            // When it is parsed / Then it throws an error naming the first marker's line, which `npm run typecheck` prints next to how to recreate the file
+            expect(() => TypecheckBaseline.parseBaseline(text)).toThrow('at line 2');
+        });
     });
 
     describe('parseRecordIncreases', () => {

@@ -173,9 +173,26 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
         return {passed: false, output: [...lines, `${NATIVE_BASELINE_PATH} is missing. Run \`${UPDATE_ALL_COMMAND}\` to create it.`].join('\n')};
     }
 
+    let baseline = new Map<string, number>();
+    if (hasBaselineFile) {
+        try {
+            baseline = TypecheckBaseline.parseBaseline(await baselineFile.text());
+        } catch (error) {
+            // A merge conflict marker left in the file is the usual cause, so say how to recover instead of printing a stack trace.
+            return {
+                passed: false,
+                output: [
+                    ...lines,
+                    `${NATIVE_BASELINE_PATH} can't be read: ${error instanceof Error ? error.message : String(error)}`,
+                    `If it has merge conflict markers, delete it and run \`${UPDATE_ALL_COMMAND}\` to recreate it from the current errors.`,
+                ].join('\n'),
+            };
+        }
+    }
+
     const run = TypecheckBaseline.planBaselineRun({
         counts,
-        baseline: hasBaselineFile ? TypecheckBaseline.parseBaseline(await baselineFile.text()) : new Map<string, number>(),
+        baseline,
         updateScope,
         shouldRecordIncreases: TypecheckBaseline.parseRecordIncreases(process.env.TYPECHECK_BASELINE_RECORD_INCREASES),
         isCI: !!process.env.CI,
