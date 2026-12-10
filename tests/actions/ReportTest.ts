@@ -8106,6 +8106,25 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
         });
 
+        it('keeps the total pending until the server totals an expense repriced into another currency', async () => {
+            // Given a US$25.00 IOU with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the IOU report moves to a CAD workspace that reprices the distance expense to CA$8.00
+            await moveIOUReport({workspaceCurrency: 'CAD', reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
+
+            // Then the US$25.00 total can't include the CA$8.00 price yet, so it shows as pending instead of final
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'USD', total: -2500});
+            expect(expenseReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the server accepts the move
+            mockFetch.succeed();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the total is no longer pending
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.pendingFields?.total).toBeUndefined();
+        });
+
         it('clears the cached conversion of an expense with an unchanged price when the report currency changes', async () => {
             // Given a USD IOU with a €5.00 distance expense cached as $6.00
             const transaction = {...createP2PDistanceTransaction(), currency: 'EUR', convertedAmount: 600};

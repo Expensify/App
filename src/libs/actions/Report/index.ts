@@ -8476,7 +8476,7 @@ function convertIOUReportToExpenseReport(
     const optimisticData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
     > = [];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
     const failureData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
     > = [];
@@ -8550,17 +8550,17 @@ function convertIOUReportToExpenseReport(
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
     const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
     if (reportCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
-        Object.assign(expenseReport, {
-            currency: reportCurrency,
-            ...getPolicyChangeReportTotals({
-                report: expenseReport,
-                originalTransactions: negatedTransactions,
-                updatedTransactions,
-                sourceCurrency: iouReport.currency,
-                destinationCurrency: reportCurrency,
-                isEveryTransactionLoaded,
-            }),
+        const newTotals = getPolicyChangeReportTotals({
+            report: expenseReport,
+            originalTransactions: negatedTransactions,
+            updatedTransactions,
+            sourceCurrency: iouReport.currency,
+            destinationCurrency: reportCurrency,
+            isEveryTransactionLoaded,
         });
+        const {optimisticValue, successValue} = getPolicyChangeReportTotalsOnyxValues(iouReport, reportCurrency, newTotals);
+        Object.assign(expenseReport, optimisticValue);
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: successValue});
     }
 
     // Convert transactions array to Record<string, Transaction> for computeOptimisticReportName
@@ -8585,15 +8585,7 @@ function convertIOUReportToExpenseReport(
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        // The repriced totals can include subtotals the IOU didn't have, so the rollback clears those.
-        value: {
-            ...iouReport,
-            unheldTotal: iouReport.unheldTotal ?? null,
-            reimbursableTotal: iouReport.reimbursableTotal ?? null,
-            nonReimbursableTotal: iouReport.nonReimbursableTotal ?? null,
-            unheldReimbursableTotal: iouReport.unheldReimbursableTotal ?? null,
-            unheldNonReimbursableTotal: iouReport.unheldNonReimbursableTotal ?? null,
-        },
+        value: {...iouReport, ...getReportTotalsRollbackValue(iouReport)},
     });
 
     // For performance reasons, we are going to compose a merge collection data for transactions
@@ -8929,6 +8921,32 @@ function getPolicyChangeReportTotals({
         newTotals = addTransactionAmountToReportTotals(newTotals, transaction, -transactionAmount);
     }
     return newTotals;
+}
+
+/**
+ * Restores a report's currency and totals, clearing any subtotal it didn't have. The total stops being pending,
+ * since a pending marker from an earlier queued change would otherwise come back with nothing left to clear it.
+ */
+function getReportTotalsRollbackValue(report: Report) {
+    return {
+        currency: report.currency ?? null,
+        total: report.total ?? null,
+        unheldTotal: report.unheldTotal ?? null,
+        nonReimbursableTotal: report.nonReimbursableTotal ?? null,
+        unheldNonReimbursableTotal: report.unheldNonReimbursableTotal ?? null,
+        reimbursableTotal: report.reimbursableTotal ?? null,
+        unheldReimbursableTotal: report.unheldReimbursableTotal ?? null,
+        pendingFields: {...report.pendingFields, total: null},
+    };
+}
+
+/** Builds the report updates for totals a policy change recalculates. The totals stay pending until the server sends its own. */
+function getPolicyChangeReportTotalsOnyxValues(originalReport: Report, currency: string, totals: ReportTotals) {
+    return {
+        optimisticValue: {currency, ...totals, pendingFields: {...originalReport.pendingFields, total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+        successValue: {pendingFields: {total: null}},
+        failureValue: getReportTotalsRollbackValue(originalReport),
+    };
 }
 
 /**
@@ -9642,58 +9660,10 @@ function buildOptimisticChangePolicyData({
             sourceCurrency,
             destinationCurrency,
         });
-        const {
-            total: newTotal,
-            unheldTotal: newUnheldTotal,
-            nonReimbursableTotal: newNonReimbursableTotal,
-            unheldNonReimbursableTotal: newUnheldNonReimbursableTotal,
-            reimbursableTotal: newReimbursableTotal,
-            unheldReimbursableTotal: newUnheldReimbursableTotal,
-        } = newTotals;
-
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                currency: destinationCurrency,
-                total: newTotal,
-                unheldTotal: newUnheldTotal,
-                nonReimbursableTotal: newNonReimbursableTotal,
-                unheldNonReimbursableTotal: newUnheldNonReimbursableTotal,
-                reimbursableTotal: newReimbursableTotal,
-                unheldReimbursableTotal: newUnheldReimbursableTotal,
-                pendingFields: {
-                    ...(report.pendingFields ?? {}),
-                    total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-            },
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                pendingFields: {
-                    total: null,
-                },
-            },
-        });
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                currency: report.currency ?? null,
-                total: report.total ?? null,
-                unheldTotal: report.unheldTotal ?? null,
-                nonReimbursableTotal: report.nonReimbursableTotal ?? null,
-                unheldNonReimbursableTotal: report.unheldNonReimbursableTotal ?? null,
-                reimbursableTotal: report.reimbursableTotal ?? null,
-                unheldReimbursableTotal: report.unheldReimbursableTotal ?? null,
-                pendingFields: {
-                    ...(report.pendingFields ?? {}),
-                    total: null,
-                },
-            },
-        });
+        const {optimisticValue, successValue, failureValue} = getPolicyChangeReportTotalsOnyxValues(report, destinationCurrency, newTotals);
+        optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: optimisticValue});
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: successValue});
+        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: failureValue});
         const previewMessage = getReportPreviewReportActionMessage(
             {
                 reportOrID: {
@@ -9701,12 +9671,7 @@ function buildOptimisticChangePolicyData({
                     policyID: policy.id,
                     parentReportID: newPolicyExpenseChatReportID,
                     currency: destinationCurrency,
-                    total: newTotal,
-                    unheldTotal: newUnheldTotal,
-                    reimbursableTotal: newReimbursableTotal,
-                    nonReimbursableTotal: newNonReimbursableTotal,
-                    unheldReimbursableTotal: newUnheldReimbursableTotal,
-                    unheldNonReimbursableTotal: newUnheldNonReimbursableTotal,
+                    ...newTotals,
                 },
                 policy,
             },
