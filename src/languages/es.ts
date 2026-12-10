@@ -1610,6 +1610,10 @@ const translations: TranslationDeepObject<typeof en> = {
         scanFailed: 'El recibo no pudo ser escaneado, ya que falta el comerciante, la fecha o el importe.',
         crop: 'Recortar',
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Página ${page} de ${pageCount}`,
+        addImage: 'Añadir imagen',
+        addPageHint: 'Haz una foto por página, en orden. Si el recibo es largo, solapa un poco cada parte.',
+        deleteImage: 'Eliminar imagen',
+        deleteImageConfirmation: '¿Estás seguro de que quieres eliminar esta imagen?',
         addAReceipt: {
             phrase1: 'Añade un recibo',
             phrase2: 'o arrastra y suelta uno aquí',
