@@ -9620,8 +9620,11 @@ describe('actions/Policy', () => {
 
     describe('buildOptimisticDistanceRateCustomUnits', () => {
         it('returns custom units with the provided currency', () => {
+            // Given a workspace created in EUR
+            // When the optimistic distance custom unit is built
             const result = Policy.buildOptimisticDistanceRateCustomUnits('EUR');
 
+            // Then it has one default rate in EUR that matches the 76 cents per mile the server gives every new workspace, so the rate doesn't change when the server responds
             expect(result.outputCurrency).toBe('EUR');
             expect(result.customUnitID).toBeDefined();
             expect(result.customUnitRateID).toBeDefined();
@@ -9634,7 +9637,7 @@ describe('actions/Policy', () => {
             const rate = unit.rates[result.customUnitRateID];
             expect(rate).toBeDefined();
             expect(rate.name).toBe(CONST.CUSTOM_UNITS.DEFAULT_RATE);
-            expect(rate.rate).toBe(CONST.CUSTOM_UNITS.MILEAGE_IRS_RATE * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET);
+            expect(rate.rate).toBe(76);
             expect(rate.enabled).toBe(true);
             expect(rate.currency).toBe('EUR');
         });

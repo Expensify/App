@@ -4,7 +4,7 @@ import {LETTER_AVATAR_COLOR_OPTIONS} from '@libs/Avatars/letterAvatarPalette';
 import {isMobile, isMobileChrome} from '@libs/Browser';
 import getPlatform from '@libs/getPlatform';
 import {hashText} from '@libs/UserUtils';
-import {toDimensionValue, toViewStyle} from '@libs/WebOnlyStyleUtils';
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import colors from '@styles/theme/colors';
 import type {ThemeColors} from '@styles/theme/types';
@@ -542,7 +542,7 @@ function getZoomSizingStyle({imageSize, containerSize, zoomScale, isZoomed, isLo
  */
 function getWidthStyle(width: number | string): ViewStyle & ImageStyle {
     return {
-        width: toDimensionValue(width),
+        width,
     };
 }
 
@@ -973,7 +973,7 @@ function getMinimumHeight(minHeight: number): ViewStyle {
  */
 function getMinimumWidth(minWidth: number | string): ViewStyle & ImageStyle {
     return {
-        minWidth: toDimensionValue(minWidth),
+        minWidth,
     };
 }
 

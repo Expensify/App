@@ -265,12 +265,10 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             onPress={navigateToInbox}
                                             linkRoute={ROUTES.INBOX}
                                         />
-                                        <FlatNavDivider />
                                         <FlatNavSpendSections
                                             isSearchSelected={selectedTab === NAVIGATION_TABS.SEARCH}
                                             isVisuallyCollapsed={isVisuallyCollapsed}
                                         />
-                                        <FlatNavDivider />
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.insights')}
@@ -280,7 +278,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             onPress={navigateToInsights}
                                             linkRoute={getSignedInLinkRoute(DEFAULT_INSIGHTS_TAB_ROUTE)}
                                         />
-                                        <FlatNavDivider />
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.workspacesTabTitle')}
@@ -327,7 +324,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                                             />
                                                         </Animated.View>
                                                     )}
-                                                    rightElement={<FlatNavAccountStatus isCollapsed={isVisuallyCollapsed} />}
                                                     isSelected={isAccountSelected}
                                                     isTall
                                                     accessibilityLabel={getTabAccessibilityLabel(
@@ -338,7 +334,9 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                                     sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.ACCOUNT}
                                                     onPress={navigateToAccount}
                                                     linkRoute={getSignedInLinkRoute(ROUTES.SETTINGS)}
-                                                />
+                                                >
+                                                    <FlatNavAccountStatus isCollapsed={isVisuallyCollapsed} />
+                                                </FlatNavItem>
                                             </View>
                                         )}
                                     </Hoverable>

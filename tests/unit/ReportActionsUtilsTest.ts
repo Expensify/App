@@ -10797,4 +10797,22 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
         });
     });
+
+    describe('getDismissedViolationMessageText', () => {
+        it('returns the key path without translating a dismissal pair that has no text', () => {
+            // Given a dismissal reason that no language has text for, and a translator that counts its calls
+            let translateCalls = 0;
+            const countingTranslate: LocalizedTranslate = (path, ...parameters) => {
+                translateCalls += 1;
+                return translateLocal(path, ...parameters);
+            };
+
+            // When the message is built for that pair
+            const message = ReportActionsUtils.getDismissedViolationMessageText(countingTranslate, {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'});
+
+            // Then it shows the same key path production showed before, without asking for a translation that does not exist
+            expect(message).toBe('violationDismissal.rter.unknownReason');
+            expect(translateCalls).toBe(0);
+        });
+    });
 });
