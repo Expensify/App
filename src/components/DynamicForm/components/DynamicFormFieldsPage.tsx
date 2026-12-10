@@ -42,6 +42,7 @@ function DynamicFormFieldsPage({
     onListItemsChange,
     isSubmitting,
     submitError,
+    fieldHint,
     isRefreshingRequirements,
     refreshError,
     onRetryRefresh,
@@ -172,6 +173,7 @@ function DynamicFormFieldsPage({
                             onOpenListItemEditor={onOpenListItemEditor}
                             onListItemsChange={onListItemsChange}
                             isRefreshingRequirements={isRefreshingRequirements}
+                            fieldHint={fieldHint}
                         />
                     </>
                 );
