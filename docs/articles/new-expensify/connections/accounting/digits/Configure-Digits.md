@@ -1,8 +1,8 @@
 ---
 title: Configure Digits
-description: Learn how to configure Digits import, export, and advanced sync settings in Expensify, including auto-sync, bill payments, and settlements.
-keywords: [New Expensify, Digits configuration, Digits import, Digits export, Digits advanced settings, Digits vendor bills, Digits transactions, Digits auto-sync, Digits export method, Digits settlements, Digits bill payment account, workspace admin]
-internalScope: Audience is workspace admins configuring an existing Digits connection. Covers import, export, and advanced sync and settlement settings. Does not cover the initial connection, exporting individual reports, or exporting company cards to multiple accounts.
+description: Learn how to configure Digits import, export, and advanced sync settings in Expensify, including auto-sync, bill payments, settlements, and exporting company cards to multiple Digits accounts.
+keywords: [New Expensify, Digits configuration, Digits import, Digits export, Digits advanced settings, Digits vendor bills, Digits transactions, Digits auto-sync, Digits export method, Digits settlements, Digits bill payment account, Digits card program account, Digits per-card account, workspace admin]
+internalScope: Audience is workspace admins configuring an existing Digits connection. Covers import, export, advanced sync and settlement, and multiple card account export settings. Does not cover the initial connection or exporting individual reports.
 order: 2
 ---
 
@@ -16,6 +16,7 @@ Once configured, you can:
 
 - Import your chart of accounts as categories and departments as tags.
 - Export reimbursable expenses as vendor bills and company card expenses as transactions.
+- Send company card expenses to different Digits accounts by card program or by card.
 - Sync reports, bill payments, and settlements automatically.
 
 ---
@@ -56,6 +57,29 @@ On the Digits connection, select **Export** to configure:
 - **Company card account** is the Digits credit card or bank account that company card expenses post to. Until you choose one, Expensify uses your first active Digits credit card account.
 
 If a company card expense has no vendor and you haven't chosen a **Default vendor for all company cards**, Expensify uses a vendor named **Credit Card Misc**, and creates it in Digits if it doesn't exist.
+
+---
+
+## How to export company card expenses to multiple Digits accounts
+
+If you track card spend in more than one Digits account, you can send each card program or individual card to its own account instead of the **Company card account**.
+
+1. On the Digits connection, select **Export**.
+2. Turn on **Configure exporting to multiple accounts**. It's off by default.
+3. Select **Card program account**, choose a card program, and then choose its Digits account.
+4. Select **Per-card account**, choose a card program and a card, and then choose the card's Digits account.
+
+Until you choose any accounts, these rows show **All programs use default account** and **All cards use program accounts**.
+
+When Expensify exports a company card expense, it uses the card's account first. If the card has no account set, Expensify uses its card program's account. If neither is set, Expensify uses the **Company card account**.
+
+To remove an account you chose, select the option that starts with **Default -** in the account list. A card then follows its card program's account, and a card program follows the **Company card account**.
+
+You can also change a card's account on its card details page. Go to **Workspaces > [workspace name] > Company cards**, select the card, and under **Accounting** select **Exports to [account name]**. An account the card inherits shows **(default)**. You need permission to manage company cards to change it.
+
+If you turn off **Configure exporting to multiple accounts**, Expensify keeps the accounts you chose but stops using them, and company card expenses export to the **Company card account** again.
+
+**Note:** **Configure exporting to multiple accounts** only appears when the workspace has at least one assigned company card.
 
 ---
 
