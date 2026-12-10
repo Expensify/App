@@ -21,7 +21,7 @@ import Onyx from 'react-native-onyx';
 
 import type {AnyDeferredUpdatesDictionary} from './types';
 
-import {isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates} from './utils';
+import {isFetchQueuedBehindStagedWrites, settleDroppedRequests, validateAndApplyDeferredUpdates} from './utils';
 import {
     clear as clearDeferredOnyxUpdates,
     enqueue as enqueueDeferredOnyxUpdates,
@@ -162,7 +162,7 @@ function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number 
                 return;
             }
             if (escalateIfFetchStalled(response, lastUpdateIDFromClient)) {
-                return;
+                return settleDroppedRequests(getDeferredOnyxUpdates());
             }
             return validateAndReplayHeldUpdates(clientLastUpdateID);
         }),
@@ -233,6 +233,13 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
     if (isLoadingApp) {
         // If one of these onyx updates is for the authToken, update it now because our current authToken is probably invalid.
         updateAuthTokenIfNecessary(onyxUpdatesFromServer);
+
+        // OpenApp's response replaces the dropped server data, but not the finallyData that tells a caller its request settled.
+        if (isClientTheLeader() && isValidOnyxUpdateFromServer(onyxUpdatesFromServer)) {
+            settleDroppedRequests({[Number(onyxUpdatesFromServer.lastUpdateID)]: onyxUpdatesFromServer}).catch((error: unknown) =>
+                Log.hmmm('[OnyxUpdateManager] Failed to settle a request dropped while OpenApp loads', {error: error instanceof Error ? error.message : String(error)}),
+            );
+        }
 
         // Nothing reads this key again once we return, but it is persisted, so a restart would replay it and
         // could write a now-stale authToken over a newer session. Drop the consumed copy.
@@ -324,6 +331,10 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
 
         // Checked before enqueueing: a skipped cycle finalizes right away, which would wipe the just-deferred update anyway.
         if (isFetchAlreadyStalled(lastUpdateIDFromClient)) {
+            // Not awaited: a cycle held open for this write would clear an update that arrives before it lands.
+            settleDroppedRequests({[Number(lastUpdateIDFromServer)]: onyxUpdatesFromServer}).catch((error: unknown) =>
+                Log.hmmm('[OnyxUpdateManager] Failed to settle a request dropped during the stalled-fetch back-off', {error: error instanceof Error ? error.message : String(error)}),
+            );
             return true;
         }
 

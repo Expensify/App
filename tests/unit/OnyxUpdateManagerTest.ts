@@ -8,6 +8,7 @@ import type {OnyxUpdatesMock} from '@userActions/__mocks__/OnyxUpdates';
 import * as OnyxUpdateManager from '@userActions/OnyxUpdateManager';
 import type {OnyxUpdateManagerUtilsMock} from '@userActions/OnyxUpdateManager/utils/__mocks__';
 import type {ApplyUpdatesMock} from '@userActions/OnyxUpdateManager/utils/__mocks__/applyUpdates';
+import * as DeferredOnyxUpdates from '@userActions/OnyxUpdateManager/utils/DeferredOnyxUpdates';
 import type * as OnyxUpdatesImport from '@userActions/OnyxUpdates';
 import * as PersistedRequests from '@userActions/PersistedRequests';
 
@@ -17,6 +18,8 @@ import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 import type {AnyRequest} from '@src/types/onyx/Request';
+
+import type {OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -166,6 +169,46 @@ describe('OnyxUpdateManager', () => {
             // eslint-disable-next-line @typescript-eslint/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {6: update6});
         });
+    });
+
+    it('should apply the request data of a deferred response that recovery made outdated', async () => {
+        // Given a deferred response whose caller waits for its request data, followed by a newer deferred update.
+        const waitingUpdate = OnyxUpdateMockUtils.createUpdate(4, [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.IS_LOADING_APP, value: false}]);
+        OnyxUpdateManager.handleMissingOnyxUpdates(waitingUpdate);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update6);
+
+        // When recovery moves the client past that response before the deferred updates are applied.
+        OnyxUpdateManagerUtils.mockValues.beforeValidateAndApplyDeferredUpdates = async () => {
+            await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 5);
+            OnyxUpdateManagerUtils.mockValues.beforeValidateAndApplyDeferredUpdates = undefined;
+        };
+        await OnyxUpdateManager.queryPromise;
+
+        // Then the outdated response still reaches OnyxUpdates.apply, which applies only its request data, so the caller learns it settled.
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- deferred updates are keyed by their numeric lastUpdateID
+        expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {4: waitingUpdate, 6: update6});
+        expect(lastUpdateIDAppliedToClient).toBe(6);
+    });
+
+    it('should keep a response with request data for replay when the gap fetch covers its onyxData', () => {
+        // Given the deferred payloads from the guide's example, where the one ending at 130 carries its request's data.
+        const waitingUpdate = OnyxUpdateMockUtils.createUpdate<OnyxKey>(130, [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.IS_LOADING_APP, value: false}], 120);
+        const latestUpdate = OnyxUpdateMockUtils.createUpdate(160, undefined, 150);
+        const afterGapUpdate = OnyxUpdateMockUtils.createUpdate(150, undefined, 140);
+        DeferredOnyxUpdates.enqueue(
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- deferred updates are keyed by their numeric lastUpdateID
+            {110: OnyxUpdateMockUtils.createUpdate(110, undefined, 100), 130: waitingUpdate, 150: afterGapUpdate, 160: latestUpdate},
+            {shouldPauseSequentialQueue: false},
+        );
+
+        // When the client at 100 splits them around the gaps.
+        const {updatesAfterGaps, latestMissingUpdateID} = OnyxUpdateManagerUtils.detectGapsAndSplit(100);
+        DeferredOnyxUpdates.clear({shouldUnpauseSequentialQueue: false});
+
+        // Then the fetch covers the payload ending at 130, but it stays queued so the next validation applies its request data.
+        expect(latestMissingUpdateID).toBe(140);
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- deferred updates are keyed by their numeric lastUpdateID
+        expect(updatesAfterGaps).toEqual({130: waitingUpdate, 150: afterGapUpdate, 160: latestUpdate});
     });
 
     it('should re-fetch missing updates if the deferred updates have a gap', async () => {
@@ -540,6 +583,86 @@ describe('OnyxUpdateManager', () => {
         await OnyxUpdateManager.queryPromise;
         expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(2);
         expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+    });
+
+    describe('requests dropped when recovery gives up', () => {
+        const paginationStateKey = `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}1` as const;
+
+        // An OpenReport response whose finallyData marks its live-tail request as settled, like the one openReport() builds.
+        function createUpdateWithFinallyData(lastUpdateID: number, previousUpdateID: number) {
+            return OnyxUpdateMockUtils.createUpdate<typeof paginationStateKey>(lastUpdateID, [], previousUpdateID, [
+                {onyxMethod: Onyx.METHOD.MERGE, key: paginationStateKey, value: {liveTailRequestResults: {[`request${lastUpdateID}`]: {settled: true}}}},
+            ]);
+        }
+
+        async function getSettledRequests() {
+            await waitForBatchedUpdates();
+            return Object.keys((await getOnyxValue(paginationStateKey))?.liveTailRequestResults ?? {});
+        }
+
+        beforeEach(async () => {
+            await Onyx.set(paginationStateKey, null);
+            await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+        });
+
+        it('settles a deferred request when the gap fetch stalls and escalates to a reconnect', async () => {
+            // Given a client at update 100 and a server that answers the gap fetch without advancing the client
+            App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+
+            // When an OpenReport response for updates 121-130 arrives, so 101-120 are missing
+            OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await OnyxUpdateManager.queryPromise;
+
+            // Then recovery escalates from the unchanged client ID and drops the response without applying it
+            expect(App.reconnectApp).toHaveBeenCalledWith(100);
+            expect(OnyxUpdates.apply).not.toHaveBeenCalled();
+            expect(lastUpdateIDAppliedToClient).toBe(100);
+
+            // And the request is still marked as settled, because its caller would otherwise wait for it forever
+            expect(await getSettledRequests()).toEqual(['request130']);
+        });
+
+        it('settles a request that arrives while the stalled fetch backs off', async () => {
+            // Given a gap fetch that already stalled from client update 100
+            App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+            OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await OnyxUpdateManager.queryPromise;
+
+            // When another response with a gap arrives within the back-off window
+            await OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(140, 135));
+
+            // Then it is skipped without a new fetch, and its request is settled too
+            expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(1);
+            expect(await getSettledRequests()).toEqual(['request130', 'request140']);
+        });
+
+        it('settles a deferred request when validation aborts a repeated gap fetch', async () => {
+            // Given a server that fails every gap fetch, which never counts as a stall
+            App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 500, onyxData: []};
+            const alertSpy = jest.spyOn(Log, 'alert');
+
+            // When a response behind a gap arrives
+            OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await OnyxUpdateManager.queryPromise;
+
+            // Then validation stops at the second fetch with the same range instead of looping, and settles the request it drops
+            expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('repeated params'), expect.anything());
+            expect(App.reconnectApp).not.toHaveBeenCalled();
+            expect(await getSettledRequests()).toEqual(['request130']);
+        });
+
+        it('settles a request that arrives while OpenApp is still loading', async () => {
+            // Given OpenApp has not finished, so the manager drops server updates that its response will replace
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+
+            // When an OpenReport response behind a gap arrives
+            await OnyxUpdateManager.handleMissingOnyxUpdates(createUpdateWithFinallyData(130, 120));
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+
+            // Then it is dropped without a gap fetch, but its request is settled, so the next send can retry
+            expect(App.getMissingOnyxUpdates).not.toHaveBeenCalled();
+            expect(await getSettledRequests()).toEqual(['request130']);
+        });
     });
 
     it('should retry the gap fetch and escalate again after the back-off expires when the client still has not advanced', async () => {

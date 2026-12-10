@@ -29,6 +29,12 @@ type ReportLoadingState = {
 
     /** Whether a search-row action (hold/pay/approve) is in flight */
     isActionLoading?: boolean;
+
+    /** The newest action of the newest page that an accepted response fetched in this session */
+    confirmedNewestReportActionID?: string;
+
+    /** IDs of accepted responses whose page is rebuilt once a buffered collection replacement lands */
+    acceptedPageRebuilds?: Record<string, boolean>;
 };
 
 export default ReportLoadingState;
