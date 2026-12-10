@@ -2,14 +2,13 @@ import {getMissingOnyxUpdates} from '@libs/actions/App';
 import Log from '@libs/Log';
 
 import type {AnyDeferredUpdatesDictionary, AnyDetectGapAndSplitResult} from '@userActions/OnyxUpdateManager/types';
-import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
+import {getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData} from '@userActions/OnyxUpdates';
 
 import CONST from '@src/CONST';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {applyUpdates} from './applyUpdates';
 import {clear, enqueue, getUpdates} from './DeferredOnyxUpdates';
-import {hasRequestData, hold as holdRequestData} from './HeldRequestData';
+import {hold as holdRequestData} from './HeldRequestData';
 
 /**
  * In order for the deferred updates to be applied correctly in order,
@@ -106,6 +105,22 @@ function detectGapsAndSplit(lastUpdateIDFromClient: number): AnyDetectGapAndSpli
     return {applicableUpdates, updatesAfterGaps, latestMissingUpdateID};
 }
 
+/**
+ * Returns the deferred HTTPS responses that the client already covers and whose requests carry local Onyx data.
+ * A catch-up can cover a deferred response before it is replayed. The response's server data is then redundant, but its
+ * request's successData, failureData and finallyData never reached Onyx, so OnyxUpdates.apply still has to apply them.
+ */
+function getCoveredUpdatesWithRequestData(lastUpdateIDFromClient: number): AnyDeferredUpdatesDictionary {
+    const coveredUpdates: AnyDeferredUpdatesDictionary = {};
+    for (const [lastUpdateID, update] of Object.entries(getUpdates())) {
+        if (Number(lastUpdateID) > lastUpdateIDFromClient || update.type !== CONST.ONYX_UPDATE_TYPES.HTTPS || !hasRequestOnyxData(update.request)) {
+            continue;
+        }
+        coveredUpdates[Number(lastUpdateID)] = update;
+    }
+    return coveredUpdates;
+}
+
 // A catch-up queued behind staged WRITE updates lands only when the SequentialQueue flushes, which waits for the
 // OnyxUpdateManager to finish. It made progress, but deferred updates applied now would land before it and get rewound by it.
 function isFetchQueuedBehindStagedWrites(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {
@@ -114,20 +129,6 @@ function isFetchQueuedBehindStagedWrites(response: Awaited<ReturnType<typeof get
     }
     const responseLastUpdateID = Number(response.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID);
     return responseLastUpdateID > lastUpdateIDFromClient && getEffectiveLastUpdateID() >= responseLastUpdateID;
-}
-
-/**
- * Deferred HTTPS updates that a catch-up already reached past. The catch-up carried their server data, but not the
- * request's successData, failureData and finallyData, which exist only on the client (e.g. clearing a pending flag).
- */
-function getCoveredUpdatesWithRequestData(lastUpdateIDFromClient: number): AnyDeferredUpdatesDictionary {
-    const coveredUpdates: AnyDeferredUpdatesDictionary = {};
-    for (const [lastUpdateID, update] of Object.entries(getUpdates())) {
-        if (Number(lastUpdateID) <= lastUpdateIDFromClient && hasRequestData(update)) {
-            coveredUpdates[Number(lastUpdateID)] = update;
-        }
-    }
-    return coveredUpdates;
 }
 
 function getUpdatesBetweenGaps(
@@ -159,19 +160,16 @@ function validateAndApplyDeferredUpdates(
 
     Log.info('[DeferredUpdates] Processing deferred updates', false, {lastUpdateIDFromClient, previousParams});
 
-    // OnyxUpdates.apply sees these as old, so it applies only their request data and leaves the newer server state alone.
-    const coveredUpdates = getCoveredUpdatesWithRequestData(lastUpdateIDFromClient);
-    const coveredUpdatesApplied = isEmptyObject(coveredUpdates) ? Promise.resolve() : applyUpdates(coveredUpdates).then(() => undefined);
+    const {applicableUpdates: newUpdates, updatesAfterGaps, latestMissingUpdateID} = detectGapsAndSplit(lastUpdateIDFromClient);
 
-    const {applicableUpdates, updatesAfterGaps, latestMissingUpdateID} = detectGapsAndSplit(lastUpdateIDFromClient);
+    // The covered updates have lower IDs than the new ones, so applyUpdates still dispatches them in update order
+    const applicableUpdates = {...getCoveredUpdatesWithRequestData(lastUpdateIDFromClient), ...newUpdates};
 
     // If there are no applicably deferred updates and no missing deferred updates,
     // we don't need to apply or re-fetch any updates. We can just unpause the queue by resolving.
     if (Object.values(applicableUpdates).length === 0 && latestMissingUpdateID === undefined) {
-        return coveredUpdatesApplied.then(() => undefined);
+        return Promise.resolve(undefined);
     }
-
-    const applyCoveredThenApplicableUpdates = () => coveredUpdatesApplied.then(() => applyUpdates(applicableUpdates));
 
     // If newer updates got applied, we don't need to refetch for missing updates
     // and will re-trigger the "validateAndApplyDeferredUpdates" process
@@ -183,7 +181,7 @@ function validateAndApplyDeferredUpdates(
             holdRequestData(getUpdatesBetweenGaps(lastUpdateIDFromClient, applicableUpdates, updatesAfterGaps));
             clear({shouldUnpauseSequentialQueue: false, shouldResetGetMissingOnyxUpdatesPromise: false});
 
-            applyCoveredThenApplicableUpdates().then(() => {
+            applyUpdates(applicableUpdates).then(() => {
                 // After we have applied the applicable updates, there might have been new deferred updates added.
                 // In the next (recursive) call of "validateAndApplyDeferredUpdates",
                 // the initial "updatesAfterGaps" and all new deferred updates will be applied in order,
@@ -226,7 +224,7 @@ function validateAndApplyDeferredUpdates(
     }
 
     // If there are no gaps in the deferred updates, we can apply all deferred updates in order
-    return applyCoveredThenApplicableUpdates().then(() => undefined);
+    return applyUpdates(applicableUpdates).then(() => undefined);
 }
 
 export {applyUpdates, detectGapsAndSplit, isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates};

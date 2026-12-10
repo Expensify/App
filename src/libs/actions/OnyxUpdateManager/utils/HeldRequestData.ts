@@ -1,6 +1,8 @@
 import type {AnyDeferredUpdatesDictionary} from '@libs/actions/OnyxUpdateManager/types';
 import Log from '@libs/Log';
 
+import {hasRequestOnyxData} from '@userActions/OnyxUpdates';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdatesFromServer} from '@src/types/onyx';
@@ -19,13 +21,7 @@ let heldUpdates: AnyDeferredUpdatesDictionary = {};
 let lastUpdateIDAppliedToClient: OnyxEntry<number>;
 
 function hasRequestData(update: AnyOnyxUpdatesFromServer): boolean {
-    const request = update.request;
-    return (
-        update.type === CONST.ONYX_UPDATE_TYPES.HTTPS &&
-        !!request &&
-        !!update.response &&
-        (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData))
-    );
+    return update.type === CONST.ONYX_UPDATE_TYPES.HTTPS && !!update.response && hasRequestOnyxData(update.request);
 }
 
 // The catch-up brings back the server data, so only what the request data needs is kept.
@@ -119,4 +115,4 @@ Onyx.connectWithoutView({
     },
 });
 
-export {clear, hasRequestData, hold};
+export {clear, hold};
