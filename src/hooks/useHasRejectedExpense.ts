@@ -51,14 +51,16 @@ const getRejectedTransactionsLocation = (allTransactions: OnyxCollection<Transac
 // Whole-report rejections do not add per-transaction violations.
 const hasOwnRejectedReportSelector =
     (currentUserAccountID: number | undefined, rejectedTransactionReportIDs: string[], shouldWatch: boolean) =>
-    (allReports: OnyxCollection<Report>): boolean =>
-        shouldWatch &&
-        !!currentUserAccountID &&
-        Object.values(allReports ?? {}).some(
-            (report) =>
-                isCurrentUserSubmitter(report, currentUserAccountID) &&
-                (hasReportBeenRejectedToSubmitter(report) || (!!report?.reportID && rejectedTransactionReportIDs.includes(report.reportID))),
+    (allReports: OnyxCollection<Report>): boolean => {
+        if (!shouldWatch || !currentUserAccountID) {
+            return false;
+        }
+
+        const rejectedReportIDs = new Set(rejectedTransactionReportIDs);
+        return Object.values(allReports ?? {}).some(
+            (report) => isCurrentUserSubmitter(report, currentUserAccountID) && (hasReportBeenRejectedToSubmitter(report) || (!!report?.reportID && rejectedReportIDs.has(report.reportID))),
         );
+    };
 
 function useHasRejectedExpense(shouldWatch = true): boolean {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
