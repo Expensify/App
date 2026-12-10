@@ -992,6 +992,7 @@ const SENTRY_LABEL = {
         FILTERS_POPUP_WORKSPACE: 'Insights-FiltersPopupWorkspace',
         FILTERS_POPUP_GROUP_CURRENCY: 'Insights-FiltersPopupGroupCurrency',
         FILTERS_POPUP_COMPARE: 'Insights-FiltersPopupCompare',
+        FILTERS_POPUP_RESET: 'Insights-FiltersPopupReset',
         AI_EXPLAIN: 'Insights-AIExplain',
         DASHBOARD_TAB: 'Insights-DashboardTab',
         CHART_MENU: 'Insights-ChartMenu',
