@@ -21,6 +21,10 @@ namespace margelo::nitro::utils { struct YuvFrame; }
 namespace margelo::nitro::image { class HybridImageSpec; }
 // Forward declaration of `DocumentCorner` to properly resolve imports.
 namespace margelo::nitro::utils { struct DocumentCorner; }
+// Forward declaration of `CleanedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct CleanedReceipt; }
+// Forward declaration of `SavedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct SavedReceipt; }
 
 #include "DetectedDocument.hpp"
 #include <optional>
@@ -30,6 +34,9 @@ namespace margelo::nitro::utils { struct DocumentCorner; }
 #include <NitroImage/HybridImageSpec.hpp>
 #include "DocumentCorner.hpp"
 #include <vector>
+#include "CleanedReceipt.hpp"
+#include "SavedReceipt.hpp"
+#include <string>
 
 namespace margelo::nitro::utils {
 
@@ -58,7 +65,7 @@ namespace margelo::nitro::utils {
 
     public:
       // Properties
-      
+      virtual bool getIsEnhanceAndSaveSupported() = 0;
 
     public:
       // Methods
@@ -70,6 +77,8 @@ namespace margelo::nitro::utils {
       virtual std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> warpImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::vector<DocumentCorner>& quad, double maxLongSide) = 0;
       virtual std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> evenLighting(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) = 0;
       virtual std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> enhanceTones(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) = 0;
+      virtual std::shared_ptr<Promise<CleanedReceipt>> cleanUpReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double timeBudgetMs) = 0;
+      virtual std::shared_ptr<Promise<std::optional<SavedReceipt>>> enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline) = 0;
 
     protected:
       // Hybrid Setup

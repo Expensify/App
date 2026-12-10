@@ -20,6 +20,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useReceiptTranslation from '@hooks/useReceiptTranslation';
+import useReceiptUpgradeCount from '@hooks/useReceiptUpgradeCount';
 import useRestartOnOdometerImagesFailure from '@hooks/useRestartOnOdometerImagesFailure';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -37,6 +38,7 @@ import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
+import {addUpgradeFragment, removeUpgradeFragment} from '@libs/ReceiptStorage/receiptUpgrades';
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {resolveTransactionThreadReport, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, isMoneyRequestReport, isTrackExpenseReport} from '@libs/ReportUtils';
@@ -197,6 +199,10 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     // Use odometer image if imageType is provided (it's present only when we display odometer image) otherwise use receipt
     const receiptSource = isDraftTransaction ? ReceiptStorage.resolve(transactionDraft?.receipt?.source) : tryResolveUrlFromApiRoot(receiptURIs.image ?? '');
     const source = isOdometerImage ? odometerImageSource : receiptSource;
+
+    const receiptUpgradeCount = useReceiptUpgradeCount(isDraftTransaction && !isOdometerImage && typeof source === 'string' ? source : undefined);
+    const addShownUpgradeFragment = (uri: ReceiptSource): ReceiptSource => (typeof uri === 'string' ? addUpgradeFragment(uri, receiptUpgradeCount) : uri);
+    const removeShownUpgradeFragment = (uri: ReceiptSource): ReceiptSource => (typeof uri === 'string' ? removeUpgradeFragment(uri) : uri);
     const [sourceUri, setSourceUri] = useState<ReceiptSource>('');
     const [loadedScanningImageUri, setLoadedScanningImageUri] = useState<string>();
 
@@ -554,7 +560,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             menuItems.push({
                 icon: expensifyIcons.Download,
                 text: translate('common.download'),
-                onSelected: () => onDownloadAttachment({source: innerSource, file}),
+                onSelected: () => onDownloadAttachment({source: removeShownUpgradeFragment(innerSource), file}),
                 sentryLabel: CONST.SENTRY_LABEL.RECEIPT_MODAL.DOWNLOAD_RECEIPT,
             });
         }
@@ -593,7 +599,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         return menuItems;
     };
 
-    const displayedImageUri = sourceUri || source;
+    const displayedImageUri = addShownUpgradeFragment(sourceUri || source);
     const shouldShowScanningLine = isTranslating && !isPDF && typeof displayedImageUri === 'string' && !!displayedImageUri;
     const isWaitingForScanningImage = shouldShowScanningLine && loadedScanningImageUri !== displayedImageUri;
 
@@ -760,7 +766,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     }
 
     const contentProps: AttachmentModalBaseContentProps = {
-        source,
+        source: addShownUpgradeFragment(source),
         originalFileName,
         report,
         headerTitle,

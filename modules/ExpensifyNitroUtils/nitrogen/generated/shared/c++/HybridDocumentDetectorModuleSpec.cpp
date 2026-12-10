@@ -14,6 +14,7 @@ namespace margelo::nitro::utils {
     HybridObject::loadHybridMethods();
     // load custom methods/properties
     registerHybrids(this, [](Prototype& prototype) {
+      prototype.registerHybridGetter("isEnhanceAndSaveSupported", &HybridDocumentDetectorModuleSpec::getIsEnhanceAndSaveSupported);
       prototype.registerHybridMethod("detect", &HybridDocumentDetectorModuleSpec::detect);
       prototype.registerHybridMethod("detectYuv", &HybridDocumentDetectorModuleSpec::detectYuv);
       prototype.registerHybridMethod("open", &HybridDocumentDetectorModuleSpec::open);
@@ -22,6 +23,8 @@ namespace margelo::nitro::utils {
       prototype.registerHybridMethod("warpImage", &HybridDocumentDetectorModuleSpec::warpImage);
       prototype.registerHybridMethod("evenLighting", &HybridDocumentDetectorModuleSpec::evenLighting);
       prototype.registerHybridMethod("enhanceTones", &HybridDocumentDetectorModuleSpec::enhanceTones);
+      prototype.registerHybridMethod("cleanUpReceipt", &HybridDocumentDetectorModuleSpec::cleanUpReceipt);
+      prototype.registerHybridMethod("enhanceAndSaveReceipt", &HybridDocumentDetectorModuleSpec::enhanceAndSaveReceipt);
     });
   }
 

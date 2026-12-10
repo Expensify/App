@@ -48,11 +48,17 @@ function transformAndSave(
     transformImage: TransformImage,
     path: string,
     saveUnchanged: () => Promise<SavedImage>,
-): Promise<SavedImage & {transformDurationMs: number; isTransformed: boolean}> {
+): Promise<SavedImage & {transformDurationMs: number; isTransformed: boolean; savedPath?: string}> {
     const startedAt = performance.now();
-    return callAsPromise(() => transformImage(image)).then(
-        ({image: transformed, sourceReleased, imageReleased}) => {
+    return callAsPromise(() => transformImage(image, path)).then(
+        ({image: transformed, sourceReleased, imageReleased, saved}) => {
             const transformDurationMs = Math.round(performance.now() - startedAt);
+            if (saved) {
+                sourceReleased.finally(() => {
+                    image.dispose();
+                });
+                return {width: saved.width, height: saved.height, savedPath: saved.path, transformDurationMs, isTransformed: true};
+            }
             const save = transformed
                 ? callAsPromise(() => transformed.saveToFileAsync(path, 'jpg', SNAPSHOT_JPEG_QUALITY))
                       .then(() => ({width: transformed.width, height: transformed.height}))
@@ -100,7 +106,7 @@ function capturePhotoToPath(
                         () => saveUnchanged().then((saved) => ({...saved, transformDurationMs: 0, isTransformed: false})),
                     );
                     return transformed.then((result) => ({
-                        path,
+                        path: result.savedPath ?? path,
                         width: result.width,
                         height: result.height,
                         orientation: result.orientation,
@@ -170,4 +176,4 @@ function captureSnapshotToPath(camera: CameraRef, filePath: string, transformIma
     });
 }
 
-export {capturePhotoToPath, captureSnapshotToPath};
+export {capturePhotoToPath, captureSnapshotToPath, SNAPSHOT_JPEG_QUALITY};

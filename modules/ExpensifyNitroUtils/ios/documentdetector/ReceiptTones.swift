@@ -4,7 +4,8 @@ import NitroModules
 import UIKit
 
 enum ReceiptTones {
-    private static let shrink = 2
+    private static let measureLongSide = 700.0
+    private static let minShrink = 2
     private static let marginShare = 0.05
     // Faint print is looked for closer to the edge than the paper level is measured: the crop adds only about 1% padding, so
     // a light header or footer can sit inside the 5% margin, and missing it set the white point above that print.
@@ -34,21 +35,19 @@ enum ReceiptTones {
     private static let tableChroma = 35
     private static let tableDarkShare = 0.6
     private static let tableGrowth = 2
+    private static let tablePrintShare = 0.45
     private static let faintestStrokePercentile = 0.99
     private static let faintStrokeMargin: Float = 4
     private static let minRange: Float = 30
     private static let minRangeNoiseFactor: Float = 12
     private static let weightShift = 16
     private static let weightOne = 1 << weightShift
-    private static let lumaRed = 0.299
-    private static let lumaGreen = 0.587
-    private static let lumaBlue = 0.114
     private static let minPaperSamples = 100
     private static let levelCount = 256
     private static let maxChannel = 255
     private static let bytesPerPixel = 4
     private static let bandCount = 4
-    private static let lumaWeights = [lumaRed, lumaGreen, lumaBlue].map { Int(($0 * Double(weightOne)).rounded()) }
+    private static let lumaWeights = [ReceiptMorph.lumaRed, ReceiptMorph.lumaGreen, ReceiptMorph.lumaBlue].map { Int(($0 * Double(weightOne)).rounded()) }
 
     private struct Shrunk {
         let red: [Int]
@@ -93,7 +92,8 @@ enum ReceiptTones {
             throw RuntimeError.error(withMessage: "enhanceTones could not read the receipt")
         }
 
-        let levels = try getLevels(shrinkImage(pixels, width: width, height: height))
+        let shrink = max(minShrink, Int((Double(max(width, height)) / measureLongSide).rounded()))
+        let levels = try getLevels(shrinkImage(pixels, width: width, height: height, shrink: shrink))
         let lookup = (0..<levelCount).map { value -> UInt8 in
             let share = min(1, max(0, (Float(value) - levels.black) / (levels.white - levels.black)))
             return UInt8((pow(Double(share), Double(levels.gamma)) * Double(maxChannel)).rounded())
@@ -147,7 +147,7 @@ enum ReceiptTones {
         return UIImage(cgImage: output, scale: 1, orientation: .up)
     }
 
-    private static func shrinkImage(_ pixels: [UInt8], width: Int, height: Int) -> Shrunk {
+    private static func shrinkImage(_ pixels: [UInt8], width: Int, height: Int, shrink: Int) -> Shrunk {
         let smallWidth = width / shrink
         let smallHeight = height / shrink
         var red = [Int](repeating: 0, count: smallWidth * smallHeight)
@@ -258,9 +258,9 @@ enum ReceiptTones {
         // Each channel is scaled by the paper color, so the paper comes out neutral grey at its own brightness: the color cast
         // is taken out in the same step that turns the image grey.
         let weights = [
-            Int((lumaRed * Double(paper) / max(1, Double(redSum) / count) * Double(weightOne)).rounded()),
-            Int((lumaGreen * Double(paper) / max(1, Double(greenSum) / count) * Double(weightOne)).rounded()),
-            Int((lumaBlue * Double(paper) / max(1, Double(blueSum) / count) * Double(weightOne)).rounded()),
+            Int((ReceiptMorph.lumaRed * Double(paper) / max(1, Double(redSum) / count) * Double(weightOne)).rounded()),
+            Int((ReceiptMorph.lumaGreen * Double(paper) / max(1, Double(greenSum) / count) * Double(weightOne)).rounded()),
+            Int((ReceiptMorph.lumaBlue * Double(paper) / max(1, Double(blueSum) / count) * Double(weightOne)).rounded()),
         ]
 
         let rawGrey = (0..<(width * height)).map { toGrey(small.red[$0], small.green[$0], small.blue[$0], weights: weights) }
@@ -334,7 +334,7 @@ enum ReceiptTones {
             let blue = Double(small.blue[index]) * blueScale
             let brightest = max(red, max(green, blue))
             let chroma = brightest - min(red, min(green, blue))
-            return Int(chroma) > tableChroma || (brightest > 0 && chroma / brightest > tableSaturation)
+            return brightest > tablePrintShare * Double(paper) && (Int(chroma) > tableChroma || chroma / brightest > tableSaturation)
         }
         var isTable = [Bool](repeating: false, count: width * height)
         var pending = [Int](repeating: 0, count: width * height)
@@ -409,41 +409,13 @@ enum ReceiptTones {
                 brightest[y * width + x] = value
             }
         }
-        let level = boxBlur(brightest, width: width, height: height, radius: radius)
+        let level = ReceiptMorph.boxMean(brightest, width: width, height: height, radius: radius)
         return level.map { value in
             let share = value / Float(paper)
             // Only areas that look like paper are lifted; a dark banner, logo, thumb or table keeps its own level.
             let weight = min(1, max(0, (share - localNotPaperShare) / (localPaperShare - localNotPaperShare)))
             return 1 + (min(maxLocalGain, max(1, Float(paper) / max(1, value))) - 1) * weight
         }
-    }
-
-    private static func boxBlur(_ values: [Int], width: Int, height: Int, radius: Int) -> [Float] {
-        var across = [Float](repeating: 0, count: values.count)
-        var sums = [Int](repeating: 0, count: max(width, height) + 1)
-        for y in 0..<height {
-            for x in 0..<width {
-                sums[x + 1] = sums[x] + values[y * width + x]
-            }
-            for x in 0..<width {
-                let first = max(0, x - radius)
-                let end = min(width, x + radius + 1)
-                across[y * width + x] = Float(sums[end] - sums[first]) / Float(end - first)
-            }
-        }
-        var result = [Float](repeating: 0, count: values.count)
-        var columnSums = [Double](repeating: 0, count: height + 1)
-        for x in 0..<width {
-            for y in 0..<height {
-                columnSums[y + 1] = columnSums[y] + Double(across[y * width + x])
-            }
-            for y in 0..<height {
-                let first = max(0, y - radius)
-                let end = min(height, y + radius + 1)
-                result[y * width + x] = Float((columnSums[end] - columnSums[first]) / Double(end - first))
-            }
-        }
-        return result
     }
 
     private static func mix(_ soft: Float, _ strong: Float, fade: Float) -> Float {

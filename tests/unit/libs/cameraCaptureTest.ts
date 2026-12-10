@@ -147,6 +147,30 @@ describe('capture with a transform', () => {
         expect(source.dispose).toHaveBeenCalled();
     });
 
+    it('returns the file the transform saved itself, without saving the photo', async () => {
+        // Given a photo whose transform already wrote the cleaned-up receipt to a file of its own
+        const {photo, saveToFileAsync} = createPhoto();
+        const decoded = createImage(3024, 4032);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The mock only implements the members the capture uses
+        const photoWithImage = Object.assign(photo, {toImageAsync: () => Promise.resolve(decoded)}) as unknown as Photo;
+
+        // When the photo is captured with the transform
+        const result = await capturePhotoToPath(
+            createOutput(() => Promise.resolve(photoWithImage)),
+            {},
+            '/receipts/receipt.jpg',
+            {},
+            () => Promise.resolve({sourceReleased: Promise.resolve(), saved: {width: 1900, height: 2500, path: '/receipts/receipt-enhanced.jpg'}}),
+        );
+        await Promise.resolve();
+
+        // Then that file is the receipt, nothing else is written, and the decoded photo is freed
+        expect(result).toMatchObject({path: '/receipts/receipt-enhanced.jpg', width: 1900, height: 2500, isTransformed: true});
+        expect(saveToFileAsync).not.toHaveBeenCalled();
+        expect(decoded.saveToFileAsync).not.toHaveBeenCalled();
+        expect(decoded.dispose).toHaveBeenCalled();
+    });
+
     it('saves the camera file as taken when the transform changed nothing', async () => {
         // Given a photo whose transform finds nothing to crop
         const {photo, saveToFileAsync} = createPhoto();

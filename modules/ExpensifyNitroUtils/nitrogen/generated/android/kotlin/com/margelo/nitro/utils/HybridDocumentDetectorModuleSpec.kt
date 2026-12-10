@@ -28,7 +28,9 @@ import com.margelo.nitro.core.HybridObject
 )
 abstract class HybridDocumentDetectorModuleSpec: HybridObject() {
   // Properties
-  
+  @get:DoNotStrip
+  @get:Keep
+  abstract val isEnhanceAndSaveSupported: Boolean
 
   // Methods
   abstract fun detect(pixelBuffer: ULong): DetectedDocument?
@@ -67,6 +69,14 @@ abstract class HybridDocumentDetectorModuleSpec: HybridObject() {
   @DoNotStrip
   @Keep
   abstract fun enhanceTones(image: com.margelo.nitro.image.HybridImageSpec): Promise<com.margelo.nitro.image.HybridImageSpec>
+  
+  @DoNotStrip
+  @Keep
+  abstract fun cleanUpReceipt(image: com.margelo.nitro.image.HybridImageSpec, timeBudgetMs: Double): Promise<CleanedReceipt>
+  
+  @DoNotStrip
+  @Keep
+  abstract fun enhanceAndSaveReceipt(image: com.margelo.nitro.image.HybridImageSpec, minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: Array<DocumentCorner>?): Promise<SavedReceipt?>
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

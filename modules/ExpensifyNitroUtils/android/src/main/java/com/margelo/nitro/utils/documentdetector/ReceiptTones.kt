@@ -13,7 +13,8 @@ import kotlin.math.sqrt
 object ReceiptTones {
     private const val TAG = "ReceiptTones"
 
-    private const val SHRINK = 2
+    private const val MEASURE_LONG_SIDE = 700.0
+    private const val MIN_SHRINK = 2
 
     private const val MARGIN_SHARE = 0.05
 
@@ -51,6 +52,7 @@ object ReceiptTones {
     private const val TABLE_CHROMA = 35
     private const val TABLE_DARK_SHARE = 0.6
     private const val TABLE_GROWTH = 2
+    private const val TABLE_PRINT_SHARE = 0.45
 
     private const val FAINTEST_STROKE_PERCENTILE = 0.99
     private const val FAINT_STROKE_MARGIN = 4f
@@ -60,9 +62,6 @@ object ReceiptTones {
 
     private const val WEIGHT_SHIFT = 16
     private const val WEIGHT_ONE = 1 shl WEIGHT_SHIFT
-    private const val LUMA_RED = 0.299
-    private const val LUMA_GREEN = 0.587
-    private const val LUMA_BLUE = 0.114
 
     private const val MIN_PAPER_SAMPLES = 100
     private const val LEVEL_COUNT = 256
@@ -74,7 +73,8 @@ object ReceiptTones {
         val height = source.height
         val pixels = ReceiptWarp.readPixels(source)
 
-        val small = shrink(pixels, width, height)
+        val shrink = max(MIN_SHRINK, (max(width, height) / MEASURE_LONG_SIDE).roundToInt())
+        val small = shrinkImage(pixels, width, height, shrink)
         val levels = getLevels(small)
         val lookup = IntArray(LEVEL_COUNT) { value ->
             val share = ((value - levels.black) / (levels.white - levels.black)).coerceIn(0f, 1f)
@@ -87,14 +87,14 @@ object ReceiptTones {
         val rightColumn = IntArray(width)
         val rightShare = FloatArray(width)
         for (x in 0 until width) {
-            val gainX = ((x + 0.5f) / SHRINK - 0.5f).coerceIn(0f, (gainWidth - 1).toFloat())
+            val gainX = ((x + 0.5f) / shrink - 0.5f).coerceIn(0f, (gainWidth - 1).toFloat())
             leftColumn[x] = gainX.toInt()
             rightColumn[x] = min(leftColumn[x] + 1, gainWidth - 1)
             rightShare[x] = gainX - leftColumn[x]
         }
         ReceiptLighting.forEachRowBand(height) { firstRow, endRow ->
             for (y in firstRow until endRow) {
-                val gainY = ((y + 0.5f) / SHRINK - 0.5f).coerceIn(0f, (gainHeight - 1).toFloat())
+                val gainY = ((y + 0.5f) / shrink - 0.5f).coerceIn(0f, (gainHeight - 1).toFloat())
                 val topRow = gainY.toInt() * gainWidth
                 val bottomRow = min(gainY.toInt() + 1, gainHeight - 1) * gainWidth
                 val bottomShare = gainY - gainY.toInt()
@@ -106,7 +106,7 @@ object ReceiptTones {
                     val index = y * width + x
                     val pixel = pixels[index]
                     val grey = toGrey(pixel shr 16 and 0xFF, pixel shr 8 and 0xFF, pixel and 0xFF, levels.weights)
-                    val isTable = levels.isTable[min(gainHeight - 1, y / SHRINK) * gainWidth + min(gainWidth - 1, x / SHRINK)]
+                    val isTable = levels.isTable[min(gainHeight - 1, y / shrink) * gainWidth + min(gainWidth - 1, x / shrink)]
                     // The table strip around the crop is made white like the paper, so the receipt shows on a clean background.
                     val value = if (isTable) MAX_CHANNEL else lookup[min(MAX_CHANNEL, (grey * pixelGain).roundToInt())]
                     pixels[index] = (0xFF shl 24) or (value shl 16) or (value shl 8) or value
@@ -140,9 +140,9 @@ object ReceiptTones {
         val isTable: BooleanArray,
     )
 
-    private fun shrink(pixels: IntArray, width: Int, height: Int): Shrunk {
-        val smallWidth = width / SHRINK
-        val smallHeight = height / SHRINK
+    private fun shrinkImage(pixels: IntArray, width: Int, height: Int, shrink: Int): Shrunk {
+        val smallWidth = width / shrink
+        val smallHeight = height / shrink
         val red = IntArray(smallWidth * smallHeight)
         val green = IntArray(red.size)
         val blue = IntArray(red.size)
@@ -151,18 +151,18 @@ object ReceiptTones {
                 var sumRed = 0
                 var sumGreen = 0
                 var sumBlue = 0
-                for (dy in 0 until SHRINK) {
-                    for (dx in 0 until SHRINK) {
-                        val pixel = pixels[(y * SHRINK + dy) * width + x * SHRINK + dx]
+                for (dy in 0 until shrink) {
+                    for (dx in 0 until shrink) {
+                        val pixel = pixels[(y * shrink + dy) * width + x * shrink + dx]
                         sumRed += pixel shr 16 and 0xFF
                         sumGreen += pixel shr 8 and 0xFF
                         sumBlue += pixel and 0xFF
                     }
                 }
-                val half = SHRINK * SHRINK / 2
-                red[y * smallWidth + x] = (sumRed + half) / (SHRINK * SHRINK)
-                green[y * smallWidth + x] = (sumGreen + half) / (SHRINK * SHRINK)
-                blue[y * smallWidth + x] = (sumBlue + half) / (SHRINK * SHRINK)
+                val half = shrink * shrink / 2
+                red[y * smallWidth + x] = (sumRed + half) / (shrink * shrink)
+                green[y * smallWidth + x] = (sumGreen + half) / (shrink * shrink)
+                blue[y * smallWidth + x] = (sumBlue + half) / (shrink * shrink)
             }
         }
         return Shrunk(red, green, blue, smallWidth, smallHeight)
@@ -250,9 +250,9 @@ object ReceiptTones {
         // Each channel is scaled by the paper color, so the paper comes out neutral grey at its own brightness: the color cast
         // is taken out in the same step that turns the image grey.
         val weights = intArrayOf(
-            (LUMA_RED * paper / max(1.0, redSum / count) * WEIGHT_ONE).roundToInt(),
-            (LUMA_GREEN * paper / max(1.0, greenSum / count) * WEIGHT_ONE).roundToInt(),
-            (LUMA_BLUE * paper / max(1.0, blueSum / count) * WEIGHT_ONE).roundToInt(),
+            (ReceiptMorph.LUMA_RED * paper / max(1.0, redSum / count) * WEIGHT_ONE).roundToInt(),
+            (ReceiptMorph.LUMA_GREEN * paper / max(1.0, greenSum / count) * WEIGHT_ONE).roundToInt(),
+            (ReceiptMorph.LUMA_BLUE * paper / max(1.0, blueSum / count) * WEIGHT_ONE).roundToInt(),
         )
 
         val rawGrey = IntArray(width * height)
@@ -333,7 +333,7 @@ object ReceiptTones {
             val blue = small.blue[index] * blueScale
             val brightest = max(red, max(green, blue))
             val chroma = brightest - min(red, min(green, blue))
-            return chroma.toInt() > TABLE_CHROMA || (brightest > 0 && chroma / brightest > TABLE_SATURATION)
+            return brightest > TABLE_PRINT_SHARE * paper && (chroma.toInt() > TABLE_CHROMA || chroma / brightest > TABLE_SATURATION)
         }
         val isTable = BooleanArray(width * height)
         val pending = IntArray(width * height)
@@ -416,7 +416,7 @@ object ReceiptTones {
             }
             0
         }
-        val level = boxBlur(brightest, width, height, radius)
+        val level = ReceiptMorph.boxMean(brightest, width, height, radius)
         val gain = FloatArray(grey.size)
         for (index in gain.indices) {
             // Only areas that look like paper are lifted; a dark banner, logo, thumb or table keeps its own level.
@@ -426,39 +426,11 @@ object ReceiptTones {
         return gain
     }
 
-    private fun boxBlur(values: IntArray, width: Int, height: Int, radius: Int): FloatArray {
-        val across = FloatArray(values.size)
-        val sums = LongArray(max(width, height) + 1)
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                sums[x + 1] = sums[x] + values[y * width + x]
-            }
-            for (x in 0 until width) {
-                val first = max(0, x - radius)
-                val end = min(width, x + radius + 1)
-                across[y * width + x] = (sums[end] - sums[first]).toFloat() / (end - first)
-            }
-        }
-        val result = FloatArray(values.size)
-        val columnSums = DoubleArray(height + 1)
-        for (x in 0 until width) {
-            for (y in 0 until height) {
-                columnSums[y + 1] = columnSums[y] + across[y * width + x]
-            }
-            for (y in 0 until height) {
-                val first = max(0, y - radius)
-                val end = min(height, y + radius + 1)
-                result[y * width + x] = ((columnSums[end] - columnSums[first]) / (end - first)).toFloat()
-            }
-        }
-        return result
-    }
-
     private fun mix(soft: Float, strong: Float, fade: Float): Float = soft + (strong - soft) * fade
 
     private val LUMA_WEIGHTS = intArrayOf(
-        (LUMA_RED * WEIGHT_ONE).roundToInt(),
-        (LUMA_GREEN * WEIGHT_ONE).roundToInt(),
-        (LUMA_BLUE * WEIGHT_ONE).roundToInt(),
+        (ReceiptMorph.LUMA_RED * WEIGHT_ONE).roundToInt(),
+        (ReceiptMorph.LUMA_GREEN * WEIGHT_ONE).roundToInt(),
+        (ReceiptMorph.LUMA_BLUE * WEIGHT_ONE).roundToInt(),
     )
 }

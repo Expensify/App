@@ -122,7 +122,12 @@ open class HybridDocumentDetectorModuleSpec_cxx {
   }
 
   // Properties
-  
+  public final var isEnhanceAndSaveSupported: Bool {
+    @inline(__always)
+    get {
+      return self.__implementation.isEnhanceAndSaveSupported
+    }
+  }
 
   // Methods
   @inline(__always)
@@ -295,6 +300,65 @@ open class HybridDocumentDetectorModuleSpec_cxx {
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
       return bridge.create_Result_std__shared_ptr_Promise_std__shared_ptr_margelo__nitro__image__HybridImageSpec____(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
+  public final func cleanUpReceipt(image: bridge.std__shared_ptr_margelo__nitro__image__HybridImageSpec_, timeBudgetMs: Double) -> bridge.Result_std__shared_ptr_Promise_CleanedReceipt___ {
+    do {
+      let __result = try self.__implementation.cleanUpReceipt(image: { () -> any HybridImageSpec in
+        let __unsafePointer = bridge.get_std__shared_ptr_margelo__nitro__image__HybridImageSpec_(image)
+        let __instance = HybridImageSpec_cxx.fromUnsafe(__unsafePointer)
+        return __instance.getHybridImageSpec()
+      }(), timeBudgetMs: timeBudgetMs)
+      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_CleanedReceipt__ in
+        let __promise = bridge.create_std__shared_ptr_Promise_CleanedReceipt__()
+        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_CleanedReceipt__(__promise)
+        __result
+          .then({ __result in __promiseHolder.resolve(__result) })
+          .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
+        return __promise
+      }()
+      return bridge.create_Result_std__shared_ptr_Promise_CleanedReceipt___(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_std__shared_ptr_Promise_CleanedReceipt___(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
+  public final func enhanceAndSaveReceipt(image: bridge.std__shared_ptr_margelo__nitro__image__HybridImageSpec_, minConfidence: Double, maxLongSide: Double, path: std.string, quality: Double, outline: bridge.std__optional_std__vector_DocumentCorner__) -> bridge.Result_std__shared_ptr_Promise_std__optional_SavedReceipt____ {
+    do {
+      let __result = try self.__implementation.enhanceAndSaveReceipt(image: { () -> any HybridImageSpec in
+        let __unsafePointer = bridge.get_std__shared_ptr_margelo__nitro__image__HybridImageSpec_(image)
+        let __instance = HybridImageSpec_cxx.fromUnsafe(__unsafePointer)
+        return __instance.getHybridImageSpec()
+      }(), minConfidence: minConfidence, maxLongSide: maxLongSide, path: String(path), quality: quality, outline: { () -> [DocumentCorner]? in
+        if bridge.has_value_std__optional_std__vector_DocumentCorner__(outline) {
+          let __unwrapped = bridge.get_std__optional_std__vector_DocumentCorner__(outline)
+          return __unwrapped.map({ __item in __item })
+        } else {
+          return nil
+        }
+      }())
+      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_std__optional_SavedReceipt___ in
+        let __promise = bridge.create_std__shared_ptr_Promise_std__optional_SavedReceipt___()
+        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_std__optional_SavedReceipt___(__promise)
+        __result
+          .then({ __result in __promiseHolder.resolve({ () -> bridge.std__optional_SavedReceipt_ in
+              if let __unwrappedValue = __result {
+                return bridge.create_std__optional_SavedReceipt_(__unwrappedValue)
+              } else {
+                return .init()
+              }
+            }()) })
+          .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
+        return __promise
+      }()
+      return bridge.create_Result_std__shared_ptr_Promise_std__optional_SavedReceipt____(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_std__shared_ptr_Promise_std__optional_SavedReceipt____(__exceptionPtr)
     }
   }
 }
