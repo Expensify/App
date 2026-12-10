@@ -2592,7 +2592,8 @@ function getCardOrFeedCurrency(card?: OnyxEntry<Card>, cardSettings?: OnyxEntry<
     // If not, attempt to get currency from the card settings.
     const feedCountry = card?.nameValuePairs?.feedCountry;
     const programKey = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS.find((key) => key === feedCountry);
-    // Only a known card program key, or a missing or empty feedCountry (which auto-detects the program), reads program settings; any other value reads none.
+    // Skip settings for a nonempty, unrecognized feedCountry to avoid using another program's currency.
+    // If feedCountry is missing or empty, getCardSettings looks for a program and can fall back to flat settings.
     const settings = !feedCountry || programKey ? getCardSettings(cardSettings, programKey) : undefined;
     if (settings?.currency) {
         return settings.currency;
