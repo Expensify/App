@@ -4936,8 +4936,8 @@ describe('SearchUIUtils', () => {
 
         const [memberGroup] = transactionMemberGroupListItems;
         const [cardGroup] = transactionCardGroupListItems;
-        const {transactions: _memberTransactions, ...memberRowWithoutTransactions} = memberGroup;
-        const {transactions: _cardTransactions, ...cardRowWithoutTransactions} = cardGroup;
+        const {transactions: memberTransactions, ...memberRowWithoutTransactions} = memberGroup;
+        const {transactions: cardTransactions, ...cardRowWithoutTransactions} = cardGroup;
 
         it.each([
             {row: 'a From group', item: memberGroup, isMemberGroup: true, isCardGroup: false},
