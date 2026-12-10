@@ -116,7 +116,7 @@ object ReceiptCleanUp {
                         }
                     }
                     if (budget.fitsAfterTones(ReceiptBudget.EDGE_CLEAN_COST_MS + ReceiptBudget.IMAGE_CONVERSION_COST_MS)) {
-                        attempt("ReceiptEdgeClean", "keeping the toned image") { ReceiptEdgeClean.clean(current) }?.let(use)
+                        attempt("ReceiptEdgeClean", "keeping the toned image") { ReceiptEdgeClean.clean(current, movedText) }?.let(use)
                     } else {
                         Log.i(TAG, "ReceiptEdgeClean skipped, no time left before the deadline")
                     }

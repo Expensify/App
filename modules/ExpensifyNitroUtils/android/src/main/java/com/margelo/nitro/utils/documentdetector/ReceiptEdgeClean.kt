@@ -101,7 +101,7 @@ object ReceiptEdgeClean {
         }
     }
 
-    fun clean(source: Bitmap): Bitmap? {
+    fun clean(source: Bitmap, text: TextMap?): Bitmap? {
         if (min(source.width, source.height) < MIN_SHORT_SIDE) return null
         val startedAt = SystemClock.elapsedRealtime()
         val width = source.width
@@ -119,6 +119,8 @@ object ReceiptEdgeClean {
         var seen = 0
         while (ink < 255 && seen + histogram[ink] < INK_SHARE * grey.size) { seen += histogram[ink]; ink++ }
         val printLevel = max(BLACK_LEVEL, ink + PRINT_MARGIN)
+        val words = ByteArray(pixels.size)
+        if (text != null) ReceiptProtect.fillWords(words, width, height, text)
 
         val edgeMask = join(ByteArray(pixels.size) { if (grey.level(it) < GREY_LEVEL) 1 else 0 }, width, height, joinRadius)
         val bandX = border.toInt()
@@ -145,8 +147,11 @@ object ReceiptEdgeClean {
                 val isTextLike = across >= MIN_TEXT_HEIGHT_SHARE * ch && across <= MAX_TEXT_HEIGHT_SHARE * ch && fill >= MIN_TEXT_FILL && fill <= MAX_TEXT_FILL &&
                     markHeight <= MAX_TEXT_TALL_RATIO * markWidth && (!touchesSide || touchesEnd || markWidth >= MIN_SIDE_TEXT_WIDTH_SHARE * ch)
                 if (reach < maxReach && !isTextLike && (isGreyMark || isEdgeLine)) {
-                    edgeMarks++
-                    changed += whiten(labeller, mark, grey, pixels, GREY_LEVEL)
+                    val whitened = whiten(labeller, mark, grey, pixels, GREY_LEVEL, words)
+                    if (whitened > 0) {
+                        edgeMarks++
+                        changed += whitened
+                    }
                 }
             }
         }
@@ -306,11 +311,11 @@ object ReceiptEdgeClean {
         return ReceiptProtect.dilate(across, width, height, radius, isHorizontal = false)
     }
 
-    private fun whiten(labeller: Labeller, mark: Mark, grey: ByteArray, pixels: IntArray, level: Int): Int {
+    private fun whiten(labeller: Labeller, mark: Mark, grey: ByteArray, pixels: IntArray, level: Int, words: ByteArray): Int {
         var changed = 0
         for (k in 0 until mark.count) {
             val index = labeller.members[k]
-            if (grey.level(index) < level && pixels[index] != WHITE) {
+            if (words[index].toInt() == 0 && grey.level(index) < level && pixels[index] != WHITE) {
                 pixels[index] = WHITE
                 changed++
             }

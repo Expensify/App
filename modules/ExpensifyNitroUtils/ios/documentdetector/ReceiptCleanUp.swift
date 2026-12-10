@@ -131,7 +131,7 @@ enum ReceiptCleanUp {
             (current, fingerMarks) = whitenFingerMarks(current, text: placedText)
         }
         if budget.fitsAfterTones(ReceiptBudget.edgeCleanCostMs + ReceiptBudget.imageConversionCostMs) {
-            current = cleanEdges(current)
+            current = cleanEdges(current, text: placedText)
         } else {
             NSLog("%@", "ReceiptEdgeClean skipped, no time left before the deadline")
         }
@@ -185,9 +185,9 @@ enum ReceiptCleanUp {
         return lit
     }
 
-    static func cleanEdges(_ toned: UIImage) -> UIImage {
+    static func cleanEdges(_ toned: UIImage, text: TextMap?) -> UIImage {
         do {
-            if let cleaned = ReceiptEdgeClean.clean(try ReceiptBitmap(toned)) {
+            if let cleaned = ReceiptEdgeClean.clean(try ReceiptBitmap(toned), text: text) {
                 return try cleaned.makeImage()
             }
         } catch {

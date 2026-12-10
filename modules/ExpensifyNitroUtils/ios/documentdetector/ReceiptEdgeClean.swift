@@ -110,7 +110,7 @@ enum ReceiptEdgeClean {
         }
     }
 
-    static func clean(_ source: ReceiptBitmap) -> ReceiptBitmap? {
+    static func clean(_ source: ReceiptBitmap, text: TextMap?) -> ReceiptBitmap? {
         let width = source.width
         let height = source.height
         guard min(width, height) >= minShortSide else {
@@ -147,6 +147,10 @@ enum ReceiptEdgeClean {
             ink += 1
         }
         let printLevel = max(blackLevel, ink + printMargin)
+        var words = [UInt8](repeating: 0, count: width * height)
+        if let text {
+            ReceiptProtect.fillWords(&words, width: width, height: height, text: text)
+        }
 
         var edgeMarks = 0
         var changed = 0
@@ -187,8 +191,11 @@ enum ReceiptEdgeClean {
                                 && markHeight <= maxTextTallRatio * markWidth
                                 && (!touchesSide || touchesEnd || markWidth >= minSideTextWidthShare * ch)
                             if reach < maxReach && !isTextLike && (isGreyMark || isEdgeLine) {
-                                edgeMarks += 1
-                                changed += whiten(labeller, mark, grey: greyValues, pixels: output, level: greyLevel)
+                                let whitened = whiten(labeller, mark, grey: greyValues, pixels: output, level: greyLevel, words: words)
+                                if whitened > 0 {
+                                    edgeMarks += 1
+                                    changed += whitened
+                                }
                             }
                         }
                     }
@@ -359,12 +366,12 @@ enum ReceiptEdgeClean {
         return ReceiptProtect.dilate(across, width: width, height: height, radius: radius, isHorizontal: false)
     }
 
-    private static func whiten(_ labeller: Labeller, _ mark: Mark, grey: UnsafePointer<UInt8>, pixels: UnsafeMutablePointer<UInt8>, level: Int) -> Int {
+    private static func whiten(_ labeller: Labeller, _ mark: Mark, grey: UnsafePointer<UInt8>, pixels: UnsafeMutablePointer<UInt8>, level: Int, words: [UInt8]) -> Int {
         var changed = 0
         for k in 0..<mark.count {
             let index = Int(labeller.members[k])
             let offset = index * 4
-            if Int(grey[index]) < level && !(pixels[offset] == 255 && pixels[offset + 1] == 255 && pixels[offset + 2] == 255) {
+            if words[index] == 0 && Int(grey[index]) < level && !(pixels[offset] == 255 && pixels[offset + 1] == 255 && pixels[offset + 2] == 255) {
                 pixels[offset] = 255
                 pixels[offset + 1] = 255
                 pixels[offset + 2] = 255
