@@ -1,4 +1,5 @@
 import Hoverable from '@components/Hoverable';
+import ResizeHandleBase from '@components/ResizeHandle/ResizeHandleBase';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {
     RESIZE_GRIP_HOVER_VARIABLE,
@@ -57,27 +58,28 @@ const HIT_AREA_STYLE: React.CSSProperties = {
     width: CONST.TABLES.COLUMN_RESIZE.HIT_AREA_WIDTH,
 };
 
-/**
- * Drag the strip over a column's right edge. Carries the grip and the indicator line, so they move with the column through drags and scrolls.
- * A plain `div` because it relies on DOM pointer capture.
- */
+/** Drag the strip over a column's right edge. Carries the grip and the indicator line, so they move with the column through drags and scrolls. */
 function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
-    const handleProps = columnResize?.getHandleProps(columnKey);
+    const handleParts = columnResize?.getHandleParts(columnKey);
 
-    if (!handleProps) {
+    if (!handleParts) {
         return null;
     }
+
+    const {handleProps, inputProps} = handleParts;
 
     return (
         <Hoverable>
             {(isHovered) => (
-                <div
+                <ResizeHandleBase
                     {...handleProps}
-                    aria-label={translate('common.resizeColumn', {columnName: columnLabel})}
+                    sentryLabel={CONST.SENTRY_LABEL.TABLE.COLUMN_RESIZE_HANDLE}
+                    label={translate('common.resizeColumn', {columnName: columnLabel})}
+                    inputProps={inputProps}
                 >
                     <div
                         aria-hidden
@@ -93,7 +95,7 @@ function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
                         {...{[RESIZE_INDICATOR_DATA_ATTRIBUTE]: true}}
                         style={{...INDICATOR_STYLE, ...styles.resizeIndicator}}
                     />
-                </div>
+                </ResizeHandleBase>
             )}
         </Hoverable>
     );
