@@ -5865,6 +5865,14 @@ ${amount} para ${merchant} - ${date}`,
             roleSelectorDescription: `Atribua uma função para gerenciar as permissões de área de trabalho de um membro. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Compare funções de área de trabalho</a>.`,
             roleSelectorFeedback: 'Não está vendo a função que você precisa?',
             roleSelectorFeedbackLink: 'Conte para a gente',
+            changeDefaultWorkspace: {
+                title: 'Alterar espaço de trabalho padrão?',
+                confirm: 'Alterar espaço de trabalho',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `Você tem 1 estadia futura em hotel reservada com seu Cartão de Viagem Expensify de ${workspaceName}. Alterar seu workspace padrão desativa esse cartão, e os hotéis podem cancelar reservas quando o cartão cadastrado for recusado. Você precisará cancelar e refazer essa reserva com outro cartão. Se você voltar a usar esse workspace depois, receberá um novo cartão, mas ele não será atualizado nessa reserva.`,
+                    other: `Você tem ${count} próximas estadias em hotel reservadas com seu Expensify Travel Card de ${workspaceName}. Alterar seu espaço de trabalho padrão desativa esse cartão, e os hotéis podem cancelar as reservas se o cartão em arquivo for recusado. Você precisará cancelar e reservar novamente essas estadias com um cartão diferente. Se você voltar para esse espaço de trabalho depois, receberá um novo cartão, mas ele não será atualizado nas reservas existentes.`,
+                }),
+            },
         },
         createdForClient: {
             title: 'Você criou um espaço de trabalho para seu cliente!',

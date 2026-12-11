@@ -5952,6 +5952,14 @@ ${amount} dla ${merchant} - ${date}`,
             roleSelectorDescription: `Przydziel rolę, aby zarządzać uprawnieniami członka w przestrzeni roboczej. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Porównaj role w przestrzeni roboczej</a>.`,
             roleSelectorFeedback: 'Nie widzisz potrzebnej roli?',
             roleSelectorFeedbackLink: 'Daj nam znać',
+            changeDefaultWorkspace: {
+                title: 'Zmienić domyślne miejsce pracy?',
+                confirm: 'Zmień przestrzeń roboczą',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `Masz 1 nadchodzący pobyt w hotelu zarezerwowany Kartą Podróżną Expensify z konta firmowego ${workspaceName}. Zmiana domyślnego konta firmowego dezaktywuje tę kartę, a hotele mogą anulować rezerwacje, jeśli karta w systemie zostanie odrzucona. Musisz anulować i ponownie zarezerwować ten pobyt inną kartą. Przełączenie się z powrotem później da ci nową kartę, ale nie zaktualizuje ona karty przypisanej do tej rezerwacji.`,
+                    other: `Masz ${count} nadchodzących pobytów w hotelach zarezerwowanych przy użyciu Twojej Karty Expensify Travel z ${workspaceName}. Zmiana domyślnego workspace’u dezaktywuje tę kartę, a hotele mogą anulować rezerwacje, jeśli karta w systemie zostanie odrzucona. Będziesz musiał anulować te pobyty i zarezerwować je ponownie inną kartą. Powrót do poprzedniego workspace’u później da Ci nową kartę, ale nie zaktualizuje ona karty przypisanej do tych rezerwacji.`,
+                }),
+            },
         },
         createdForClient: {
             title: 'Utworzyłeś przestrzeń roboczą dla swojego klienta!',
