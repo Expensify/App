@@ -4275,7 +4275,7 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
             borderBottomWidth: 1,
             borderColor: theme.border,
-            minHeight: variables.searchTableHeaderHeight,
+            minHeight: 36,
             paddingBottom: 8,
         },
 
