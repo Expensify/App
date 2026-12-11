@@ -306,7 +306,7 @@ function AvatarWithDisplayName({
             return;
         }
 
-        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EDIT_REPORT_FIELD.getRoute(report.policyID, CONST.REPORT_FIELD_TITLE_FIELD_ID)));
+        navigateToDetailsPage(report, isInSidePanel, true);
     };
 
     const showActorDetails = () => {

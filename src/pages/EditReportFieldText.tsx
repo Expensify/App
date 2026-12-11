@@ -7,9 +7,9 @@ import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {hasCircularReferences} from '@libs/Formula';
 import type {FieldList} from '@libs/Formula';
 import StringUtils from '@libs/StringUtils';
+import validateReportFieldText from '@libs/validateReportFieldText';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -49,17 +49,9 @@ function EditReportFieldTextPage({fieldName, onSubmit, fieldValue, isRequired, f
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORT_FIELDS_EDIT_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.REPORT_FIELDS_EDIT_FORM> = {};
-        // Validate the same value we submit: handleSubmit squashes line breaks to spaces before saving, so
-        // normalize here too. Otherwise a formula like `{field:Client\nName}` would be validated as a reference
-        // to `Client\nName` but saved as `{field:Client Name}`, letting a circular reference slip past this check.
-        const inputValue = StringUtils.lineBreaksToSpaces(values[fieldKey]).trim();
-
-        if (isRequired && inputValue === '') {
-            errors[fieldKey] = translate('common.error.fieldRequired');
-        }
-
-        if (hasCircularReferences(inputValue, fieldName, fieldList)) {
-            errors[fieldKey] = translate('workspace.reportFields.circularReferenceError');
+        const error = validateReportFieldText(values[fieldKey], fieldName, isRequired, fieldList);
+        if (error) {
+            errors[fieldKey] = translate(error);
         }
 
         return errors;

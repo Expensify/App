@@ -12329,6 +12329,7 @@ ${reportName}`,
         genericAddCommentFailureMessage: 'Μη αναμενόμενο σφάλμα κατά τη δημοσίευση του σχολίου. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
         genericUpdateReportFieldFailureMessage: 'Προέκυψε απρόσμενο σφάλμα κατά την ενημέρωση του πεδίου. Προσπαθήστε ξανά αργότερα.',
         genericUpdateReportNameEditFailureMessage: 'Παρουσιάστηκε απρόσμενο σφάλμα κατά τη μετονομασία της αναφοράς. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
+        titleUpdated: 'Ο τίτλος της αναφοράς ενημερώθηκε',
         noActivityYet: 'Καμία δραστηριότητα ακόμα',
         collapsedSystemMessages: () => ({
             one: 'εμφάνιση 1 ενημέρωσης',

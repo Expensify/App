@@ -11575,6 +11575,7 @@ ${reportName}`,
         genericAddCommentFailureMessage: '发表评论时出现意外错误。请稍后重试。',
         genericUpdateReportFieldFailureMessage: '更新该字段时发生未知错误。请稍后重试。',
         genericUpdateReportNameEditFailureMessage: '重命名报表时发生意外错误。请稍后重试。',
+        titleUpdated: '报表标题已更新',
         noActivityYet: '暂无活动',
         collapsedSystemMessages: () => ({
             one: '显示 1 条更新',

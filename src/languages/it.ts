@@ -12077,6 +12077,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         genericAddCommentFailureMessage: 'Errore imprevisto durante la pubblicazione del commento. Riprova più tardi.',
         genericUpdateReportFieldFailureMessage: "Errore imprevisto durante l'aggiornamento del campo. Riprova più tardi.",
         genericUpdateReportNameEditFailureMessage: 'Errore imprevisto durante la rinomina del report. Riprova più tardi.',
+        titleUpdated: 'Titolo del report aggiornato',
         noActivityYet: 'Ancuna nessuna attività',
         collapsedSystemMessages: () => ({
             one: 'mostra 1 aggiornamento',

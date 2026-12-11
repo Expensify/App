@@ -12140,6 +12140,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         genericAddCommentFailureMessage: 'Nieoczekiwany błąd podczas wysyłania komentarza. Spróbuj ponownie później.',
         genericUpdateReportFieldFailureMessage: 'Nieoczekiwany błąd podczas aktualizowania pola. Spróbuj ponownie później.',
         genericUpdateReportNameEditFailureMessage: 'Nieoczekiwany błąd podczas zmiany nazwy raportu. Spróbuj ponownie później.',
+        titleUpdated: 'Tytuł raportu został zaktualizowany',
         noActivityYet: 'Brak aktywności',
         collapsedSystemMessages: () => ({
             one: 'pokaż 1 aktualizację',

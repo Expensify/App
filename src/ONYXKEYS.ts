@@ -1057,6 +1057,9 @@ const ONYXKEYS = {
     /** Maps each newly-added transaction ID to its search data type, flagging it for the "Expense added" growl */
     RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS: 'expenseAddedGrowlTransactionIDs',
 
+    /** Server-confirmed results of inline title edits, keyed by request ID, for save-result toasts */
+    RAM_ONLY_REPORT_TITLE_UPDATE_RESULTS: 'reportTitleUpdateResults',
+
     /** The report ID to be highlighted when returning to the workspace rooms page */
     ROOM_ID_HIGHLIGHT_ON_ROOMS_PAGE: 'roomIDHighlightOnRoomsPage',
 
@@ -2262,6 +2265,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.IS_RECEIPT_ENHANCEMENT_ENABLED]: boolean | undefined;
     [ONYXKEYS.PERSONAL_POLICY_ID]: string;
     [ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS]: Record<string, SearchDataTypes>;
+    [ONYXKEYS.RAM_ONLY_REPORT_TITLE_UPDATE_RESULTS]: Record<string, boolean>;
     [ONYXKEYS.ROOM_ID_HIGHLIGHT_ON_ROOMS_PAGE]: string | null;
     [ONYXKEYS.DOMAIN_GROUP_CREATE_PREFERRED_POLICY_ID]: string | undefined;
 };

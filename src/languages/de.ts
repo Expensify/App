@@ -12141,6 +12141,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         genericAddCommentFailureMessage: 'Unerwarteter Fehler beim Senden des Kommentars. Bitte versuche es später noch einmal.',
         genericUpdateReportFieldFailureMessage: 'Unerwarteter Fehler beim Aktualisieren des Feldes. Bitte versuchen Sie es später noch einmal.',
         genericUpdateReportNameEditFailureMessage: 'Unerwarteter Fehler beim Umbenennen des Berichts. Bitte versuche es später noch einmal.',
+        titleUpdated: 'Berichtstitel aktualisiert',
         noActivityYet: 'Noch keine Aktivität',
         collapsedSystemMessages: () => ({
             one: '1 Aktualisierung anzeigen',

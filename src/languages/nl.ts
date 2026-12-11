@@ -12053,6 +12053,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         genericAddCommentFailureMessage: 'Onverwachte fout bij het plaatsen van de opmerking. Probeer het later opnieuw.',
         genericUpdateReportFieldFailureMessage: 'Onverwachte fout bij het bijwerken van het veld. Probeer het later opnieuw.',
         genericUpdateReportNameEditFailureMessage: 'Onverwachte fout bij het hernoemen van het rapport. Probeer het later opnieuw.',
+        titleUpdated: 'Rapporttitel bijgewerkt',
         noActivityYet: 'Nog geen activiteit',
         collapsedSystemMessages: () => ({
             one: '1 update tonen',

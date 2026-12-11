@@ -11885,6 +11885,7 @@ ${reportName}`,
         genericAddCommentFailureMessage: 'コメントの投稿中に予期しないエラーが発生しました。後でもう一度お試しください。',
         genericUpdateReportFieldFailureMessage: 'フィールドの更新中に予期しないエラーが発生しました。しばらくしてからもう一度お試しください。',
         genericUpdateReportNameEditFailureMessage: 'レポート名の変更中に予期しないエラーが発生しました。しばらくしてからもう一度お試しください。',
+        titleUpdated: 'レポートのタイトルを更新しました',
         noActivityYet: 'まだアクティビティがありません',
         collapsedSystemMessages: () => ({
             one: '1件の更新を表示',
