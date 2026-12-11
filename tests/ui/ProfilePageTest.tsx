@@ -442,6 +442,22 @@ describe('ProfilePage - agent account', () => {
         expect(screen.queryByTestId('save-prompt-button')).toBeNull();
     });
 
+    it.each([
+        ['an agent account, whose AI prompt scrolls itself with the keyboard', 'testbot_123@expensify.ai', true, false],
+        ['a regular account, which keeps Android Tab focus navigation scrolling', 'user@expensify.com', false, true],
+    ])('sets Android focus scrolling for %s', async (_, email, isCustomAgent, shouldScrollChildToFocus) => {
+        // Given the Profile page of that account
+        await setupUser(email, isCustomAgent);
+
+        // When it renders
+        renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the agent profile turns off Android's scroll to the focused child, so it can't fight the prompt's own scroll
+        const [scrollView] = screen.UNSAFE_root.findAll((node) => String(node.type) === 'RCTScrollView');
+        expect(scrollView?.props.scrollsChildToFocus).toBe(shouldScrollChildToFocus);
+    });
+
     it('allows an AI prompt longer than a chat comment', async () => {
         // Given an agent account, whose profile shows a markdown prompt input that otherwise falls back to the chat comment limit
         await setupUser('testbot_123@expensify.ai', true);
