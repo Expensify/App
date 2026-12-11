@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FixedFooter from '@components/FixedFooter';
@@ -29,8 +30,6 @@ import Log from '@libs/Log';
 import StatusBar from '@libs/StatusBar';
 
 import Navigation from '@navigation/Navigation';
-
-import variables from '@styles/variables';
 
 import {openOldDotLink} from '@userActions/Link';
 
@@ -112,6 +111,7 @@ function DynamicExitSurveyReasonPage() {
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <FormProvider
+                shouldConstrainWebContentHeight
                 formID={ONYXKEYS.FORMS.EXIT_SURVEY_RESPONSE_FORM}
                 style={[styles.flex1, styles.mh5, formTopMarginsStyle, StyleUtils.getMaximumHeight(formMaxHeight)]}
                 onSubmit={submitAndSwitchToClassic}
@@ -136,18 +136,22 @@ function DynamicExitSurveyReasonPage() {
                     <>
                         <Text style={styles.headerAnonymousFooter}>{translate('exitSurvey.reasonPage.title')}</Text>
                         <Text style={styles.mt2}>{translate('exitSurvey.reasonPage.subtitle')}</Text>
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.RESPONSE}
-                            label={translate(`exitSurvey.responsePlaceholder`)}
-                            accessibilityLabel={translate(`exitSurvey.responsePlaceholder`)}
-                            role={CONST.ROLE.PRESENTATION}
-                            autoGrowHeight
-                            maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                            ref={inputCallbackRef}
-                            containerStyles={[baseResponseInputContainerStyle]}
-                            shouldSaveDraft
-                        />
+                        <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                            {(maxAutoGrowHeight) => (
+                                <InputWrapper
+                                    InputComponent={TextInput}
+                                    inputID={INPUT_IDS.RESPONSE}
+                                    label={translate(`exitSurvey.responsePlaceholder`)}
+                                    accessibilityLabel={translate(`exitSurvey.responsePlaceholder`)}
+                                    role={CONST.ROLE.PRESENTATION}
+                                    autoGrowHeight
+                                    maxAutoGrowHeight={maxAutoGrowHeight}
+                                    ref={inputCallbackRef}
+                                    containerStyles={[baseResponseInputContainerStyle]}
+                                    shouldSaveDraft
+                                />
+                            )}
+                        </AutoGrowHeightInputContainer>
                     </>
                 )}
             </FormProvider>

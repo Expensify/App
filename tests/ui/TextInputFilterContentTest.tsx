@@ -216,6 +216,47 @@ describe('TextInputFilterContent', () => {
             expect(onChange).toHaveBeenCalledTimes(3);
             expect(onChange).toHaveBeenLastCalledWith('abcd', true);
         });
+
+        it('applies the same value again after the applied filter is removed while the content stays mounted', () => {
+            // Given a growing Description filter that was built while the filter was empty.
+            const onChange = jest.fn<void, [string | undefined, boolean]>();
+            const {rerender} = render(
+                <Wrapper
+                    baseFilterKey={CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION}
+                    value={undefined}
+                    isNegated={false}
+                    onChange={onChange}
+                />,
+            );
+
+            // When "foo" is confirmed and the filter then holds it.
+            act(() => mockTextInput.mock.calls.at(-1)?.[0].onChangeText?.('foo'));
+            fireEvent.press(screen.getByTestId('confirm-button'));
+            rerender(
+                <Wrapper
+                    baseFilterKey={CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION}
+                    value="foo"
+                    isNegated={false}
+                    onChange={onChange}
+                />,
+            );
+            expect(onChange).toHaveBeenCalledTimes(1);
+
+            // When another filter removes it, as a Type change does in the Filters popover, and the still-typed "foo" is confirmed again.
+            rerender(
+                <Wrapper
+                    baseFilterKey={CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION}
+                    value={undefined}
+                    isNegated={false}
+                    onChange={onChange}
+                />,
+            );
+            fireEvent.press(screen.getByTestId('confirm-button'));
+
+            // Then the value is applied again, as it is on main.
+            expect(onChange).toHaveBeenCalledTimes(2);
+            expect(onChange).toHaveBeenLastCalledWith('foo', false);
+        });
     });
 
     it.each([CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION, CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE])('keeps the growing %s chip editor normalized and validated', (baseFilterKey) => {

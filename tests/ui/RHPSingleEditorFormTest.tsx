@@ -8,12 +8,19 @@ import {hasCircularReferences} from '@libs/Formula';
 
 import EditReportFieldText from '@pages/EditReportFieldText';
 import SavedSearchRenamePage from '@pages/Search/SavedSearchRenamePage';
+import EditBankAccountNicknamePage from '@pages/settings/Wallet/EditBankAccountNicknamePage';
+import CategoryForm from '@pages/workspace/categories/CategoryForm';
 import type {WithPolicyProps} from '@pages/workspace/withPolicy';
 import WorkspaceNamePage from '@pages/workspace/WorkspaceNamePage';
 
+import {updateBankAccountName} from '@userActions/BankAccounts';
+
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import BANK_ACCOUNT_NICKNAME_INPUT_IDS from '@src/types/form/EditBankAccountNicknameForm';
 import EXPENSE_RULE_INPUT_IDS from '@src/types/form/ExpenseRuleForm';
 import SEARCH_RENAME_INPUT_IDS from '@src/types/form/SearchSavedSearchRenameForm';
+import CATEGORY_INPUT_IDS from '@src/types/form/WorkspaceCategoryForm';
 
 import type {ComponentType, ReactNode} from 'react';
 
@@ -69,6 +76,10 @@ jest.mock('@components/Form/InputWrapper', () => ({
 }));
 jest.mock('@components/TextInput', () => () => null);
 jest.mock('@components/HeaderWithBackButton', () => () => null);
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => () => null);
+jest.mock('@components/Text', () => () => null);
+jest.mock('@pages/ErrorPage/NotFoundPage', () => () => null);
+jest.mock('@userActions/BankAccounts', () => ({updateBankAccountName: jest.fn()}));
 jest.mock('@components/ScreenWrapper', () => ({
     __esModule: true,
     default: ({children}: {children: ReactNode}) => children,
@@ -223,5 +234,45 @@ describe('Single-editor RHP form boundaries', () => {
 
         expect(onSubmit).toHaveBeenCalledWith(values);
         expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true, autoGrowSingleLine: false, maxAutoGrowHeight: 396}));
+    });
+
+    it('validates and saves a wrapping category name as one line', () => {
+        // Given the category name form, which grows to fill the panel.
+        const onSubmit = jest.fn();
+        const validateEdit = jest.fn(() => ({}));
+        render(
+            <CategoryForm
+                policyCategories={{}}
+                onSubmit={onSubmit}
+                validateEdit={validateEdit}
+            />,
+        );
+
+        // When a name with pasted line breaks is validated and saved.
+        const values = {[CATEGORY_INPUT_IDS.CATEGORY_NAME]: 'Office\r\nSupplies'};
+        getForm().validate(values);
+        getForm().onSubmit(values);
+
+        // Then both see the one-line name that is stored, and the input wraps into the measured height.
+        expect(validateEdit).toHaveBeenCalledWith({[CATEGORY_INPUT_IDS.CATEGORY_NAME]: 'Office Supplies'});
+        expect(onSubmit).toHaveBeenCalledWith({[CATEGORY_INPUT_IDS.CATEGORY_NAME]: 'Office Supplies'});
+        expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowSingleLine: true, maxAutoGrowHeight: 396}));
+        expect(getForm().submitFlexEnabled).toBe(false);
+    });
+
+    it('validates and saves a wrapping bank account nickname as one line', () => {
+        // Given an open bank account whose nickname is edited in a growing input.
+        mockSavedSearch.mockReturnValue({1: {title: 'Old nickname', accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN}}});
+        const props = createMock<React.ComponentProps<typeof EditBankAccountNicknamePage>>({route: {params: {bankAccountID: '1'}}});
+        render(<EditBankAccountNicknamePage {...props} />);
+
+        // When a nickname with pasted line breaks is validated and saved.
+        const values = {[BANK_ACCOUNT_NICKNAME_INPUT_IDS.NICKNAME]: 'Joint\nChecking'};
+        expect(getForm().validate(values)).toEqual({});
+        getForm().onSubmit(values);
+
+        // Then the one-line nickname is saved, and the input wraps into the measured height.
+        expect(updateBankAccountName).toHaveBeenCalledWith(1, 'Joint Checking', 'Old nickname');
+        expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowSingleLine: true, maxAutoGrowHeight: 396}));
     });
 });
