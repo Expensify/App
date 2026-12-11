@@ -60,6 +60,7 @@ type FlatNavCannedSearchItem = {
     key: FlatNavCannedSearchKey;
     sectionID: FlatNavSectionID;
 
+    /** Label as it reads inside its section, e.g. `expenses` reads "All expenses" under Expenses */
     translationPath: TranslationPaths;
 
     iconName: SearchTypeMenuItem['icon'];

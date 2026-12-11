@@ -23,6 +23,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {OnyxEntry} from 'react-native-onyx';
 import type {PermissionStatus} from 'react-native-permissions';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
@@ -154,6 +155,9 @@ type UseSearchSelectorReturn<TSelected extends Option = OptionData> = {
 
     /** Callback to handle list end reached */
     onListEndReached: () => void;
+
+    /** Reads a report from the reports this hook already subscribes to, so screens don't open a second reports subscription */
+    getReportByID: (reportID: string | undefined) => OnyxEntry<OnyxTypes.Report>;
 };
 
 const emptyOptionList: OptionList = {reports: [], personalDetails: []};
@@ -639,6 +643,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
         onListEndReached,
         selectedOptionsForDisplay,
         selectedNonExistingOptions,
+        getReportByID,
     };
 }
 

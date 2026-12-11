@@ -64,13 +64,20 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
         iconName: 'ReceiptMultiple',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.EXPENSES],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
     },
     {
         id: FLAT_NAV.SECTION.REPORTS,
         translationPath: 'common.reports',
         iconName: 'Document',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY],
+        searchKeys: [
+            CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+            CONST.SEARCH.SEARCH_KEYS.SUBMIT,
+            CONST.SEARCH.SEARCH_KEYS.APPROVE,
+            CONST.SEARCH.SEARCH_KEYS.PAY,
+            CONST.SEARCH.SEARCH_KEYS.REJECTED,
+            CONST.SEARCH.SEARCH_KEYS.HELD,
+        ],
         rowSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS,
     },
     {
@@ -78,12 +85,6 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         translationPath: 'search.tabs.invoices',
         iconName: 'InvoiceGeneric',
         searchKeys: [CONST.SEARCH.SEARCH_KEYS.INVOICES],
-    },
-    {
-        id: FLAT_NAV.SECTION.ACCOUNTING,
-        translationPath: 'search.tabs.accounting',
-        iconName: 'Book',
-        searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
     },
     {
         id: FLAT_NAV.SECTION.TRAVEL,
@@ -97,7 +98,18 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         iconName: 'Bookmark',
         searchKeys: [],
     },
+    {
+        id: FLAT_NAV.SECTION.ACCOUNTING,
+        translationPath: 'search.tabs.accounting',
+        iconName: 'Book',
+        searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
+    },
 ];
+
+/** Labels a search as it reads inside its own section, where repeating the section's label would say nothing. */
+const IN_SECTION_TRANSLATION_PATH_OVERRIDES: Partial<Record<SearchKey, TranslationPaths>> = {
+    [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: 'search.tabs.allExpenses',
+};
 
 type BuildFlatNavSectionsParams = {
     /** The Spend sections with insights omitted and travel gated by the travelApproval beta, ensuring all Spend visibility rules apply */
@@ -134,13 +146,31 @@ function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): Flat
     return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey))?.id;
 }
 
-function getFlatNavSectionBadgeText(items: FlatNavItem[], todoCounts: TodoCounts): string | undefined {
-    const todoSearchKeys = items.map((item) => item.key).filter(isTodoSearchKey);
-    if (todoSearchKeys.length === 0) {
-        return undefined;
+/**
+ * Sums the to-dos of the searches the section lists. The bar rows stop watching approvals off Search, which leaves Needs
+ * approval out of their Reports section while the user still has reports to approve, so they pass
+ * `shouldCountUnlistedApprovals` to count those too. The watcher skips report actions, so for a report whose expenses
+ * the approver put on hold, the row can count an approval that Search does not list.
+ */
+function getFlatNavSectionBadgeText(section: FlatNavSection, todoCounts: TodoCounts, shouldCountUnlistedApprovals = false): string | undefined {
+    const todoSearchKeys = new Set(section.items.map((item) => item.key).filter(isTodoSearchKey));
+    if (
+        shouldCountUnlistedApprovals &&
+        todoCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE] > 0 &&
+        FLAT_NAV_SECTION_DEFINITIONS.find(({id}) => id === section.id)?.searchKeys.includes(CONST.SEARCH.SEARCH_KEYS.APPROVE)
+    ) {
+        todoSearchKeys.add(CONST.SEARCH.SEARCH_KEYS.APPROVE);
     }
-    const total = todoSearchKeys.reduce((sum, searchKey) => sum + todoCounts[searchKey], 0);
+    let total = 0;
+    for (const searchKey of todoSearchKeys) {
+        total += todoCounts[searchKey];
+    }
     return formatBadgeText(total) || undefined;
+}
+
+/** Whether the section holds a to-do search, so its row can carry a to-do badge. */
+function hasFlatNavSectionTodoSearch(sectionID: FlatNavSectionID): boolean {
+    return !!FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === sectionID)?.searchKeys.some(isTodoSearchKey);
 }
 
 function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: SearchTypeMenuItem, sectionID: FlatNavSectionID): FlatNavCannedSearchItem {
@@ -148,7 +178,7 @@ function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: Sear
         type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
         key: searchKey,
         sectionID,
-        translationPath: menuItem.translationPath,
+        translationPath: IN_SECTION_TRANSLATION_PATH_OVERRIDES[searchKey] ?? menuItem.translationPath,
         iconName: menuItem.icon,
         searchQuery: menuItem.searchQuery,
     };
@@ -253,7 +283,7 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
     return {
         ...section,
         items,
-        badgeText: getFlatNavSectionBadgeText(items, todoCounts),
+        badgeText: getFlatNavSectionBadgeText(section, todoCounts),
     };
 }
 
@@ -379,6 +409,7 @@ export {
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
+    hasFlatNavSectionTodoSearch,
     shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};
