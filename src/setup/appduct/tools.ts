@@ -368,10 +368,19 @@ const createWorkspaceTool: AppductTool = {
         }
 
         if (requestedName) {
+            // A CreateWorkspace whose queue entry just cleared can still be settling: the response's Onyx data lands
+            // after the queue key, so the optimistic policy keeps its add pendingAction into that gap. Without this
+            // wait, the match below skips it and this call creates a second workspace under the same name.
+            const lowerName = requestedName.toLowerCase();
+            const isSameNameBeingCreated = () =>
+                Object.values(state.policies ?? {}).some((policy) => policy?.name?.toLowerCase() === lowerName && policy?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            if (isSameNameBeingCreated() && !(await until(() => !isSameNameBeingCreated(), POLICY_BUDGET_MS))) {
+                return fail(`a workspace named "${requestedName}" was still being created (offline? the server never saw it)`);
+            }
+
             // An earlier run's deleted workspace is archived rather than gone from Onyx, and it keeps the admin role, so
             // without this it would be handed back as an already-existing workspace the next invite cannot use.
             // A policy_ record can be merged field-by-field before its id lands, so an id is required to be matchable.
-            const lowerName = requestedName.toLowerCase();
             const matches = Object.values(state.policies ?? {}).filter(
                 (policy) =>
                     policy?.id &&
@@ -442,7 +451,7 @@ const createWorkspaceTool: AppductTool = {
 
 type InviteOutcome = {
     email: string;
-    /** The invitee's real accountID once personal details hold it, or null while only the synthetic ID used for the wire call is known */
+    /** The invitee's real accountID once a server-backed personal details entry holds it; null while only the synthetic ID used for the wire call is known */
     accountID: number | null;
     status: 'invited' | 'already' | 'failed' | 'not added';
     role?: string;
@@ -451,6 +460,16 @@ type InviteOutcome = {
     /** Error keys the member entry held before this invite, ignored when reading the entry back */
     staleErrorKeys?: ReadonlySet<string>;
 };
+
+/**
+ * The invitee's accountID once a server-backed personal details entry holds it, or null while the entry is still the
+ * optimistic one the invite wrote: a rejected invite's cleanup rides the same deferred flush as the failure data, so
+ * the optimistic entry can outlive the response, and its ID is a hash of the email, not one the server ever saw.
+ */
+function getConfirmedAccountIDByLogin(login: string): number | null {
+    const detail = getPersonalDetailByLogin(login);
+    return detail && !detail.isOptimisticPersonalDetail ? detail.accountID : null;
+}
 
 function findEmployee(employeeList: PolicyEmployeeList | undefined, email: string): PolicyEmployee | undefined {
     // The exact key is tried as given, then the list is matched case-insensitively, so a caller passing a mixed-case
@@ -504,8 +523,8 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
     for (const outcome of pending) {
         const member = findEmployee(employeeList, outcome.email);
         // The server resolves the invitee's real accountID into personal details, so it is only read here, not the
-        // synthetic one sent for unknown logins.
-        outcome.accountID = getPersonalDetailByLogin(outcome.email)?.accountID ?? null;
+        // synthetic one sent for unknown logins, and not while personal details are still the optimistic ones.
+        outcome.accountID = getConfirmedAccountIDByLogin(outcome.email);
         if (!member) {
             outcome.status = 'not added';
             outcome.detail = 'the member entry never appeared';
@@ -535,7 +554,8 @@ const inviteMembers: AppductTool = {
         'reads each member back from the policy (a Submit workspace forces editor for everyone). An invite from an earlier call that is still in flight is ' +
         'waited for, never resent. Each member reports status: invited (a member now), already (was a member before this call; its existing role is shown, ' +
         'the requested role is not applied to existing members), failed (the server rejected it; detail holds the error), or not added (unconfirmed when the ' +
-        'budget ran out). accountID is the server-resolved accountID, null while only the synthetic ID sent for the write is known. ok:true only when every ' +
+        'budget ran out). accountID is the server-resolved accountID, null until the server answers for that login (an invite writes an optimistic personal ' +
+        'details entry whose ID is a hash of the email, and that ID is only ever sent on the wire, never reported). ok:true only when every ' +
         'address ended up a member; already:true only when every address was a settled member and nothing was sent or waited for. Returns ok:false with a reason instead of throwing.',
     inputSchema: {
         type: 'object',
@@ -632,26 +652,28 @@ const inviteMembers: AppductTool = {
                 continue;
             }
 
-            // The real accountID once known; the hash of the login is only a stand-in for the wire call, which the
-            // server replaces. Reporting it as the invitee's accountID would hand a caller a number that is wrong.
+            // A server-backed accountID is what the outcome reports. The wire call may carry the optimistic (hashed)
+            // ID for an unknown login, which the server replaces by resolving the login itself; reporting a hashed ID
+            // as the invitee's accountID would hand a caller a number that is wrong.
             const knownAccountID = getPersonalDetailByLogin(email)?.accountID;
+            const confirmedAccountID = getConfirmedAccountIDByLogin(email);
             const existing = findEmployee(policy.employeeList, email);
             if (existing && existing.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
                 invitedAlreadyPending += 1;
                 // Waited for below, never resent, and reported as what it becomes rather than as an already-member
-                outcomes.push({email, accountID: knownAccountID ?? null, status: 'invited'});
+                outcomes.push({email, accountID: confirmedAccountID, status: 'invited'});
                 continue;
             }
             const existingErrors = getErrorMessages(existing);
             if (existing && existing.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !existingErrors) {
-                outcomes.push({email, accountID: knownAccountID ?? null, status: 'already', role: existing.role ?? role});
+                outcomes.push({email, accountID: confirmedAccountID, status: 'already', role: existing.role ?? role});
                 continue;
             }
             // A member whose add failed holds an entry with errors and no pendingAction; re-inviting is the way to
             // clear it, so the entry is neither an already-member nor an in-flight invite. The retry's own success
             // data clears only the pendingAction, so the old error keys survive a successful retry: record them now
             // and ignore them when reading the entry back, so only a fresh rejection counts as failed.
-            outcomes.push({email, accountID: knownAccountID ?? null, status: 'invited', staleErrorKeys: existing ? new Set(Object.keys(existing.errors ?? {})) : undefined});
+            outcomes.push({email, accountID: confirmedAccountID, status: 'invited', staleErrorKeys: existing ? new Set(Object.keys(existing.errors ?? {})) : undefined});
             invitedEmailsToAccountIDs[addSMSDomainIfPhoneNumber(email)] = knownAccountID ?? generateAccountID(email);
         }
 

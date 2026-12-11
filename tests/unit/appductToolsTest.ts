@@ -530,6 +530,47 @@ describe('create_workspace', () => {
         expect(createWorkspace).not.toHaveBeenCalled();
     });
 
+    it('waits for a same-named workspace that is mid-settle instead of creating a duplicate', async () => {
+        // Given a same-named policy still carrying its add pendingAction with the queue already drained: the create's
+        // response data lands after the queue key clears, and until it does the optimistic record cannot be matched
+        await seedSignedIn();
+        await Onyx.merge(POLICY_KEY, {
+            id: POLICY_ID,
+            name: 'QA workspace',
+            role: CONST.POLICY.ROLE.ADMIN,
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        });
+        setTimeout(() => {
+            Onyx.merge(POLICY_KEY, {pendingAction: null, owner: ADMIN_LOGIN});
+        }, 100);
+
+        // When creating under that name again
+        const result = await call('create_workspace', {name: 'QA workspace'});
+
+        // Then the tool waited for the settle and handed back the first workspace, creating no second one
+        expect(result).toMatchObject({ok: true, already: true, state: {policyID: POLICY_ID}});
+        expect(createWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('fails when a same-named workspace never settles its create', async () => {
+        // Given a same-named policy stuck on its add pendingAction: the create never reached the server
+        await seedSignedIn();
+        await Onyx.merge(POLICY_KEY, {
+            id: POLICY_ID,
+            name: 'QA workspace',
+            role: CONST.POLICY.ROLE.ADMIN,
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        });
+
+        // When creating under that name
+        const result = await call('create_workspace', {name: 'QA workspace'});
+
+        // Then the call reports the stuck create rather than stacking a second same-name workspace on it
+        expect(result?.ok).toBe(false);
+        expect(result?.reason).toContain('still being created');
+        expect(createWorkspace).not.toHaveBeenCalled();
+    });
+
     it('fails while a previous create never leaves the queue, instead of creating a second one', async () => {
         // Given offline: an earlier CreateWorkspace sits in the queue and its optimistic policy is still pending
         await seedSignedIn();
@@ -659,6 +700,26 @@ describe('invite_members', () => {
         // Then the tool asked the server for the policy and waited for it, instead of failing on the absent record
         expect(openWorkspace).toHaveBeenCalledWith(POLICY_ID, []);
         expect(result).toMatchObject({ok: true});
+    });
+
+    it('never reports the optimistic accountID of a rejected invite', async () => {
+        // Given the invite wrote its optimistic personal details for the unknown address, and the invite is then
+        // rejected: the details cleanup rides the same deferred flush as the failure data, so the optimistic entry,
+        // whose ID is only a hash of the email, is still in Onyx when the outcome is read back
+        await seedSignedIn(buildAdminPolicy());
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN, isOptimisticPersonalDetail: true}});
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
+        setTimeout(() => {
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {'1': 'add failed'}}}});
+        }, 100);
+
+        // When inviting that address
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then the hashed ID is never reported as the invitee's accountID
+        expect(result?.ok).toBe(false);
+        expect(result?.state?.members).toEqual([expect.objectContaining({email: INVITEE_LOGIN, accountID: null, status: 'failed'})]);
     });
 
     it('refuses a role the invite flow cannot assign, instead of shipping Auth a payload the UI cannot build', async () => {
