@@ -2,6 +2,8 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionList from '@components/SelectionList';
 
+import mockUseNetwork from '@hooks/useNetwork';
+
 import searchOptions from '@libs/searchOptions';
 import StringUtils from '@libs/StringUtils';
 
@@ -32,7 +34,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => jest.fn(({children}: {children: React.ReactNode}) => children));
+jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => jest.fn(({children}: {children: React.ReactNode}) => (mockUseNetwork().isOffline ? null : children)));
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => jest.fn(() => null));
 jest.mock('@hooks/useDebouncedState', () =>
@@ -71,6 +73,7 @@ describe('CountrySelectionList', () => {
     const updatedCountry = countries.at(-2) ?? '';
 
     beforeEach(() => {
+        jest.mocked(mockUseNetwork).mockReturnValue({isOffline: false});
         mockFocusEffectCallbacks = [];
         mockMountCount = 0;
         mockUnmountCount = 0;
@@ -86,6 +89,71 @@ describe('CountrySelectionList', () => {
 
             return <View />;
         });
+    });
+
+    it('blocks the country list offline by default and restores it on reconnect', () => {
+        // Given the international flow retains its default offline restriction.
+        jest.mocked(mockUseNetwork).mockReturnValue({isOffline: true});
+        const props = {selectedCountry: initialCountry, countries, onCountrySelected: jest.fn(), onConfirm: jest.fn()};
+
+        // When the selector is opened offline.
+        const {rerender} = render(<CountrySelectionList {...props} />);
+
+        // Then its list stays hidden until the connection returns.
+        expect(mockedSelectionList).not.toHaveBeenCalled();
+        jest.mocked(mockUseNetwork).mockReturnValue({isOffline: false});
+        rerender(<CountrySelectionList {...props} />);
+        expect(mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(false);
+    });
+
+    it('allows offline search, selection and confirmation when blocking is disabled', () => {
+        // Given Get reimbursed allows offline progress but still requires a country.
+        jest.mocked(mockUseNetwork).mockReturnValue({isOffline: true});
+        const onConfirm = jest.fn();
+        const onCountrySelected = jest.fn();
+        const props = {countries, onCountrySelected, onConfirm, shouldBlockWhenOffline: false};
+        const {rerender} = render(
+            <CountrySelectionList
+                {...props}
+                selectedCountry=""
+            />,
+        );
+        expect(mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(true);
+
+        // When the user searches for and selects a country without reconnecting.
+        act(() => {
+            mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.(initialCountry);
+        });
+        const option = mockedSelectionList.mock.lastCall?.[0].data.find((item) => item.keyForList === initialCountry);
+        expect(option).toBeDefined();
+        if (!option) {
+            throw new Error('The selected country must remain available in offline search results');
+        }
+        act(() => {
+            mockedSelectionList.mock.lastCall?.[0].onSelectRow?.(option);
+        });
+        expect(onCountrySelected).toHaveBeenCalledWith(initialCountry);
+        rerender(
+            <CountrySelectionList
+                {...props}
+                selectedCountry={initialCountry}
+            />,
+        );
+
+        // Then Next can confirm offline, and reconnecting preserves the selected country.
+        expect(mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(false);
+        act(() => {
+            mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.();
+        });
+        expect(onConfirm).toHaveBeenCalledTimes(1);
+        jest.mocked(mockUseNetwork).mockReturnValue({isOffline: false});
+        rerender(
+            <CountrySelectionList
+                {...props}
+                selectedCountry={initialCountry}
+            />,
+        );
+        expect(mockedSelectionList.mock.lastCall?.[0].data.find((item) => item.keyForList === initialCountry)?.isSelected).toBe(true);
     });
 
     it('pins the saved country to the top on reopen and disables focus-driven scroll', () => {
