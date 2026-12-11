@@ -448,6 +448,7 @@ function SubmitDetailsPage({
                         gpsPoint,
                     },
                     existingTransaction: transaction,
+                    existingTransactionDraft: transaction,
                     isASAPSubmitBetaEnabled,
                     currentUser: {accountID: currentUserPersonalDetails.accountID, email: currentUserPersonalDetails.login ?? ''},
                     currentUserPersonalDetails,

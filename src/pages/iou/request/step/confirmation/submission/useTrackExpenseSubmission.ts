@@ -217,6 +217,7 @@ function useTrackExpenseSubmission({
                 isDraftChatReport: !!isDraftChatReport,
                 action,
                 existingTransaction: item,
+                existingTransactionDraft: item,
                 participantParams: {
                     payeeEmail: currentUserPersonalDetails.login,
                     payeeAccountID: currentUserPersonalDetails.accountID,

@@ -37,6 +37,8 @@ type CreateTrackExpenseParams = {
     policyParams?: BasePolicyParams;
     transactionParams: TrackExpenseTransactionParams;
     existingTransaction?: OnyxEntry<OnyxTypes.Transaction>;
+    /** The draft of the transaction being tracked, used to build the expense when no existing transaction is given. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
+    existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
     accountantParams?: TrackExpenseAccountantParams;
     isRetry?: boolean;
     shouldPlaySound?: boolean;
