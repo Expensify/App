@@ -51,7 +51,7 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
 
     const setTreatAsNoPaginationAnchor = (value: boolean) => {
         if (value) {
-            // The unread page may be pruned when jumping to newest, so do not restore its anchor afterward.
+            // Dropping the anchor is followed by a prune to the newest pages, so the unread anchor is not restored afterward.
             setIsUnreadAnchorReleased(true);
         }
         setTreatAsNoPaginationAnchorState(value);

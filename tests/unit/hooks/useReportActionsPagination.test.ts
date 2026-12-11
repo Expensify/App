@@ -54,7 +54,7 @@ beforeEach(async () => {
 });
 
 it('keeps the newest page after releasing an unread anchor and pruning older pages', async () => {
-    // Given unread messages on an older page, opening the chat should preserve that unread window.
+    // Given a chat last read before its second action, so the list opens on that unread action's page.
     const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
     const actions = Object.fromEntries(
         ['1', '2', '3', '4'].map((id) => [
@@ -86,6 +86,7 @@ it('keeps the newest page after releasing an unread anchor and pruning older pag
 
     // Then the mounted chat must stay on the newest page instead of isolating the stale unread action.
     await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['4', '3']));
+    expect(result.current.oldestUnreadReportAction).toBeUndefined();
 });
 
 it('keeps the placeholder identity through unrelated writes and newer actions', async () => {
