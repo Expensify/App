@@ -85,7 +85,7 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const defaultCardFeedID = defaultCardFeed?.id;
     const {isBetaEnabledOrUnknown} = usePermissions();
     const allSuggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
-    // Unknown betas keep My expenses, so a My expenses link opened meanwhile doesn't get the Expenses key for good
+    // Unknown betas keep the flatNav-only searches, so a My expenses or My reports link opened meanwhile doesn't get the Expenses or Reports key for good
     const isFlatNavEnabled = isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV);
     let suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = allSuggestedSearches;
     if (isFlatNavEnabled === false) {
