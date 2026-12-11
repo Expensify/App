@@ -23,12 +23,14 @@ import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 import variables from '@styles/variables';
 
 import {clearError} from '@userActions/CloseAccount';
+import {closeAccount} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/CloseAccountForm';
 
+import {isUserValidatedSelector} from '@selectors/Account';
 import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
@@ -37,6 +39,7 @@ function CloseAccountPage() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
 
     // The account being closed can be a workspace's RuleBot agent. Closing it would leave the workspace's Agent rules without an enforcer, so it stays open until those rules are removed.
     const ruleBotEnforcedPolicy = getRuleBotEnforcedPolicy(session?.accountID, policies);
@@ -79,6 +82,14 @@ function CloseAccountPage() {
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
+
+            // An unvalidated account has no confirmed login to send a magic code to, so it closes without one.
+            // An account that hasn't loaded yet still asks for a code, so only an explicit false skips it.
+            if (isUserValidated === false) {
+                closeAccount(values.reasonForLeaving, '');
+                return;
+            }
+
             setDraftValues(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM, {
                 reasonForLeaving: values.reasonForLeaving,
                 phoneOrEmail: values.phoneOrEmail,
@@ -133,8 +144,7 @@ function CloseAccountPage() {
                     style={[styles.flexGrow1, styles.mh5]}
                     buttonVariant={CONST.BUTTON_VARIANT.DANGER}
                     // onSubmit only opens a confirmation modal, so the press spinner would stay on forever when the modal
-                    // is dismissed or blocked; the loading state belongs to the validateCode page that sends the
-                    // CloseAccount request.
+                    // is dismissed or blocked. The form shows its loading state once the CloseAccount request is sent.
                     shouldShowLoadingImmediatelyOnPress={false}
                 >
                     <View

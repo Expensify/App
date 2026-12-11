@@ -19,6 +19,7 @@ import type {Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect} from 'react';
 
 function shouldBlockCloseAccountAction(accountID: number | undefined, policies: OnyxCollection<Policy> | undefined, reasonForLeaving?: string) {
@@ -66,7 +67,7 @@ function CloseAccountValidateCodePage() {
             return;
         }
 
-        requestValidateCodeAction();
+        requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT});
     };
 
     const handleSubmitForm = (validateCode: string) => {
@@ -85,6 +86,7 @@ function CloseAccountValidateCodePage() {
             title={translate('delegate.makeSureItIsYou')}
             descriptionPrimary={translate('contacts.enterSecurityCode', primaryLogin ?? '')}
             sendValidateCode={handleSendValidateCode}
+            validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT}
             validateCodeActionErrorField="closeAccount"
             handleSubmitForm={handleSubmitForm}
             validateError={closeAccountError}
