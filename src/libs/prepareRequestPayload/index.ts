@@ -16,7 +16,8 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data) => {
         }
 
         validateFormDataParameter(command, key, value);
-        formData.append(key, value as string | Blob);
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- FormData turns every non-Blob value into a string the same way
+        formData.append(key, value instanceof Blob ? value : String(value));
     }
 
     return Promise.resolve(formData);
