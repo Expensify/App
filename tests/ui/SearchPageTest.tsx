@@ -729,6 +729,66 @@ describe('SearchPageNarrow', () => {
         expect(mockSearch).not.toHaveBeenCalled();
     });
 
+    it('restarts wide expense pagination when sorting a table with multiple loaded pages', async () => {
+        // Given a wide table with a loaded second page
+        const {rerender} = await renderPinnedExpenseTable();
+        await act(async () => {
+            listProps.onEndReached?.();
+        });
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {
+                data: expenseSecondPageData,
+                search: {offset: CONST.SEARCH.RESULTS_PAGE_SIZE},
+            });
+            jest.runAllTimers();
+        });
+
+        // When the user changes the sort and scrolls to the end of the previous results before the response
+        await act(async () => {
+            getTableHeaderProps(mockRenderExpenseFlatSearchView.mock.lastCall?.[0])?.onSortPress(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.SORT_ORDER.ASC);
+        });
+        const sortedQuery = mockNavigationSetParams.mock.lastCall?.[0].q ?? '';
+        const sortedQueryJSON = SearchQueryUtils.buildSearchQueryJSON(sortedQuery);
+        expect(sortedQueryJSON?.hash).not.toBe(expenseQueryJSON?.hash);
+        mockSearch.mockClear();
+        mockSearchQueryParam.mockReturnValue(sortedQuery);
+        await act(async () => {
+            navigationRef.dispatch({...CommonActions.setParams({q: sortedQuery}), source: navigationRef.getCurrentRoute()?.key});
+        });
+        rerender(getSearchPage(sortedQuery));
+        await act(async () => {
+            jest.runAllTimers();
+        });
+        await act(async () => {
+            listProps.onEndReached?.();
+        });
+
+        // Then only page one of the new sort is requested while the old rows are still displayed
+        const sortedCalls = () => mockSearch.mock.calls.filter(([params]) => params?.queryJSON?.hash === sortedQueryJSON?.hash);
+        expect(sortedCalls().length).toBeGreaterThan(0);
+        expect(sortedCalls().every(([params]) => params?.offset === 0)).toBe(true);
+
+        // When page one of the new sort arrives, scrolling can request its next page
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${sortedQueryJSON?.hash}`, {
+                ...getExpenseSnapshot(false),
+                search: {
+                    ...getExpenseSnapshot(false).search,
+                    hash: sortedQueryJSON?.hash,
+                    sortBy: sortedQueryJSON?.sortBy,
+                    sortOrder: sortedQueryJSON?.sortOrder,
+                },
+            });
+            jest.runAllTimers();
+        });
+        await act(async () => {
+            listProps.onEndReached?.();
+        });
+
+        // Then the next request uses the new query and its page-one cursor
+        expect(sortedCalls().some(([params]) => params?.offset === CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+    });
+
     it('keeps a pinned column pinned while a filter refinement loads', async () => {
         // Given the wide Expenses table with Merchant pinned
         const {rerender} = await renderPinnedExpenseTable();

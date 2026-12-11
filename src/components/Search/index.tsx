@@ -1276,8 +1276,8 @@ function Search({
     const onLayout = useCallback(() => {
         onLayoutBase();
         onContentReady?.();
-        markSearchResultsReady(hash);
-    }, [onLayoutBase, onContentReady, markSearchResultsReady, hash]);
+        markSearchResultsReady();
+    }, [onLayoutBase, onContentReady, markSearchResultsReady]);
 
     // Results that still wait for their first data have nothing in common with the previous search, so the skeleton
     // replaces the previous results instead of leaving them on screen for the whole request.
@@ -1286,8 +1286,8 @@ function Search({
         if (!isShowingLoadingSkeleton) {
             return;
         }
-        markSearchResultsReady(hash);
-    }, [isShowingLoadingSkeleton, markSearchResultsReady, hash]);
+        markSearchResultsReady();
+    }, [isShowingLoadingSkeleton, markSearchResultsReady]);
 
     // Must be a ref, not state: cancelNavigationSpans is called during render
     // (inside conditional returns), so using setState would trigger infinite re-renders.
@@ -1318,7 +1318,7 @@ function Search({
         // different component" warning. setIsSearchReady is idempotent, so
         // firing this on every bail-out render is safe.
         onContentReady?.();
-        markSearchResultsReady(hash);
+        markSearchResultsReady();
         if (!hasPendingSearchWrite()) {
             return;
         }
@@ -1330,7 +1330,7 @@ function Search({
         hasHadFirstLayout.current = true;
         // The chart has no onContentReady (that would also dismiss the submit overlay), so it tells a preloaded tab directly.
         markPreloadedTabContentReady();
-        markSearchResultsReady(hash);
+        markSearchResultsReady();
         if (isInPreloadedTab) {
             return;
         }
@@ -1339,7 +1339,7 @@ function Search({
         });
         endNavigateToReportsFirstPaint(CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST);
         endNavigateToReportsContentLoad();
-    }, [isInPreloadedTab, markPreloadedTabContentReady, markSearchResultsReady, hash]);
+    }, [isInPreloadedTab, markPreloadedTabContentReady, markSearchResultsReady]);
 
     // Tracks whether the pending-expense tracking was re-armed on re-focus
     // (subsequent expense creation while Search stays mounted). Used by the

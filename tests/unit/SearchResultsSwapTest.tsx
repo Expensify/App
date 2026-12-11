@@ -7,7 +7,7 @@ import {View} from 'react-native';
 
 jest.mock('@hooks/useThemeStyles', () => () => ({opacity0: {opacity: 0}}));
 
-const markReadyByHash = new Map<number, (hash: number) => void>();
+const markReadyByHash = new Map<number, () => void>();
 const mountCountByHash = new Map<number, number>();
 const isCoveredByHash = new Map<number, boolean>();
 
@@ -49,7 +49,7 @@ function getPointerEvents(hash: number) {
 }
 
 function layOut(hash: number) {
-    act(() => markReadyByHash.get(hash)?.(hash));
+    act(() => markReadyByHash.get(hash)?.());
 }
 
 describe('SearchResultsSwap', () => {
@@ -105,7 +105,7 @@ describe('SearchResultsSwap', () => {
         expect(mountCountByHash).toEqual(new Map([[1, 1]]));
     });
 
-    it('releases held results once the new sort lays out under the same results key', () => {
+    it('reveals the incoming table when a sort reuses it before layout', () => {
         // Given a second table that has mounted underneath the first
         const view = render(<Page hash={1} />);
         layOut(1);
@@ -124,16 +124,13 @@ describe('SearchResultsSwap', () => {
             />,
         );
 
-        // Then a late callback for the old hash keeps the first table visible
-        layOut(2);
+        // Then the old table stays visible until the mounted table reports its first layout with the original callback
         expect(screen.getByTestId('results-1')).toBeVisible();
-
-        // When the latest sort lays out
-        layOut(3);
-
-        // Then the held table is released and the original incoming table becomes visible
+        expect(screen.getByTestId('results-3', {includeHiddenElements: true})).not.toBeVisible();
+        layOut(2);
         expect(screen.queryByTestId('results-1')).not.toBeOnTheScreen();
         expect(screen.getByTestId('results-3')).toBeVisible();
+        expect(getPointerEvents(3)).toBe('box-none');
         expect(mountCountByHash).toEqual(
             new Map([
                 [1, 1],
@@ -200,6 +197,8 @@ describe('SearchResultsSwap', () => {
         // Then the results on screen stay the first ones, until the third results lay out
         expect(screen.getByTestId('results-1')).toBeOnTheScreen();
         expect(screen.queryByTestId('results-2')).not.toBeOnTheScreen();
+        layOut(2);
+        expect(screen.getByTestId('results-1')).toBeVisible();
         layOut(3);
         expect(screen.queryByTestId('results-1')).not.toBeOnTheScreen();
         expect(screen.getByTestId('results-3')).toBeOnTheScreen();

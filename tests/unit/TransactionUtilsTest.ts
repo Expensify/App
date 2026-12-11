@@ -4631,6 +4631,26 @@ describe('TransactionUtils', () => {
         });
     });
 
+    it('formats the matched tax rate for a renamed code and preserves the recorded value on request', () => {
+        // Given a renamed workspace default and an expense that still has the old code and value
+        const policy = createMock<Policy>({
+            outputCurrency: 'USD',
+            taxRates: {
+                defaultExternalID: 'sales',
+                taxes: {sales: {name: 'Sales Tax (10%)', value: '10%', previousTaxCode: 'old-sales'}},
+            },
+        });
+        const expense = generateTransaction({currency: 'USD', taxCode: 'old-sales', taxValue: '8%'});
+
+        // When displaying the tax with and without the original-value fallback
+        const displayName = TransactionUtils.getTaxName(translateLocal, policy, expense);
+        const recordedValue = TransactionUtils.getTaxName(translateLocal, policy, expense, true);
+
+        // Then the label includes the default suffix and the fallback retains the value saved on the expense
+        expect(displayName).toBe(`Sales Tax (10%) ${CONST.DOT_SEPARATOR} Default`);
+        expect(recordedValue).toBe('8%');
+    });
+
     describe('getTaxRateTitle', () => {
         const policy: Policy = {
             ...createRandomPolicy(0),
