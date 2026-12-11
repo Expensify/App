@@ -58,7 +58,7 @@ function useProactiveAppReview(): UseProactiveAppReviewReturn {
         shouldShowModal = false;
     } else {
         const lastPromptTime = getMostRecentPromptTime(proactiveAppReview?.lastPrompt, localLastPrompt);
-        // A user who skipped is less engaged than one who was simply reprompted, so wait twice as long before asking again.
+        // A user who skipped is less engaged than one who was simply re-prompted, so wait twice as long before asking again.
         const promptInterval = proactiveAppReview?.response === 'skip' ? SIXTY_DAYS_IN_MS : THIRTY_DAYS_IN_MS;
         if (proactiveAppReview?.response && lastPromptTime === undefined) {
             // The prompt was answered but we have no timestamp to schedule the next one from.
