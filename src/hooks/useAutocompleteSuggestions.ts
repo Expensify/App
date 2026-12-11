@@ -1,6 +1,6 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {SubstitutionMap} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
-import type {SearchFilterKey, UserFriendlyKey} from '@components/Search/types';
+import type {SearchFilterKey, SearchQueryTextKey, UserFriendlyKey} from '@components/Search/types';
 
 import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName, getExportedToPickerValue} from '@libs/AccountingUtils';
 import {getBankAccountSearchLabel, isFilterableBankAccount} from '@libs/BankAccountUtils';
@@ -46,7 +46,7 @@ import useOnyx from './useOnyx';
 import useSortedReportActionsData from './useSortedReportActionsData';
 
 type AutocompleteItemData = {
-    filterKey: UserFriendlyKey;
+    filterKey: SearchQueryTextKey;
     text: string;
     autocompleteID?: string;
     mapKey?: SearchFilterKey;
@@ -333,6 +333,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                bankAccountList,
             }).options.personalDetails.filter((participant) => participant.text && !alreadyAutocompletedKeys.has(participant.text.toLowerCase()));
 
             return participants.map((participant) => ({
@@ -389,6 +390,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                bankAccountList,
             }).options.recentReports.filter((chat) => {
                 if (!chat.text) {
                     return false;

@@ -34,9 +34,19 @@ type ExpenseReportRulesSectionProps = {
     canWritePayments: boolean;
     withApprovalsReadOnlyFallback: (disabledAction?: () => void | Promise<void>) => (() => void | Promise<void>) | undefined;
     withPaymentsReadOnlyFallback: (disabledAction?: () => void | Promise<void>) => (() => void | Promise<void>) | undefined;
+
+    /** Opens the Payments tab of the page this section is on */
+    onPaymentsLinkPress: () => void;
 };
 
-function ExpenseReportRulesSection({policyID, canWriteApprovals, canWritePayments, withApprovalsReadOnlyFallback, withPaymentsReadOnlyFallback}: ExpenseReportRulesSectionProps) {
+function ExpenseReportRulesSection({
+    policyID,
+    canWriteApprovals,
+    canWritePayments,
+    withApprovalsReadOnlyFallback,
+    withPaymentsReadOnlyFallback,
+    onPaymentsLinkPress,
+}: ExpenseReportRulesSectionProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const {translate} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -47,6 +57,8 @@ function ExpenseReportRulesSection({policyID, canWriteApprovals, canWritePayment
     const workflowApprovalsUnavailable = getWorkflowApprovalsUnavailable(policy);
     const autoPayApprovedReportsUnavailable = !isAutoPayApprovedReportsAvailable(policy);
     const paymentsUnavailable = !arePaymentsEnabled(policy);
+    // Write access implies read access, so this also keeps the link away from members who can't open the Payments tab.
+    const shouldLinkToPayments = paymentsUnavailable && canWritePayments;
     // Auto-pay that is already on (e.g. kept after a downgrade) stays usable so admins can still turn it off.
     // Users who can't write payments (e.g. on an archived workspace) can't upgrade either, so they don't get the upgrade link.
     const autoPayApprovedReportsRequiresUpgrade = canWritePayments && !isControlPolicy(policy) && !policy?.shouldShowAutoReimbursementLimitOption;
@@ -102,8 +114,15 @@ function ExpenseReportRulesSection({policyID, canWriteApprovals, canWritePayment
         {
             title: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsTitle'),
             switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
-            subtitle: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle'),
-            shouldParseSubtitle: false,
+            subtitle: shouldLinkToPayments
+                ? translate(
+                      'workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle',
+                      `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}`,
+                  )
+                : translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle'),
+            shouldParseSubtitle: shouldLinkToPayments,
+            // The link points at the tab bar above this section, so switch tabs in place instead of pushing another Workflows page.
+            onSubtitleLinkPress: shouldLinkToPayments ? onPaymentsLinkPress : undefined,
             switchAccessibilityLabel: translate('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsTitle'),
             isActive: policy?.preventPayoutNonReimbursableReports && !paymentsUnavailable,
             disabled: paymentsUnavailable || !canWritePayments,
@@ -245,32 +264,38 @@ function ExpenseReportRulesSection({policyID, canWriteApprovals, canWritePayment
             subtitleTextStyles={policy?.pendingAction ? styles.opacitySemiTransparent : undefined}
             subtitleMuted
         >
-            {optionItems.map(({title, switchSentryLabel, subtitle, shouldParseSubtitle, isActive, subMenuItems, showLockIcon, disabled, disabledAction, onToggle, pendingAction}, index) => {
-                const showBorderBottom = index !== optionItems.length - 1;
+            {optionItems.map(
+                (
+                    {title, switchSentryLabel, subtitle, shouldParseSubtitle, onSubtitleLinkPress, isActive, subMenuItems, showLockIcon, disabled, disabledAction, onToggle, pendingAction},
+                    index,
+                ) => {
+                    const showBorderBottom = index !== optionItems.length - 1;
 
-                return (
-                    <ToggleSettingOptionRow
-                        key={title}
-                        title={title}
-                        subtitle={subtitle}
-                        switchAccessibilityLabel={title}
-                        switchSentryLabel={switchSentryLabel}
-                        wrapperStyle={[styles.pv6, showBorderBottom && styles.borderBottom]}
-                        shouldPlaceSubtitleBelowSwitch
-                        titleStyle={styles.pv2}
-                        subtitleStyle={styles.pt1}
-                        parsedSubtitleContainerStyle={styles.pt1}
-                        isActive={!!isActive}
-                        showLockIcon={showLockIcon}
-                        disabled={disabled}
-                        disabledAction={disabledAction}
-                        subMenuItems={subMenuItems}
-                        onToggle={onToggle}
-                        pendingAction={pendingAction}
-                        shouldParseSubtitle={shouldParseSubtitle}
-                    />
-                );
-            })}
+                    return (
+                        <ToggleSettingOptionRow
+                            key={title}
+                            title={title}
+                            subtitle={subtitle}
+                            switchAccessibilityLabel={title}
+                            switchSentryLabel={switchSentryLabel}
+                            wrapperStyle={[styles.pv6, showBorderBottom && styles.borderBottom]}
+                            shouldPlaceSubtitleBelowSwitch
+                            titleStyle={styles.pv2}
+                            subtitleStyle={styles.pt1}
+                            parsedSubtitleContainerStyle={styles.pt1}
+                            isActive={!!isActive}
+                            showLockIcon={showLockIcon}
+                            disabled={disabled}
+                            disabledAction={disabledAction}
+                            subMenuItems={subMenuItems}
+                            onToggle={onToggle}
+                            pendingAction={pendingAction}
+                            shouldParseSubtitle={shouldParseSubtitle}
+                            onSubtitleLinkPress={onSubtitleLinkPress}
+                        />
+                    );
+                },
+            )}
         </Section>
     );
 }
