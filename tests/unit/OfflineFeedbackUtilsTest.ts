@@ -2,6 +2,7 @@ import {shouldApplyPendingOpacity, shouldReportApplyPendingOpacity} from '@libs/
 
 import CONST from '@src/CONST';
 import type {Report} from '@src/types/onyx';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 describe('pending feedback opacity', () => {
     it.each([
@@ -26,7 +27,7 @@ describe('pending feedback opacity', () => {
         expect(result).toBe(expected);
     });
 
-    it.each([undefined, null, {}, {error: null}])('ignores empty report errors %j', (errors) => {
+    it.each<{errors: Report['errors']}>([{errors: undefined}, {errors: {}}, {errors: {error: null}}])('ignores empty report errors $errors', ({errors}) => {
         // Given a report rename without a visible error
         const report: Report = {reportID: '1', pendingFields: {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errors};
 
@@ -37,7 +38,7 @@ describe('pending feedback opacity', () => {
         expect(result).toBe(true);
     });
 
-    it.each([
+    it.each<{creationErrors: Errors | null | undefined; expected: boolean}>([
         {creationErrors: undefined, expected: false},
         {creationErrors: null, expected: false},
         {creationErrors: {}, expected: true},
