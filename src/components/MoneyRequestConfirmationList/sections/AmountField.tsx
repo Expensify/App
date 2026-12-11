@@ -10,14 +10,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {
-    clearMoneyRequestAmount,
-    setDraftHasUserEdits,
-    setMoneyRequestAmount,
-    setMoneyRequestCurrency,
-    setMoneyRequestTaxAmount,
-    setMoneyRequestTaxRate,
-} from '@libs/actions/IOU/MoneyRequest';
+import {clearMoneyRequestAmount, setMoneyRequestAmount, setMoneyRequestCurrency, setMoneyRequestTaxAmount, setMoneyRequestTaxRate} from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount, convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {calculateAmount, isMovingTransactionFromTrackExpense, isP2PRecipient} from '@libs/IOUUtils';
@@ -302,11 +295,6 @@ function AmountField({
         // An empty amount must stay unset so currency selection does not block Scan submission.
         if (parsedAmount !== null || !shouldShowEmptyAmount) {
             persistMainDraftTotal(updatedAmount, value);
-        }
-
-        // Currency-only edits must also prevent reinitializing the main draft.
-        if (!isEditingSplitBill) {
-            setDraftHasUserEdits(transactionID);
         }
 
         if (isMovingTransactionFromTrackExpense(action)) {

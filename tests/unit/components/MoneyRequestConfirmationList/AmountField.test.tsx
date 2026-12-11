@@ -338,8 +338,8 @@ describe('AmountField currency change', () => {
         // entered manual expense that blocks creation until amount, merchant and date are all filled in
         expect(setMoneyRequestCurrency).toHaveBeenCalledWith('1', 'EUR', false, true);
         expect(setMoneyRequestAmount).not.toHaveBeenCalled();
-        // And the draft is marked as edited by the user, since no amount flag records the currency change
-        expect(setDraftHasUserEdits).toHaveBeenCalledWith('1');
+        // And the draft isn't marked as edited, so picking the original currency back leaves nothing to discard
+        expect(setDraftHasUserEdits).not.toHaveBeenCalled();
     });
 
     it.each([false, true])('keeps the entered amount and records the currency choice (scan: %s)', (canEnterScanFieldsManually) => {
