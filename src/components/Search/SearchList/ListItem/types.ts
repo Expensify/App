@@ -457,6 +457,9 @@ type TripListItemType = ListItem &
         /** Review when a booking waits on the current user, View otherwise */
         action: SearchTransactionAction;
 
+        /** When the trip's next outstanding booking is approved or canceled on its own, while one waits */
+        deadlineText?: string;
+
         /** The trip room's name, used as the trip name */
         tripName: string;
 

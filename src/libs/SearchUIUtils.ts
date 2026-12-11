@@ -298,7 +298,7 @@ import {
 } from './TransactionUtils';
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
-import {canApproveAnyBooking, getTripApproverAccountID} from './TravelApprovalUtils';
+import {canApproveAnyBooking, getTripApproverAccountID, getTripDeadlineText} from './TravelApprovalUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
 import {filterReceiptViolations} from './Violations/ViolationsUtils';
 
@@ -2667,6 +2667,7 @@ function getTripSections(
                 approver,
                 formattedApprover: approver ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: approver, translate, formatPhoneNumber}) : '',
                 action: canApproveAnyBooking(tripData, currentAccountID) ? CONST.SEARCH.ACTION_TYPES.REVIEW : CONST.SEARCH.ACTION_TYPES.VIEW,
+                deadlineText: getTripDeadlineText(translate, tripData),
                 keyForList: trip.reportID,
             };
         });

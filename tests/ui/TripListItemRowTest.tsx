@@ -120,6 +120,18 @@ describe('TripListItemRow', () => {
         expect(onOpenTripPress).toHaveBeenCalledTimes(1);
     });
 
+    it('shows the deadline under a trip waiting on approval', async () => {
+        // Given a wide layout and a trip whose next booking is approved or canceled on its own at a deadline
+        mockLayout(true);
+
+        // When the row renders it
+        renderRow(jest.fn(), {...tripItem, status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING, deadlineText: 'Auto-approves in 23 hours. Free cancellation until then.'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the deadline shows under the row, so the approver sees how long they have before opening the trip
+        expect(screen.getByText('Auto-approves in 23 hours. Free cancellation until then.')).toBeOnTheScreen();
+    });
+
     it('shows a canceled trip with its own badge', async () => {
         // Given a canceled trip, since the badge follows the status the backend works out
         mockLayout(true);
