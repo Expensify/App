@@ -1282,7 +1282,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         translate,
                         formatPhoneNumber,
                     );
-                    Clipboard.setString(Str.htmlDecode(getBillPayHistoryMessage(translate, participants.isInvoice, historyParticipant.isCreatedAction, participant)));
+                    setClipboardText(Str.htmlDecode(getBillPayHistoryMessage(translate, participants.isInvoice, historyParticipant.isCreatedAction, participant)));
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
