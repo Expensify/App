@@ -8,7 +8,6 @@ import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import createRandomPolicy from '../utils/collections/policies';
-import createMock from '../utils/createMock';
 
 const mockSyncConnection = jest.fn();
 let mockConnectedIntegration: ConnectionName | undefined;
@@ -222,72 +221,6 @@ describe('useConnectedAccountingIntegration', () => {
         mockHasAccountingConnection = true;
         mockSettingsPendingAction = undefined;
         mockHasSettingsErrors = false;
-    });
-
-    describe('Connection identifiers', () => {
-        it.each([
-            [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, {intacct: {config: {credentials: {companyID: ' company-1 ', userID: 'sync-user', password: 'secret'}}}}, ['company-1', 'sync-user']],
-            [CONST.POLICY.CONNECTIONS.NAME.NETSUITE, {netsuite: {accountID: 'account-1', tokenSecret: 'secret'}}, ['account-1']],
-            [CONST.POLICY.CONNECTIONS.NAME.QBO, {quickbooksOnline: {config: {realmId: 'realm-1'}}}, ['realm-1']],
-            [CONST.POLICY.CONNECTIONS.NAME.QBD, {quickbooksDesktop: {config: {credentials: {companyFileName: 'company.qbw'}}}}, ['company.qbw']],
-            [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL, {businessCentral: {config: {credentials: {environmentName: 'Production'}}}}, ['Production']],
-            [CONST.POLICY.CONNECTIONS.NAME.CERTINIA, {financialforce: {config: {credentials: {enterpriseUrl: 'https://example.salesforce.com'}}}}, ['https://example.salesforce.com']],
-            [CONST.POLICY.CONNECTIONS.NAME.XERO, {xero: {config: {}}}, []],
-        ] as const)('only exposes allowlisted identifiers for %s during authentication errors', (integration, connections, values) => {
-            // Given a connection whose entity row is hidden by an authentication error
-            mockConnectedIntegration = integration;
-            mockIsAuthenticationError = true;
-            const connectedPolicy = {...policy, connections: createMock<Policy['connections']>(connections)};
-
-            // When the panel reads the connection's identifiers
-            const {result} = renderHook(() => useConnectedAccountingIntegration(connectedPolicy));
-
-            // Then non-secret identifiers remain available without bringing back the entity row
-            expect(result.current.connectionIdentifiers.map((identifier) => identifier.value)).toEqual(values);
-            expect(result.current.connectionDetails?.entityRow).toBeUndefined();
-        });
-
-        it.each([undefined, null, '', '   '])('omits missing or empty identifiers (%s)', (value) => {
-            // Given a payload without usable identifier values
-            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Exercise null credential fields sent to roles without accounting access, which the current Intacct type does not model.
-            const connections = {intacct: {config: {credentials: {companyID: value, userID: value}}}} as Policy['connections'];
-
-            // When the panel reads those credentials
-            const {result} = renderHook(() => useConnectedAccountingIntegration({...policy, connections}));
-
-            // Then no blank rows are added
-            expect(result.current.connectionIdentifiers).toEqual([]);
-        });
-
-        it('keeps equal company and user IDs as distinct rows and drops them after disconnecting', () => {
-            // Given two different identifier fields with the same value
-            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT;
-            const connections = createMock<Policy['connections']>({intacct: {config: {credentials: {companyID: 'admin', userID: 'admin'}}}});
-            const {result, rerender} = renderHook(() => useConnectedAccountingIntegration({...policy, connections}));
-            expect(result.current.connectionIdentifiers.map((identifier) => identifier.description)).toEqual(['common.companyID', 'common.userID']);
-
-            // When the connection is removed while cached credentials still exist
-            mockHasAccountingConnection = false;
-            rerender({});
-
-            // Then cached identifiers do not remain on the disconnected panel
-            expect(result.current.connectionIdentifiers).toEqual([]);
-        });
-
-        it('preserves optimistic Company ID feedback for QBO entity changes', () => {
-            // Given an offline company change that has not saved yet
-            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.QBO;
-            const connections = createMock<Policy['connections']>({
-                quickbooksOnline: {config: {realmId: 'new-company', pendingFields: {realmId: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
-            });
-
-            // When the panel displays the new company identifier
-            const {result} = renderHook(() => useConnectedAccountingIntegration({...policy, connections}));
-
-            // Then the row retains the pending action instead of presenting an already-saved value
-            expect(result.current.connectionIdentifiers[0]).toEqual({description: 'common.companyID', value: 'new-company', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
-        });
     });
 
     describe('Sync now menu item', () => {

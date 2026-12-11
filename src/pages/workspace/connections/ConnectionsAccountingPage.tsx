@@ -1,7 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import FormHelpMessage from '@components/FormHelpMessage';
-import FSClassView from '@components/FSClassView';
 import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -33,6 +32,8 @@ import ROUTES from '@src/ROUTES';
 import React from 'react';
 import {View} from 'react-native';
 
+import ConnectionIdentifiers from './ConnectionIdentifiers';
+
 /** Settings for the workspace's connected accounting integration, opened from the Connections page. */
 function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.accounting');
@@ -51,7 +52,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         canWriteAccounting,
         overflowMenu,
         connectionDetails,
-        connectionIdentifiers,
+        hasAccountingConnection,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
@@ -190,27 +191,12 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                             </FormHelpMessage>
                         )}
                     </View>
-                    {!hasUnsupportedNDIntegration && connectionIdentifiers.length > 0 && (
+                    {!hasUnsupportedNDIntegration && hasAccountingConnection && (
                         // The panel's flex1 content above pushes these to the bottom, where the design puts them
-                        <FSClassView
-                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                            style={[styles.ph5, styles.pv5]}
-                        >
-                            {connectionIdentifiers.map((identifier) => (
-                                <OfflineWithFeedback
-                                    key={identifier.description}
-                                    pendingAction={identifier.pendingAction}
-                                    shouldDisableStrikeThrough
-                                >
-                                    <Text
-                                        variant="label"
-                                        style={[styles.textSupporting, styles.breakWord]}
-                                    >
-                                        {translate('workspace.connections.connectionIdentifier', {label: identifier.description, value: identifier.value})}
-                                    </Text>
-                                </OfflineWithFeedback>
-                            ))}
-                        </FSClassView>
+                        <ConnectionIdentifiers
+                            policy={policy}
+                            connectionName={connectedIntegration}
+                        />
                     )}
                 </ScrollView>
             </ScreenWrapper>

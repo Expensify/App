@@ -53,7 +53,7 @@ jest.mock('@pages/workspace/accounting/AccountingContext', () => ({
 }));
 jest.mock('@pages/workspace/accounting/useConnectedAccountingIntegration', () => ({
     __esModule: true,
-    default: () => ({connectedIntegration: mockConnectedIntegration, hasUnsupportedNDIntegration: false, connectionIdentifiers: []}),
+    default: () => ({connectedIntegration: mockConnectedIntegration, hasUnsupportedNDIntegration: false}),
 }));
 jest.mock('@pages/workspace/receiptPartners/useReceiptPartnersSettings', () => ({
     __esModule: true,
