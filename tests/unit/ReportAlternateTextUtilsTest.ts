@@ -4081,6 +4081,37 @@ describe('ReportAlternateTextUtils', () => {
             expect(result.messageHtml).toContain('UnavailableWorkspaceMarker');
         });
 
+        it('resolves users mentioned in the workspace description with the provided accountIDToName map', () => {
+            // Given a policy expense chat whose workspace description mentions a user that is not in PERSONAL_DETAILS_LIST,
+            // so the name can only come from the map passed in by the caller
+            const mentionedAccountID = 990099;
+            const MOCK_REPORT: Report = {
+                ...LHNTestUtils.getFakeReport(),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const MOCK_POLICY: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                description: `Ask <mention-user accountID="${mentionedAccountID}"></mention-user> for help`,
+            };
+
+            // When the welcome message is built with an accountIDToName map that names the mentioned user
+            const result = getWelcomeMessage({
+                report: MOCK_REPORT,
+                policy: MOCK_POLICY,
+                invoiceReceiverPolicy: undefined,
+                participantPersonalDetailList: [],
+                translate: translateLocal,
+                localeCompare,
+                conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                formatPhoneNumber,
+                accountIDToName: {[mentionedAccountID]: 'mentioned@test.com'},
+            });
+
+            // Then the plain-text welcome message shows the mentioned user's name from the map
+            expect(result.messageText).toBe('Ask @mentioned@test.com for help');
+        });
+
         it('resolves the admin room workspace name through the provided translate function', async () => {
             const MOCK_REPORT: Report = {
                 ...LHNTestUtils.getFakeReport(),

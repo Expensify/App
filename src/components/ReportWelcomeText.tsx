@@ -1,3 +1,4 @@
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
@@ -75,6 +76,7 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
     const moneyRequestOptions = temporary_getMoneyRequestOptions(report, policy, participantAccountIDs, rules, isReportArchived, isRestrictedToPreferredPolicy);
     const policyName = getPolicyName({report, unavailableTranslation: translate('workspace.common.unavailable')});
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const accountIDToName = useMentionedAccountIDToNameMap(isPolicyExpenseChat ? policy?.description : undefined);
 
     const filteredOptions = moneyRequestOptions.filter(
         (
@@ -139,6 +141,7 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
         formatPhoneNumber,
         // Rooms and workspace chats render the description as HTML, and only self DMs and system chats show messageText, so the room names in it are never shown
         reportIDToName: buildRoomPlaceholderMap(getMentionedReportIDsInDescriptions(report, policy)),
+        accountIDToName,
     });
 
     return (
