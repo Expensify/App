@@ -103,6 +103,12 @@ function MockFilterPopupButton({PopoverComponent}: {PopoverComponent: (props: Po
     );
 }
 
+let mockShouldShowWorkspaceControl = true;
+jest.mock('@pages/Insights/controls/useShouldShowInsightsWorkspaceControl', () => ({
+    __esModule: true,
+    default: () => mockShouldShowWorkspaceControl,
+}));
+
 jest.mock('@components/Search/FilterDropdowns/FilterPopupButton', () => ({
     __esModule: true,
     default: MockFilterPopupButton,
@@ -128,6 +134,10 @@ function renderPopup() {
 }
 
 describe('InsightsFiltersPopup', () => {
+    beforeEach(() => {
+        mockShouldShowWorkspaceControl = true;
+    });
+
     it.each([
         ['common.date', 'Date', {date: {preset: 'lastMonth'}}],
         ['workspace.common.workspace', 'Workspace', {policyIDs: ['policy1']}],
@@ -164,6 +174,17 @@ describe('InsightsFiltersPopup', () => {
         // Then the list is back and no filter changed
         expect(screen.getByLabelText(rowLabel)).toBeOnTheScreen();
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('leaves Workspace out when there is a single workspace to pick from', () => {
+        // Given the user has one workspace, so the old controls hid the Workspace control
+        mockShouldShowWorkspaceControl = false;
+        renderPopup();
+
+        // When the list is read
+        // Then Workspace is not offered, while the other filters are
+        expect(screen.queryByLabelText('workspace.common.workspace')).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('common.date')).toBeOnTheScreen();
     });
 });
 

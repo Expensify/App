@@ -21,6 +21,7 @@ import {InsightsComparePopup, useCompareItems} from './InsightsCompareControl';
 import {InsightsDatePopup} from './InsightsDateControl';
 import {InsightsGroupCurrencyPopup} from './InsightsGroupCurrencyControl';
 import {InsightsWorkspacePopup} from './InsightsWorkspaceControl';
+import useShouldShowInsightsWorkspaceControl from './useShouldShowInsightsWorkspaceControl';
 
 type InsightsFiltersPopupProps = Pick<PopoverComponentProps, 'setPopoverWidth'> & InsightsFilterControlsProps;
 
@@ -33,13 +34,14 @@ const INSIGHTS_FILTER_ROW = {
 
 type InsightsFilterRow = (typeof INSIGHTS_FILTER_ROW)[keyof typeof INSIGHTS_FILTER_ROW];
 
-/** Lists all four filters with their values. Picking one opens its own popup in place, and applying it returns to the list. */
+/** Lists the filters with their values, leaving Workspace out when there is a single workspace. Picking one opens its own popup in place, and applying it returns to the list. */
 function InsightsFiltersPopup({filters, defaultFilters, onChange, isPolicyAvailable, setPopoverWidth}: InsightsFiltersPopupProps) {
     const {translate, dateFnsLocale} = useLocalize();
     const styles = useThemeStyles();
     const [openRow, setOpenRow] = useState<InsightsFilterRow>();
     const workspaceNames = useFilterWorkspaceValue(filters.policyIDs);
     const {selectedItem: compareItem} = useCompareItems(filters.compare);
+    const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
 
     // The popup remounts on every open and close, but the width the date range calendar set lives in the parent and survives a dismissal, so start from the list width.
     useEffect(() => {
@@ -106,12 +108,14 @@ function InsightsFiltersPopup({filters, defaultFilters, onChange, isPolicyAvaila
                         onPress={() => setOpenRow(INSIGHTS_FILTER_ROW.DATE)}
                         sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.FILTERS_POPUP_DATE}
                     />
-                    <MenuItemField
-                        name={translate('workspace.common.workspace')}
-                        value={workspaceNames || undefined}
-                        onPress={() => setOpenRow(INSIGHTS_FILTER_ROW.WORKSPACE)}
-                        sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.FILTERS_POPUP_WORKSPACE}
-                    />
+                    {shouldShowWorkspaceControl && (
+                        <MenuItemField
+                            name={translate('workspace.common.workspace')}
+                            value={workspaceNames || undefined}
+                            onPress={() => setOpenRow(INSIGHTS_FILTER_ROW.WORKSPACE)}
+                            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.FILTERS_POPUP_WORKSPACE}
+                        />
+                    )}
                     <MenuItemField
                         name={translate('common.groupCurrency')}
                         value={filters.groupCurrency}
