@@ -2708,14 +2708,16 @@ describe('Session', () => {
             SessionUtil.signInWithValidateCode(123, '112233', undefined, undefined);
             await waitForBatchedUpdates();
 
-            // Then the page shows loading while the first request decides the result, and the single-use code goes out once,
-            // since a second send would be refused and show the screen meant for a second device
+            // Then the page shows loading while the first request is on its way
             expect((await getOnyxValue(ONYXKEYS.SESSION))?.autoAuthState).toBe(CONST.AUTO_AUTH_STATE.SIGNING_IN);
             expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(true);
-            expect(jest.mocked(HttpUtils.xhr).mock.calls.filter(([command]) => command === WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK)).toHaveLength(1);
 
+            // When the first request answers
             releaseSignIn({jsonCode: CONST.JSON_CODE.SUCCESS});
             await waitForBatchedUpdates();
+
+            // Then the code was sent once, since the queue would send a queued duplicate right after the first answer
+            expect(jest.mocked(HttpUtils.xhr).mock.calls.filter(([command]) => command === WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK)).toHaveLength(1);
         });
 
         test('sends the entered code as the validate code when it is not a 2FA step', async () => {

@@ -465,9 +465,7 @@ function resolveReplaceReceiptConflicts(persistedRequests: AnyRequest[], transac
 }
 
 /**
- * Duplicate resolver for an incoming SigninUserWithLink. After a reload the queue replays the saved request while the
- * magic link page sends its own with the same single-use code, and the second one is refused. So a request for the same
- * account and code that is in flight or queued makes the incoming one redundant, and that request decides the result.
+ * Drops an incoming SigninUserWithLink when one for the same account and code is in flight or queued, since the code is single-use.
  * Locale, device and 2FA code are not compared, since they can differ between two page loads of the same sign-in.
  */
 function resolveSignInWithLinkConflict(persistedRequests: AnyRequest[], ongoingRequest: AnyRequest | null, params: SignInUserWithLinkParams): ConflictActionData {
