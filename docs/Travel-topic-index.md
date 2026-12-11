@@ -172,4 +172,4 @@ Baseline captured 2026-12-10. **Modified on** is the exact text of the "Created 
 | 72000604712 | Insights and analytic reports | Mon, 24 Aug at 2:43 PM | Live |
 | 72000618383 | Carbon emission calculations | Tue, 19 May at 10:25 AM | Live |
 | 72000633457 | Configure carbon cost | Tue, 24 Nov at 2:40 PM | Live |
-| 72000612364 | Locate travelers - Duty of Care | Thu, 22 Aug, 2024 at 2:53 PM | Stored copy, 2026-09-27 |
+| 72000612364 | Locate travelers - Duty of Care | Mon, 12 Oct at 6:16 PM | Live |

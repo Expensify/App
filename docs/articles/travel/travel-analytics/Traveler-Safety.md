@@ -34,11 +34,17 @@ Travel admins can monitor employee safety in real time using the **Duty of Care 
 1. Go to **Analytics > Safety > Travelers**.
 2. View an interactive map with **clickable traveler icons** that indicate employee locations.
 3. Filter by:
-   - **Location**
+   - **Organization**
+   - **Location**, such as an airport, city, hotel, or office
    - **Travel date range**
+4. To download the displayed list of travelers, click **CSV**.
+
+Each traveler appears at the location of their last known travel segment. They stay at that location for up to 100 days after their last travel, or until 12 hours before their next booked segment, whichever comes first.
 
 Beneath the map is a detailed table listing:
 - Traveler name
+- Booking type
+- Organization
 - Current trip with link
 - Travel locations
 - Trip start and end dates
