@@ -8,7 +8,7 @@ import type {Attachment} from '@components/Attachments/types';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import Button from '@components/Button';
 import FSClassView from '@components/FSClassView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
@@ -60,16 +60,11 @@ function AttachmentModalBaseContent({
     reportID,
     isWorkspaceAvatar = false,
     headerTitle,
-    threeDotsMenuItems: threeDotsMenuItemsProp,
+    getThreeDotsMenuItems,
     isLoading = false,
     shouldShowNotFoundPage = false,
     shouldShowCarousel = true,
     shouldDisableSendButton = false,
-    shouldDisplayHelpButton = false,
-    shouldMinimizeMenuButton = true,
-    shouldShowRotateButton = false,
-    onRotateButtonPress,
-    isRotating = false,
     submitRef,
     onDownloadAttachment,
     shouldAllowDownloadOutsideReportContext = false,
@@ -137,8 +132,6 @@ function AttachmentModalBaseContent({
         onCarouselAttachmentChange(attachment);
         setCurrentAttachmentLink(attachment?.attachmentLink ?? '');
     };
-
-    const threeDotsMenuItems = typeof threeDotsMenuItemsProp === 'function' ? threeDotsMenuItemsProp({file: fileToDisplay, source, isLocalSource}) : (threeDotsMenuItemsProp ?? []);
 
     const [isDownloadButtonReadyToBeShown, setIsDownloadButtonReadyToBeShown] = useState(true);
     const setDownloadButtonVisibility = (isButtonVisible: boolean) => {
@@ -269,32 +262,30 @@ function AttachmentModalBaseContent({
             );
     }
 
+    const threeDotsMenuItems = getThreeDotsMenuItems?.({file: fileToDisplay, source, isLocalSource}) ?? [];
+
     return (
         <GestureHandlerRootView style={styles.flex1}>
-            <HeaderWithBackButton
-                shouldMinimizeMenuButton={shouldMinimizeMenuButton}
-                title={headerTitle ?? translate('common.attachment')}
-                shouldShowBorderBottom
-                shouldShowDownloadButton={shouldShowDownloadButton}
-                shouldShowRotateButton={shouldShowRotateButton}
-                onRotateButtonPress={onRotateButtonPress}
-                isRotating={isRotating}
-                shouldDisplayHelpButton={shouldDisplayHelpButton}
-                onDownloadButtonPress={() => onDownloadAttachment?.({file: fileToDisplay, source})}
-                shouldShowCloseButton={!shouldUseNarrowLayout}
-                shouldShowBackButton={shouldUseNarrowLayout}
-                onBackButtonPress={onClose}
-                onCloseButtonPress={onClose}
-                shouldShowThreeDotsButton={threeDotsMenuItems.length > 0}
-                threeDotsMenuItems={threeDotsMenuItems}
-                threeDotsAnchorAlignment={{
-                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
-                }}
-                shouldSetModalVisibility={false}
-                shouldOverlayDots
-                subTitleLink={currentAttachmentLink ?? ''}
-            />
+            <Header style={styles.borderBottom}>
+                {shouldUseNarrowLayout && <Header.BackButton onPress={onClose} />}
+                <Header.Title
+                    title={headerTitle ?? translate('common.attachment')}
+                    subtitleLink={currentAttachmentLink ?? ''}
+                />
+                {shouldShowDownloadButton && <Header.DownloadButton onPress={() => onDownloadAttachment?.({file: fileToDisplay, source})} />}
+                {!!threeDotsMenuItems.length && (
+                    <Header.ThreeDotsMenu
+                        items={threeDotsMenuItems}
+                        shouldOverlay
+                        shouldSetModalVisibility={false}
+                        anchorAlignment={{
+                            horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
+                            vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                        }}
+                    />
+                )}
+                {!shouldUseNarrowLayout && <Header.CloseButton onPress={onClose} />}
+            </Header>
             {/* The modal renders outside the chat's masked views, so attachments opened from a masked chat take its class here */}
             <FSClassView
                 style={[styles.imageModalImageCenterContainer, attachmentViewContainerStyles]}
