@@ -2,6 +2,9 @@ import {renderHook} from '@testing-library/react-native';
 
 import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
 import {
+    PINNED_END_EDGE_OPACITY_VARIABLE,
+    PINNED_END_GROUP_DATA_SET,
+    PINNED_END_LINE_WIDTH_VARIABLE,
     PINNED_GROUP_DATA_SET,
     PINNED_HEADER_ROW_DATA_SET,
     PINNED_LINE_WIDTH_VARIABLE,
@@ -139,18 +142,42 @@ function scrollTo(scroller: HTMLElement, scrollLeft: number) {
     scroller.dispatchEvent(new Event('scroll'));
 }
 
-type HookProps = {leftPinned: SearchColumnType[]; dataKey?: string};
+type HookProps = {leftPinned: SearchColumnType[]; rightPinned?: SearchColumnType[]; dataKey?: string};
 
-/** Renders the hook with `leftPinned` pins; pins and data can change later. */
+/** Renders the hook with the given pins; pins and data can change later. */
 function renderVariables(containerRef: RefObject<ComponentRef<typeof View> | null>, isListScrollingBothAxes: boolean, initialProps: HookProps) {
     let props = initialProps;
-    const wrapper = ({children}: React.PropsWithChildren) => React.createElement(PinnedColumnsContext.Provider, {value: {left: props.leftPinned, right: NO_PINNED_COLUMNS}}, children);
+    const wrapper = ({children}: React.PropsWithChildren) =>
+        React.createElement(PinnedColumnsContext.Provider, {value: {left: props.leftPinned, right: props.rightPinned ?? NO_PINNED_COLUMNS}}, children);
     const hook = renderHook(() => usePinnedScrollVariables(containerRef, isListScrollingBothAxes, props.dataKey), {wrapper});
     const rerenderWith = (nextProps: Partial<HookProps>) => {
         props = {...props, ...nextProps};
         hook.rerender({});
     };
     return {...hook, rerenderWith};
+}
+
+const END_GROUP_WIDTH = 240;
+
+/** Gives the header a right group, `END_GROUP_WIDTH` wide and ending at the scroller's right edge, like a header while right pins hold. */
+function addHeaderEndGroup(headerRow: HTMLElement) {
+    const endGroup = document.createElement('div');
+    applyDataSet(endGroup, PINNED_END_GROUP_DATA_SET);
+    setReportedBox(endGroup, {left: 900 - END_GROUP_WIDTH, right: 900, bottom: HEADER_HEIGHT});
+    headerRow.append(endGroup);
+    return endGroup;
+}
+
+/** Adds a data row whose right group starts `END_GROUP_WIDTH` before the scroller's right edge. */
+function addRowWithEndGroup(scroller: HTMLElement) {
+    const row = document.createElement('div');
+    applyDataSet(row, TABLE_ROW_DATA_SET);
+    const rowEndGroup = document.createElement('div');
+    applyDataSet(rowEndGroup, PINNED_END_GROUP_DATA_SET);
+    setReportedBox(rowEndGroup, {left: 900 - END_GROUP_WIDTH, right: 900, bottom: ROW_LINE_HEIGHT});
+    row.append(rowEndGroup);
+    scroller.append(row);
+    return row;
 }
 
 /** The group's resize observer. */
@@ -348,5 +375,69 @@ describe('usePinnedScrollVariables', () => {
 
         // Then the table keeps its scroll, since the group doesn't cover the line
         expect(scroller.scrollLeft).toBe(500);
+    });
+
+    it("shows the right group's shadow until the table is scrolled to its end, and leaves the left group's alone", () => {
+        // Given a table that scrolls 500px sideways, with only a right pin
+        const {container, scroller, headerRow, containerRef} = buildTable();
+        addHeaderEndGroup(headerRow);
+        renderVariables(containerRef, true, {leftPinned: NO_PINNED_COLUMNS, rightPinned: PINNED_COLUMNS});
+        const shadowAtStart = readVariable(container, PINNED_END_EDGE_OPACITY_VARIABLE);
+
+        // When it scrolls to its end
+        scrollTo(scroller, 500);
+
+        // Then columns are beneath the right group only before the end, and nothing is written for the missing left group
+        expect(shadowAtStart).toBe('1');
+        expect(readVariable(container, PINNED_END_EDGE_OPACITY_VARIABLE)).toBe('0');
+        expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
+    });
+
+    it("hides the right group's shadow when a resize leaves nothing to scroll, which fires no scroll event", () => {
+        // Given a table with a right pin, scrolled partway, so columns are beneath the right group
+        const {container, scroller, headerRow, containerRef} = buildTable();
+        const endGroup = addHeaderEndGroup(headerRow);
+        renderVariables(containerRef, true, {leftPinned: NO_PINNED_COLUMNS, rightPinned: PINNED_COLUMNS});
+        scrollTo(scroller, 200);
+
+        // When the window grows until the whole table fits
+        setProperty(scroller, 'clientWidth', 1400);
+        setProperty(scroller, 'scrollLeft', 0);
+        getGroupObserver(endGroup)?.callback();
+
+        // Then the shadow goes, since nothing is beneath the group any more
+        expect(readVariable(container, PINNED_END_EDGE_OPACITY_VARIABLE)).toBe('0');
+    });
+
+    it("publishes the right group's width, so error lines carry its edge down, and clears it once the last right pin goes", () => {
+        // Given a table with a right pin
+        const {container, headerRow, containerRef} = buildTable();
+        addHeaderEndGroup(headerRow);
+        const {rerenderWith} = renderVariables(containerRef, true, {leftPinned: NO_PINNED_COLUMNS, rightPinned: PINNED_COLUMNS});
+        const widthWhilePinned = readVariable(container, PINNED_END_LINE_WIDTH_VARIABLE);
+
+        // When the column is unpinned
+        rerenderWith({rightPinned: NO_PINNED_COLUMNS});
+
+        // Then the width was published while pinned and nothing stale remains after
+        expect(widthWhilePinned).toBe(`${END_GROUP_WIDTH}px`);
+        expect(readVariable(container, PINNED_END_LINE_WIDTH_VARIABLE)).toBe('');
+        expect(readVariable(container, PINNED_END_EDGE_OPACITY_VARIABLE)).toBe('');
+    });
+
+    it('moves a focused cell out from under the right group, which the browser leaves covered', () => {
+        // Given a table with a right pin, where a cell in a row's main line ends 80px under the row's right group
+        const {scroller, headerRow, containerRef} = buildTable();
+        addHeaderEndGroup(headerRow);
+        renderVariables(containerRef, true, {leftPinned: NO_PINNED_COLUMNS, rightPinned: PINNED_COLUMNS});
+        scrollTo(scroller, 100);
+        const groupStart = 900 - END_GROUP_WIDTH;
+        const cell = addFocusable(addRowWithEndGroup(scroller), {left: groupStart - 120, right: groupStart + 80, bottom: ROW_LINE_HEIGHT});
+
+        // When the cell gets focus
+        cell.focus();
+
+        // Then the table scrolls on by the covered width, so the cell ends at the group's edge
+        expect(scroller.scrollLeft).toBe(180);
     });
 });
