@@ -37,5 +37,5 @@ export * from './specs/ContactsModule.nitro';
 export type {SharedFile, ShareActionHandler} from './specs/ShareActionHandler.nitro';
 export type {default as AppStartTimeModule} from './specs/AppStartTimeModule.nitro';
 export type {DocumentCorner, DetectedDocument, DocumentDetectorModule, YuvFrame} from './specs/DocumentDetectorModule.nitro';
-export {HORIZONTAL_SIZE_CLASS, VERTICAL_BAR_EDGE} from './specs/WindowBarsModule.nitro';
-export type {HorizontalSizeClass, TopBarRegion, VerticalBarEdge} from './specs/WindowBarsModule.nitro';
+export {VERTICAL_BAR_EDGE} from './specs/WindowBarsModule.nitro';
+export type {TopBarRegion, VerticalBarEdge} from './specs/WindowBarsModule.nitro';

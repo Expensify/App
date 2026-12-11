@@ -52,7 +52,6 @@ namespace margelo::nitro::utils {
     // Properties
     VerticalBarEdge getVerticalBarEdge() override;
     std::optional<TopBarRegion> getTopBarRegion() override;
-    HorizontalSizeClass getHorizontalSizeClass() override;
 
   public:
     // Methods

@@ -12,7 +12,6 @@ public protocol HybridWindowBarsModuleSpec_protocol: HybridObject {
   // Properties
   var verticalBarEdge: VerticalBarEdge { get }
   var topBarRegion: TopBarRegion? { get }
-  var horizontalSizeClass: HorizontalSizeClass { get }
 
   // Methods
   func addChangeListener(onChange: @escaping () -> Void) throws -> () -> Void

@@ -140,13 +140,6 @@ open class HybridWindowBarsModuleSpec_cxx {
       }()
     }
   }
-  
-  public final var horizontalSizeClass: Int32 {
-    @inline(__always)
-    get {
-      return self.__implementation.horizontalSizeClass.rawValue
-    }
-  }
 
   // Methods
   @inline(__always)
