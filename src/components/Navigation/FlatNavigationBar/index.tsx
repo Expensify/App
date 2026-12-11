@@ -38,6 +38,7 @@ import isHTMLElement from '@libs/isHTMLElement';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
+import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -86,6 +87,8 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const navigateToInbox = useWideInboxNavigation(selectedTab === NAVIGATION_TABS.INBOX);
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const isInsightsSelected = selectedTab === NAVIGATION_TABS.INSIGHTS;
+    const [accessibleDashboards] = useAccessibleDashboards();
+    const shouldShowInsightsSubnav = isInsightsSelected && (accessibleDashboards?.length ?? 0) > 1;
     const activeInsightsDashboardID = useActiveInsightsDashboard();
     // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen.
     const navigateToInsights = useInsightsTabNavigation(isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.SPEND);
@@ -265,12 +268,12 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             label={translate('common.insights')}
                                             icon={icons.PieChart}
                                             isSelected={isInsightsSelected}
-                                            isExpanded={(isInsightsSelected && !isVisuallyCollapsed) || undefined}
+                                            isExpanded={(shouldShowInsightsSubnav && !isVisuallyCollapsed) || undefined}
                                             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.INSIGHTS}
                                             onPress={navigateToInsights}
                                             linkRoute={getSignedInLinkRoute(DEFAULT_INSIGHTS_TAB_ROUTE)}
                                         />
-                                        {isInsightsSelected && (
+                                        {shouldShowInsightsSubnav && (
                                             <FlatNavInsightsSubnav
                                                 activeDashboardID={activeInsightsDashboardID}
                                                 isVisible={!isVisuallyCollapsed}

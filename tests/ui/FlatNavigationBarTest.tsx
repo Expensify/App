@@ -46,6 +46,11 @@ jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', ()
     return mockNavigateToInsights;
 });
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
+let mockAccessibleDashboards: string[] = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.EFFICIENCY];
+jest.mock('@pages/Insights/useAccessibleDashboards', () => ({
+    __esModule: true,
+    default: () => [mockAccessibleDashboards],
+}));
 jest.mock('@hooks/useInboxTabIndicatorStatus', () => () => mockInboxIndicator);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => mockWorkspacesIndicator);
 jest.mock('@react-navigation/native', () => ({
@@ -196,6 +201,7 @@ describe('FlatNavigationBar', () => {
         mockIsAccountAreaHoverNative = undefined;
         mockInboxIndicator = NO_INDICATOR;
         mockWorkspacesIndicator = NO_INDICATOR;
+        mockAccessibleDashboards = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.EFFICIENCY];
         setIsSearchTabHovered(false);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'user@example.com'});
@@ -257,7 +263,7 @@ describe('FlatNavigationBar', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the rows are read
-        // Then Spend, which every user can open, is listed as a sub-item
+        // Then the dashboards the user can open are listed as sub-items
         expect(getRow('Spend')).toBeOnTheScreen();
 
         // When another tab is selected
@@ -268,8 +274,21 @@ describe('FlatNavigationBar', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
-        // Then the sub-items go, so only the Insights tab pays for reading dashboard access
+        // Then the sub-items go
         expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
+    });
+
+    it('lists no dashboards under the Insights row when the user can open only Spend', async () => {
+        // Given a user without access to the workspace-wide dashboards
+        mockAccessibleDashboards = [CONST.INSIGHTS.DASHBOARD.SPEND];
+
+        // When the bar renders on the Insights tab
+        renderBar(NAVIGATION_TABS.INSIGHTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no Spend sub-item repeats what the Insights row opens, and the row is not marked expanded
+        expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
+        expect(getRow('Insights').props.accessibilityState).not.toMatchObject({expanded: true});
     });
 
     it('drops the Spend hover when the bar goes away while hovered', async () => {

@@ -63,28 +63,6 @@ describe('FlatNavInsightsSubnav', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('lists only Spend for a user who cannot open the others', async () => {
-        // Given a user without access to the workspace-wide dashboards
-        mockAccessibleDashboards = [SPEND];
-
-        // When the subnav renders
-        render(<SubnavUnderTest />);
-        await waitForBatchedUpdatesWithAct();
-
-        // Then Spend alone is listed, still as a selectable sub-item
-        expect(getRow(translateLocal('common.spend'))).toBeOnTheScreen();
-        expect(
-            screen.queryByRole(CONST.ROLE.TAB, {
-                name: translateLocal('insightsPage.efficiency'),
-            }),
-        ).toBeNull();
-        expect(
-            screen.queryByRole(CONST.ROLE.TAB, {
-                name: translateLocal('insightsPage.compliance'),
-            }),
-        ).toBeNull();
-    });
-
     it('selects only the row of the dashboard on screen', async () => {
         // Given Efficiency on screen
         render(<SubnavUnderTest activeDashboardID={EFFICIENCY} />);
