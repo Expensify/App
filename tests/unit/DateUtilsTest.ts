@@ -1,5 +1,5 @@
 // cspell:ignore Montag Dienstag Freitag Sonntag März Τρίτη Κυριακή Januar Februar grudzień janv styczeń stycznia dnia godziny godzin minut
-// cspell:ignore Ιανουάριος Ιανουαρίου lundi novembre Δευτέρα Νοεμβρίου -- German, Polish, French and Greek weekday and month
+// cspell:ignore Ιανουάριος Ιανουαρίου lundi novembre Δευτέρα Νοεμβρίου Νοέμβριος -- German, Polish, French and Greek weekday and month
 // names, asserted verbatim so the locale-driven formatters are covered rather than only the English path.
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
@@ -434,7 +434,7 @@ describe('DateUtils', () => {
 
         it('formats locale-sensitive tokens in the locale it is given', () => {
             // The suite runs in English, so a Greek month name can only come from the locale argument.
-            expect(DateUtils.formatWithUTCTimeZone(datetime, CONST.DATE.MONTH_DAY_ABBR_FORMAT, el)).toEqual('Νοε 7');
+            expect(DateUtils.formatWithUTCTimeZone(datetime, CONST.DATE.MONTH_FORMAT, el)).toEqual('Νοέμβριος');
         });
     });
 
@@ -1778,6 +1778,15 @@ describe('DateUtils', () => {
             // When its zone is named
             // Then nothing is shown instead of a RangeError
             expect(DateUtils.getZoneAbbreviation('tomorrow', NEW_YORK, enUS)).toBe('');
+        });
+    });
+
+    describe('formatInTimeZoneWithFallback', () => {
+        it.each(['Not/AZone', 'constructor'])('formats the time at UTC with a UTC label for the timezone %p', (unknownTimezone) => {
+            // Given a stored timezone that neither `Intl` nor the list of older zone names knows
+            // When a time is formatted in it with its zone label
+            // Then both the time and the label are UTC, rather than the time at UTC next to the device's own zone name
+            expect(DateUtils.formatInTimeZoneWithFallback(new Date('2026-01-15T14:00:00Z'), unknownTimezone, 'HH:mm zzz', {locale: enUS})).toBe('14:00 UTC');
         });
     });
 

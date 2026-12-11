@@ -12,6 +12,7 @@ import usePolicy from '@hooks/usePolicy';
 
 import {applyCompanyCardColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import {getCSVFeedType} from '@libs/CardUtils';
+import {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
 import {findDuplicateColumnLabel, generateColumnNames, isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -158,6 +159,20 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
         });
         if (columnWithEmptyValues) {
             errors.emptyValues = translate('spreadsheet.emptyMappedField', columnWithEmptyValues.text);
+        }
+
+        const dateColumns = new Set<string>([CONST.CSV_IMPORT_COLUMNS.POSTED_DATE, CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE]);
+        const columnWithInvalidDates = columnRoles.find((role) => {
+            if (!dateColumns.has(role.value)) {
+                return false;
+            }
+            const columnIndex = columns.indexOf(role.value);
+            const columnData = spreadsheet?.data?.at(columnIndex) ?? [];
+            const shouldAllowZeroDate = role.value === CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE;
+            return columnIndex >= 0 && columnData.some((value, index) => (!containsHeader || index > 0) && !!value?.trim() && hasInvalidCSVCalendarDate(value, shouldAllowZeroDate));
+        });
+        if (columnWithInvalidDates) {
+            errors.invalidDate = translate('common.error.invalidField', columnWithInvalidDates.text);
         }
 
         return errors;

@@ -9,6 +9,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 import ScrollView from '@components/ScrollView';
 import SearchBar from '@components/SearchBar';
+import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
 import Text from '@components/Text';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
@@ -435,8 +436,7 @@ function BasePopoverMenu({
     const activeElementRole = useActiveElementRole();
     // Menus that do not synchronize focusedIndex can otherwise select a stale item when a different row has actual focus.
     const shouldFocusedControlHandleEnter = isSearchEnabled || !shouldUpdateFocusedIndex;
-    const isInteractiveElementFocused =
-        shouldFocusedControlHandleEnter && !!activeElementRole && [CONST.ROLE.BUTTON, CONST.ROLE.CHECKBOX, CONST.ROLE.SWITCH].some((role) => role === activeElementRole);
+    const isInteractiveElementFocused = shouldFocusedControlHandleEnter && isRoleHandlingOwnEnter(activeElementRole);
     const [isSearchInputFocused, setIsSearchInputFocused] = useState(false);
     const [arrowFocusedItemAnnouncement, setArrowFocusedItemAnnouncement] = useState({message: '', key: 0});
     const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -854,8 +854,8 @@ function BasePopoverMenu({
         menuContainerStyle = stylesArray;
     }
 
-    const {paddingTop, paddingBottom, paddingVertical, ...restScrollContainerStyle} =
-        (StyleSheet.flatten([isSmallScreenWidth ? styles.pv4 : styles.pv2, isSearchEnabled && styles.pt0, scrollContainerStyle]) as ViewStyle) ?? {};
+    const flattenedScrollContainerStyle: ViewStyle = StyleSheet.flatten([isSmallScreenWidth ? styles.pv4 : styles.pv2, isSearchEnabled && styles.pt0, scrollContainerStyle]) ?? {};
+    const {paddingTop, paddingBottom, paddingVertical, ...restScrollContainerStyle} = flattenedScrollContainerStyle;
     const {
         paddingVertical: menuContainerPaddingVertical,
         paddingTop: menuContainerPaddingTop,

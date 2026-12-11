@@ -249,6 +249,7 @@ function MoneyRequestView({
     const [parentReportFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
     const parentReport = parentReportFromOnyx ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`];
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
+    const [iouReportManagerLogin] = usePersonalDetail(parentReport?.managerID, loginSelector);
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
 
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`);
@@ -444,16 +445,18 @@ function MoneyRequestView({
     const isSplitAvailable =
         moneyRequestReport &&
         transaction &&
-        isSplitAction(
-            moneyRequestReport,
-            [transaction],
+        isSplitAction({
+            report: moneyRequestReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            currentUserPersonalDetails.login ?? '',
-            currentUserPersonalDetails.accountID,
+            currentUserLogin: currentUserPersonalDetails.login ?? '',
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             rules,
-            iouReportOwnerLogin,
+            reportOwnerLogin: iouReportOwnerLogin,
+            reportManagerLogin: iouReportManagerLogin,
             policy,
-        );
+            reportActions: parentReportActions,
+        });
 
     const canEditTaxFields = canEdit && !isDistanceRequest;
     const canEditAmount =
@@ -964,6 +967,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1006,6 +1010,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1052,6 +1057,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1192,15 +1198,6 @@ function MoneyRequestView({
             startOpenCategoryPickerSpan();
             Navigation.navigate(categoryRoute);
         }
-    };
-
-    const openMerchantPage = () => {
-        if (!transaction?.transactionID || !transactionThreadReport?.reportID) {
-            return;
-        }
-        Navigation.navigate(
-            createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_MERCHANT.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport.reportID)),
-        );
     };
 
     const openVendorPage = () => {
@@ -1397,10 +1394,11 @@ function MoneyRequestView({
 
     const shouldShowReceipt = !isInWideRHP || isSmallScreenWidth || isFromReviewDuplicates || isFromMergeTransaction;
 
-    // A per diem amount comes from its rates, a distance amount waits for its route, a scanning receipt's amount comes
-    // from SmartScan and a split amount is edited across its splits, so those keep the row that opens their own page.
-    const canEditAmountInline =
-        canEditAmount && shouldDisplayTransactionAmount && !isPerDiemRequest && !isTransactionScanning && !hasFailedScanAmountPlaceholder && !(shouldShowSplitIndicator && isSplitAvailable);
+    // A per diem amount comes from its rates, a distance amount waits for its route and a split amount is edited across
+    // its splits, so those keep the row that opens their own page.
+    const canEditAmountInline = canEditAmount && shouldDisplayTransactionAmount && !isPerDiemRequest && !(shouldShowSplitIndicator && isSplitAvailable);
+    // A receipt being scanned, or one whose scan failed, has no amount yet, so the input starts empty rather than at zero.
+    const isAmountPlaceholder = isTransactionScanning || hasFailedScanAmountPlaceholder;
     // Only an amount or date saved in place checks the expense against its duplicates, so a view where neither can be
     // edited doesn't look them up.
     const duplicates = useDuplicateTransactionsAndViolations((canEditAmountInline || canEditDate) && transaction?.transactionID ? [transaction.transactionID] : []);
@@ -1530,6 +1528,7 @@ function MoneyRequestView({
                         policy={policy}
                         policyCategories={policyCategories}
                         amount={actualAmount ?? 0}
+                        isAmountPlaceholder={isAmountPlaceholder}
                         currency={actualCurrency ?? CONST.CURRENCY.USD}
                         label={amountDescription}
                         iouType={iouType}
@@ -1585,7 +1584,7 @@ function MoneyRequestView({
                 distanceRequestFields
             ) : (
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('merchant')}>
-                    {canEditMerchant && !isTransactionScanning ? (
+                    {canEditMerchant ? (
                         <MerchantInputField
                             transaction={transaction}
                             updateParams={updateParams}
@@ -1600,11 +1599,9 @@ function MoneyRequestView({
                                     name={translate('common.merchant')}
                                     value={updatedMerchantTitle}
                                     numberOfLinesValue={0}
-                                    // A merchant still being scanned can't be typed over in place, so it keeps its page.
-                                    onPress={openMerchantPage}
                                     copyValue={merchantCopyValue}
                                     errorText={getErrorForField('merchant')}
-                                    isInteractive={canEditMerchant}
+                                    isInteractive={false}
                                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.MERCHANT_FIELD}
                                 />
                             </ExpenseFieldContainer>
@@ -1787,8 +1784,8 @@ function MoneyRequestView({
                             onPress={openReportPage}
                             copyValue={reportCopyValue ? Parser.htmlToText(reportCopyValue) : undefined}
                             isInteractive={canEditReport}
-                            // An upgrade, and a per diem expense moving to a workspace with other rates, each go on to a page of their own.
-                            shouldOpenInDropdown={!shouldNavigateToUpgradePath && !isPerDiemRequest}
+                            // An upgrade goes on to a page of its own.
+                            shouldOpenInDropdown={!shouldNavigateToUpgradePath}
                             listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                             renderDropdown={(dropdownProps) => (
                                 <ReportFieldDropdown
