@@ -352,7 +352,7 @@ function getSplitTaxableAmount(transaction: OnyxEntry<OnyxTypes.Transaction>, po
         return amount;
     }
     const customUnitRate = customUnit?.customUnitRateID ? getDistanceRateCustomUnitRate(policy, customUnit.customUnitRateID) : undefined;
-    return amount * (customUnitRate?.attributes?.taxClaimablePercentage ?? CONST.DEFAULT_NUMBER_ID);
+    return amount * DistanceRequestUtils.getTaxClaimablePercentage(policy, customUnitRate);
 }
 
 function initSplitExpenseItemData(
