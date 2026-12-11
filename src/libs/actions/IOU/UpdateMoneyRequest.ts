@@ -465,6 +465,7 @@ function updateMoneyRequestBillable({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
     });
 }
 
@@ -554,6 +555,7 @@ function updateMoneyRequestReimbursable({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
     });
 }
 
@@ -1026,6 +1028,7 @@ function updateMoneyRequestTag({
         transaction,
         parentReport,
         editedTagLevels,
+        currentUserLogin: currentUserEmailParam,
     });
 }
 
@@ -1199,6 +1202,7 @@ function updateMoneyRequestTaxRate({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
     });
 }
 
@@ -1577,6 +1581,7 @@ function updateMoneyRequestCategory({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
     });
 }
 
@@ -1692,6 +1697,7 @@ function updateMoneyRequestDescription({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
     });
 }
 

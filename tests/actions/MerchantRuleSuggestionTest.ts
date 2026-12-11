@@ -58,6 +58,7 @@ function trackCategoryEdit(policy: Policy, parentReport: Report) {
         policyCategories: undefined,
         transaction,
         parentReport,
+        currentUserLogin: CURRENT_USER_EMAIL,
     });
 }
 

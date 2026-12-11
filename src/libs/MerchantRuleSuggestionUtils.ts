@@ -1,14 +1,47 @@
 import CONST from '@src/CONST';
 import type {ExpenseRuleForm, MerchantRuleForm} from '@src/types/form';
-import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, Transaction} from '@src/types/onyx';
+import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyCategories, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import Parser from './Parser';
-import {resolveCurrentTaxCode} from './PolicyUtils';
+import {arePolicyRulesEnabled, isControlPolicy, isPolicyAdmin, resolveCurrentTaxCode} from './PolicyUtils';
 import {trimTag} from './TagUtils';
 import {getBillable, getCategory, getDescription, getMerchant, getReimbursable, getTag, getTagArrayFromName, getTaxCode, isMerchantMissing} from './TransactionUtils';
+
+type RuleSuggestionTarget = 'workspace' | 'personal';
+
+type GetRuleSuggestionTargetParams = {
+    /** The workspace the edited expense belongs to */
+    policy: OnyxEntry<Policy>;
+
+    /** That workspace's categories, needed to tell whether Rules are reachable at all */
+    policyCategories: OnyxEntry<PolicyCategories>;
+
+    /** Whether the user can write the workspace's Rules */
+    canWriteRules: boolean;
+};
+
+/**
+ * Which kind of rule an edit on this workspace can be offered as, or undefined when none can.
+ */
+function getRuleSuggestionTarget({policy, policyCategories, canWriteRules}: GetRuleSuggestionTargetParams): RuleSuggestionTarget | undefined {
+    // Offer it to exactly who the rule page lets in: write access to Rules on a Control workspace. Admins today, and
+    // editors, who can already create the same rule from workspace settings. The rule page is Control-only, so
+    // without that check a Collect workspace would be offered a callout that lands on Not Found.
+    if (canWriteRules && isControlPolicy(policy) && arePolicyRulesEnabled(policy, policyCategories)) {
+        return 'workspace';
+    }
+
+    // Admins are only ever offered a workspace rule, so on a workspace that can't hold one they see nothing. The
+    // personal workspace is the exception, because its owner is also its admin.
+    if (!isPolicyAdmin(policy) || policy?.type === CONST.POLICY.TYPE.PERSONAL) {
+        return 'personal';
+    }
+
+    return undefined;
+}
 
 /**
  * The fields of the offering expense a rule may carry: edited by the user and judged worth a rule by the server.
@@ -166,4 +199,11 @@ function getExpenseRuleDraftFromTransaction(
     };
 }
 
-export {getChangedTagLevels, getExpenseRuleDraftFromTransaction, getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, isMerchantRuleSuggestionLive};
+export {
+    getChangedTagLevels,
+    getExpenseRuleDraftFromTransaction,
+    getMerchantRuleDraftFromTransaction,
+    getOfferableMerchantRuleSuggestionFields,
+    getRuleSuggestionTarget,
+    isMerchantRuleSuggestionLive,
+};

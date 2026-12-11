@@ -1,4 +1,5 @@
-import {arePolicyRulesEnabled, isControlPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {getRuleSuggestionTarget} from '@libs/MerchantRuleSuggestionUtils';
+import {canMemberWrite} from '@libs/PolicyUtils';
 import {isInvoiceReport, isSelfDM} from '@libs/ReportUtils';
 import {isDistanceRequest, isMerchantMissing, isPerDiemRequest} from '@libs/TransactionUtils';
 
@@ -35,6 +36,9 @@ type TrackMerchantRuleSuggestionParams = {
 
     /** Which levels of a multi-level tag were edited */
     editedTagLevels?: number[];
+
+    /** The editor's login, which decides whether they can write the workspace's Rules */
+    currentUserLogin: string;
 };
 
 /**
@@ -49,7 +53,17 @@ type TrackMerchantRuleSuggestionParams = {
  * the most recently edited expense offers. `useMerchantRuleSuggestion` decides who actually sees the callout, and
  * whether it offers a workspace rule or a personal one.
  */
-function trackMerchantRuleSuggestion({transactionID, field, reportID, policy, policyCategories, transaction, parentReport, editedTagLevels}: TrackMerchantRuleSuggestionParams) {
+function trackMerchantRuleSuggestion({
+    transactionID,
+    field,
+    reportID,
+    policy,
+    policyCategories,
+    transaction,
+    parentReport,
+    editedTagLevels,
+    currentUserLogin,
+}: TrackMerchantRuleSuggestionParams) {
     if (!transactionID || !reportID) {
         return;
     }
@@ -64,10 +78,10 @@ function trackMerchantRuleSuggestion({transactionID, field, reportID, policy, po
             return;
         }
 
-        // Admins are only offered a workspace rule. Skip workspaces that could not hold one, otherwise an edit made
-        // with Rules off would surface the moment somebody turned Rules on. Control only, matching the rule page the
-        // callout leads to. The personal workspace's owner is its admin too, but is offered a personal rule.
-        if (isPolicyAdmin(policy) && policy?.type !== CONST.POLICY.TYPE.PERSONAL && (!isControlPolicy(policy) || !arePolicyRulesEnabled(policy, policyCategories))) {
+        // An edit that no rule could come from isn't recorded, otherwise one made with Rules off would surface the
+        // moment somebody turned Rules on.
+        const canWriteRules = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.RULES);
+        if (!getRuleSuggestionTarget({policy, policyCategories, canWriteRules})) {
             return;
         }
     }

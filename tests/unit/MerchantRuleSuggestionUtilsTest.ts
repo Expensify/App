@@ -3,6 +3,7 @@ import {
     getExpenseRuleDraftFromTransaction,
     getMerchantRuleDraftFromTransaction,
     getOfferableMerchantRuleSuggestionFields,
+    getRuleSuggestionTarget,
     isMerchantRuleSuggestionLive,
 } from '@libs/MerchantRuleSuggestionUtils';
 
@@ -169,6 +170,40 @@ describe('getOfferableMerchantRuleSuggestionFields', () => {
         // When the fields the rule may carry are worked out
         // Then nothing is offered, so a verdict on its own can never raise a callout
         expect(getOfferableMerchantRuleSuggestionFields(undefined, buildConfirmation())).toEqual([]);
+    });
+});
+
+describe('getRuleSuggestionTarget', () => {
+    const buildPolicy = (type: Policy['type'], role: Policy['role']): Policy => ({...createRandomPolicy(0), type, role, areRulesEnabled: true});
+
+    it.each([
+        ['an admin of a Control workspace with Rules on', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN, true, 'workspace'],
+        ['an editor who can write Rules on a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, true, 'workspace'],
+        ['a member of a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, false, 'personal'],
+        ['a member who can write Rules on a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER, true, 'personal'],
+        ['the owner of their personal workspace', CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN, true, 'personal'],
+        ['an admin of a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.ADMIN, true, undefined],
+    ] as const)('offers %s: %s', (_, type, role, canWriteRules, expected) => {
+        // Given a workspace of this plan and a user with this role and Rules access
+        const policy = buildPolicy(type, role);
+
+        // When the kind of rule their edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules});
+
+        // Then only those who can open the workspace rule page get one, admins elsewhere get nothing, and everyone
+        // else gets a personal rule
+        expect(target).toBe(expected);
+    });
+
+    it('offers nothing to an admin of a Control workspace with Rules off', () => {
+        // Given a Control workspace whose Rules feature is off
+        const policy = {...buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), areRulesEnabled: false};
+
+        // When the kind of rule an admin's edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules: true});
+
+        // Then nothing is offered, since the workspace rule page is unreachable and admins never get a personal rule
+        expect(target).toBeUndefined();
     });
 });
 
