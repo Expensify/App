@@ -26,10 +26,11 @@ import {getYear, parseISO} from 'date-fns';
 import React from 'react';
 
 import InsightsBiggestChanges from './InsightsBiggestChanges';
+import InsightsComplianceSummary from './InsightsComplianceSummary';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
 import InsightsRecentHistory from './InsightsRecentHistory';
-import InsightsSummary from './InsightsSummary';
+import InsightsSpendSummary from './InsightsSpendSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
 import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
 import useInsightsDetailsItem from './useInsightsDetailsItem';
@@ -139,10 +140,17 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     )}
                     {!sectionStates.isEverySectionOffline && !hasDetailsFailed && (
                         <>
-                            {shouldShowSummary && (
-                                <InsightsSummary
+                            {shouldShowSummary && isCompliance && (
+                                <InsightsComplianceSummary
                                     query={detailsQuery}
-                                    isCompliance={isCompliance}
+                                    summary={details?.summary}
+                                    state={sectionStates.summary}
+                                    onRetry={requestDetails}
+                                />
+                            )}
+                            {shouldShowSummary && !isCompliance && (
+                                <InsightsSpendSummary
+                                    query={detailsQuery}
                                     currency={filters.groupCurrency}
                                     summary={details?.summary}
                                     state={sectionStates.summary}
