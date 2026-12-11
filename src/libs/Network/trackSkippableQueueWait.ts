@@ -8,14 +8,14 @@ type SkippableQueueWait = {
     /** Every command that was on the write queue while the READ waited, sorted, without repeats and joined with commas. */
     queuedCommands: string;
 
-    /** How much of the wait a READ skipping the writes accepted by canSkipWrite would not have spent. */
-    skippableMs: number;
+    /** How long the READ waited after the last write that canSkipWrite does not accept. */
+    waitAfterBlockingWritesMs: number;
 };
 
 /** Measures, without changing the wait, how long a READ waiting for the write queue would have saved by skipping some writes. */
 function trackSkippableQueueWait(canSkipWrite: CanSkipWrite): {finish: () => SkippableQueueWait} {
     if (!isReadGateClosed()) {
-        return {finish: () => ({queuedCommands: '', skippableMs: 0})};
+        return {finish: () => ({queuedCommands: '', waitAfterBlockingWritesMs: 0})};
     }
 
     const commands = new Set<string>();
@@ -57,7 +57,7 @@ function trackSkippableQueueWait(canSkipWrite: CanSkipWrite): {finish: () => Ski
             const finishedAt = performance.now();
             return {
                 queuedCommands: [...commands].sort().join(','),
-                skippableMs: skippableSince === undefined ? 0 : Math.round(finishedAt - skippableSince),
+                waitAfterBlockingWritesMs: skippableSince === undefined ? 0 : Math.round(finishedAt - skippableSince),
             };
         },
     };

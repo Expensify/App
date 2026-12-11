@@ -21,7 +21,7 @@ jest.mock('@libs/telemetry/activeSpans', () => ({
 }));
 
 const mockedTrackSkippableQueueWait = jest.mocked(trackSkippableQueueWait);
-const finishQueueWait = jest.fn(() => ({queuedCommands: 'AddComment,ReconnectApp', skippableMs: 300}));
+const finishQueueWait = jest.fn(() => ({queuedCommands: 'AddComment,ReconnectApp', waitAfterBlockingWritesMs: 300}));
 
 function getQueryJSON(query: string) {
     const queryJSON = buildSearchQueryJSON(query);
@@ -68,7 +68,7 @@ describe('search queue wait attributes', () => {
         // Then the queue span ends with what the search waited for and what the skip would have saved
         expect(endSpanWithAttributes).toHaveBeenCalledWith(expect.stringContaining(CONST.TELEMETRY.SPAN_SEARCH_DATA.QUEUE), {
             [CONST.TELEMETRY.ATTRIBUTE_QUEUED_COMMANDS]: 'AddComment,ReconnectApp',
-            [CONST.TELEMETRY.ATTRIBUTE_SKIPPABLE_WAIT_MS]: 300,
+            [CONST.TELEMETRY.ATTRIBUTE_WAIT_AFTER_EXPENSE_WRITES_MS]: 300,
         });
         expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
     });

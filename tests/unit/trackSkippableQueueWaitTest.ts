@@ -68,7 +68,7 @@ describe('trackSkippableQueueWait', () => {
         await waitForBatchedUpdates();
 
         // Then there are no commands and no time to save
-        expect(queueWait.finish()).toEqual({queuedCommands: '', skippableMs: 0});
+        expect(queueWait.finish()).toEqual({queuedCommands: '', waitAfterBlockingWritesMs: 0});
     });
 
     it('reports nothing for writes queued offline, where the READ does not wait for them', async () => {
@@ -83,7 +83,7 @@ describe('trackSkippableQueueWait', () => {
         await waitForBatchedUpdates();
 
         // Then the backlog is not reported, because the READ went without waiting for it
-        expect(queueWait.finish()).toEqual({queuedCommands: '', skippableMs: 0});
+        expect(queueWait.finish()).toEqual({queuedCommands: '', waitAfterBlockingWritesMs: 0});
     });
 
     it('lists every command the READ waited for, including writes queued during the wait, sorted and without repeats', async () => {
@@ -120,7 +120,7 @@ describe('trackSkippableQueueWait', () => {
         await respondToInFlightRequest();
 
         // Then a READ skipping AddComment would have saved the last 800 ms
-        expect(queueWait.finish().skippableMs).toBe(800);
+        expect(queueWait.finish().waitAfterBlockingWritesMs).toBe(800);
     });
 
     it('measures up to the moment the real wait ends, as search() reads it', async () => {
@@ -139,7 +139,7 @@ describe('trackSkippableQueueWait', () => {
         await respondToInFlightRequest();
 
         // Then the saving covers the time the READ spent behind the skippable write only
-        expect((await result).skippableMs).toBe(800);
+        expect((await result).waitAfterBlockingWritesMs).toBe(800);
     });
 
     it('measures the whole wait when only skippable writes were on the queue', async () => {
@@ -154,7 +154,7 @@ describe('trackSkippableQueueWait', () => {
         await respondToInFlightRequest();
 
         // Then the whole wait was skippable
-        expect(queueWait.finish().skippableMs).toBe(600);
+        expect(queueWait.finish().waitAfterBlockingWritesMs).toBe(600);
     });
 
     it('reports no saving when the wait ends before only skippable writes are left', async () => {
@@ -168,6 +168,6 @@ describe('trackSkippableQueueWait', () => {
         now = 1400;
 
         // Then skipping AddComment would not have helped
-        expect(queueWait.finish().skippableMs).toBe(0);
+        expect(queueWait.finish().waitAfterBlockingWritesMs).toBe(0);
     });
 });

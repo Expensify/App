@@ -1900,10 +1900,10 @@ function search({
     const queueWait = trackSkippableQueueWait((writeCommand) => canSearchSkipWrite(queryJSON.type, writeCommand));
     inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
         .then(() => {
-            const {queuedCommands, skippableMs} = queueWait.finish();
+            const {queuedCommands, waitAfterBlockingWritesMs} = queueWait.finish();
             endSpanWithAttributes(queueSpanId, {
                 [CONST.TELEMETRY.ATTRIBUTE_QUEUED_COMMANDS]: queuedCommands,
-                [CONST.TELEMETRY.ATTRIBUTE_SKIPPABLE_WAIT_MS]: skippableMs,
+                [CONST.TELEMETRY.ATTRIBUTE_WAIT_AFTER_EXPENSE_WRITES_MS]: waitAfterBlockingWritesMs,
             });
             return startRequest();
         })
