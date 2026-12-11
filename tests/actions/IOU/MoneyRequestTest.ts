@@ -234,6 +234,17 @@ describe('MoneyRequest', () => {
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
         });
 
+        it('plans the expense with the given current user details', () => {
+            // Given current user details with a display name and avatar
+            const currentUserPersonalDetails = {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL, displayName: 'Current User', avatar: 'https://example.com/current-user.png'};
+
+            // When an expense is created for another person
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, currentUserPersonalDetails, iouType: CONST.IOU.TYPE.SUBMIT});
+
+            // Then the expense is planned with those current user details
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
         it('should call requestMoney for non-TRACK (SEND) iouType', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.SEND, allTransactionDrafts: {}, delegateAccountID: undefined});
 
