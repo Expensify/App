@@ -9,7 +9,7 @@ import {bulkDuplicateReports} from '@libs/actions/IOU/Duplicate';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Rule} from '@src/types/onyx';
+import type {Policy, Report, Rule, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -281,6 +281,28 @@ describe('useBulkDuplicateReportAction', () => {
                 conciergeChat: STORED_CONCIERGE_CHAT,
                 rules: {[STORED_RULE_KEY]: STORED_RULE},
             }),
+        );
+    });
+
+    it('passes the draft saved at the optimistic transaction ID to bulkDuplicateReports', async () => {
+        // Given a selected report and a draft saved at the optimistic transaction ID
+        mockDefaultExpensePolicy = createMock<Policy>({id: 'policy1', type: CONST.POLICY.TYPE.TEAM, name: 'Test WS'});
+        const optimisticTransactionDraft = createMock<Transaction>({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, amount: 200, currency: 'USD'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, optimisticTransactionDraft);
+        const selectedReports = [makeSelectedReport({reportID: 'rpt1', policyID: 'policy1'})];
+        const {result} = renderHook(() => useBulkDuplicateReportAction({selectedReports, allReports: {}, allTransactions: {}, searchData: undefined}));
+        await waitFor(() => {
+            expect(result.current).toBeInstanceOf(Function);
+        });
+
+        // When the user duplicates the selected report
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then bulkDuplicateReports gets that draft
+        expect(bulkDuplicateReports).toHaveBeenCalledWith(
+            expect.objectContaining({optimisticTransactionDraft: expect.objectContaining({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, amount: 200})}),
         );
     });
 

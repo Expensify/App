@@ -1130,8 +1130,8 @@ type DuplicateReportParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
-    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
-    optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 /**
@@ -1635,6 +1635,9 @@ type BulkDuplicateReportsParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 async function bulkDuplicateReports({
@@ -1667,6 +1670,7 @@ async function bulkDuplicateReports({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    optimisticTransactionDraft,
 }: BulkDuplicateReportsParams) {
     const transactionsByReportID = new Map<string, OnyxTypes.Transaction[]>();
 
@@ -1769,6 +1773,7 @@ async function bulkDuplicateReports({
             conciergeChat,
             rules,
             accountIDToName,
+            optimisticTransactionDraft,
         });
 
         hasDuplicatedReport = true;
