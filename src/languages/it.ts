@@ -5864,7 +5864,7 @@ ${amount} per ${merchant} - ${date}`,
                 title: 'Cambiare spazio di lavoro predefinito?',
                 confirm: 'Cambia spazio di lavoro',
                 upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
-                    one: `Hai 1 prossimo soggiorno in hotel prenotato con la tua Carta Viaggi Expensify di ${workspaceName}. Cambiare lo spazio di lavoro predefinito disattiva quella carta e gli hotel possono cancellare le prenotazioni se la carta registrata viene rifiutata. Dovrai cancellare e riprenotare quel soggiorno con un’altra carta. Tornare allo spazio di lavoro precedente in seguito ti darà una nuova carta, ma non aggiornerà la carta su quella prenotazione.`,
+                    one: `Hai 1 prossimo soggiorno in hotel prenotato con la tua Expensify Travel Card di ${workspaceName}. Cambiare lo spazio di lavoro predefinito disattiva quella carta e gli hotel possono cancellare le prenotazioni se la carta registrata viene rifiutata. Dovrai cancellare e riprenotare quel soggiorno con un’altra carta. Tornare allo spazio di lavoro precedente in seguito ti darà una nuova carta, ma non aggiornerà la carta su quella prenotazione.`,
                     other: `Hai ${count} prossimi soggiorni in hotel prenotati con la tua Expensify Travel Card di ${workspaceName}. Cambiare lo spazio di lavoro predefinito disattiva quella carta e gli hotel potrebbero annullare le prenotazioni se la carta registrata viene rifiutata. Dovrai annullare e riprenotare quei soggiorni con un’altra carta. Tornare allo spazio di lavoro precedente in un secondo momento ti assegnerà una nuova carta, ma questa non verrà aggiornata nelle prenotazioni esistenti.`,
                 }),
             },

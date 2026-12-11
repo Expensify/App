@@ -5868,7 +5868,7 @@ ${amount} voor ${merchant} - ${date}`,
                 title: 'Standaardwerkruimte wijzigen?',
                 confirm: 'Werkruimte wijzigen',
                 upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
-                    one: `Je hebt 1 aankstaand hotelverblijf geboekt met je Expensify Travel Card van ${workspaceName}. Als je je standaardwerkruimte wijzigt, wordt die kaart gedeactiveerd en hotels kunnen reserveringen annuleren wanneer de kaart die ze hebben geregistreerd wordt geweigerd. Je moet dat verblijf annuleren en opnieuw boeken met een andere kaart. Als je later terugwisselt, krijg je een nieuwe kaart, maar die wordt niet automatisch bijgewerkt bij die reservering.`,
+                    one: `Je hebt 1 aankomend hotelverblijf geboekt met je Expensify Travel Card van ${workspaceName}. Als je je standaardwerkruimte wijzigt, wordt die kaart gedeactiveerd en hotels kunnen reserveringen annuleren wanneer de kaart die ze hebben geregistreerd wordt geweigerd. Je moet dat verblijf annuleren en opnieuw boeken met een andere kaart. Als je later terugwisselt, krijg je een nieuwe kaart, maar die wordt niet automatisch bijgewerkt bij die reservering.`,
                     other: `Je hebt ${count} aankomende hotelverblijven geboekt met je Expensify Travel Card van ${workspaceName}. Als je je standaardwerkruimte wijzigt, wordt die kaart gedeactiveerd en kunnen hotels reserveringen annuleren wanneer de kaart in het dossier wordt geweigerd. Je moet die verblijven annuleren en opnieuw boeken met een andere kaart. Als je later weer terugschakelt, krijg je een nieuwe kaart, maar die wordt niet automatisch bijgewerkt bij die reserveringen.`,
                 }),
             },
