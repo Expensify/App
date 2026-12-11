@@ -11,8 +11,22 @@ type SubStepValues<TProps extends keyof ReimbursementAccountForm> = {
 /** Reads the value the server saved under a form key, from achData first, then from achData.corpay. Some of those keys have a different type there than in the form, so the value is unknown. */
 function getSavedValue(reimbursementAccount: OnyxEntry<ReimbursementAccount>, key: string): unknown {
     const achData: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData;
+    const achDataValue = achData?.[key];
+    if (achDataValue !== undefined && achDataValue !== null) {
+        return achDataValue;
+    }
     const corpay: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData?.corpay;
-    return achData?.[key] ?? corpay?.[key];
+    return corpay?.[key];
+}
+
+/** Builds the sub step values, one per input key, with readValue giving each key's value */
+function buildSubStepValues<TProps extends keyof ReimbursementAccountForm>(inputKeys: Record<string, TProps>, readValue: (key: TProps) => unknown): SubStepValues<TProps> {
+    const values = Object.entries(inputKeys).reduce<Partial<Record<string, unknown>>>((acc, [, value]) => {
+        acc[value] = readValue(value);
+        return acc;
+    }, {});
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the saved values do not always have the form type (corpay beneficialOwners is an array, not a string; a missing boolean or file key gets ''), and the bank info keys are Corpay field IDs from the server, so no check proves each value's form type; an honest result type changes the contract of 19 call sites
+    return values as SubStepValues<TProps>;
 }
 
 function getSubStepValues<TProps extends keyof ReimbursementAccountForm>(
@@ -20,16 +34,14 @@ function getSubStepValues<TProps extends keyof ReimbursementAccountForm>(
     reimbursementAccountDraft: OnyxEntry<ReimbursementAccountForm>,
     reimbursementAccount: OnyxEntry<ReimbursementAccount>,
 ): SubStepValues<TProps> {
-    const values = Object.entries(inputKeys).reduce<Partial<Record<string, unknown>>>((acc, [, value]) => {
-        acc[value] =
+    return buildSubStepValues(
+        inputKeys,
+        (value) =>
             reimbursementAccountDraft?.[value] ??
             getSavedValue(reimbursementAccount, value) ??
-            (value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.ACH_AUTHORIZATION_FORM || value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.BANK_STATEMENT ? [] : '');
-        return acc;
-    }, {});
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- achData and corpay type some form keys differently (corpay beneficialOwners is an array, not a string) and a missing boolean or file key gets '', so the form types cannot be proven; an honest result type would change all 15 callers
-    return values as SubStepValues<TProps>;
+            (value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.ACH_AUTHORIZATION_FORM || value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.BANK_STATEMENT ? [] : ''),
+    );
 }
 
 export default getSubStepValues;
-export {getSavedValue};
+export {buildSubStepValues, getSavedValue};

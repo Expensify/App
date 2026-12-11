@@ -1,4 +1,4 @@
-import {getSavedValue} from '@pages/ReimbursementAccount/utils/getSubStepValues';
+import {buildSubStepValues, getSavedValue} from '@pages/ReimbursementAccount/utils/getSubStepValues';
 
 import type {ReimbursementAccountForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
@@ -18,37 +18,26 @@ function getBankInfoStepValues<TProps extends keyof ReimbursementAccountForm>(
     reimbursementAccountDraft: OnyxEntry<ReimbursementAccountForm>,
     reimbursementAccount: OnyxEntry<ReimbursementAccount>,
 ): SubStepValues<TProps> {
-    const values = Object.entries(inputKeys).reduce<Partial<Record<string, unknown>>>((acc, [, value]) => {
+    return buildSubStepValues(inputKeys, (value) => {
         switch (value) {
             case INPUT_IDS.ADDITIONAL_DATA.ROUTING_CODE:
-                acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER] ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.CORPAY.SWIFT_BIC_CODE:
-                acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER] ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_NAME:
-                acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_NAME] ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_NAME] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_ADDRESS_1:
-                acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STREET] ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STREET] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_CITY:
-                acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_CITY] ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_CITY] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_REGION:
-                acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STATE] ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STATE] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_POSTAL:
-                acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_ZIP_CODE] ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_ZIP_CODE] ?? '';
             default:
-                acc[value] = reimbursementAccountDraft?.[value] ?? getSavedValue(reimbursementAccount, value) ?? '';
-                break;
+                return reimbursementAccountDraft?.[value] ?? getSavedValue(reimbursementAccount, value) ?? '';
         }
-        return acc;
-    }, {});
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the keys are Corpay field IDs from the server and a missing value gets '', so the form type of each value cannot be proven; an honest result type would change the 4 callers and getInitialSubStepForBankInfoStep
-    return values as SubStepValues<TProps>;
+    });
 }
 
 export {getBankInfoStepValues};
