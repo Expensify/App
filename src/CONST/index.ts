@@ -8954,6 +8954,7 @@ const CONST = {
             EXPORT_TO_ACCOUNTING: 'exportToAccounting',
             PAID: 'paid',
             UNDELETE: 'undelete',
+            REVIEW: 'review',
         },
         HAS_VALUES: {
             RECEIPT: 'receipt',

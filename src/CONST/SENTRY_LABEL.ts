@@ -833,6 +833,7 @@ const SENTRY_LABEL = {
             CHANGE_APPROVER: 'Search-ActionCellAction-ChangeApprover',
             EXPORT_TO_ACCOUNTING: 'Search-ActionCellAction-ExportToAccounting',
             UNDELETE: 'Search-ActionCellAction-Undelete',
+            REVIEW: 'Search-ActionCellAction-Review',
         },
         CREATE_BUTTON: 'Search-CreateButton',
         CREATE_MENU: {
