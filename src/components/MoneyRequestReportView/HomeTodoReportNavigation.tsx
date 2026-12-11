@@ -1,20 +1,23 @@
 import PrevNextButtons from '@components/PrevNextButtons';
 
 import useAvailableHomeTodoReportIDs from '@hooks/useAvailableHomeTodoReportIDs';
+import usePlayHomeTodoContentSwap from '@hooks/usePlayHomeTodoContentSwap';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {playHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
+import {isHomeTodoPanelMoving, subscribeToHomeTodoPanelMoving} from '@libs/HomeTodoReportTransition';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
-import {useRoute} from '@react-navigation/native';
-import React from 'react';
+import React, {useSyncExternalStore} from 'react';
 import {View} from 'react-native';
 
 import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
 
 /**
  * Previous and next arrows for the reports of a Home to-do row. They page through the list fixed when the user pressed
- * `Begin` instead of search results, with the same controls the Spend report navigation uses.
+ * `Begin` instead of search results, with the same controls the Spend report navigation uses. Like the Spend arrows, they
+ * swap the report in place while the RHP stays open, so the user never sees the panel leave. Only what is inside the
+ * panel fades and shifts a little, so the user can tell the report changed. The panel exit and enter animation is only for the
+ * automatic advance after the user acts on a report.
  */
 
 type HomeTodoReportNavigationProps = {
@@ -30,15 +33,17 @@ type HomeTodoReportNavigationProps = {
 
 function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: HomeTodoReportNavigationProps) {
     const styles = useThemeStyles();
-    const route = useRoute();
+    const playContentSwap = usePlayHomeTodoContentSwap();
     const availableReportIDs = useAvailableHomeTodoReportIDs(reportID, reportIDs);
     const currentIndex = availableReportIDs.indexOf(reportID);
+    // The automatic advance after an action already picked the next report, so paging now would be undone by it.
+    const isAutoAdvancing = useSyncExternalStore(subscribeToHomeTodoPanelMoving, isHomeTodoPanelMoving);
 
-    const goToReport = (nextReportID: string | undefined) => {
-        if (!nextReportID) {
+    const goToReport = (nextReportID: string | undefined, direction: 1 | -1) => {
+        if (!nextReportID || isHomeTodoPanelMoving()) {
             return;
         }
-        playHomeTodoReportTransition(route.key, () => openReportInPlace(nextReportID));
+        playContentSwap(direction, (routeKey, navigatorKey) => openReportInPlace(nextReportID, routeKey, navigatorKey));
     };
 
     if (currentIndex === -1 || availableReportIDs.length < 2) {
@@ -54,10 +59,10 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
                 />
             )}
             <PrevNextButtons
-                isPrevButtonDisabled={currentIndex === 0}
-                isNextButtonDisabled={currentIndex === availableReportIDs.length - 1}
-                onNext={() => goToReport(availableReportIDs.at(currentIndex + 1))}
-                onPrevious={() => goToReport(availableReportIDs.at(currentIndex - 1))}
+                isPrevButtonDisabled={isAutoAdvancing || currentIndex === 0}
+                isNextButtonDisabled={isAutoAdvancing || currentIndex === availableReportIDs.length - 1}
+                onNext={() => goToReport(availableReportIDs.at(currentIndex + 1), 1)}
+                onPrevious={() => goToReport(availableReportIDs.at(currentIndex - 1), -1)}
             />
         </View>
     );

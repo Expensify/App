@@ -4,6 +4,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import WideRHPOverlayWrapper from '@components/WideRHPOverlayWrapper';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
+import useHomeTodoReportContentSwap from '@hooks/useHomeTodoReportContentSwap';
 import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -26,6 +27,7 @@ import type {ViewStyle} from 'react-native';
 import {PortalHost} from '@gorhom/portal';
 import React from 'react';
 import {View} from 'react-native';
+import Reanimated from 'react-native-reanimated';
 
 import type ReportScreenNavigationProps from './types';
 
@@ -79,6 +81,7 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
     const styles = useThemeStyles();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
     useHomeTodoReportTransition(route.key, reportIDFromRoute);
+    const homeTodoContentSwapStyle = useHomeTodoReportContentSwap(route.key, reportIDFromRoute);
     const {shouldCenterWelcomeWithComposer} = useConciergeAskState(reportIDFromRoute);
     const {isInNarrowPaneModal} = useResponsiveLayout();
     const isTopMostReportId = useRootNavigationState((state) => !!state && Navigation.getTopmostReportId(state) === reportIDFromRoute);
@@ -131,59 +134,61 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                                 <ReportFetchHandler />
                                 <ReportNavigateAwayHandler />
                             </ReportNonEssentialsDeferredMount>
-                            <ReportNotFoundGuard>
-                                <LinkedActionNotFoundGuard>
-                                    <ReportDragAndDropProvider>
-                                        <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
-                                            <ReportLifecycleHandler reportID={reportIDFromRoute} />
-                                        </ReportNonEssentialsDeferredMount>
-                                        <CollapsibleReportHeader>
-                                            <CollapsibleHeaderOnKeyboard>
-                                                <ReportHeader />
-                                            </CollapsibleHeaderOnKeyboard>
-                                        </CollapsibleReportHeader>
-                                        <OfflineWithFeedback
-                                            pendingAction={reportPendingAction}
-                                            errors={reportErrors}
-                                            onClose={dismissReportCreationError}
-                                            needsOffscreenAlphaCompositing
-                                            style={styles.flex1}
-                                            contentContainerStyle={styles.flex1}
-                                            errorRowStyles={[styles.ph5, styles.mv2]}
-                                        >
-                                            <View style={[styles.flex1, styles.flexRow]}>
-                                                <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
-                                                    <WideRHPReceiptPanel />
-                                                </ReportNonEssentialsDeferredMount>
-                                                <AgentZeroStatusProvider reportID={reportIDFromRoute}>
-                                                    <ConciergeDraftProvider reportID={reportIDFromRoute}>
-                                                        <View
-                                                            style={[
-                                                                styles.flex1,
-                                                                shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
-                                                                styles.overflowHidden,
-                                                            ]}
-                                                            testID="report-actions-view-wrapper"
-                                                        >
-                                                            <ReportActionsWithInboxTabDeferredMount
-                                                                reportID={reportIDFromRoute}
-                                                                shouldDefer={shouldDeferReportActions}
-                                                            />
-                                                            <ReportNonEssentialsDeferredMount
-                                                                reportID={reportIDFromRoute}
-                                                                placeholder={<ReportActionCompose.Placeholder />}
+                            <Reanimated.View style={[styles.flex1, homeTodoContentSwapStyle]}>
+                                <ReportNotFoundGuard>
+                                    <LinkedActionNotFoundGuard>
+                                        <ReportDragAndDropProvider>
+                                            <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
+                                                <ReportLifecycleHandler reportID={reportIDFromRoute} />
+                                            </ReportNonEssentialsDeferredMount>
+                                            <CollapsibleReportHeader>
+                                                <CollapsibleHeaderOnKeyboard>
+                                                    <ReportHeader />
+                                                </CollapsibleHeaderOnKeyboard>
+                                            </CollapsibleReportHeader>
+                                            <OfflineWithFeedback
+                                                pendingAction={reportPendingAction}
+                                                errors={reportErrors}
+                                                onClose={dismissReportCreationError}
+                                                needsOffscreenAlphaCompositing
+                                                style={styles.flex1}
+                                                contentContainerStyle={styles.flex1}
+                                                errorRowStyles={[styles.ph5, styles.mv2]}
+                                            >
+                                                <View style={[styles.flex1, styles.flexRow]}>
+                                                    <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
+                                                        <WideRHPReceiptPanel />
+                                                    </ReportNonEssentialsDeferredMount>
+                                                    <AgentZeroStatusProvider reportID={reportIDFromRoute}>
+                                                        <ConciergeDraftProvider reportID={reportIDFromRoute}>
+                                                            <View
+                                                                style={[
+                                                                    styles.flex1,
+                                                                    shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
+                                                                    styles.overflowHidden,
+                                                                ]}
+                                                                testID="report-actions-view-wrapper"
                                                             >
-                                                                <ReportFooter />
-                                                            </ReportNonEssentialsDeferredMount>
-                                                        </View>
-                                                    </ConciergeDraftProvider>
-                                                </AgentZeroStatusProvider>
-                                            </View>
-                                        </OfflineWithFeedback>
-                                        <PortalHost name="suggestions" />
-                                    </ReportDragAndDropProvider>
-                                </LinkedActionNotFoundGuard>
-                            </ReportNotFoundGuard>
+                                                                <ReportActionsWithInboxTabDeferredMount
+                                                                    reportID={reportIDFromRoute}
+                                                                    shouldDefer={shouldDeferReportActions}
+                                                                />
+                                                                <ReportNonEssentialsDeferredMount
+                                                                    reportID={reportIDFromRoute}
+                                                                    placeholder={<ReportActionCompose.Placeholder />}
+                                                                >
+                                                                    <ReportFooter />
+                                                                </ReportNonEssentialsDeferredMount>
+                                                            </View>
+                                                        </ConciergeDraftProvider>
+                                                    </AgentZeroStatusProvider>
+                                                </View>
+                                            </OfflineWithFeedback>
+                                            <PortalHost name="suggestions" />
+                                        </ReportDragAndDropProvider>
+                                    </LinkedActionNotFoundGuard>
+                                </ReportNotFoundGuard>
+                            </Reanimated.View>
                         </ScreenWrapper>
                     </ReactionListWrapper>
                 </ActionListContextProvider>

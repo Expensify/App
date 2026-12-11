@@ -8,10 +8,11 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePlayHomeTodoContentSwap from '@hooks/usePlayHomeTodoContentSwap';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openReport, setOptimisticTransactionThread} from '@libs/actions/Report';
-import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import {CAROUSEL_SOURCE, clearActiveTransactionIDs, getActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getPlatform from '@libs/getPlatform';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getExpenseCreationTransactionID} from '@libs/ReportActionsUtils';
@@ -173,6 +174,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
 
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
+    const playContentSwap = usePlayHomeTodoContentSwap();
     // The RHP itself marks the modal as visible, so only a popover or modal opened on top of it should take the arrow keys away.
     const [isModalOpenOnTop] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
@@ -371,6 +373,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
 
     const navigateToSibling = (
         e: GestureResponderEvent | KeyboardEvent | undefined,
+        direction: 1 | -1,
         siblingTransactionID: string | undefined,
         siblingTransaction: OnyxTypes.Transaction | undefined,
         siblingParentReportAction: OnyxTypes.ReportAction | undefined,
@@ -406,15 +409,24 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         }
 
         markReportRHPWidth(targetReportID, 'wide');
+
+        // The Home "Review expenses" arrows swap the expense like the Home to-do report arrows, so both Home reviews page the same way
+        if (getActiveTransactionIDs().source === CAROUSEL_SOURCE.homeReviewFlagged) {
+            playContentSwap(direction, (routeKey, navigatorKey) =>
+                startTransition(() => Navigation.setParams({reportID: targetReportID, reportActionID: undefined, anchorTransactionID: siblingTransactionID, backTo}, routeKey, navigatorKey)),
+            );
+            return;
+        }
+
         // Wait for the next frame to ensure Onyx has processed any optimistic thread data before navigating
         requestAnimationFrame(() => startTransition(() => Navigation.setParams({reportID: targetReportID, reportActionID: undefined, anchorTransactionID: siblingTransactionID, backTo})));
     };
 
     const onNext = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
-        navigateToSibling(e, nextTransactionID, nextTransaction, nextParentReportAction, nextTransactionParentReport, nextThreadReport, hasNextParentReportActions);
+        navigateToSibling(e, 1, nextTransactionID, nextTransaction, nextParentReportAction, nextTransactionParentReport, nextThreadReport, hasNextParentReportActions);
 
     const onPrevious = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
-        navigateToSibling(e, prevTransactionID, prevTransaction, prevParentReportAction, prevTransactionParentReport, prevThreadReport, hasPrevParentReportActions);
+        navigateToSibling(e, -1, prevTransactionID, prevTransaction, prevParentReportAction, prevTransactionParentReport, prevThreadReport, hasPrevParentReportActions);
 
     // Replays a staged press once its parent action arrives, but only if the user is still where they pressed -
     // this screen stays mounted under a pushed RHP, and resuming from there would yank them out with a stale backTo.

@@ -7,6 +7,7 @@ import ReportActionsSkeletonCover, {ReportActionsAnimatedSkeletonCover} from '@c
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
+import useHomeTodoReportContentSwap from '@hooks/useHomeTodoReportContentSwap';
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleton';
 import useNetwork from '@hooks/useNetwork';
@@ -48,11 +49,13 @@ import type {LayoutChangeEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {PortalHost} from '@gorhom/portal';
+import {useRoute} from '@react-navigation/native';
 import {useEffect} from 'react';
 // We use Animated for all functionality related to wide RHP to make it easier
 // to interact with react-navigation components (e.g., CardContainer, interpolator), which also use Animated.
 // eslint-disable-next-line no-restricted-imports
 import {Animated, ScrollView, View} from 'react-native';
+import Reanimated from 'react-native-reanimated';
 
 import MoneyRequestReportActionsList from './MoneyRequestReportActionsList';
 
@@ -128,6 +131,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const reportID = report?.reportID;
     const isAppLoadPending = useIsAppLoadPending();
+    const route = useRoute();
     const {reportPendingAction, reportErrors: allReportErrors} = getReportOfflinePendingActionAndErrors(report);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
@@ -207,6 +211,11 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
+    // A report opened for the first time shows its header and actions before the expense pane loads, so the Home review
+    // arrows wait until the pane can render. Otherwise the pane pops in after the swap.
+    const isExpensePaneLoading = !shouldDisplayMoneyRequestActionsList && visibleTransactions.length === 1 && !isSmallScreenWidth && !!transactionThreadReportID && !transactionThreadReport;
+    const isHomeTodoSwapContentReady = !shouldShowOpenReportLoadingSkeleton && !shouldShowEmptyActionsSkeleton && !shouldShowAppLoadSkeleton && !isExpensePaneLoading;
+    const homeTodoContentSwapStyle = useHomeTodoReportContentSwap(route.key, reportIDFromRoute, isHomeTodoSwapContentReady);
     // These skeletons render before the report lands in Onyx, so the mark uses the route id.
     useMarkOpenReportEndOnSkeleton(reportIDFromRoute, shouldShowOpenReportLoadingSkeleton || shouldShowEmptyActionsSkeleton || shouldShowAppLoadSkeleton);
 
@@ -232,7 +241,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     }
 
     return (
-        <View style={styles.flex1}>
+        <Reanimated.View style={[styles.flex1, homeTodoContentSwapStyle]}>
             {/* Outermost, so its wrapper is a sibling of the list's and the sliding header can stack above the list. */}
             <CollapsibleReportHeader>
                 <OfflineWithFeedback
@@ -291,7 +300,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                     </AgentZeroStatusProvider>
                 </View>
             </OfflineWithFeedback>
-        </View>
+        </Reanimated.View>
     );
 }
 
