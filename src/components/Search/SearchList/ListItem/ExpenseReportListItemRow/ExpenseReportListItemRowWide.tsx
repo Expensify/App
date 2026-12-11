@@ -10,6 +10,7 @@ import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIco
 import StatusCell from '@components/Search/SearchList/ListItem/StatusCell';
 import TextCell from '@components/Search/SearchList/ListItem/TextCell';
 import TotalCell from '@components/Search/SearchList/ListItem/TotalCell';
+import type {ExpenseReportListItemType} from '@components/Search/SearchList/ListItem/types';
 import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
@@ -25,6 +26,7 @@ import getBase62ReportID from '@libs/getBase62ReportID';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 
+import type {GetReportTableColumnStylesParams} from '@styles/utils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -35,6 +37,20 @@ import {View} from 'react-native';
 import type {ExpenseReportListItemRowWideProps} from './types';
 
 import ExpenseReportListItemAvatar from './ExpenseReportListItemAvatar';
+
+/** How every cell is sized. The pinned group reads its basis with the same options, so it can't disagree with its cells. */
+function getColumnStyleOptions(item: ExpenseReportListItemType): GetReportTableColumnStylesParams {
+    return {
+        isDateColumnWide: item.shouldShowYear,
+        isDateColumnCreated: true,
+        isSubmittedColumnWide: item.shouldShowYearSubmitted,
+        isApprovedColumnWide: item.shouldShowYearApproved,
+        isPaidColumnWide: item.shouldShowYearPaid,
+        isExportedColumnWide: item.shouldShowYearExported,
+        isAmountColumnWide: item.isAmountColumnWide,
+        shouldRemoveTotalColumnFlex: true,
+    };
+}
 
 function ExpenseReportListItemRowWide({
     item,
@@ -65,17 +81,6 @@ function ExpenseReportListItemRowWide({
     const submitterPayrollID = item.submitterPayrollID;
     const orderDealNumbers = item.orderDealNumbers;
     const {debitedAmount, debitedCurrency, creditedAmount, creditedCurrency, paid: paidDate = ''} = item;
-    // How every cell is sized, so the pinned group's basis and its cells can't disagree.
-    const columnStyleOptions = {
-        isDateColumnWide: item.shouldShowYear,
-        isDateColumnCreated: true,
-        isSubmittedColumnWide: item.shouldShowYearSubmitted,
-        isApprovedColumnWide: item.shouldShowYearApproved,
-        isPaidColumnWide: item.shouldShowYearPaid,
-        isExportedColumnWide: item.shouldShowYearExported,
-        isAmountColumnWide: item.isAmountColumnWide,
-        shouldRemoveTotalColumnFlex: true,
-    };
     // The row's `ph3` padding, which the pinned group covers.
     const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
     const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit({
@@ -83,8 +88,10 @@ function ExpenseReportListItemRowWide({
         getColumnName: (column) => column,
         edgeInset: rowPaddingHorizontal,
         hasCheckbox: !!canSelectMultiple,
-        columnStyleOptions,
+        columnStyleOptions: getColumnStyleOptions(item),
     });
+    // Built again after the last hook: one object shared with the hook call above would stop the compiler from caching the cells.
+    const columnStyleOptions = getColumnStyleOptions(item);
 
     const columnComponents = {
         [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: <ExpenseReportListItemAvatar item={item} />,
