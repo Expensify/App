@@ -51,6 +51,7 @@ function useSetDefaultWorkspace() {
             }
         }
 
+        // Without a default workspace there's nothing to restore if the change fails.
         // eslint-disable-next-line rulesdir/no-default-id-values
         setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, policyID, activePolicyID ?? '');
         return true;
