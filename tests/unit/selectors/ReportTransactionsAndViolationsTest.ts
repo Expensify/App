@@ -280,6 +280,21 @@ describe('getReportTransactionsAndViolationsIndex', () => {
         // Then nothing from before the clear is left, not even an empty bucket
         expect(Object.keys(index ?? {})).toEqual(['reportL']);
     });
+
+    it('should start over after the transactions are cleared to an empty collection it has seen before', () => {
+        // Given the empty collections Onyx reuses were read at startup, then a transaction arrived
+        const emptyTransactions: OnyxCollection<Transaction> = {};
+        const emptyViolations: OnyxCollection<TransactionViolations> = {};
+        getReportTransactionsAndViolationsIndex(emptyTransactions, emptyViolations);
+        getReportTransactionsAndViolationsIndex({[txKey('22')]: makeTx('22', 'reportR')}, {});
+
+        // When sign out clears Onyx back to the same empty objects and another account's transaction arrives
+        getReportTransactionsAndViolationsIndex(emptyTransactions, emptyViolations);
+        const index = getReportTransactionsAndViolationsIndex({[txKey('23')]: makeTx('23', 'reportS')}, {});
+
+        // Then the previous account leaves nothing behind, not even an empty bucket
+        expect(Object.keys(index ?? {})).toEqual(['reportS']);
+    });
 });
 
 describe('getReportTransactionsAndViolations', () => {

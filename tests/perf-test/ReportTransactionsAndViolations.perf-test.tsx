@@ -1,5 +1,5 @@
 /**
- * Measures what the reportID -> transactions and violations index costs its consumers: their mount, and the
+ * Measures what the index from report IDs to transactions and violations costs its consumers: their mount, and the
  * transaction and violation writes that change it. It uses only the hooks the rows call, so it runs unchanged on a leg
  * that reads the index from the derived value and on one that builds it through useOnyxState.
  */
