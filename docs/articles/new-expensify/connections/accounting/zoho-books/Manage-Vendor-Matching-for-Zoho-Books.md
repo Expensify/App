@@ -48,7 +48,7 @@ Setting a default is optional. When a company card expense exports to Zoho Books
 
 Expensify assigns vendors automatically in the following order:
 
-- If a workspace rule specifies a vendor, Expensify assigns that vendor.
+- If a merchant rule specifies a vendor, Expensify assigns that vendor.
 - Otherwise, Expensify searches the workspace **Vendor** list for a match to the merchant name. For example, **STARBUCKS #456 DOWNTOWN** can match **Starbucks**.
 - If neither method assigns a vendor, the **Vendor** field stays blank unless a member selects one.
 
