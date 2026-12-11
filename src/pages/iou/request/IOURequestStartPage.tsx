@@ -45,6 +45,7 @@ import {View} from 'react-native';
 
 import type {WithWritableReportOrNotFoundProps} from './step/withWritableReportOrNotFound';
 
+import CreateFlowTabSwitchGuard from './CreateFlowTabSwitchGuard';
 import DynamicIOURequestStepDistance from './step/DynamicIOURequestStepDistance';
 import {IOURequestStepAmountWithTransactionOnly} from './step/IOURequestStepAmount';
 import {IOURequestStepConfirmationContentWithWritableReportOrNotFound as IOURequestStepConfirmationContent} from './step/IOURequestStepConfirmation';
@@ -352,10 +353,18 @@ function IOURequestStartPage({
                                         lazyLoadEnabled
                                         shouldReapplyInterruptedTabPress
                                     >
-                                        <TopTab.Screen name={CONST.TAB_REQUEST.MANUAL}>{() => <TabScreenWithFocusTrapWrapper>{manualContent}</TabScreenWithFocusTrapWrapper>}</TopTab.Screen>
+                                        <TopTab.Screen name={CONST.TAB_REQUEST.MANUAL}>
+                                            {() => (
+                                                <TabScreenWithFocusTrapWrapper>
+                                                    <CreateFlowTabSwitchGuard hasUnsavedChanges={isFlowDirty} />
+                                                    {manualContent}
+                                                </TabScreenWithFocusTrapWrapper>
+                                            )}
+                                        </TopTab.Screen>
                                         <TopTab.Screen name={CONST.TAB_REQUEST.SCAN}>
                                             {() => (
                                                 <TabScreenWithFocusTrapWrapper>
+                                                    <CreateFlowTabSwitchGuard hasUnsavedChanges={isFlowDirty} />
                                                     <IOURequestStepScan
                                                         route={route}
                                                         navigation={navigation}
@@ -367,6 +376,7 @@ function IOURequestStartPage({
                                             <TopTab.Screen name={CONST.TAB_REQUEST.DISTANCE}>
                                                 {() => (
                                                     <TabScreenWithFocusTrapWrapper>
+                                                        <CreateFlowTabSwitchGuard hasUnsavedChanges={isFlowDirty} />
                                                         <DynamicIOURequestStepDistance
                                                             route={route}
                                                             navigation={navigation}
@@ -379,6 +389,7 @@ function IOURequestStartPage({
                                             <TopTab.Screen name={CONST.TAB_REQUEST.PER_DIEM}>
                                                 {() => (
                                                     <TabScreenWithFocusTrapWrapper>
+                                                        <CreateFlowTabSwitchGuard hasUnsavedChanges={isFlowDirty} />
                                                         {shouldShowWorkspaceSelectForPerDiem ? (
                                                             <IOURequestStepPerDiemWorkspace
                                                                 route={route}
