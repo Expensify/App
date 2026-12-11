@@ -73,6 +73,32 @@ describe('search queue wait attributes', () => {
         expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
     });
 
+    it('stamps the queue span once when a caller that skips writes sends the waiting search early', async () => {
+        // Given an expense search waiting for the write queue
+        const resolveWait = holdQueueWait();
+        const query = getQueryJSON('type:expense');
+        const searchPromise = search({queryJSON: query, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
+        await Promise.resolve();
+
+        // When the same search comes from a caller that skips writes, which sends the waiting one right away
+        search({queryJSON: query, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false, skipWaitForWrites: true});
+
+        // Then the queue span ends at the early send, with what the search waited for until then
+        expect(finishQueueWait).toHaveBeenCalledTimes(1);
+        expect(endSpanWithAttributes).toHaveBeenCalledWith(expect.stringContaining(CONST.TELEMETRY.SPAN_SEARCH_DATA.QUEUE), {
+            [CONST.TELEMETRY.ATTRIBUTE_QUEUED_COMMANDS]: 'AddComment,ReconnectApp',
+            [CONST.TELEMETRY.ATTRIBUTE_WAIT_AFTER_EXPENSE_WRITES_MS]: 300,
+        });
+
+        // When the writes finish later
+        resolveWait();
+        await searchPromise;
+
+        // Then the span is not stamped a second time
+        expect(finishQueueWait).toHaveBeenCalledTimes(1);
+        expect(endSpanWithAttributes).toHaveBeenCalledTimes(1);
+    });
+
     it('starts measuring before the search waits for the queue', async () => {
         // Given an expense search
         // When it runs
