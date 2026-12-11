@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useReportActionsVisibility from '@hooks/useReportActionsVisibility';
+import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -14,16 +15,14 @@ import type {ReactNode} from 'react';
 
 import Onyx from 'react-native-onyx';
 
-import getOnyxValue from '../utils/getOnyxValue';
 import {getFakeReportAction} from '../utils/ReportTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 /**
- * Guards that `useReportActionsVisibility` subscribes to VISIBLE_REPORT_ACTIONS scoped to its own
- * report via `reportVisibleActionsSelector`. The test renders the real hook and counts how often a
- * consumer re-renders: with the per-report selector, an unrelated report's activity must not
- * re-render this report's consumer.
+ * Guards that `useReportActionsVisibility` reads the visibility of its own report only, through
+ * `useVisibleReportActions`. The test renders the real hook and counts how often a consumer
+ * re-renders: an unrelated report's activity must not re-render this report's consumer.
  */
 
 const REPORT_A = 'reportA';
@@ -68,7 +67,7 @@ function buildHookProps(reportID: string, actions: ReportActions): HookProps {
 
 const wrapper = ({children}: {children: ReactNode}) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
 
-describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', () => {
+describe('useReportActionsVisibility scopes visibility per report', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
         initOnyxDerivedValues();
@@ -254,10 +253,9 @@ describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', 
     });
 });
 
-describe('VISIBLE_REPORT_ACTIONS reflects deleted report actions', () => {
+describe('useVisibleReportActions recomputes when its inputs change', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {
@@ -273,8 +271,9 @@ describe('VISIBLE_REPORT_ACTIONS reflects deleted report actions', () => {
         await waitForBatchedUpdates();
 
         // The whisper is visible to its target (account 1).
-        const visibleAsTarget = await getOnyxValue(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-        expect(visibleAsTarget?.[REPORT_A]?.whisper).toBe(true);
+        const {result, unmount} = renderHook(() => useVisibleReportActions(REPORT_A));
+        await waitForBatchedUpdates();
+        expect(result.current?.[REPORT_A]?.whisper).toBe(true);
 
         // When the session switches to a different user (account 2) without touching the report's actions
         await act(async () => {
@@ -282,19 +281,19 @@ describe('VISIBLE_REPORT_ACTIONS reflects deleted report actions', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the derived value is recomputed against the new user: the whisper now targets "others" and is hidden.
-        // This only flips if the SESSION delta forces a recompute despite REPORT_ACTIONS being unchanged.
-        const visibleAsOther = await getOnyxValue(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-        expect(visibleAsOther?.[REPORT_A]?.whisper).toBe(false);
+        // Then the whisper is hidden, because a SESSION change misses the cache even though the actions didn't change
+        expect(result.current?.[REPORT_A]?.whisper).toBe(false);
+        unmount();
     });
 
-    it('drops a deleted action from the derived value via the incremental delta path', async () => {
-        // Given a report with two visible actions (so the derived value has a cached entry to update incrementally)
+    it('drops a deleted action from the visibility', async () => {
+        // Given a report with two visible actions, so the report has a cached visibility
         await setReportActions(REPORT_A, buildActions('a1', 'a2'));
         await waitForBatchedUpdates();
 
-        const visibleBefore = await getOnyxValue(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-        expect(Object.keys(visibleBefore?.[REPORT_A] ?? {}).sort()).toEqual(['a1', 'a2']);
+        const {result, unmount} = renderHook(() => useVisibleReportActions(REPORT_A));
+        await waitForBatchedUpdates();
+        expect(Object.keys(result.current?.[REPORT_A] ?? {}).sort()).toEqual(['a1', 'a2']);
 
         // When one action is deleted (a null tombstone merge, exactly how report action deletion works)
         await act(async () => {
@@ -302,10 +301,8 @@ describe('VISIBLE_REPORT_ACTIONS reflects deleted report actions', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the deleted action is gone from the derived visibility map (not left stale).
-        // The member-level delta no longer carries the per-action `null`, so this only passes
-        // because the changed report is rebuilt from its full current action set.
-        const visibleAfter = await getOnyxValue(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-        expect(Object.keys(visibleAfter?.[REPORT_A] ?? {})).toEqual(['a2']);
+        // Then the deleted action is gone, because the report is rebuilt from its full current action set
+        expect(Object.keys(result.current?.[REPORT_A] ?? {})).toEqual(['a2']);
+        unmount();
     });
 });

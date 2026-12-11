@@ -37,7 +37,7 @@ function useReportActionsListActions(): ReportActionsListActions {
 
 /**
  * Pure derivation of the two skeleton states from the readiness signals: a loading skeleton and the
- * derived-value-timing skeleton. The guard uses these to decide whether to render the list.
+ * skeleton shown while the report has no actions to compute visibility from. The guard uses these to decide whether to render the list.
  * `hasDisplayedReportActions` tells whether the calling guard has already rendered this list since it mounted.
  */
 function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadinessSignals, hasDisplayedReportActions = false) {
@@ -100,12 +100,11 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
 
-    // Until `VISIBLE_REPORT_ACTIONS` covers this report, an empty list may only mean its visibility isn't computed yet.
+    // Until the report's actions are loaded, its visibility isn't computed, so an empty list may not mean the report has no visible actions.
     const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
-    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isWaitingForVisibleReportActions;
 
     const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
-    const shouldShowDerivedTimingSkeleton = hasDerivedValueTimingIssue || (!isReportTransactionThread && isWaitingForVisibleReportActions);
+    const shouldShowDerivedTimingSkeleton = !isReportTransactionThread && isWaitingForVisibleReportActions;
 
     return {
         shouldShowLoadingSkeleton,

@@ -17,6 +17,7 @@ import useParentReportAction from '@hooks/useParentReportAction';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
+import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
 import {deleteAppReport, deleteReportComment} from '@libs/actions/Report';
@@ -58,7 +59,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     const {email, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    const visibleReportActionsData = useVisibleReportActions(reportID, originalReportID);
 
     const transactionIDs: string[] = [];
     if (isMoneyRequestAction(reportAction)) {
@@ -158,7 +159,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     currentEmail: email ?? '',
                     isOffline,
                     currentUserAccountID,
-                    visibleReportActionsData: visibleReportActionsData ?? undefined,
+                    visibleReportActionsData,
                 });
             });
         }
