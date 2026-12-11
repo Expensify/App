@@ -5,6 +5,7 @@ import type GrowlNotificationContent from '@components/GrowlNotification/GrowlNo
 
 import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
+import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import navigateToCreatedExpense from '@libs/Navigation/helpers/navigateToCreatedExpense';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
 
@@ -105,6 +106,28 @@ describe('ExpenseAddedGrowl', () => {
 
         // Then the invoice copy is used instead of the expense one
         expect(lastGrowlProps()?.bodyText).toBe('iou.invoiceSent');
+    });
+
+    it.each([
+        [EXPENSE, 'iou.error.genericCreateFailureMessage'],
+        [INVOICE, 'iou.error.genericCreateInvoiceFailureMessage'],
+    ] as const)('turns the %s growl into an error when the server rejects the create', async (dataType, failureMessage) => {
+        // Given the success growl is showing for a just-created expense
+        render(<ExpenseAddedGrowl />);
+        await seedExpense('1', 'report-1', dataType);
+        const successGrowl = lastGrowlProps();
+        expect(successGrowl?.type).toBe(CONST.GROWL.SUCCESS);
+
+        // When the server rejects the create and its failure data adds errors to the transaction
+        await flush(() => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {errors: getMicroSecondOnyxErrorWithTranslationKey(failureMessage)}));
+
+        // Then the same growl shows as an error, because Search drops the rejected expense and nothing else on Spend says it failed
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        expect(lastGrowlProps()?.bodyText).toBe(failureMessage);
+        expect(lastGrowlProps()?.nonce).toBe(successGrowl?.nonce);
+
+        // And View still opens the expense, where the user can read and dismiss the error
+        expect(lastGrowlProps()?.action?.label).toBe('common.view');
     });
 
     it("suppresses the growl when the user is already viewing the expense's report", async () => {
