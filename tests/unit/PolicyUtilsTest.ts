@@ -60,6 +60,7 @@ import {
     getEligibleBankAccountShareRecipientEmails,
     getExcludedUsers,
     getExportReadyIntegration,
+    getIneligibleInvitees,
     getExpensifyTeamExclusions,
     getForwardsToAccount,
     getForwardsToFromRules,
@@ -6720,6 +6721,47 @@ describe('PolicyUtils', () => {
                 // When building the email-to-accountID map
                 // Then there are no members to map
                 expect(getMemberAccountIDsForWorkspace(undefined, personalDetailsByLogins)).toEqual({});
+            });
+        });
+
+        describe('getIneligibleInvitees', () => {
+            it('excludes real members from the invite options', () => {
+                // Given a workspace with one real member
+                const list: PolicyEmployeeList = {[employeeEmail]: {email: employeeEmail, role: CONST.POLICY.ROLE.USER}};
+
+                // When building the list of logins that cannot be invited
+                const result = getIneligibleInvitees(list);
+
+                // Then that member is excluded, along with the Expensify emails
+                expect(result).toContain(employeeEmail);
+                expect(result).toContain(CONST.EXPENSIFY_EMAILS[0]);
+            });
+
+            it('keeps an empty entry left behind by a secondary login invite invitable', () => {
+                // Given the empty entry that inviting a member with their secondary login leaves behind
+                const list: PolicyEmployeeList = {[employeeEmail]: {pendingAction: null}};
+
+                // When building the list of logins that cannot be invited
+                const result = getIneligibleInvitees(list);
+
+                // Then the login is not treated as a member, so a removed member can be invited again
+                expect(result).not.toContain(employeeEmail);
+                expect(result).toEqual([...CONST.EXPENSIFY_EMAILS]);
+            });
+
+            it('keeps members pending delete and members with errors invitable', () => {
+                // Given a member pending removal and a member whose invite failed
+                const list: PolicyEmployeeList = {
+                    [adminEmail]: {email: adminEmail, role: CONST.POLICY.ROLE.ADMIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    [employeeEmail]: {email: employeeEmail, role: CONST.POLICY.ROLE.USER, errors: {error1: 'Something went wrong'}},
+                };
+
+                // When building the list of logins that cannot be invited
+                const result = getIneligibleInvitees(list);
+
+                // Then neither is excluded, so both can be invited again
+                expect(result).not.toContain(adminEmail);
+                expect(result).not.toContain(employeeEmail);
             });
         });
     });

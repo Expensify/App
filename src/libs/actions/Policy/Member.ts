@@ -43,6 +43,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     ImportedSpreadsheetMemberData,
     InvitedEmailsToAccountIDs,
+    PersonalDetailsList,
     Policy,
     PolicyCategories,
     PolicyCategory,
@@ -113,6 +114,12 @@ let allReportActions: OnyxCollection<ReportActions>;
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
     callback: (actions) => (allReportActions = actions),
+});
+
+let allPersonalDetails: OnyxEntry<PersonalDetailsList>;
+Onyx.connect({
+    key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+    callback: (value) => (allPersonalDetails = value),
 });
 
 let policyOwnershipChecks: Record<string, PolicyOwnershipChangeChecks>;
@@ -1085,7 +1092,8 @@ function buildAddMembersToWorkspaceOnyxData(
     const optimisticMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
     const successMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
     const failureMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
-    for (const email of logins) {
+    for (const [invitedLogin, accountID] of Object.entries(invitedEmailsToAccountIDs)) {
+        const email = PhoneNumber.addSMSDomainIfPhoneNumber(invitedLogin);
         optimisticMembersState[email] = {
             email,
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
@@ -1093,7 +1101,13 @@ function buildAddMembersToWorkspaceOnyxData(
             submitsTo: approverEmail ?? getDefaultApprover(policy),
             ...(hasOfficeWorkArrangement !== undefined ? {hasOfficeWorkArrangement} : {}),
         };
-        successMembersState[email] = {pendingAction: null};
+        // The backend stores an invited member under their primary login and returns the secondary login they were
+        // invited with as null. Merging {pendingAction: null} back onto that secondary key re-creates it as an empty
+        // member entry that only the inviting admin's client sees, so only settle a login the backend actually kept:
+        // when the account already has a different primary login, clear the secondary key instead of writing to it.
+        const primaryLogin = allPersonalDetails?.[accountID]?.login;
+        const isInvitedWithSecondaryLogin = !!primaryLogin && primaryLogin.toLowerCase() !== email.toLowerCase();
+        successMembersState[email] = isInvitedWithSecondaryLogin ? null : {pendingAction: null};
         failureMembersState[email] = {
             pendingAction: null,
             errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericAdd'),

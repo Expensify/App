@@ -1037,6 +1037,57 @@ describe('actions/PolicyMember', () => {
             expect(findSuccessReportUpdate(absentMemberEmail)).toHaveProperty(['value', 'participants', `${absentMemberAccountID}`], null);
         });
 
+        it('clears the secondary login key instead of settling it when the member is invited with a secondary login', async () => {
+            // Given a member whose account is keyed by a primary login, invited with a secondary login
+            const policyID = '1';
+            const policy = createRandomPolicy(Number(policyID));
+            const primaryEmail = 'primary@example.com';
+            const secondaryEmail = 'secondary@example.com';
+            const memberAccountID = 4321;
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[memberAccountID]: {login: primaryEmail}});
+            await waitForBatchedUpdates();
+
+            // When the invite data is built for the secondary login
+            const {successData} = Member.buildAddMembersToWorkspaceOnyxData(
+                {[secondaryEmail]: memberAccountID},
+                getPersonalDetailsOnyxDataForOptimisticUsers([], [], TestHelper.formatPhoneNumber),
+                policy,
+                [],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                undefined,
+            );
+
+            // Then the secondary key is cleared rather than merged, so the backend's null is not undone and no empty member entry is left behind
+            const employeeListUpdate = successData.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(employeeListUpdate).toHaveProperty(['value', 'employeeList'], {[secondaryEmail]: null});
+        });
+
+        it('settles the member entry when the invited login is the account primary login', async () => {
+            // Given a member invited with the login that is their account primary login
+            const policyID = '1';
+            const policy = createRandomPolicy(Number(policyID));
+            const primaryEmail = 'primary@example.com';
+            const memberAccountID = 4321;
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[memberAccountID]: {login: primaryEmail}});
+            await waitForBatchedUpdates();
+
+            // When the invite data is built for that login
+            const {successData} = Member.buildAddMembersToWorkspaceOnyxData(
+                {[primaryEmail]: memberAccountID},
+                getPersonalDetailsOnyxDataForOptimisticUsers([], [], TestHelper.formatPhoneNumber),
+                policy,
+                [],
+                CONST.POLICY.ROLE.USER,
+                currentUser,
+                undefined,
+            );
+
+            // Then the entry is settled as before, so a normal invite keeps its optimistic member until the response lands
+            const employeeListUpdate = successData.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(employeeListUpdate).toHaveProperty(['value', 'employeeList'], {[primaryEmail]: {pendingAction: null}});
+        });
+
         it('Add new members with admin/scoped admin role to the #admins room', async () => {
             // Given a policy and an #admins room
             const policyID = '1';
