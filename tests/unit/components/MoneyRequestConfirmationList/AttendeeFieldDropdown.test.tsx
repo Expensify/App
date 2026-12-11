@@ -8,6 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {setMoneyRequestAttendees, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestAttendees} from '@libs/actions/IOU/UpdateMoneyRequest';
 import type TransitionTracker from '@libs/Navigation/TransitionTracker';
+import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 
 import CONST from '@src/CONST';
 import type {IOUAction} from '@src/CONST';
@@ -34,7 +35,7 @@ jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
 // Holds the post-transition work until the test runs it, standing in for the list finishing its close.
 let mockRunPendingTransition: Parameters<typeof TransitionTracker.runAfterTransitions>[0]['callback'] | undefined;
 jest.mock('@libs/Navigation/TransitionTracker', () => ({
-    runAfterTransitions: ({callback}: Parameters<typeof TransitionTracker.runAfterTransitions>[0]): ReturnType<typeof TransitionTracker.runAfterTransitions> => {
+    runAfterTransitions: ({callback}: Parameters<typeof TransitionTracker.runAfterTransitions>[0]): CancelHandle => {
         mockRunPendingTransition = callback;
         return {cancel: () => {}};
     },
