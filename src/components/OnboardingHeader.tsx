@@ -1,4 +1,5 @@
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useStatusRingHeaderLayout from '@hooks/useStatusRingHeaderLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -208,8 +209,13 @@ function OnboardingStickyHeader() {
     const {onBackButtonPress, onCloseButtonPress, shouldShowBackButton, shouldShowCloseButton, shouldCollapseOnKeyboard, shouldEnableMaxHeight, isHeaderFocused} =
         useContext(OnboardingHeaderStateContext);
     // The vertical bar of a foldable iPhone has the back button instead. Added here, as this header always holds the
-    // back button of the screen shown, so the bar hands it from screen to screen without a gap.
-    const isBackButtonInVerticalBar = useVerticalBarBackButton(() => onBackButtonPress?.(), shouldShowBackButton);
+    // back button of the screen shown, so the bar hands it from screen to screen without a gap. Like the header's own
+    // button, a press waits for the step's transition to end, so a quick second tap can't go back a step further.
+    const {singleExecution} = useSingleExecution();
+    const isBackButtonInVerticalBar = useVerticalBarBackButton(
+        singleExecution(() => onBackButtonPress?.()),
+        shouldShowBackButton,
+    );
     const shouldShowHeaderBackButton = shouldShowBackButton && !isBackButtonInVerticalBar;
 
     if (!shouldShowHeaderBackButton && !shouldShowCloseButton) {
