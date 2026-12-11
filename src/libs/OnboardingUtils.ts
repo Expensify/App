@@ -99,4 +99,12 @@ function isOnboardingSkippedForSession({isSupportalSession, isActingAsDelegate, 
     return CONFIG.SKIP_ONBOARDING || isSupportalSession || isActingAsDelegate || isSingleNewDotEntry || isFirstTimeHybridAppTransition;
 }
 
-export {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceMessage, isAutoJoinSubmitPolicy, isOnboardingSkippedForSession, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};
+export {
+    EMPTY_ONBOARDING_MESSAGE,
+    getJoinWorkspaceMessage,
+    isAutoJoinSubmitPolicy,
+    isOnboardingSkippedForSession,
+    isSupportedInviteOnboardingChoice,
+    isSupportedPendingInviteOnboarding,
+    isTrackOnboardingChoice,
+};
