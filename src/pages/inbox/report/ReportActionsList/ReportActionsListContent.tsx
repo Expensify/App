@@ -109,7 +109,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
         reportID,
-        report,
         transactionThreadReport,
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
