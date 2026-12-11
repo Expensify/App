@@ -122,6 +122,8 @@ To display a different insight, select the insight title and choose another insi
 
 To view all available insights, select **Insights** in the navigation tabs (on the left on web, on the bottom on mobile).
 
+To show a comparison on **Home**, select **Insights > Spend** and set **Compare** to **Previous period** or **Average**; the Home chart uses the same comparison.
+
 To learn more about each insight, see [Learn About Insights](/articles/new-expensify/insights/Learn-About-Insights).
 
 ---
@@ -208,4 +210,3 @@ The **Your spend** section only appears when at least one of the following appli
 - You have an active Expensify Card assigned to you
 
 If none of these conditions are met, the **Your spend** section won’t be visible.
-
