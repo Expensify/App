@@ -126,8 +126,13 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                                         </>
                                     ) : (
                                         <>
-                                            {!!row.description && <MenuItem.FieldName>{row.description}</MenuItem.FieldName>}
-                                            <MenuItem.FieldValue numberOfLines={row.numberOfLinesTitle ?? 1}>{row.title ?? ''}</MenuItem.FieldValue>
+                                            {!!row.title && (
+                                                <>
+                                                    {!!row.description && <MenuItem.FieldName>{row.description}</MenuItem.FieldName>}
+                                                    <MenuItem.FieldValue numberOfLines={row.numberOfLinesTitle ?? 1}>{row.title}</MenuItem.FieldValue>
+                                                </>
+                                            )}
+                                            {!row.title && !!row.description && <MenuItem.FieldNamePlaceholder>{row.description}</MenuItem.FieldNamePlaceholder>}
                                         </>
                                     )}
                                 </MenuItem.Content>

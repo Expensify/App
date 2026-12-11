@@ -90,6 +90,34 @@ describe('ConnectionsMergeProviderCard rows', () => {
         expect(screen.UNSAFE_getByType(MenuItem.BrickRoadIndicator).props.status).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
     });
 
+    it.each(['', undefined])('shows the field name as a placeholder for an unset value (%s)', async (title) => {
+        // Given a configuration field that has not been filled in.
+        const fieldRow = {...filtersRow, shouldRenderAsMenuItem: false, description: 'Default approver', title};
+
+        // When the provider card renders the field.
+        renderCard(true, {...card, configRows: [fieldRow]});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the name stands in for the missing value instead of leaving an empty value line.
+        expect(screen.UNSAFE_getByType(MenuItem.FieldNamePlaceholder).props.children).toBe('Default approver');
+        expect(screen.UNSAFE_queryByType(MenuItem.FieldName)).toBeNull();
+        expect(screen.UNSAFE_queryByType(MenuItem.FieldValue)).toBeNull();
+    });
+
+    it.each(['Manager from provider', '0'])('keeps the field name and populated value (%s)', async (title) => {
+        // Given a configuration field with a value, including the nonempty string "0".
+        const fieldRow = {...filtersRow, shouldRenderAsMenuItem: false, description: 'Default approver', title, numberOfLinesTitle: 2};
+
+        // When the provider card renders the field.
+        renderCard(true, {...card, configRows: [fieldRow]});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it retains the populated-field layout and the configured line limit.
+        expect(screen.UNSAFE_getByType(MenuItem.FieldName).props.children).toBe('Default approver');
+        expect(screen.UNSAFE_getByType(MenuItem.FieldValue).props).toEqual(expect.objectContaining({children: title, numberOfLines: 2}));
+        expect(screen.UNSAFE_queryByType(MenuItem.FieldNamePlaceholder)).toBeNull();
+    });
+
     it('dismisses a failed field update without navigating', async () => {
         // Given an error handled by the existing OfflineWithFeedback wrapper.
         const clearError = jest.spyOn(MergeActions, 'clearMergeConnectionErrorField').mockImplementation(() => {});
