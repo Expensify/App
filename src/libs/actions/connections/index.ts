@@ -414,6 +414,9 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
         case CONST.POLICY.CONNECTIONS.NAME.COUNT:
             stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.COUNT_SYNC_CONNECTION;
             break;
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+            stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.SAGE_ACCOUNTING_SYNC_CONNECTION;
+            break;
         default:
             stageInProgress = null;
     }
