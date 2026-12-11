@@ -18,7 +18,6 @@ import useReportUnreadMessageScrollTracking from '@pages/inbox/report/useReportU
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {reportLastVisibleActionCreatedSelector} from '@src/selectors/Report';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -168,7 +167,6 @@ function useReportActionsScroll({
     const isMobileWebLandscape = useIsMobileWebLandscape();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
-    const backTo = route?.params?.backTo;
     const {isOffline} = useNetworkWithOfflineStatus();
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`);
     const [liveTailRequestResults] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {selector: (state) => state?.liveTailRequestResults});
@@ -278,7 +276,7 @@ function useReportActionsScroll({
         syncPillAfterComposerCollapse();
     }, [isComposerFullSize]);
 
-    const {isScrollToBottomEnabled, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
+    const {isScrollToBottomEnabled, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom, requestLiveTailJump} = useReportActionsNewActionLiveTail({
         reportID,
         policyID: report?.policyID,
         isOffline,
@@ -419,11 +417,8 @@ function useReportActionsScroll({
         }
 
         if (!hasNewestReportAction) {
-            if (!Navigation.getReportRHPActiveRoute()) {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID, undefined, undefined, backTo));
-            }
-            openReportAtLiveTail();
-            reportScrollManager.scrollToBottom();
+            // Scrolling now would only reach the end of the loaded page, so the list leaves it once the newest page has arrived.
+            requestLiveTailJump();
             return;
         }
         reportScrollManager.scrollToBottom();

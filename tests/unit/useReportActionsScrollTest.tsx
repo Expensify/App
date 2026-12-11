@@ -75,7 +75,7 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
 // --- useReportActionsNewActionLiveTail ---
 const mockSetIsScrollToBottomEnabled = jest.fn();
 const mockCompleteLiveTailPrune = jest.fn();
-const mockOpenReportAtLiveTail = jest.fn();
+const mockRequestLiveTailJump = jest.fn();
 let mockIsScrollToBottomEnabled = false;
 jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     __esModule: true,
@@ -83,7 +83,7 @@ jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
         isScrollToBottomEnabled: mockIsScrollToBottomEnabled,
         setIsScrollToBottomEnabled: mockSetIsScrollToBottomEnabled,
         completeLiveTailPruneAfterScrollToBottom: mockCompleteLiveTailPrune,
-        openReportAtLiveTail: mockOpenReportAtLiveTail,
+        requestLiveTailJump: mockRequestLiveTailJump,
     }),
 }));
 
@@ -108,7 +108,6 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 // --- Navigation ---
 const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
-let mockReportRHPActiveRoute: string | undefined;
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
@@ -118,7 +117,6 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         setParams: (...args: unknown[]) => {
             mockSetParams(...args);
         },
-        getReportRHPActiveRoute: () => mockReportRHPActiveRoute,
     },
 }));
 
@@ -250,7 +248,6 @@ describe('useReportActionsScroll', () => {
         await waitForBatchedUpdates();
         mockTransitionCallbacks.length = 0;
         mockRouteParams = {};
-        mockReportRHPActiveRoute = undefined;
         mockIsFloatingMessageCounterVisible = false;
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
@@ -418,34 +415,25 @@ describe('useReportActionsScroll', () => {
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockMarkNewestActionAsRead).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReportAtLiveTail).not.toHaveBeenCalled();
+            expect(mockRequestLiveTailJump).not.toHaveBeenCalled();
         });
 
-        it('navigates and opens the report when the newest action is not present', async () => {
+        it('waits for the newest page instead of navigating or scrolling when the newest action is not present', async () => {
+            // Given a loaded page that ends before the report's newest action, without an unread marker to scroll to
             mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
-
             const {result} = await renderScroll();
+
+            // When the reader presses the "Latest messages" pill
             act(() => {
                 result.current.scrollToBottomAndMarkReportAsRead();
             });
 
-            expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
-            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
-        });
-
-        it('does not navigate when a report RHP route is already active', async () => {
-            mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
-            mockReportRHPActiveRoute = 'r/1/rhp';
-
-            const {result} = await renderScroll();
-            act(() => {
-                result.current.scrollToBottomAndMarkReportAsRead();
-            });
-
+            // Then the live-tail jump fetches the newest page, and nothing leaves the link or scrolls the old page before it arrives
+            expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
+            expect(mockRequestLiveTailJump).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
+            expect(mockScrollToBottom).not.toHaveBeenCalled();
+            expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
         });
     });
 
