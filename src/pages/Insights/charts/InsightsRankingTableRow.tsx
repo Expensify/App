@@ -14,6 +14,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
+import type {InsightsTableSpec} from '@pages/Insights/dashboardSpecs';
+
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
@@ -24,6 +26,7 @@ import type {RankingTableRow} from './buildRankingTableRows';
 
 import InsightsMeterBar from './InsightsMeterBar';
 import InsightsRankingTableChange, {formatRankingTableChange} from './InsightsRankingTableChange';
+import useRankingTableValueColumn from './useRankingTableValueColumn';
 
 /** Smaller shares would otherwise be displayed as zero. In percentage points. */
 const MIN_WRITTEN_SHARE = 0.1;
@@ -36,40 +39,6 @@ const RANKING_TABLE_COLUMN = {
     VALUE: 4,
     CHANGE: 5,
 } as const;
-
-/** The column after the count, which the table fills with each group's amount unless it's given another value to show */
-type InsightsRankingTableColumn = {
-    title: string;
-    renderCell: (item: GroupedItem) => React.ReactNode;
-
-    /** What a screen reader announces for the cell */
-    getAccessibilityText: (item: GroupedItem) => string;
-};
-
-/** Each column's position, as the table's accessibility tree numbers them. Change is undefined when the table doesn't show it. */
-type RankingTableColumnIndexes = {
-    group: number;
-    share: number;
-    count: number;
-    value: number;
-    change: number | undefined;
-
-    /** How many columns the table has */
-    total: number;
-};
-
-/** Numbers the columns, which depend on whether the change column shows */
-function getRankingTableColumnIndexes(isComparingPreviousPeriod: boolean): RankingTableColumnIndexes {
-    const lastColumn = isComparingPreviousPeriod ? RANKING_TABLE_COLUMN.CHANGE : RANKING_TABLE_COLUMN.VALUE;
-    return {
-        group: RANKING_TABLE_COLUMN.GROUP,
-        share: RANKING_TABLE_COLUMN.SHARE,
-        count: RANKING_TABLE_COLUMN.COUNT,
-        value: RANKING_TABLE_COLUMN.VALUE,
-        change: isComparingPreviousPeriod ? RANKING_TABLE_COLUMN.CHANGE : undefined,
-        total: lastColumn,
-    };
-}
 
 /** Writes a share to one decimal place, e.g. "40.8%", and a tiny one as "<0.1%" so it never reads as zero */
 function formatRankingTableShare(share: number, numberFormat: LocaleContextProps['numberFormat']): string {
@@ -87,7 +56,7 @@ type InsightsRankingTableRowProps = {
     countDimension: SearchChartCountDimension;
 
     /** The chart's query, which a pressed row opens on Spend */
-    queryJSON: Readonly<SearchQueryJSON> | undefined;
+    queryJSON?: Readonly<SearchQueryJSON>;
 
     /** Called with the row's group when pressed. Without it, the row opens on Spend, and without either the row can't be pressed. */
     onPress?: (item: GroupedItem) => void;
@@ -95,48 +64,35 @@ type InsightsRankingTableRowProps = {
     /** Group cell content */
     children: React.ReactNode;
 
-    valueColumn: InsightsRankingTableColumn;
-    columnIndexes: RankingTableColumnIndexes;
+    /** The chart's table columns, which decide the value after the count and the color of a change */
+    tableSpec: InsightsTableSpec;
 
     /** Position on the same scale as the bars, omitted outside average comparison mode */
     averageWidthPercent?: number;
 
     /** Zero-based data row position, excluding the header */
     rowIndex: number;
-
-    /** Draws a rise in the row's count as good news and a drop as bad news, the other way round unless set */
-    isIncreaseGood?: boolean;
 };
 
-function InsightsRankingTableRow({
-    row,
-    groupBy,
-    countDimension,
-    queryJSON,
-    onPress,
-    children,
-    valueColumn,
-    columnIndexes,
-    averageWidthPercent,
-    rowIndex,
-    isIncreaseGood,
-}: InsightsRankingTableRowProps) {
+function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPress, children, tableSpec, averageWidthPercent, rowIndex}: InsightsRankingTableRowProps) {
     const {item, share, barWidthPercent, change} = row;
     const styles = useThemeStyles();
     const {translate, numberFormat} = useLocalize();
     const {cardPaddingHorizontal} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {formatValue} = useRankingTableValueColumn(tableSpec.secondaryMetric);
     const {getLabel, getFilterQuery} = CHART_GROUP_BY_CONFIG[groupBy];
+    const valueText = formatValue(item);
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowLayout);
     const labelText = getLabel(item);
     const formattedCount = formatChartCount(item.count, countDimension, translate, numberFormat);
     const formattedShare = formatRankingTableShare(share, numberFormat);
     const changeLabel = change ? formatRankingTableChange(change, translate, numberFormat).accessibilityLabel : undefined;
-    const accessibilityLabel = [labelText, formattedCount, formattedShare, valueColumn.getAccessibilityText(item), changeLabel].filter(Boolean).join(', ');
+    const accessibilityLabel = [labelText, formattedCount, formattedShare, valueText, changeLabel].filter(Boolean).join(', ');
     const changeContent = !!change && (
         <InsightsRankingTableChange
             change={change}
-            isIncreaseGood={isIncreaseGood}
+            isIncreaseGood={tableSpec.isIncreaseGood?.(item)}
         />
     );
     const cellStyle = [styles.tableRowVerticalPadding, styles.justifyContentCenter];
@@ -171,7 +127,7 @@ function InsightsRankingTableRow({
                         </Text>
                     </View>
                     <View style={[styles.flexShrink0, styles.alignItemsEnd, styles.gap1]}>
-                        {valueColumn.renderCell(item)}
+                        <Text>{valueText}</Text>
                         {changeContent}
                     </View>
                 </View>
@@ -211,15 +167,15 @@ function InsightsRankingTableRow({
     const valueCell = (
         <View
             style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd, cellStyle]}
-            {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.value)}
+            {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.VALUE)}
         >
-            {valueColumn.renderCell(item)}
+            <Text>{valueText}</Text>
         </View>
     );
-    const changeCell = columnIndexes.change !== undefined && (
+    const changeCell = !!change && (
         <View
             style={[styles.insightsRankingTableChangeColumn, cellStyle]}
-            {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.change)}
+            {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.CHANGE)}
         >
             {changeContent}
         </View>
@@ -229,13 +185,13 @@ function InsightsRankingTableRow({
         <>
             <View
                 style={[styles.flex1, styles.mnw0, cellStyle]}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.group)}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.GROUP)}
             >
                 {children}
             </View>
             <View
                 style={styles.insightsRankingTableShareColumn}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.share)}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.SHARE)}
             >
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter]}>
                     <View style={styles.insightsRankingTableBar(barWidthPercent)} />
@@ -249,7 +205,7 @@ function InsightsRankingTableRow({
             </View>
             <View
                 style={[styles.insightsRankingTableNumberColumn, cellStyle]}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.count)}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.COUNT)}
             >
                 <Text>{numberFormat(item.count)}</Text>
             </View>
@@ -288,5 +244,4 @@ function InsightsRankingTableRow({
 }
 
 export default InsightsRankingTableRow;
-export {getRankingTableColumnIndexes};
-export type {InsightsRankingTableColumn, RankingTableColumnIndexes};
+export {RANKING_TABLE_COLUMN};

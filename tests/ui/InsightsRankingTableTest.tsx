@@ -47,6 +47,7 @@ function renderTable(comparisonCount?: number, isComparingPreviousPeriod = compa
                 title="Top violations"
                 data={[GROUP]}
                 groupBy={CONST.SEARCH.GROUP_BY.VIOLATION}
+                tableSpec={{groupColumnTitleKey: 'search.filters.groupBy.violation', secondaryMetric: CONST.SEARCH.CHART_METRIC.AMOUNT}}
                 comparison={comparisonCount === undefined ? undefined : {data: [{...GROUP, count: comparisonCount}], color: '#000000'}}
                 isComparingPreviousPeriod={isComparingPreviousPeriod}
                 queryJSON={QUERY}

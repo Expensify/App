@@ -324,7 +324,8 @@ function InsightsChartWidget({
     }
 
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
-    const shouldShowHandledByTable = !!handledByStage && (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY);
+    const tableSpec = chart.table;
+    const shouldShowHandledByTable = !!handledByStage && !!tableSpec && (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY);
     const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
     // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
     if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
@@ -435,6 +436,8 @@ function InsightsChartWidget({
                     <InsightsHandledByTable
                         title={translate(chart.titleKey)}
                         data={data}
+                        tableSpec={tableSpec}
+                        countDimension={countDimension}
                         comparison={comparison}
                         isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
                         stage={handledByStage}
@@ -445,18 +448,21 @@ function InsightsChartWidget({
                 {!handledByStage &&
                     (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
                     (view === CONST.SEARCH.VIEW.TABLE ? (
-                        <InsightsRankingTable
-                            title={translate(chart.titleKey)}
-                            data={data}
-                            groupBy={groupBy}
-                            countDimension={countDimension}
-                            rowLimit={chart.limit}
-                            comparison={comparison}
-                            isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
-                            queryJSON={queryJSONForSearch}
-                            isLoading={isLoading}
-                            onRowPress={openDetails}
-                        />
+                        !!tableSpec && (
+                            <InsightsRankingTable
+                                title={translate(chart.titleKey)}
+                                data={data}
+                                groupBy={groupBy}
+                                tableSpec={tableSpec}
+                                countDimension={countDimension}
+                                rowLimit={chart.limit}
+                                comparison={comparison}
+                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                                queryJSON={queryJSONForSearch}
+                                isLoading={isLoading}
+                                onRowPress={openDetails}
+                            />
+                        )
                     ) : (
                         <View style={cardPaddingBottom}>
                             <SearchChartView

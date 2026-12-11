@@ -84,6 +84,18 @@ type InsightsHandledByStages = Partial<Record<InsightsGraphKey, InsightsHandledB
 /** What a ranking chart ranks, which names its items when the user excludes some */
 type InsightsRankedItems = ValueOf<typeof CONST.INSIGHTS.RANKED_ITEMS>;
 
+/** How the columns of a table chart read */
+type InsightsTableSpec = {
+    /** Header of the first column */
+    groupColumnTitleKey: TranslationPaths;
+
+    /** What the column after the count lists for each group: its average time when set to duration, otherwise the money it totals */
+    secondaryMetric: SearchChartMetric;
+
+    /** Whether a rise in a group's count is good news, which colors its change. Left out by tables where every rise is bad news. */
+    isIncreaseGood?: (item: GroupedItem) => boolean;
+};
+
 type InsightsChartSpec = {
     /** Slot the request names the chart's snapshot under, and the response's `graphs` confirms it in */
     graphKey: InsightsGraphKey;
@@ -96,6 +108,9 @@ type InsightsChartSpec = {
     emptyDescriptionKey?: TranslationPaths;
 
     view: SearchView;
+
+    /** Columns of a chart whose view is a table, left out by other charts */
+    table?: InsightsTableSpec;
 
     /** Whether the chart spans the dashboard's whole width instead of sharing the two-column grid */
     isFullWidth?: boolean;
@@ -319,6 +334,11 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 ...HANDLED_BY_STAGE_FILTERS[CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE],
                 hasHandledByStageControl: true,
                 view: CONST.SEARCH.VIEW.TABLE,
+                table: {
+                    groupColumnTitleKey: 'insightsPage.handledBy.sourceColumn',
+                    secondaryMetric: CONST.SEARCH.CHART_METRIC.DURATION,
+                    isIncreaseGood: (item) => item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && item.handledBy !== CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE,
+                },
                 isFullWidth: true,
                 groupBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
@@ -437,6 +457,10 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
                 hasViolationStageControl: true,
                 view: CONST.SEARCH.VIEW.TABLE,
+                table: {
+                    groupColumnTitleKey: 'search.filters.groupBy.violation',
+                    secondaryMetric: CONST.SEARCH.CHART_METRIC.AMOUNT,
+                },
                 isFullWidth: true,
                 groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
@@ -672,6 +696,7 @@ export type {
     InsightsHandledByStage,
     InsightsHandledByStages,
     InsightsRankedItems,
+    InsightsTableSpec,
     InsightsViolationStage,
     InsightsViolationStages,
 };

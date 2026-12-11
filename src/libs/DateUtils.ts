@@ -1193,9 +1193,7 @@ function formatAverageDuration(
 /** Below this many hours, a handling time reads as "<0.1 hours" rather than rounding to zero */
 const MIN_WRITTEN_HANDLING_HOURS = 0.1;
 
-/**
- * Writes how long a workflow stage took in the viewer's locale: "<0.1 hours" when shorter than that, hours under a day, e.g. "2.4 hours", and days otherwise, e.g. "4.2 days".
- */
+/** Writes how long a workflow stage took in the viewer's locale: "<0.1 hours" when shorter than that, hours under a day, e.g. "2.4 hours", and days otherwise, e.g. "4.2 days". */
 function formatHandlingTime(durationInSeconds: number, translateParam: LocaleContextProps['translate'], numberFormat: LocaleContextProps['numberFormat']): string {
     if (durationInSeconds >= CONST.DATE.SECONDS_PER_DAY) {
         return formatAverageDuration(durationInSeconds, translateParam, numberFormat);

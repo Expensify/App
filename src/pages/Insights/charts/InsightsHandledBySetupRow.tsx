@@ -19,10 +19,10 @@ import React from 'react';
 import {View} from 'react-native';
 
 import type {HandledBySetupRow} from './getHandledBySetupRows';
-import type {RankingTableColumnIndexes} from './InsightsRankingTableRow';
 
 import {HANDLED_BY_SETUP_ROW} from './getHandledBySetupRows';
 import InsightsHandledBySource from './InsightsHandledBySource';
+import {RANKING_TABLE_COLUMN} from './InsightsRankingTableRow';
 
 type InsightsHandledBySetupRowProps = {
     type: HandledBySetupRow;
@@ -32,11 +32,11 @@ type InsightsHandledBySetupRowProps = {
     /** Zero-based data row position, excluding the header */
     rowIndex: number;
 
-    /** The table's column positions, so the cells line up with the rows above */
-    columnIndexes: RankingTableColumnIndexes;
+    /** Whether the table shows the change column, which the button then sits in as the last column */
+    isComparingPreviousPeriod: boolean;
 };
 
-function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, columnIndexes}: InsightsHandledBySetupRowProps) {
+function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, isComparingPreviousPeriod}: InsightsHandledBySetupRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {cardPaddingHorizontal} = useLayoutSpacing();
@@ -98,7 +98,7 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, columnIndex
         >
             <View
                 style={cellStyle}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.group)}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.GROUP)}
             >
                 <InsightsHandledBySource
                     label={label}
@@ -108,7 +108,7 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, columnIndex
             </View>
             <View
                 style={[styles.flex1, styles.mnw0, cellStyle]}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.share)}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.SHARE)}
             >
                 <Text
                     variant="label"
@@ -119,7 +119,7 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, columnIndex
             </View>
             <View
                 style={cellStyle}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.change ?? columnIndexes.value)}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, isComparingPreviousPeriod ? RANKING_TABLE_COLUMN.CHANGE : RANKING_TABLE_COLUMN.VALUE)}
             >
                 {button}
             </View>
