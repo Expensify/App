@@ -297,6 +297,57 @@ describe('ReportUtils', () => {
         await measureFunction(() => pushTransactionViolationsOnyxData(onyxData, policyData, false, policyUpdateData));
     });
 
+    test('[ReportUtils] pushTransactionViolationsOnyxData on 300 expenses and 10k tags when toggling a category', async () => {
+        const policyID = '2';
+        const reports = Object.values(getMockedReports(100)).map((report) => ({
+            ...report,
+            policyID,
+        }));
+        const largeTagList = createRandomPolicyTags('Tags', 10000);
+        const firstTagName = Object.keys(largeTagList.Tags?.tags ?? {}).at(0) ?? '';
+        const categories = {
+            Travel: {name: 'Travel', enabled: true},
+            Meals: {name: 'Meals', enabled: true},
+            Office: {name: 'Office', enabled: true},
+        };
+
+        const policyData: PolicyData = {
+            reports,
+            tags: largeTagList,
+            categories,
+            policy: {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                areCategoriesEnabled: true,
+                areTagsEnabled: true,
+                requiresCategory: true,
+                requiresTag: true,
+            },
+            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsDerivedValue>((acc, report, reportIndex) => {
+                acc[report.reportID] = {transactions: {}, violations: {}};
+                for (let i = 0; i < 3; i++) {
+                    const transactionID = reportIndex * 3 + i;
+                    acc[report.reportID].transactions[transactionID] = {
+                        ...createRandomTransaction(transactionID),
+                        reportID: report.reportID,
+                        category: i === 0 && reportIndex === 0 ? 'Meals' : 'Travel',
+                        tag: i % 3 === 0 ? '' : firstTagName,
+                    };
+                }
+                return acc;
+            }, {}),
+        };
+
+        await measureFunction(() => {
+            const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> = {
+                optimisticData: [],
+                failureData: [],
+                successData: [],
+            };
+            pushTransactionViolationsOnyxData(onyxData, policyData, false, {}, {Meals: {enabled: false}});
+        });
+    });
+
     test('[ReportUtils] getIOUReportActionDisplayMessage on 1k policies', async () => {
         const reportAction = {
             ...createRandomReportAction(1),

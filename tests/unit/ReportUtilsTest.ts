@@ -19434,6 +19434,205 @@ describe('ReportUtils', () => {
                 ],
             });
         });
+
+        it('skips no-op Onyx writes for unchanged transactions while still pushing real additions and removals', () => {
+            const fakePolicyCategories: PolicyCategories = {
+                Travel: {name: 'Travel', enabled: true},
+                Meals: {name: 'Meals', enabled: true},
+                Supplies: {name: 'Supplies', enabled: false},
+            };
+            const fakePolicyTagListName = 'Tag List';
+            const fakePolicyTagsLists = createRandomPolicyTags(fakePolicyTagListName, 3);
+            const enabledTag = Object.keys(fakePolicyTagsLists[fakePolicyTagListName]?.tags ?? {}).at(0) ?? '';
+            const fakePolicyID = '0';
+            const fakePolicy = {
+                ...createRandomPolicy(0),
+                id: fakePolicyID,
+                requiresTag: true,
+                areTagsEnabled: true,
+                requiresCategory: true,
+                areCategoriesEnabled: true,
+            };
+            const openIOUReport: Report = {...mockIOUReport, policyID: fakePolicyID};
+
+            // 1. Unchanged transaction with undefined violations key (stays unset — no no-op SET [])
+            const unchangedUnsetTxn: Transaction = {...mockTransaction, transactionID: '101', reportID: openIOUReport.reportID, category: 'Travel', tag: enabledTag};
+            // 2. Unchanged transaction with explicit [] violations (no-op SET skipped)
+            const unchangedEmptyTxn: Transaction = {...mockTransaction, transactionID: '102', reportID: openIOUReport.reportID, category: 'Travel', tag: enabledTag};
+            // 3. Unchanged transaction that already carries an unrelated missingTag violation
+            const unchangedExistingViolationTxn: Transaction = {...mockTransaction, transactionID: '103', reportID: openIOUReport.reportID, category: 'Travel', tag: ''};
+            // 4. Affected transaction whose category is disabled (adds categoryOutOfPolicy)
+            const addedViolationTxn: Transaction = {...mockTransaction, transactionID: '104', reportID: openIOUReport.reportID, category: 'Meals', tag: enabledTag};
+            // 5. Affected transaction whose category is re-enabled (clears categoryOutOfPolicy back to [])
+            const clearedViolationTxn: Transaction = {...mockTransaction, transactionID: '105', reportID: openIOUReport.reportID, category: 'Supplies', tag: enabledTag};
+
+            const existingMissingTagViolation = [
+                {
+                    name: CONST.VIOLATIONS.MISSING_TAG,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                    data: {tagName: fakePolicyTagListName},
+                },
+            ];
+            const existingCategoryViolation = [
+                {
+                    name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+
+            const policyData: PolicyData = {
+                policy: fakePolicy,
+                categories: fakePolicyCategories,
+                tags: fakePolicyTagsLists,
+                reports: [openIOUReport],
+                transactionsAndViolations: {
+                    [openIOUReport.reportID]: {
+                        transactions: {
+                            [unchangedUnsetTxn.transactionID]: unchangedUnsetTxn,
+                            [unchangedEmptyTxn.transactionID]: unchangedEmptyTxn,
+                            [unchangedExistingViolationTxn.transactionID]: unchangedExistingViolationTxn,
+                            [addedViolationTxn.transactionID]: addedViolationTxn,
+                            [clearedViolationTxn.transactionID]: clearedViolationTxn,
+                        },
+                        violations: {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedEmptyTxn.transactionID}`]: [],
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedExistingViolationTxn.transactionID}`]: existingMissingTagViolation,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`]: existingCategoryViolation,
+                        },
+                    },
+                },
+            };
+
+            const onyxData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(onyxData, policyData, false, {}, {Meals: {enabled: false}, Supplies: {enabled: true}});
+
+            // Only the 2 transactions whose violations actually changed produce optimisticData and failureData writes.
+            expect(onyxData.optimisticData).toHaveLength(2);
+            expect(onyxData.failureData).toHaveLength(2);
+
+            expect(onyxData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${addedViolationTxn.transactionID}`,
+                value: existingCategoryViolation,
+            });
+            expect(onyxData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${addedViolationTxn.transactionID}`,
+                value: null,
+            });
+
+            expect(onyxData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`,
+                value: [],
+            });
+            expect(onyxData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`,
+                value: existingCategoryViolation,
+            });
+        });
+
+        it('recomputes multi-level independent tag violations accurately while skipping unchanged transactions', () => {
+            const fakePolicyID = '0';
+            const fakePolicy = {
+                ...createRandomPolicy(0),
+                id: fakePolicyID,
+                requiresTag: true,
+                areTagsEnabled: true,
+                hasMultipleTagLists: true,
+            };
+            const openIOUReport: Report = {...mockIOUReport, policyID: fakePolicyID};
+            const multiLevelTags: PolicyTagLists = {
+                Region: {
+                    name: 'Region',
+                    orderWeight: 0,
+                    required: true,
+                    tags: {
+                        US: {name: 'US', enabled: true},
+                        EU: {name: 'EU', enabled: true},
+                    },
+                },
+                Department: {
+                    name: 'Department',
+                    orderWeight: 1,
+                    required: true,
+                    tags: {
+                        Eng: {name: 'Eng', enabled: true},
+                    },
+                },
+            };
+
+            // Transaction 1 has valid US:Eng; disabling EU does not change its violations -> skipped.
+            const unchangedTxn: Transaction = {...mockTransaction, transactionID: '201', reportID: openIOUReport.reportID, category: '', tag: 'US:Eng'};
+            // Transaction 2 holds EU:Eng; disabling EU triggers tagOutOfPolicy on Region.
+            const affectedTxn: Transaction = {...mockTransaction, transactionID: '202', reportID: openIOUReport.reportID, category: '', tag: 'EU:Eng'};
+            // Transaction 3 is missing Department; disabling EU leaves its someTagLevelsRequired:[1] unchanged -> skipped.
+            const missingDeptTxn: Transaction = {...mockTransaction, transactionID: '203', reportID: openIOUReport.reportID, category: '', tag: 'US'};
+            const existingMissingDeptViolation = [
+                {
+                    name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                    data: {errorIndexes: [1]},
+                },
+            ];
+
+            const policyData: PolicyData = {
+                policy: fakePolicy,
+                categories: {},
+                tags: multiLevelTags,
+                reports: [openIOUReport],
+                transactionsAndViolations: {
+                    [openIOUReport.reportID]: {
+                        transactions: {
+                            [unchangedTxn.transactionID]: unchangedTxn,
+                            [affectedTxn.transactionID]: affectedTxn,
+                            [missingDeptTxn.transactionID]: missingDeptTxn,
+                        },
+                        violations: {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`]: existingMissingDeptViolation,
+                        },
+                    },
+                },
+            };
+
+            // 1. Disabling EU only changes affectedTxn; unchangedTxn and missingDeptTxn emit zero writes.
+            const disableEUData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(disableEUData, policyData, false, {}, {}, {Region: {tags: {EU: {name: 'EU', enabled: false}}}});
+
+            expect(disableEUData.optimisticData).toHaveLength(1);
+            expect(disableEUData.failureData).toHaveLength(1);
+            expect(disableEUData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${affectedTxn.transactionID}`,
+                value: [
+                    {
+                        name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY,
+                        type: CONST.VIOLATION_TYPES.VIOLATION,
+                        showInReview: true,
+                        data: {tagName: 'Region'},
+                    },
+                ],
+            });
+
+            // 2. Disabling the last enabled tag in Department clears someTagLevelsRequired on missingDeptTxn.
+            const disableLastDeptData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(disableLastDeptData, policyData, false, {}, {}, {Department: {tags: {Eng: {name: 'Eng', enabled: false}}}});
+
+            expect(disableLastDeptData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: [],
+            });
+            expect(disableLastDeptData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: existingMissingDeptViolation,
+            });
+        });
     });
 
     describe('pushTransactionAutoSelectionsOnyxData', () => {
