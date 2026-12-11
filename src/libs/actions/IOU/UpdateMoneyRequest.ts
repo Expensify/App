@@ -944,6 +944,8 @@ type UpdateMoneyRequestTagParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the tag of an expense */
@@ -973,6 +975,7 @@ function updateMoneyRequestTag({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestTagParams) {
     const transactionChanges: TransactionChanges = {
         tag,
@@ -1002,6 +1005,7 @@ function updateMoneyRequestTag({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     // Callers that edit one level of a multi-level tag say which. The rest, like the Search table, hand over a whole
     // tag, so the edited levels come from comparing it with the one `transaction` still holds. Worked out before the
@@ -1490,6 +1494,7 @@ function updateMoneyRequestCategory({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -1514,6 +1519,8 @@ function updateMoneyRequestCategory({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         category,
@@ -1543,6 +1550,7 @@ function updateMoneyRequestCategory({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     const categoryOverrideDismissalOnyxData = buildCategoryOverrideDismissalOnyxData({
         transactionID,
