@@ -52,6 +52,13 @@ const SENTRY_LABEL = {
             PAY_ELSEWHERE: 'SettlementButton-InvoicePaymentMenu-PayElsewhere',
         },
     },
+    BILL_PAYMENT_BUTTON: {
+        PAYMENT_MENU: {
+            BANK_ACCOUNT: 'BillPaymentButton-PaymentMenu-BankAccount',
+            ADD_BANK_ACCOUNT: 'BillPaymentButton-PaymentMenu-AddBankAccount',
+            MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
+        },
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',
@@ -243,6 +250,7 @@ const SENTRY_LABEL = {
             INSIGHTS: 'NavigationTabBar-MoreMenu-Insights',
             WORKSPACES: 'NavigationTabBar-MoreMenu-Workspaces',
         },
+        MORE_MENU_BACKDROP: 'NavigationTabBar-MoreMenuBackdrop',
         FLAT_NAV_SECTION: {
             EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
             REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
@@ -524,6 +532,7 @@ const SENTRY_LABEL = {
             EXPENSES: 'Search-TypeMenuTab-Expenses',
             MY_EXPENSES: 'Search-TypeMenuTab-MyExpenses',
             REPORTS: 'Search-TypeMenuTab-Reports',
+            MY_REPORTS: 'Search-TypeMenuTab-MyReports',
             SUBMIT: 'Search-TypeMenuTab-Submit',
             APPROVE: 'Search-TypeMenuTab-Approve',
             PAY: 'Search-TypeMenuTab-Pay',
@@ -797,6 +806,7 @@ const SENTRY_LABEL = {
             EXPENSES: 'Search-TypeMenuItem-Expenses',
             MY_EXPENSES: 'Search-TypeMenuItem-MyExpenses',
             REPORTS: 'Search-TypeMenuItem-Reports',
+            MY_REPORTS: 'Search-TypeMenuItem-MyReports',
             SUBMIT: 'Search-TypeMenuItem-Submit',
             APPROVE: 'Search-TypeMenuItem-Approve',
             PAY: 'Search-TypeMenuItem-Pay',
@@ -1086,6 +1096,7 @@ const SENTRY_LABEL = {
         PARTICIPANTS_ROW: 'Report-ParticipantsRow',
         ROOM_MEMBERS_ROW: 'Report-RoomMembersRow',
         SELECTION_MODE_MENU_ITEM: 'Report-SelectionModeMenuItem',
+        PAY_BILL_BUTTON: 'Report-PayBillButton',
         EMPTY_STATE: {
             ADD_EXPENSE: 'Report-EmptyStateAddExpense',
             CREATE_EXPENSE: 'Report-EmptyStateAddExpenseMenu-CreateExpense',
@@ -1980,6 +1991,7 @@ const SENTRY_LABEL = {
             RULES_DOCUMENT_MENU: 'WorkspaceOverview-RulesDocumentMenu',
             SHARE_COPY: 'WorkspaceOverview-ShareCopy',
             SHARE_DOWNLOAD_QR_CODE: 'WorkspaceOverview-ShareDownloadQRCode',
+            SHARE_PRE_APPROVE_JOIN_REQUESTS: 'WorkspaceOverview-SharePreApproveJoinRequests',
             NAME: 'WorkspaceOverview-Name',
             DESCRIPTION: 'WorkspaceOverview-Description',
             CURRENCY: 'WorkspaceOverview-Currency',

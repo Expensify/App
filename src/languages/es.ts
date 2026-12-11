@@ -26,6 +26,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `envió esta factura a ${receiver}`,
         invoiceCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,
         invoiceSubmitted: ({receiver}) => `envió esta factura a ${receiver}`,
+        paymentFailed: 'No pudimos pagar esta factura. Inténtalo de nuevo.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1375,6 +1376,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Muy por encima',
             farBelow: 'Muy por debajo',
             average: 'de la media',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} gasto marcado`,
+                other: (count: number) => `${formattedCount ?? count} gastos marcados`,
+            }),
+            violationRate: (percentage: string) => `Tasa de infracciones del ${percentage}`,
         },
         generatingAIInsights: 'Generando información con IA...',
         generatingAIInsightsSubtitle: 'Esto no debería llevar más de un minuto',
@@ -1876,7 +1882,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo) => `aprobó${memo ? `, dijo ${memo}` : ''}`,
         rejectedThisReport: 'rechazó',
         waitingOnBankAccount: (submitterDisplayName: string) => `inició el pago, pero está esperando a que ${submitterDisplayName} añada una cuenta bancaria personal.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `inició el pago, pero está esperando a que ${vendorDisplayName} añada una cuenta bancaria.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `inició el pago, pero está esperando a que ${vendorDisplayName} añada una cuenta bancaria.`
+                : 'inició el pago, pero está esperando a que el proveedor añada una cuenta bancaria.',
         adminCanceledRequest: 'canceló el pago',
         canceledRequest: (amount, submitterDisplayName) => `canceló el pago  ${amount}, porque ${submitterDisplayName} no habilitó tu Billetera Expensify en un plazo de 30 días.`,
         settledAfterAddedBankAccount: (submitterDisplayName, amount) => `${submitterDisplayName} añadió una cuenta bancaria. El pago de ${amount} se ha realizado.`,
@@ -5791,6 +5800,7 @@ ${amount} para ${merchant} - ${date}`,
             reportLevel: 'Nivel de informe',
             appliedOnExport: 'No se importa en Expensify, se aplica en la exportación',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Preaprobar solicitudes de unión de <strong>${domain}</strong>`,
                 header: 'Comparte tu espacio de trabajo con otros miembros',
                 content: (adminsRoomLink) =>
                     `Comparte este código QR o copia el enlace de abajo para facilitar que los miembros soliciten acceso a tu espacio de trabajo. Todas las solicitudes para unirse al espacio de trabajo aparecerán en la sala <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> para tu revisión.`,
@@ -6091,7 +6101,7 @@ ${amount} para ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify se sincronizará automáticamente con QuickBooks Desktop todos los días.',
                 createEntities: 'Crear entidades automáticamente',
-                createEntitiesDescription: 'Expensify creará automáticamente proveedores en QuickBooks Desktop si aún no existen.',
+                createEntitiesDescription: 'Crear automáticamente los registros de proveedor de los empleados en QuickBooks Desktop si aún no existen.',
                 fxExpenseAccount: 'Cuenta de comisión por conversión de divisa',
                 fxExpenseAccountDescription:
                     'Cuando tu empresa cubra el coste de conversión de divisa en un reembolso pagado en el extranjero, lo añadiremos a la exportación como una línea adicional codificada a esta cuenta.',
@@ -6186,7 +6196,7 @@ ${amount} para ${merchant} - ${date}`,
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `Importe los registros de los empleados de ${integrationName} e invítelos a este espacio de trabajo.`,
                 createEntities: 'Crear entidades automáticamente',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify creará automáticamente proveedores en ${integrationName} si aún no existen, y creará automáticamente clientes al exportar facturas.`,
+                    `Crear automáticamente los registros de proveedor de los empleados en ${integrationName} si aún no existen, y crear automáticamente clientes al exportar facturas.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Cada vez que se pague un informe utilizando Expensify ACH, se creará el correspondiente pago de la factura en la cuenta de ${integrationName} indicadas a continuación.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Cuenta de pago de las facturas de ${integrationName}`,
@@ -7027,7 +7037,7 @@ ${amount} para ${merchant} - ${date}`,
                 accountRequiredError: 'Selecciona una cuenta de reembolso de Rillet.',
             },
             autoCreateVendor: 'Crear proveedores automáticamente',
-            autoCreateVendorDescription: 'Expensify creará automáticamente proveedores en Rillet si aún no existen.',
+            autoCreateVendorDescription: 'Crear automáticamente los registros de proveedor de los empleados en Rillet si aún no existen.',
             achPaymentAccount: {label: 'Cuenta de pago ACH', description: 'Elige desde dónde pagar los informes y crearemos el pago en Rillet.'},
         },
         dualEntry: {
@@ -7133,7 +7143,7 @@ ${amount} para ${merchant} - ${date}`,
                 },
             },
             autoCreateVendor: 'Crear proveedores automáticamente',
-            autoCreateVendorDescription: 'Expensify creará automáticamente proveedores en DualEntry si aún no existen.',
+            autoCreateVendorDescription: 'Crear automáticamente los registros de proveedor de los empleados en DualEntry si aún no existen.',
             syncReimbursedReports: 'Sincronizar informes reembolsados',
             syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH o se marque como pagado, se generará un pago de factura en esta cuenta.',
             billPaymentAccount: {label: 'Cuenta de pago de facturas', description: 'Elige desde dónde pagar las facturas y crearemos el pago en DualEntry.'},
@@ -9620,6 +9630,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: 'Pagar y bajar de categoría',
+            payAndCloseAccount: 'Pagar y cerrar cuenta',
             headline: 'Tu pago final',
             description1: (formattedAmount) => `Tu factura final por esta suscripción será <strong>${formattedAmount}</strong>`,
             description2: (date) => `Consulta el desglose a continuación para ${date}:`,

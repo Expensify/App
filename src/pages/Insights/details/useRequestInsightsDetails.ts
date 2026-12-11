@@ -21,7 +21,7 @@ type BiggestChangesRequest = {
 };
 
 /**
- * Fetches the Details panel's sections and returns functions to fetch them, or only Biggest changes, again. Without a Details request, only the Top expenses are fetched, using Search.
+ * Fetches the Details panel's sections and returns functions to fetch each request again. Top expenses the Details request doesn't ask for are fetched with Search.
  * With `shouldRequestOnEveryReturn`, they're also fetched every time the user returns to the panel.
  * When only the Biggest changes grouping changes, only that section is fetched again.
  */
@@ -30,21 +30,29 @@ function useRequestInsightsDetails(
     topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined,
     shouldRequestOnEveryReturn: boolean,
     biggestChangesRequest?: BiggestChangesRequest,
-): {requestDetails: () => void; requestBiggestChanges: () => void} {
+): {requestDetails: () => void; requestTopExpenses: () => void; requestBiggestChanges: () => void} {
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
+    const requestDetails = () => {
+        if (isOffline || !query) {
+            return;
+        }
+        getInsightsDetails(query.hash, query.jsonQuery, query.loadsTopExpenses ? query.topExpensesSnapshotHash : undefined);
+    };
+
+    const requestTopExpenses = () => {
+        if (isOffline || !topExpensesQueryJSON) {
+            return;
+        }
+        search({queryJSON: topExpensesQueryJSON, searchKey: undefined, offset: 0, isLoading: false});
+    };
+
     const request = () => {
-        if (isOffline) {
-            return;
-        }
-        if (query) {
-            getInsightsDetails(query.hash, query.jsonQuery, query.topExpensesSnapshotHash);
-            return;
-        }
-        if (topExpensesQueryJSON) {
-            search({queryJSON: topExpensesQueryJSON, searchKey: undefined, offset: 0, isLoading: false});
+        requestDetails();
+        if (!query?.loadsTopExpenses) {
+            requestTopExpenses();
         }
     };
 
@@ -82,7 +90,7 @@ function useRequestInsightsDetails(
         onRequestInputsChange();
     }, [refreshKey, biggestChangesGroupBy, isFocused, shouldRequestOnEveryReturn]);
 
-    return {requestDetails: request, requestBiggestChanges};
+    return {requestDetails, requestTopExpenses, requestBiggestChanges};
 }
 
 export default useRequestInsightsDetails;
