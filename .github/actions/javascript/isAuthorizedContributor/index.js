@@ -26626,11 +26626,14 @@ function logVerificationError(repoFullName, number, error2) {
   const message = error2 instanceof Error ? error2.message : String(error2);
   console.log(`Could not verify ${repoFullName}#${number}: ${message}`);
 }
-async function isContributorPlusMember(username, orgToken) {
+async function isAuthorizedTeamMember(username, orgToken, teamSlug, teamLabel) {
   GithubUtils_default.initOctokitWithToken(orgToken);
-  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, CONTRIBUTOR_PLUS_TEAM_SLUG, username);
-  console.log(isMember ? `${username} is a Contributor+ member. Authorized.` : `${username} is not a Contributor+ member.`);
+  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, teamSlug, username);
+  console.log(isMember ? `${username} is a ${teamLabel} member. Authorized.` : `${username} is not a ${teamLabel} member.`);
   return isMember;
+}
+function isContributorPlusMember(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, "Contributor+");
 }
 async function isInternalExpensifyEngineer(username, orgToken) {
   GithubUtils_default.initOctokitWithToken(orgToken);

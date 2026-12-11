@@ -51,11 +51,18 @@ function logVerificationError(repoFullName: string, number: number, error: unkno
     console.log(`Could not verify ${repoFullName}#${number}: ${message}`);
 }
 
-async function isContributorPlusMember(username: string, orgToken: string): Promise<boolean> {
+/**
+ * Returns whether a user is a member of a team whose members are authorized to contribute, logging the outcome.
+ */
+async function isAuthorizedTeamMember(username: string, orgToken: string, teamSlug: string, teamLabel: string): Promise<boolean> {
     GithubUtils.initOctokitWithToken(orgToken);
-    const isMember = await isTeamMember(GithubUtils.octokit, CONST.GITHUB_OWNER, CONTRIBUTOR_PLUS_TEAM_SLUG, username);
-    console.log(isMember ? `${username} is a Contributor+ member. Authorized.` : `${username} is not a Contributor+ member.`);
+    const isMember = await isTeamMember(GithubUtils.octokit, CONST.GITHUB_OWNER, teamSlug, username);
+    console.log(isMember ? `${username} is a ${teamLabel} member. Authorized.` : `${username} is not a ${teamLabel} member.`);
     return isMember;
+}
+
+function isContributorPlusMember(username: string, orgToken: string): Promise<boolean> {
+    return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, 'Contributor+');
 }
 
 /**
