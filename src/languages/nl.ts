@@ -12476,7 +12476,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         odometer: {
             startReading: 'Begin met lezen',
             endReading: 'Lezen beëindigen',
-            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Kilometerstand begin: ${startReading}, eind: ${endReading}`,
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Kilometerstand begin: ${startReading}, einde: ${endReading}`,
             saveForLater: 'Bewaren voor later',
             totalDistance: 'Totale afstand',
             startMessageWeb: 'Voeg een foto toe van de kilometerteller aan het <strong>begin</strong> van je reis. Sleep een bestand hierheen of kies er een om te uploaden.',
