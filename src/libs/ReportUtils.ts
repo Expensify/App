@@ -3372,23 +3372,26 @@ function shouldShowAddExpenseAction({
 }
 
 /**
- * An empty open report the current user can add to. Submit clears the chat's outstanding-child flag when the current
- * user is not the next approver, so this check cannot depend on that flag. Harvesting never treats an empty report as a to-do.
+ * Whether the LHN should label a chat's green dot with Add for this empty open report.
+ * The badge only labels a dot the chat already has, and an empty report sets that flag itself only when harvesting is off.
  */
 function isEmptyOpenReportAwaitingExpense({
     iouReport,
+    chatReport,
     policy,
     reportTransactions,
     isChatReportArchived,
     currentUserAccountID,
 }: {
     iouReport: OnyxEntry<Report>;
+    chatReport: OnyxEntry<Report>;
     policy: OnyxEntry<Policy>;
     reportTransactions: Transaction[];
     isChatReportArchived: boolean;
     currentUserAccountID: number;
 }): boolean {
     return (
+        chatReport?.hasOutstandingChildRequest === true &&
         !policy?.harvesting?.enabled &&
         isOpenExpenseReport(iouReport) &&
         shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
@@ -3804,12 +3807,13 @@ function getBadgeFromIOUReport({
         return CONST.REPORT.ACTION_BADGE.SUBMIT;
     }
     // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's Add expense button.
-    // Submit clears the chat flag when the current user is not the next approver, even when this empty report is still here.
-    // With harvesting on, an empty report is not a to-do, so a dot caused by another report stays unlabeled.
+    // Only label a chat that is already flagged as needing attention, so this never adds a green dot on its own.
+    // With harvesting on, an empty report never sets that flag, so any dot was caused by another report.
     // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
     if (
         isEmptyOpenReportAwaitingExpense({
             iouReport,
+            chatReport,
             policy,
             reportTransactions,
             isChatReportArchived,
@@ -4033,6 +4037,7 @@ function hasOutstandingChildRequest(
             ) ||
             isEmptyOpenReportAwaitingExpense({
                 iouReport,
+                chatReport,
                 policy,
                 reportTransactions: transactions,
                 isChatReportArchived,
@@ -5617,8 +5622,8 @@ function getReasonAndReportActionThatRequiresAttention({
         allReportActionsParam: allReportActionsParam ?? allReportActions,
         reportsTransactions,
     });
-    // Add is not a pay, approve, or submit candidate, so the pending and held checks below still use the chat's own outstanding child.
-    // It still keeps the dot: submit clears that flag when the current user is not the next approver, and an empty report would otherwise vanish.
+    // Add only labels a green dot the chat would show anyway, so it must not change whether the dot shows. Run the checks
+    // below as if no candidate was found, exactly like before Add existed.
     const dotCandidateAction = actionBadge === CONST.REPORT.ACTION_BADGE.ADD ? undefined : iouReportActionToApproveOrPay;
 
     // A bill's own expenses decide whether its approver must act on it.
@@ -5657,9 +5662,7 @@ function getReasonAndReportActionThatRequiresAttention({
         iouReport?.ownerAccountID === currentUserAccountID &&
         !canCreateExpensesOnPolicy(resolvePolicy(iouReport?.policyID), currentUserLogin);
     const hasValidIOUAction =
-        ((optionOrReport.hasOutstandingChildRequest === true && !hasStaleChildRequest && !isBareOutstandingChildIgnorable) ||
-            !!dotCandidateAction?.reportActionID ||
-            actionBadge === CONST.REPORT.ACTION_BADGE.ADD) &&
+        ((optionOrReport.hasOutstandingChildRequest === true && !hasStaleChildRequest && !isBareOutstandingChildIgnorable) || dotCandidateAction?.reportActionID) &&
         !hasOnlyPendingTransactions &&
         !isFallbackReportExcludedForHeldExpenses;
 
