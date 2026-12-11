@@ -1073,6 +1073,14 @@ function isTransactionReportGroupListItemType(item: ListItem): item is Transacti
     return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
 }
 
+function isTransactionMemberGroupListItemType(item: ListItem): item is TransactionMemberGroupListItemType {
+    return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.GROUP_BY.FROM;
+}
+
+function isTransactionCardGroupListItemType(item: ListItem): item is TransactionCardGroupListItemType {
+    return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.GROUP_BY.CARD;
+}
+
 /**
  * Type guard that checks if something is a TransactionWithdrawalIDGroupListItemType
  */
@@ -2373,8 +2381,8 @@ function getSearchReportAvatarProps(
  * keys hold reports/transactions/policies). Narrowing to violation keys via `isViolationEntry` yields a
  * collection `getActions` can consume without an `unknown` cast.
  */
-function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): OnyxCollection<OnyxTypes.TransactionViolation[]> {
-    const violations: OnyxCollection<OnyxTypes.TransactionViolation[]> = {};
+function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): Record<string, OnyxTypes.TransactionViolation[] | undefined> {
+    const violations: Record<string, OnyxTypes.TransactionViolation[] | undefined> = {};
     for (const key of Object.keys(data)) {
         if (!isViolationEntry(key)) {
             continue;
@@ -8993,6 +9001,8 @@ export {
     isTransactionMatchWithGroupItem,
     isTransactionGroupListItemType,
     isTransactionReportGroupListItemType,
+    isTransactionMemberGroupListItemType,
+    isTransactionCardGroupListItemType,
     isTransactionWithdrawalIDGroupListItemType,
     isCashBackWithdrawalGroup,
     isTransactionCategoryGroupListItemType,
