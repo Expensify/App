@@ -10,7 +10,6 @@ const defaultWideRHPStateContextValue: WideRHPStateContextType = {
     isWideRHPFocused: false,
     isSuperWideRHPFocused: false,
     wideRHPCountAboveNarrowRHP: 0,
-    wideRHPOnNarrowRHPRouteKey: undefined,
 };
 
 const defaultWideRHPActionsContextValue: WideRHPActionsContextType = {

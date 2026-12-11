@@ -31,9 +31,6 @@ type WideRHPStateContextType = {
 
     // Number of wide and super wide RHP screens stacked on a narrow one, so dismissing them should reveal that screen
     wideRHPCountAboveNarrowRHP: number;
-
-    // Key of the focused screen when it is wide or super wide and sits right on a narrow RHP screen, so it closes without animation like it opened
-    wideRHPOnNarrowRHPRouteKey: string | undefined;
 };
 
 type WideRHPActionsContextType = {

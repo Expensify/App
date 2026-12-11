@@ -198,7 +198,6 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         isWideRHPFocused,
         isSuperWideRHPFocused,
         wideRHPCountAboveNarrowRHP,
-        wideRHPOnNarrowRHPRouteKey,
     } = useWideRHPState();
     const isWideRHPOnNarrowRHP = wideRHPCountAboveNarrowRHP > 0;
     const {windowWidth} = useWindowDimensions();
@@ -222,10 +221,9 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         };
     }, [navigation]);
 
-    // Animation should be disabled when we open the wide rhp from the narrow one, and when we close it back to the narrow one.
+    // Animation should be disabled when we open the wide rhp from the narrow one.
     // When the wide rhp page is opened as first one, it will be animated with the entire RightModalNavigator.
-    const getIsSearchReportAnimated = (routeKey: string) =>
-        isSmallScreenWidth || ((superWideRHPRouteKeys.length > 0 || wideRHPRouteKeys.length > 0) && routeKey !== wideRHPOnNarrowRHPRouteKey);
+    const animationEnabledOnSearchReport = superWideRHPRouteKeys.length > 0 || wideRHPRouteKeys.length > 0 || isSmallScreenWidth;
 
     // When the Concierge/Help Side Panel is open on a wide (extra large) layout, it shifts the whole RHP
     // left by its width via paddingRight (see useModalCardStyleInterpolator + SidePanelContextProvider).
@@ -568,10 +566,7 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                                     getComponent={loadRHPReportScreen}
                                     options={(props) => {
                                         const options = modalStackScreenOptions(props);
-                                        return {
-                                            ...options,
-                                            animation: getIsSearchReportAnimated(props.route.key) ? Animations.SLIDE_FROM_RIGHT : Animations.NONE,
-                                        };
+                                        return {...options, animation: animationEnabledOnSearchReport ? Animations.SLIDE_FROM_RIGHT : Animations.NONE};
                                     }}
                                 />
                                 <Stack.Screen
