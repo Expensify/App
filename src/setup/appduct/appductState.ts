@@ -40,7 +40,7 @@ Onyx.connectWithoutView({key: ONYXKEYS.COLLECTION.POLICY, callback: (policies) =
 // Commands waiting to reach the server. A request is pending while it sits in either queue key: the sequential queue
 // moves its head request from PERSISTED_REQUESTS into PERSISTED_ONGOING_REQUESTS before the response lands, so a tool
 // that watched only one key would miss it and could send a second copy.
-function pendingCommandNames(value: AnyRequest | AnyRequest[] | null | undefined): Set<string> {
+function getPendingCommandNames(value: AnyRequest | AnyRequest[] | null | undefined): Set<string> {
     const requests = Array.isArray(value) ? value : [value];
     const commands = new Set<string>();
     for (const request of requests) {
@@ -63,11 +63,11 @@ function refill(target: Set<string>, source: Set<string>): void {
 
 Onyx.connectWithoutView({
     key: ONYXKEYS.PERSISTED_REQUESTS,
-    callback: (requests) => refill(queuedCommands, pendingCommandNames(requests)),
+    callback: (requests) => refill(queuedCommands, getPendingCommandNames(requests)),
 });
 Onyx.connectWithoutView({
     key: ONYXKEYS.PERSISTED_ONGOING_REQUESTS,
-    callback: (request) => refill(ongoingCommands, pendingCommandNames(request)),
+    callback: (request) => refill(ongoingCommands, getPendingCommandNames(request)),
 });
 
 function isRequestPending(command: string): boolean {

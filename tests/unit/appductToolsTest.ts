@@ -1,7 +1,11 @@
 import {waitForWrites} from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import navigationRef from '@libs/Navigation/navigationRef';
 
+import {addMembersToWorkspace} from '@userActions/Policy/Member';
+import {createWorkspace} from '@userActions/Policy/Policy';
+import {generatePolicyID} from '@userActions/Policy/PolicyDraft';
 import {completeOnboarding} from '@userActions/Report';
 import {beginSignIn, signUpUser} from '@userActions/Session';
 
@@ -9,13 +13,16 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import tools from '@src/setup/appduct/tools';
+import type {AnyRequest, Policy} from '@src/types/onyx';
 import type Account from '@src/types/onyx/Account';
-import type {AnyRequest} from '@src/types/onyx/Request';
+import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
 
 import type {NavigationState} from '@react-navigation/native';
 
 import {addAppductListener, registerTool} from '@appduct/react-native';
 import Onyx from 'react-native-onyx';
+
+import createMock from '../utils/createMock';
 
 jest.mock('@userActions/Session', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/Session'),
@@ -23,6 +30,14 @@ jest.mock('@userActions/Session', () => ({
     signUpUser: jest.fn(),
 }));
 jest.mock('@userActions/Report', () => ({completeOnboarding: jest.fn()}));
+// The workspace actions are what the tools call into, and each one writes its own optimistic Onyx data. The tools are
+// what is under test, so the actions are stubbed and each test applies the Onyx writes the real action would.
+jest.mock('@userActions/Policy/Member', () => ({addMembersToWorkspace: jest.fn()}));
+jest.mock('@userActions/Policy/Policy', () => ({createWorkspace: jest.fn()}));
+jest.mock('@userActions/Policy/PolicyDraft', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@userActions/Policy/PolicyDraft'),
+    generatePolicyID: jest.fn(),
+}));
 jest.mock('@libs/API', () => ({waitForWrites: jest.fn()}));
 jest.mock('@libs/navigateAfterOnboarding', () => ({
     navigateAfterOnboarding: jest.fn(),
@@ -40,6 +55,13 @@ const ACCOUNT_ID = 7;
 const SIGNED_IN_SESSION = {authToken: 'tok', email: 's@gmail.com', accountID: ACCOUNT_ID};
 const GUIDED_SETUP_REQUEST: AnyRequest = {command: 'CompleteGuidedSetup'};
 const QUEUED_GUIDED_SETUP: AnyRequest[] = [GUIDED_SETUP_REQUEST];
+const CREATE_WORKSPACE_REQUEST: AnyRequest = {command: WRITE_COMMANDS.CREATE_WORKSPACE};
+const ADD_MEMBERS_REQUEST: AnyRequest = {command: WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE};
+const POLICY_ID = 'abc123';
+const ADMIN_LOGIN = 's@gmail.com';
+const INVITEE_LOGIN = 'mate@gmail.com';
+const INVITEE_ACCOUNT_ID = 11;
+const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
 
 function isStateChangeListener(listener: unknown): listener is (event: {state: 'connecting' | 'active'}) => void {
     return typeof listener === 'function';
@@ -70,9 +92,20 @@ const mockGetRootState = jest.mocked(navigationRef.getRootState);
 
 beforeEach(async () => {
     jest.useFakeTimers();
-    for (const mock of [registerTool, beginSignIn, signUpUser, completeOnboarding, waitForWrites, navigateAfterOnboardingWithMicrotaskQueue]) {
+    for (const mock of [
+        registerTool,
+        beginSignIn,
+        signUpUser,
+        completeOnboarding,
+        waitForWrites,
+        navigateAfterOnboardingWithMicrotaskQueue,
+        addMembersToWorkspace,
+        createWorkspace,
+        generatePolicyID,
+    ]) {
         jest.mocked(mock).mockReset();
     }
+    jest.mocked(generatePolicyID).mockReturnValue(POLICY_ID);
     mockIsReady.mockReturnValue(false);
     mockGetRootState.mockReturnValue(rootStateWith([]));
     Onyx.init({keys: ONYXKEYS});
@@ -355,5 +388,280 @@ describe('complete_onboarding', () => {
         expect(result?.ok).toBe(false);
         expect(result?.reason).toContain('concierge report never loaded');
         expect(completeOnboarding).not.toHaveBeenCalled();
+    });
+});
+
+describe('create_workspace', () => {
+    /** Signs in and finishes booting, the precondition every call waits for. */
+    async function seedSignedIn() {
+        await Onyx.multiSet({
+            [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}},
+            [ONYXKEYS.IS_LOADING_APP]: false,
+        });
+    }
+
+    /** Behaves like the real action: an optimistic policy with the add pendingAction plus a queued CreateWorkspace. */
+    function mockCreateWorkspaceAction() {
+        jest.mocked(createWorkspace).mockImplementation(() => {
+            Onyx.merge(POLICY_KEY, {
+                id: POLICY_ID,
+                name: 'QA workspace',
+                role: CONST.POLICY.ROLE.ADMIN,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            });
+            Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [CREATE_WORKSPACE_REQUEST]);
+        });
+    }
+
+    /** Like the real queue: removing the request from the queue is what lets the policy's response data apply. */
+    function mockQueueDrainsOnWrites() {
+        jest.mocked(waitForWrites).mockImplementation(async () => {
+            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+            await Onyx.merge(POLICY_KEY, {pendingAction: null, owner: ADMIN_LOGIN});
+        });
+    }
+
+    it('reports already only for a named workspace that is not archived', async () => {
+        // Given an archived workspace an earlier run deleted: it stays in Onyx and keeps the admin role
+        await seedSignedIn();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}archived1`, {
+            id: 'archived1',
+            name: 'QA workspace',
+            role: CONST.POLICY.ROLE.ADMIN,
+            archivedDate: '2026-01-01',
+        });
+        mockCreateWorkspaceAction();
+        mockQueueDrainsOnWrites();
+
+        // When creating a workspace under that name
+        const result = await call('create_workspace', {name: 'QA workspace'});
+
+        // Then the archived workspace is not handed back; a new one is created instead
+        expect(result).toMatchObject({ok: true, state: {policyID: POLICY_ID}});
+        expect(result?.already).toBeUndefined();
+        expect(createWorkspace).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports already for a live named workspace without creating a second one', async () => {
+        // Given a live workspace the caller administers, under the requested name
+        await seedSignedIn();
+        await Onyx.merge(POLICY_KEY, {id: POLICY_ID, name: 'QA workspace', role: CONST.POLICY.ROLE.ADMIN});
+
+        // When creating under that name again
+        const result = await call('create_workspace', {name: 'QA workspace'});
+
+        // Then the existing workspace is reported, and no second one is created
+        expect(result).toMatchObject({ok: true, already: true, state: {policyID: POLICY_ID}});
+        expect(createWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('fails while a previous create never leaves the queue, instead of creating a second one', async () => {
+        // Given offline: an earlier CreateWorkspace sits in the queue and its optimistic policy is still pending
+        await seedSignedIn();
+        await Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [CREATE_WORKSPACE_REQUEST]);
+
+        const result = await call('create_workspace', {name: 'QA workspace'});
+
+        expect(result?.ok).toBe(false);
+        expect(result?.reason).toContain('still queued');
+        expect(createWorkspace).not.toHaveBeenCalled();
+    });
+});
+
+describe('invite_members', () => {
+    /** A Collect workspace whose only admin is the signed-in user. */
+    function buildAdminPolicy(overrides: Partial<Policy> = {}): Policy {
+        return createMock<Policy>({
+            id: POLICY_ID,
+            name: 'QA workspace',
+            type: CONST.POLICY.TYPE.TEAM,
+            role: CONST.POLICY.ROLE.ADMIN,
+            owner: ADMIN_LOGIN,
+            employeeList: {[ADMIN_LOGIN]: {email: ADMIN_LOGIN, role: CONST.POLICY.ROLE.ADMIN}},
+            ...overrides,
+        });
+    }
+
+    async function seedSignedIn(policy: Policy) {
+        await Onyx.multiSet({
+            [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}},
+            [ONYXKEYS.IS_LOADING_APP]: false,
+            [POLICY_KEY]: policy,
+        });
+    }
+
+    /** Behaves like the real action: an optimistic member entry with the add pendingAction and a queued write. */
+    function mockAddMembersAction(emailsToAccountIDs: Record<string, number>) {
+        jest.mocked(addMembersToWorkspace).mockImplementation(() => {
+            const employeeList: Record<string, PolicyEmployee> = Object.fromEntries(
+                Object.keys(emailsToAccountIDs).map((email) => [email, {email, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, role: CONST.POLICY.ROLE.USER}]),
+            );
+            Onyx.merge(POLICY_KEY, {employeeList});
+            Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [ADD_MEMBERS_REQUEST]);
+        });
+    }
+
+    it('reports a rejected invite as failed, not invited', async () => {
+        // Given the member entry keeps the optimistic add until the response's data applies, which can be after the
+        // queue key clears: the queue drains first and the failure data lands later
+        await seedSignedIn(buildAdminPolicy());
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
+        setTimeout(() => {
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {'1': 'add failed'}}}});
+        }, 100);
+
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        expect(result?.ok).toBe(false);
+        expect(result?.reason).toContain(INVITEE_LOGIN);
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: null, status: 'failed', detail: 'add failed'}]);
+    });
+
+    it('reports invited when the response clears the pending add', async () => {
+        await seedSignedIn(buildAdminPolicy());
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
+        setTimeout(() => {
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+        }, 100);
+
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        expect(result).toMatchObject({ok: true});
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: null, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+    });
+
+    it('waits for an invite still in flight instead of reporting it as already or resending it', async () => {
+        // Given an earlier call's invite: the member holds the optimistic add and the request sits in the queue
+        await seedSignedIn(
+            buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}}),
+        );
+        await Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [ADD_MEMBERS_REQUEST]);
+        setTimeout(() => {
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+        }, 100);
+
+        // When the tool is called again for the same address
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then the invite is waited for, never resent, and only `already` is dropped, which would mean nothing was pending
+        expect(result).toMatchObject({ok: true});
+        expect(result?.already).toBeUndefined();
+        expect(addMembersToWorkspace).not.toHaveBeenCalled();
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: null, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+    });
+
+    it('reports already when every address is already a settled member', async () => {
+        // Given a settled member entry for the address and nothing queued
+        await seedSignedIn(buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, role: CONST.POLICY.ROLE.USER}}}));
+
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        expect(result).toMatchObject({ok: true, already: true});
+        expect(addMembersToWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('fails an invite still in flight that never settles, instead of reporting it as already', async () => {
+        // Given an offline retry: the earlier invite keeps its optimistic add and its request stays queued
+        await seedSignedIn(
+            buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}}),
+        );
+        await Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [ADD_MEMBERS_REQUEST]);
+
+        // When the tool waits out its budget for the invite to settle
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then it reports the write as unconfirmed rather than claiming a member the server never saw
+        expect(result?.ok).toBe(false);
+        expect(result?.already).toBeUndefined();
+        expect(result?.reason).toContain(INVITEE_LOGIN);
+        expect(addMembersToWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('lets a Submit workspace editor invite, which the admin-only check turned away', async () => {
+        // Given a Submit workspace, where every member including the owner reads as an editor
+        await seedSignedIn(
+            buildAdminPolicy({
+                type: CONST.POLICY.TYPE.SUBMIT,
+                role: CONST.POLICY.ROLE.EDITOR,
+                owner: ADMIN_LOGIN,
+                employeeList: {[ADMIN_LOGIN]: {email: ADMIN_LOGIN, role: CONST.POLICY.ROLE.EDITOR}},
+            }),
+        );
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(waitForWrites).mockImplementation(async () => {
+            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+            await Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, role: CONST.POLICY.ROLE.EDITOR}}});
+        });
+
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        expect(result).toMatchObject({ok: true});
+        expect(result?.state).toMatchObject({role: CONST.POLICY.ROLE.EDITOR});
+        expect(addMembersToWorkspace).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a member without members write access', async () => {
+        // Given the signed-in user is a plain employee of the workspace
+        await seedSignedIn(
+            buildAdminPolicy({
+                role: undefined,
+                employeeList: {
+                    [ADMIN_LOGIN]: {email: ADMIN_LOGIN, role: CONST.POLICY.ROLE.USER},
+                    [INVITEE_LOGIN]: {email: INVITEE_LOGIN, role: CONST.POLICY.ROLE.ADMIN},
+                },
+            }),
+        );
+
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        expect(result?.ok).toBe(false);
+        expect(result?.reason).toContain('cannot manage members');
+        expect(addMembersToWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('reports a member-only accountID once personal details resolve it', async () => {
+        // Given the invitee's real accountID arrives with the invite's response
+        await seedSignedIn(buildAdminPolicy());
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(waitForWrites).mockImplementation(async () => {
+            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+            await Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN}});
+        });
+
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then the ID reported is the confirmed one, not the synthetic stand-in sent for the write
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: INVITEE_ACCOUNT_ID, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+        const [invitedEmailsToAccountIDs] = jest.mocked(addMembersToWorkspace).mock.calls.at(0) ?? [];
+        // The write carries a stand-in for the uncached login, which is not the confirmed accountID the response resolved
+        expect(Object.keys(invitedEmailsToAccountIDs ?? {})).toEqual([INVITEE_LOGIN]);
+        expect(Object.values(invitedEmailsToAccountIDs ?? {})).not.toEqual([INVITEE_ACCOUNT_ID]);
+    });
+
+    it('uses the invitee accountID it already knows for the write', async () => {
+        // Given the invitee is cached before the call
+        await Onyx.multiSet({
+            [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN},
+                [INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN},
+            },
+            [ONYXKEYS.IS_LOADING_APP]: false,
+            [POLICY_KEY]: buildAdminPolicy(),
+        });
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(waitForWrites).mockImplementation(async () => {
+            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+            await Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+        });
+
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: INVITEE_ACCOUNT_ID, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
     });
 });
