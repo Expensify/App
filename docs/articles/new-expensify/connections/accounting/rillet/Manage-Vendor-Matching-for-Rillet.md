@@ -58,8 +58,7 @@ Members with permission to edit an expense can manually select a vendor from its
 When Expensify exports a non-reimbursable expense to Rillet, it uses the first applicable option below:
 
  - If the expense has a vendor in the **Vendor** field, Expensify exports it to that vendor.
- - If the **Vendor** field is blank and your workspace has a **Default vendor for all company cards** set, Expensify exports the expense to that vendor.
- - If the **Vendor** field is blank and your workspace has no **Default vendor for all company cards** set, Expensify exports the expense to **Credit card misc**.
+ - If the **Vendor** field is blank and your workspace has a **Default company card vendor** set, Expensify exports the expense to that vendor.
 
 ## Where to find your imported Rillet vendors in Expensify
 
