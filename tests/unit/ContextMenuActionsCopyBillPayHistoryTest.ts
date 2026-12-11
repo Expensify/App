@@ -62,7 +62,7 @@ const billActions: ReportActions = {
     [submittedAndClosedAction.reportActionID]: submittedAndClosedAction,
 };
 
-const billReport = createMock<Report>({reportID: BILL_REPORT_ID, type: CONST.REPORT.UNSUPPORTED_TYPE.BILL, ownerAccountID: RECEIVER_ACCOUNT_ID, billSenderAccountID: VENDOR_ACCOUNT_ID});
+const billReport = createMock<Report>({reportID: BILL_REPORT_ID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: RECEIVER_ACCOUNT_ID, billSenderAccountID: VENDOR_ACCOUNT_ID});
 // The vendor owns the invoice and the receiver manages it
 const invoiceReport = createMock<Report>({reportID: BILL_REPORT_ID, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: VENDOR_ACCOUNT_ID, managerID: RECEIVER_ACCOUNT_ID});
 
