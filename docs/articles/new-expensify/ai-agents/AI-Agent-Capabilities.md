@@ -244,7 +244,7 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that edit expenses
 
-**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, reimbursable status, tags, tax, or attendees — on the current report, or on the reports of a user who added the agent as their Copilot.
+**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, reimbursable status, tags, tax, or attendees — on the current report, or on the reports of a member who added the agent as their Copilot.
 
 To accomplish this, include phrases like:
 - Set the category to Travel for all flight expenses
