@@ -16,7 +16,7 @@ function useExpenseTableEditMode() {
     const {isBetaEnabled} = usePermissions();
     const isInlineEditLayout = useIsInlineEditLayout();
     const {currentSearchQueryJSON} = useSearchQueryContext();
-    const [isStarted = false] = useOnyx(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT, {selector: (tableEdit) => !!tableEdit?.isActive});
+    const [isStarted = false] = useOnyx(ONYXKEYS.EXPENSE_TABLE_EDIT, {selector: (tableEdit) => !!tableEdit?.isActive});
 
     const isFlatExpenseList = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE && !currentSearchQueryJSON.groupBy;
     const isAvailable = isBetaEnabled(CONST.BETAS.TABLE_EDIT_MODE) && isInlineEditLayout && isFlatExpenseList;

@@ -23,11 +23,11 @@ jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn(), s
 jest.mock('@libs/actions/IOU/BulkEdit', () => ({updateMultipleMoneyRequests: jest.fn()}));
 
 async function startWithDrafts(drafts: ExpenseTableEdit['drafts']) {
-    await Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT, {isActive: true, drafts});
+    await Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, {isActive: true, drafts});
 }
 
 function getTableEdit() {
-    return Onyx.get(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT);
+    return Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT);
 }
 
 function renderSave() {
@@ -40,7 +40,7 @@ function getSentChanges() {
 
 describe('useSaveExpenseTableEdit', () => {
     beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS, ramOnlyKeys: [ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT]});
+        Onyx.init({keys: ONYXKEYS});
         IntlStore.load(CONST.LOCALES.DEFAULT);
         return waitForBatchedUpdates();
     });

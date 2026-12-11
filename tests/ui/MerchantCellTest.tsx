@@ -124,7 +124,7 @@ describe('inline expense description validation', () => {
 
 describe('table edit mode merchant cell', () => {
     beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS, ramOnlyKeys: [ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT]});
+        Onyx.init({keys: ONYXKEYS});
     });
 
     beforeEach(async () => {
@@ -154,7 +154,7 @@ describe('table edit mode merchant cell', () => {
 
         // Then the cell shows the second expense's own merchant, so a blur cannot draft the first expense's text under it
         expect(screen.getByLabelText('common.merchant').props.value).toBe('Coffee shop');
-        const drafts = (await Onyx.get(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT))?.drafts;
+        const drafts = (await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT))?.drafts;
         expect(drafts?.['transaction-1']?.merchant).toBe('Bakery');
         expect(drafts?.['transaction-2']).toBeUndefined();
     });

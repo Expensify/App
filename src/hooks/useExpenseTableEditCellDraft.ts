@@ -1,20 +1,23 @@
-import {setExpenseTableEditDraft} from '@libs/actions/ExpenseTableEdit';
+import {flushExpenseTableEditDrafts, setExpenseTableEditDraft} from '@libs/actions/ExpenseTableEdit';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ExpenseTableEditDraft} from '@src/types/onyx/ExpenseTableEdit';
 
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 
 import useOnyx from './useOnyx';
 
 /** The draft of one expense table cell in edit mode, which holds the cell's value until the table saves */
 function useExpenseTableEditCellDraft(transactionID: string, field: keyof ExpenseTableEditDraft, original: string, isEqual: (value: string, originalValue: string) => boolean) {
-    const [savedDraft] = useOnyx(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT, {selector: (tableEdit) => tableEdit?.drafts?.[transactionID]?.[field]});
-    // The input shows what was typed rather than the Onyx draft, which lands a few ticks later and would drop fast
+    const [savedDraft] = useOnyx(ONYXKEYS.EXPENSE_TABLE_EDIT, {selector: (tableEdit) => tableEdit?.drafts?.[transactionID]?.[field]});
+    // The input shows what was typed rather than the Onyx draft, which is written debounced and would drop fast
     // keystrokes or move the caret. Onyx only seeds the cell when it mounts, e.g. a row the list scrolls back in.
     // It also keeps text that matches the original only after normalization, like "Lunch " on the way to "Lunch box":
     // that is no draft, but the input must keep the space.
     const [lastInput, setLastInput] = useState<{value: string; original: string}>();
+
+    // A cell the list unmounts or recycles mid-debounce writes its draft, so the cell that mounts next reads it from Onyx.
+    useEffect(() => flushExpenseTableEditDrafts, []);
 
     const setValue = (value: string) => {
         setLastInput({value, original});

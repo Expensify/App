@@ -30,7 +30,7 @@ function renderForQuery(query: string) {
 
 describe('useExpenseTableEditMode', () => {
     beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS, ramOnlyKeys: [ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT]});
+        Onyx.init({keys: ONYXKEYS});
     });
 
     beforeEach(async () => {
@@ -57,6 +57,6 @@ describe('useExpenseTableEditMode', () => {
         // Then nothing there is editable and their toolbars offer no edit mode, while the started session is kept for the flat list
         expect(grouped.result.current).toEqual({isAvailable: false, isActive: false});
         expect(reports.result.current).toEqual({isAvailable: false, isActive: false});
-        expect((await Onyx.get(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT))?.isActive).toBe(true);
+        expect((await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT))?.isActive).toBe(true);
     });
 });

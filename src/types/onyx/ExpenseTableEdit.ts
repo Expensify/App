@@ -3,7 +3,7 @@ import type {TransactionChanges} from './Transaction';
 /** Unsaved edits of one expense in table edit mode, keyed like the changes Save sends for it */
 type ExpenseTableEditDraft = Pick<TransactionChanges, 'merchant' | 'comment'>;
 
-/** Edit mode of the Spend expense table. Kept in memory only, so a reload drops it and its drafts */
+/** Edit mode of the Spend expense table. It is persisted, so the session and its drafts survive a reload until Save or Discard. */
 type ExpenseTableEdit = {
     /** The user started edit mode and has not saved or discarded it yet */
     isActive?: boolean;
