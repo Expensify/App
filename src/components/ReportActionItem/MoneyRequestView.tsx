@@ -699,7 +699,6 @@ function MoneyRequestView({
         isOdometerDistanceRequest && odometerStart !== undefined && odometerEnd !== undefined
             ? translate('distance.odometer.startAndEndReadings', {startReading: numberFormat(odometerStart), endReading: numberFormat(odometerEnd)})
             : undefined;
-    const distanceHintText = [odometerReadingsHintText, distanceToDisplayHintText].filter(Boolean).join('\n');
 
     let merchantTitle = isEmptyMerchant ? '' : transactionMerchant;
     let amountTitle = formattedTransactionAmount?.toString() || '';
@@ -1298,7 +1297,8 @@ function MoneyRequestView({
                         value={distanceToDisplay}
                         numberOfLinesValue={2}
                         errorText={getErrorForField('waypoints')}
-                        hintText={distanceHintText}
+                        // A commuter exclusion needs a mapped route, which an odometer expense never has, so only one of these hints applies
+                        hintText={odometerReadingsHintText ?? distanceToDisplayHintText}
                         onPress={openDistancePage}
                         copyValue={distanceCopyValue}
                         isInteractive={canEditDistance}
