@@ -26606,6 +26606,7 @@ var context2 = new Context();
 // .github/actions/javascript/isAuthorizedContributor/isAuthorizedContributor.ts
 var AUTHORIZED_ASSOCIATIONS = /* @__PURE__ */ new Set(["MEMBER", "OWNER", "CONTRIBUTOR", "COLLABORATOR"]);
 var CONTRIBUTOR_PLUS_TEAM_SLUG = "contributor-plus";
+var BACKEND_CONTRIBUTORS_TEAM_SLUG = "backend-contributors";
 var ENGINEERING_TEAM_SLUG = "engineering";
 var ISSUE_URL_PATTERN = /https:\/\/github\.com\/(Expensify\/[^/]+)\/issues\/(\d+)/g;
 function parseExpensifyLink(match) {
@@ -26634,6 +26635,9 @@ async function isAuthorizedTeamMember(username, orgToken, teamSlug, teamLabel) {
 }
 function isContributorPlusMember(username, orgToken) {
   return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, "Contributor+");
+}
+function isBackendContributor(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG, "backend contributors");
 }
 async function isInternalExpensifyEngineer(username, orgToken) {
   GithubUtils_default.initOctokitWithToken(orgToken);
@@ -26670,6 +26674,9 @@ async function isAuthorizedContributor({ prNumber, actor, actorAssociation, repo
     return true;
   }
   if (await isContributorPlusMember(actor, orgToken)) {
+    return true;
+  }
+  if (await isBackendContributor(actor, orgToken)) {
     return true;
   }
   console.log(`${actor} has association "${actorAssociation}". Checking linked issues...`);
@@ -26717,6 +26724,7 @@ var isAuthorizedContributor_default = run;
 export {
   isAuthorizedContributor_default as default,
   isAuthorizedContributor,
+  isBackendContributor,
   isContributorPlusMember,
   isInternalExpensifyEngineer
 };

@@ -8,6 +8,9 @@ import * as github from '@actions/github';
 const AUTHORIZED_ASSOCIATIONS = new Set(['MEMBER', 'OWNER', 'CONTRIBUTOR', 'COLLABORATOR']);
 const CONTRIBUTOR_PLUS_TEAM_SLUG = 'contributor-plus';
 
+// External backend contributors belong to this team. Membership includes its child teams, such as contributor-plus-backend.
+const BACKEND_CONTRIBUTORS_TEAM_SLUG = 'backend-contributors';
+
 // Internal Expensify engineers belong to this team. We can't rely on author_association, which only reports MEMBER for publicly visible org members.
 const ENGINEERING_TEAM_SLUG = 'engineering';
 
@@ -65,6 +68,10 @@ function isContributorPlusMember(username: string, orgToken: string): Promise<bo
     return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, 'Contributor+');
 }
 
+function isBackendContributor(username: string, orgToken: string): Promise<boolean> {
+    return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG, 'backend contributors');
+}
+
 /**
  * Returns whether a user is an internal Expensify engineer (member of the engineering org team).
  */
@@ -114,6 +121,10 @@ async function isAuthorizedContributor({prNumber, actor, actorAssociation, repoO
     }
 
     if (await isContributorPlusMember(actor, orgToken)) {
+        return true;
+    }
+
+    if (await isBackendContributor(actor, orgToken)) {
         return true;
     }
 
@@ -170,5 +181,5 @@ if (import.meta.main) {
     });
 }
 
-export {isAuthorizedContributor, isContributorPlusMember, isInternalExpensifyEngineer};
+export {isAuthorizedContributor, isBackendContributor, isContributorPlusMember, isInternalExpensifyEngineer};
 export default run;
