@@ -60,7 +60,7 @@ jest.mock('@components/WorkspaceEmptyStateSection', () => {
     return ({title}: {title?: string}) => <RN.Text testID="netsuite-custom-field-empty-state">{title}</RN.Text>;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => jest.fn(() => null));
 jest.mock('@components/TextLink', () => jest.fn(({children}: {children?: React.ReactNode}) => children));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 // Stand in for the real HOC, which reads the policy from Onyx and injects it into the page.

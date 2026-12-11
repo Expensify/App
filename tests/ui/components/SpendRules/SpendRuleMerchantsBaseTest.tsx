@@ -35,7 +35,6 @@ jest.mock('@components/MenuItem/presets/MenuItemField', () => {
 
 jest.mock('@components/MenuItem', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/FormAlertWithSubmitButton', () => ({__esModule: true, default: () => null}));
-jest.mock('@components/HeaderWithBackButton', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/BlockingViews/BlockingView', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/ScreenWrapper', () => {
     const reactNative = jest.requireActual<ReactNative>('react-native');
