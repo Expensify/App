@@ -73,6 +73,7 @@ describe('useExpenseTableEditCellDraft', () => {
 
         // Then the remounted cell shows the typed merchant, and Save will still write it
         expect(secondMount.result.current.value).toBe('Bakery');
+        expect(secondMount.result.current.isChanged).toBe(true);
         expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {merchant: 'Bakery'}});
     });
 
@@ -86,7 +87,8 @@ describe('useExpenseTableEditCellDraft', () => {
         act(() => result.current.setValue(ORIGINAL_MERCHANT));
         await writeDrafts();
 
-        // Then nothing is left for Save to write
+        // Then nothing is left for Save to write, and the cell no longer shows as changed
+        expect(result.current.isChanged).toBe(false);
         expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {}});
     });
 
@@ -100,6 +102,7 @@ describe('useExpenseTableEditCellDraft', () => {
 
         // Then the input keeps the space so the next keystroke appends to it, and nothing counts as an edit yet
         expect(result.current.value).toBe(`${ORIGINAL_MERCHANT} `);
+        expect(result.current.isChanged).toBe(false);
         expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {}});
     });
 

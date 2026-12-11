@@ -234,7 +234,7 @@ function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, i
     };
 
     return (
-        <View style={[styles.editableCell, isFocused ? styles.editableCellFocus : styles.editableCellOpen, isDescription && styles.mv2]}>
+        <View style={[styles.editableCell, isFocused || draft.isChanged ? styles.editableCellFocus : styles.editableCellOpen, isDescription && styles.mv2]}>
             <MerchantOrDescriptionInput
                 isDescription={isDescription}
                 value={draft.value}

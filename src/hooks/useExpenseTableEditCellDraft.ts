@@ -26,7 +26,9 @@ function useExpenseTableEditCellDraft(transactionID: string, field: keyof Expens
 
     // When the original changes under the cell, e.g. from Pusher, a real edit lives on in Onyx and normalization-only text is dropped.
     const value = lastInput?.original === original ? lastInput.value : (savedDraft ?? original);
-    return {value, setValue};
+    // The value differs from the original, so the table's Save will write it
+    const isChanged = !isEqual(value, original);
+    return {value, setValue, isChanged};
 }
 
 export default useExpenseTableEditCellDraft;
