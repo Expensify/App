@@ -168,20 +168,24 @@ describe('getSearchColumnContentToMeasure', () => {
             tripName: 'Team offsite in Lisbon',
             traveler: {accountID: 1},
             formattedTraveler: 'Alexandra Montgomery',
+            formattedApprover: 'Bartholomew Richardson',
+            action: CONST.SEARCH.ACTION_TYPES.VIEW,
             keyForList: '1',
         };
 
         it('measures a trip row from the text its cells render', () => {
             // Given a trip row, whose cells read trip fields rather than transaction or report fields
 
-            // When its trip name, traveler and status columns are measured
+            // When its trip name, traveler, approver and status columns are measured
             const tripName = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME, trip, translateLocal);
             const traveler = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.TRAVELER, trip, translateLocal);
+            const approver = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.APPROVER, trip, translateLocal);
             const [status] = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.STATUS, trip, translateLocal);
 
             // Then each one measures what the row shows, so the Trips table sizes and resizes from its own rows
             expect(tripName).toEqual([{text: 'Team offsite in Lisbon'}]);
             expect(traveler).toEqual([{text: 'Alexandra Montgomery'}]);
+            expect(approver).toEqual([{text: 'Bartholomew Richardson'}]);
             expect(status?.text).toBe(translateLocal('search.trip.status.upcoming'));
         });
     });

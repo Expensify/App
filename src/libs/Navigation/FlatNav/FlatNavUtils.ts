@@ -89,7 +89,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.TRAVEL,
         translationPath: 'search.tabs.travel',
         iconName: 'LuggageWithLines',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.TRIPS],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.TRIPS, CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS],
     },
     {
         id: FLAT_NAV.SECTION.SAVED,

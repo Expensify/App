@@ -4,6 +4,7 @@ import {
     getBookingDeadlineDate,
     getBookingStatusBadge,
     getEarliestOutstandingBooking,
+    getTripApproverAccountID,
     getTripDeadlineText,
     getTripStatusFromBookings,
 } from '@libs/TravelApprovalUtils';
@@ -133,6 +134,29 @@ describe('TravelApprovalUtils', () => {
             // Then they don't, so the preview keeps View
             expect(canApproveAnyBooking(passedTrip, APPROVER_ACCOUNT_ID, NOW)).toBe(false);
             expect(canApproveAnyBooking(undefined, APPROVER_ACCOUNT_ID, NOW)).toBe(false);
+        });
+    });
+
+    describe('getTripApproverAccountID', () => {
+        it('shows who the trip waits on first, then who decided, then who was asked', () => {
+            // Given an outstanding flight waiting on the approver, and an approved hotel another account decided
+            const waitingTrip = buildTripData({
+                [HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID}),
+                [FLIGHT_PNR_ID]: buildBooking(),
+            });
+
+            // When we pick the approver Spend shows for each trip
+            // Then the trip waiting on someone shows them, since that's who has to act
+            expect(getTripApproverAccountID(waitingTrip, NOW)).toBe(APPROVER_ACCOUNT_ID);
+
+            // And a decided trip shows who decided, and an undecided one past its deadline shows who was asked
+            expect(
+                getTripApproverAccountID(buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID})}), NOW),
+            ).toBe(OTHER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(buildTripData({[HOTEL_PNR_ID]: buildBooking({deadline: {iso8601: '2026-12-10T09:00:00', zoneId: 'Europe/Oslo'}})}), NOW)).toBe(
+                APPROVER_ACCOUNT_ID,
+            );
+            expect(getTripApproverAccountID(undefined, NOW)).toBeUndefined();
         });
     });
 

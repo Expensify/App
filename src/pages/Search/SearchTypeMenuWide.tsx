@@ -2,6 +2,7 @@ import {ScrollOffsetContext} from '@components/ScrollOffsetContextProvider';
 import ScrollView from '@components/ScrollView';
 import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 
+import useApproveTripsCount from '@hooks/useApproveTripsCount';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -9,13 +10,13 @@ import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSe
 import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTodoCounts from '@hooks/useTodoCounts';
-import type {TodoCounts} from '@hooks/useTodoCounts';
 
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import navigateToCannedSpendSearch, {getCannedSpendSearchRoute} from '@libs/SearchNavigationUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 import {getItemBadgeText, getLastSearchQuery, getSearchTypeMenuItemSentryLabel, getSectionBadgeText, SEARCH_TYPE_MENU_ICON_NAMES} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchFilters} from '@src/types/onyx';
 
@@ -34,7 +35,7 @@ import SearchTypeMenuItem from './SearchTypeMenuItem';
 
 type SectionParams = {
     section: SearchTypeMenuSection;
-    reportCounts: TodoCounts;
+    reportCounts: Record<string, number>;
     onItemPress: (key: SearchKey, query: string) => void;
 
     /** Filters that hold the query each item was last left with */
@@ -91,7 +92,9 @@ function SearchTypeMenuWide() {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     // Intentionally left enabled (no focus freeze): the wide menu renders in the search navigator's ExtraContent
     // slot, where useIsFocused() does not track visibility, so freezing on it would be unreliable.
-    const {counts: reportCounts} = useTodoCounts();
+    const {counts: todoCounts} = useTodoCounts();
+    const approveTripsCount = useApproveTripsCount();
+    const reportCounts = {...todoCounts, [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: approveTripsCount};
 
     const route = useRoute();
     const scrollViewRef = useRef<ComponentRef<typeof RNScrollView>>(null);
