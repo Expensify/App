@@ -455,6 +455,8 @@ function ReportActionItem({
 
     const hasActionErrors = !isEmptyValueObject(visibleActionErrors);
 
+    const shouldShowErrors = !!(linkedTransactionRouteError ?? !isOnSearch) && !shouldHideErrors;
+
     // Receipt upload errors should still allow the context menu so the user can access "Delete expense"
     const hasOnlyReceiptErrors = hasActionErrors && Object.values(visibleActionErrors ?? {}).every((error) => error === null || isReceiptError(error));
 
@@ -667,11 +669,7 @@ function ReportActionItem({
                                                 shouldHideOnDelete={!isDeletedParentAction}
                                                 // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
                                                 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-                                                errors={
-                                                    (linkedTransactionRouteError ?? !isOnSearch) && !shouldHideErrors
-                                                        ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors)
-                                                        : {}
-                                                }
+                                                errors={shouldShowErrors ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
                                                 shouldDisableStrikeThrough
