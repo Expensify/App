@@ -1,10 +1,15 @@
 import Onyx from 'react-native-onyx';
 
+import type {ReimbursementAccountForm} from '../../src/types/form';
+import type {ReimbursementAccount} from '../../src/types/onyx';
 import type {ACHDataReimbursementAccount} from '../../src/types/onyx/ReimbursementAccount';
 
 import CONST from '../../src/CONST';
 import {getBankAccountIDAsNumber} from '../../src/libs/ReimbursementAccountUtils';
 import ONYXKEYS from '../../src/ONYXKEYS';
+import {getBankInfoStepValues} from '../../src/pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
+import getSubStepValues from '../../src/pages/ReimbursementAccount/utils/getSubStepValues';
+import INPUT_IDS from '../../src/types/form/ReimbursementAccountForm';
 import createMock from '../utils/createMock';
 
 Onyx.init({keys: ONYXKEYS});
@@ -33,6 +38,53 @@ describe('ReimbursementAccountUtils', () => {
             const result = getBankAccountIDAsNumber(createMock<ACHDataReimbursementAccount>({bankAccountID: 42}));
             // Then we return that id (not the default)
             expect(result).toBe(42);
+        });
+    });
+
+    describe('getSubStepValues', () => {
+        const {ACH_AUTHORIZATION_FORM, BANK_STATEMENT, COMPANY_NAME} = INPUT_IDS.ADDITIONAL_DATA.CORPAY;
+        const {IS_AUTHORIZED_TO_USE_BANK_ACCOUNT} = INPUT_IDS.COMPLETE_VERIFICATION;
+
+        it.each([
+            ['the draft value over the saved value', COMPANY_NAME, {companyName: 'Draft Inc'}, {companyName: 'Saved Inc', corpay: {companyName: 'Corpay Inc'}}, 'Draft Inc'],
+            ['the corpay value when achData has none', COMPANY_NAME, undefined, {corpay: {companyName: 'Corpay Inc'}}, 'Corpay Inc'],
+            ['an empty saved string instead of the corpay value', COMPANY_NAME, undefined, {companyName: '', corpay: {companyName: 'Corpay Inc'}}, ''],
+            ['a saved false instead of the default', IS_AUTHORIZED_TO_USE_BANK_ACCOUNT, undefined, {isAuthorizedToUseBankAccount: false}, false],
+            ['a saved 0 instead of the default', 'bankAccountID', undefined, {bankAccountID: 0}, 0],
+            ['an empty list for a missing attachment', ACH_AUTHORIZATION_FORM, undefined, undefined, []],
+            ['an empty list for a missing bank statement', BANK_STATEMENT, undefined, undefined, []],
+            ['an empty string for a missing text value', COMPANY_NAME, undefined, undefined, ''],
+        ] as const)('returns %s', (_, inputKey, draft, achData, expected) => {
+            // Given a draft and saved achData that may hold the key, as the reimbursement account steps read them
+            const reimbursementAccount = achData ? createMock<ReimbursementAccount>({achData}) : undefined;
+
+            // When reading the step values for that one key
+            const values = getSubStepValues({inputKey}, draft ? createMock<ReimbursementAccountForm>(draft) : undefined, reimbursementAccount);
+
+            // Then the draft wins, a nullish achData value falls back to corpay, a falsy saved value is kept, and a missing value gets its default
+            expect(values[inputKey]).toEqual(expected);
+        });
+    });
+
+    describe('getBankInfoStepValues', () => {
+        const {ROUTING_CODE} = INPUT_IDS.ADDITIONAL_DATA;
+        const {BANK_CITY, COMPANY_NAME} = INPUT_IDS.ADDITIONAL_DATA.CORPAY;
+
+        it.each([
+            ['the draft value over the saved routing number', ROUTING_CODE, {routingCode: '111'}, {routingNumber: '222'}, '111'],
+            ['the saved routing number for the routing code', ROUTING_CODE, undefined, {routingNumber: '222'}, '222'],
+            ['the corpay value when achData has none', BANK_CITY, undefined, {corpay: {bankCity: 'Sydney'}}, 'Sydney'],
+            ['an empty saved string instead of the corpay value', COMPANY_NAME, undefined, {companyName: '', corpay: {companyName: 'Corpay Inc'}}, ''],
+            ['an empty string for a missing value', BANK_CITY, undefined, undefined, ''],
+        ] as const)('returns %s', (_, inputKey, draft, achData, expected) => {
+            // Given a Corpay bank field and saved achData, where the server saves some fields under another key
+            const reimbursementAccount = achData ? createMock<ReimbursementAccount>({achData}) : undefined;
+
+            // When reading the bank info values for that one field
+            const values = getBankInfoStepValues({inputKey}, draft ? createMock<ReimbursementAccountForm>(draft) : undefined, reimbursementAccount);
+
+            // Then the draft wins, the saved key is read, a nullish achData value falls back to corpay, and a missing value gets ''
+            expect(values[inputKey]).toEqual(expected);
         });
     });
 });
