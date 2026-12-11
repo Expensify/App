@@ -68,39 +68,41 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                     onChange={onGroupByChange}
                 />
             </InsightsDetailsSectionHeader>
-            {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
-            {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
-                <View style={styles.pt5}>
-                    <ChartErrorState
-                        isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
-                        onRetry={onRetry}
-                    />
-                </View>
-            )}
-            {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsBiggestChangesSkeleton />}
-            {state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && (
-                <Text
-                    variant="label"
-                    style={[styles.textSupporting, styles.p4]}
-                >
-                    {translate('insightsPage.noSpenderData')}
-                </Text>
-            )}
-            {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&
-                rows.map((change, index) => (
-                    <View
-                        key={getBiggestChangeItemKey(change)}
-                        style={index < rows.length - 1 && styles.borderBottom}
-                    >
-                        <InsightsBiggestChangeRow
-                            change={change}
-                            groupBy={groupBy}
-                            asOfDate={asOfDate}
-                            period={period}
-                            periodGroupBy={periodGroupBy}
+            <View style={styles.borderTop}>
+                {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
+                {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
+                    <View style={styles.pt5}>
+                        <ChartErrorState
+                            isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
+                            onRetry={onRetry}
                         />
                     </View>
-                ))}
+                )}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsBiggestChangesSkeleton />}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && (
+                    <Text
+                        variant="label"
+                        style={[styles.textSupporting, styles.p4]}
+                    >
+                        {translate('insightsPage.noSpenderData')}
+                    </Text>
+                )}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&
+                    rows.map((change, index) => (
+                        <View
+                            key={getBiggestChangeItemKey(change)}
+                            style={index < rows.length - 1 && styles.borderBottom}
+                        >
+                            <InsightsBiggestChangeRow
+                                change={change}
+                                groupBy={groupBy}
+                                asOfDate={asOfDate}
+                                period={period}
+                                periodGroupBy={periodGroupBy}
+                            />
+                        </View>
+                    ))}
+            </View>
         </View>
     );
 }

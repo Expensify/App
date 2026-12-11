@@ -125,7 +125,9 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                             reportID={reportID}
                             chatReportID={chatReport?.reportID}
                             primaryAction={primaryAction}
-                            onExportModalOpen={() => triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)}
+                            onExportModalOpen={() => {
+                                triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
+                            }}
                             isDisabled={shouldDisableReportActions}
                         />
                     )}
