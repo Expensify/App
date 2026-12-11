@@ -30,6 +30,8 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
+import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
+
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {formatList} from './Localize';
@@ -211,7 +213,7 @@ import {
     wasActionTakenByCurrentUser,
     withDEWRoutedActionsArray,
 } from './ReportActionsUtils';
-import {buildMentionedReportIDToNameMapFromReportNames} from './ReportIDToNameMapUtils';
+import {buildMentionedReportIDToNameMapFromReportNames, buildReportIDToNameMapFromReportNames} from './ReportIDToNameMapUtils';
 import {getReportName} from './ReportNameUtils';
 import {
     canUserPerformWriteAction,
@@ -230,6 +232,7 @@ import {
     getPolicyName,
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
+    getMentionedReportIDsInDescriptions,
     getReportDescription,
     getReportLastMessage,
     getReportMetadata,
@@ -889,7 +892,7 @@ function getLastMessageTextForReport({
     } else if (lastReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES) {
         lastMessageTextFromReport = translate('violations.resolvedDuplicates');
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION)) {
-        lastMessageTextFromReport = Parser.htmlToText(getUpdateRoomDescriptionMessage(translate, lastReportAction));
+        lastMessageTextFromReport = Parser.htmlToText(getUpdateRoomDescriptionMessage(translate, lastReportAction), {reportIDToName});
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR)) {
         lastMessageTextFromReport = getRoomAvatarUpdatedMessage(translate, lastReportAction);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.RETRACTED)) {
@@ -1162,6 +1165,9 @@ type WelcomeMessageParams = {
     isTrackIntentUser?: boolean;
     currentUserAccountID?: number;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+
+    /** Names for the rooms the room or workspace description mentions by reportID, so the text doesn't show them as #Hidden. The HTML doesn't need it. */
+    reportIDToName?: ReportIDToNameMap;
 };
 
 function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
@@ -1181,6 +1187,7 @@ function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
         isTrackIntentUser = false,
         currentUserAccountID,
         formatPhoneNumber,
+        reportIDToName,
     } = params;
 
     const welcomeMessage: WelcomeMessage = {};
@@ -1189,13 +1196,13 @@ function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
     }
 
     if (isChatRoom(report)) {
-        return getRoomWelcomeMessage({translate, report, invoiceReceiverPolicy, derivedReportName, isReportArchived, reportDetailsLink, formatPhoneNumber});
+        return getRoomWelcomeMessage({translate, report, invoiceReceiverPolicy, derivedReportName, isReportArchived, reportDetailsLink, formatPhoneNumber, reportIDToName});
     }
 
     if (isPolicyExpenseChat(report)) {
         if (policy?.description) {
             welcomeMessage.messageHtml = policy.description;
-            welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml);
+            welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml, {reportIDToName});
         } else if (isTrackIntentUser && report?.ownerAccountID === currentUserAccountID) {
             welcomeMessage.messageHtml = translate('reportActionsView.beginningOfChatHistoryPolicyExpenseChatTrack');
             welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml);
@@ -1255,6 +1262,7 @@ type GetRoomWelcomeMessageParams = {
     isReportArchived?: boolean;
     reportDetailsLink?: string;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    reportIDToName?: ReportIDToNameMap;
 };
 
 function getRoomWelcomeMessage({
@@ -1265,6 +1273,7 @@ function getRoomWelcomeMessage({
     isReportArchived = false,
     reportDetailsLink = '',
     formatPhoneNumber,
+    reportIDToName,
 }: GetRoomWelcomeMessageParams): WelcomeMessage {
     const welcomeMessage: WelcomeMessage = {};
     const workspaceName = getPolicyName({report, unavailableTranslation: translate('workspace.common.unavailable')});
@@ -1272,7 +1281,7 @@ function getRoomWelcomeMessage({
 
     if (report?.description) {
         welcomeMessage.messageHtml = getReportDescription(report);
-        welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml);
+        welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml, {reportIDToName});
         return welcomeMessage;
     }
 
@@ -1389,6 +1398,9 @@ function getReportAlternateText({
     const reportMetadata = reportMetadataParam ?? getReportMetadata(report.reportID);
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const resolvedOneTransactionThreadReportID = oneTransactionThreadReportID ?? deprecatedCachedOneTransactionThreadReportIDs[report.reportID];
+    // Built only by the branches that convert the last action's HTML or show the welcome message, because most rows take neither
+    const getLastActionReportIDToName = () => buildMentionedReportIDToNameMapFromReportNames(reportAttributesDerived, [lastAction]);
+    const getDescriptionsReportIDToName = () => buildReportIDToNameMapFromReportNames(reportAttributesDerived, getMentionedReportIDsInDescriptions(report, policy));
     const getParticipantPersonalDetailListExcludeCurrentUser = () => {
         if (participantPersonalDetailListExcludeCurrentUserParam) {
             return participantPersonalDetailListExcludeCurrentUserParam;
@@ -1513,7 +1525,7 @@ function getReportAlternateText({
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT) && getOriginalMessage(lastAction)?.resolution) {
             alternateText = getActionableCardFraudAlertResolutionMessage(translate, lastAction);
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION)) {
-            alternateText = StringUtils.lineBreaksToSpaces(Parser.htmlToText(getWorkspaceDescriptionUpdatedMessage(translate, lastAction)));
+            alternateText = StringUtils.lineBreaksToSpaces(Parser.htmlToText(getWorkspaceDescriptionUpdatedMessage(translate, lastAction), {reportIDToName: getLastActionReportIDToName()}));
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_RULES_DOCUMENT)) {
             alternateText = Parser.htmlToText(getWorkspaceRulesDocumentUpdatedMessage(translate, lastAction, true));
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CURRENCY)) {
@@ -1667,7 +1679,7 @@ function getReportAlternateText({
         } else if (lastAction && isOldDotReportAction(lastAction)) {
             alternateText = getMessageTextOfOldDotReportAction(translate, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION) {
-            alternateText = StringUtils.lineBreaksToSpaces(Parser.htmlToText(getUpdateRoomDescriptionMessage(translate, lastAction)));
+            alternateText = StringUtils.lineBreaksToSpaces(Parser.htmlToText(getUpdateRoomDescriptionMessage(translate, lastAction), {reportIDToName: getLastActionReportIDToName()}));
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {
             alternateText = getRoomAvatarUpdatedMessage(translate, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE) {
@@ -1791,15 +1803,8 @@ function getReportAlternateText({
             alternateText =
                 lastMessageTextFromReport.length > 0
                     ? formatReportLastMessageText(Parser.htmlToText(lastMessageText))
-                    : getLastVisibleMessage(
-                          report.reportID,
-                          isAllowedToComment,
-                          {},
-                          lastAction,
-                          visibleReportActionsData,
-                          currentUserAccountID,
-                          buildMentionedReportIDToNameMapFromReportNames(reportAttributesDerived, [lastAction]),
-                      )?.lastMessageText;
+                    : getLastVisibleMessage(report.reportID, isAllowedToComment, {}, lastAction, visibleReportActionsData, currentUserAccountID, getLastActionReportIDToName())
+                          ?.lastMessageText;
 
             if (!alternateText) {
                 alternateText = formatReportLastMessageText(
@@ -1816,6 +1821,7 @@ function getReportAlternateText({
                         isTrackIntentUser,
                         currentUserAccountID,
                         formatPhoneNumber,
+                        reportIDToName: getDescriptionsReportIDToName(),
                     }).messageText ?? translate('report.noActivityYet'),
                 );
             }
@@ -1835,6 +1841,7 @@ function getReportAlternateText({
                     derivedReportName: reportAttributesDerived?.[report.reportID]?.reportName,
                     isReportArchived,
                     formatPhoneNumber,
+                    reportIDToName: getDescriptionsReportIDToName(),
                 }).messageText || translate('report.noActivityYet'),
             );
         }
