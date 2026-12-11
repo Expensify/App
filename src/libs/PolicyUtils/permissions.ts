@@ -404,6 +404,7 @@ export {
     isPolicyAdmin,
     isPolicyOwner,
     POLICY_ROLE_RANKING,
+    SELECTABLE_ROLES,
     isRoomMemberProtectedByPolicyRole,
     isControlPolicyOnlyRole,
     canMemberRead,
