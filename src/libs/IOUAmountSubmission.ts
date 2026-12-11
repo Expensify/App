@@ -425,6 +425,8 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 reportActionsList: undefined,
                 getCurrencyDecimals,
                 rules,
+                // Only used for the optimistic manager of a new workspace expense report, which this skip-confirmation flow never targets (it excludes policy expense chats).
+                personalDetailsByLogins: undefined,
             });
         } else {
             const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
@@ -466,7 +468,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 formatPhoneNumber,
                 getCurrencyDecimals,
                 rules,
-                // Only used for the optimistic next approver of a submitted workspace report, which this skip-confirmation flow never targets (it excludes policy expense chats).
+                // Only used for the optimistic manager and next approver of a workspace expense report, which this skip-confirmation flow never targets (it excludes policy expense chats).
                 personalDetailsByLogins: undefined,
             });
         }
