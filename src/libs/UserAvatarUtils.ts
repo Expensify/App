@@ -127,7 +127,7 @@ function getDefaultAvatar({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, av
  * @param args.avatarURL - Existing avatar URL (parsed to extract avatar number if available)
  * @returns The custom avatar name identifier (e.g., "default-avatar_5")
  */
-function getDefaultAvatarName({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, avatarURL}: DefaultAvatarArgsType): string {
+function getDefaultAvatarName({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, avatarURL}: DefaultAvatarArgsType): `${typeof DEFAULT_AVATAR_PREFIX}_${number | null}` {
     return `${DEFAULT_AVATAR_PREFIX}_${getAccountIDHashBucket({accountID, accountEmail, avatarURL})}`;
 }
 

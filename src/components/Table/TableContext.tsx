@@ -167,11 +167,12 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     tableMethods: {
         updateSorting: () => {},
         toggleColumnSorting: () => {},
-        getActiveSorting: () => ({columnKey: undefined, order: 'asc'}),
+        getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
         updateFilter: () => {},
+        // `activeFilters` is typed Partial, which the getter's Record type does not accept, so the same empty value is written here
         getActiveFilters: () => ({}),
         updateSearchString: () => {},
-        getActiveSearchString: () => '',
+        getActiveSearchString: () => defaultTableContextValue.activeSearchString,
         handleSelectAll: () => {},
         handleMultipleRowSelection: () => {},
         handleSingleRowSelection: () => {},
