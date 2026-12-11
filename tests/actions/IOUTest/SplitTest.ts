@@ -7445,6 +7445,7 @@ describe('updateSplitTransactions', () => {
             reportDrafts: {},
             allReportActionsList: undefined,
             allReportNameValuePairsList: allReportNameValuePairs,
+            reportTransactionsAndViolations: undefined,
             transactionData: {
                 reportID,
                 originalTransactionID: originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
