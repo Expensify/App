@@ -102,6 +102,20 @@ function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new D
     return earliestBooking;
 }
 
+/**
+ * The approver Spend shows for a trip: an approver of the outstanding booking whose deadline comes first,
+ * else whoever decided a booking, else the first approver listed on any booking.
+ */
+function getTripApproverAccountID(tripData: TripRoomData, now: Date = new Date()): number | undefined {
+    const earliestOutstandingApproverAccountID = getEarliestOutstandingBooking(tripData, now)?.approverAccountIDs?.at(0);
+    if (earliestOutstandingApproverAccountID) {
+        return earliestOutstandingApproverAccountID;
+    }
+
+    const bookings = Object.values(tripData?.bookingApprovalState ?? {});
+    return bookings.find((booking) => !!booking.decidedByAccountID)?.decidedByAccountID ?? bookings.find((booking) => !!booking.approverAccountIDs?.length)?.approverAccountIDs?.at(0);
+}
+
 /** The time left until a deadline: days and hours when it's a day or more away, since minutes don't matter then, otherwise hours and minutes */
 function getTimeLeftText(translate: LocalizedTranslate, deadline: Date, now: Date): string {
     const days = differenceInDays(deadline, now);
@@ -163,5 +177,14 @@ function getBookingStatusBadge(translate: LocalizedTranslate, badgeColors: Theme
     return {text: translate(`travel.approval.status.${booking.status}`), backgroundColor: colors.backgroundColor, textColor: colors.textColor};
 }
 
-export {canApproveAnyBooking, canApproveBooking, getBookingDeadlineDate, getBookingStatusBadge, getEarliestOutstandingBooking, getTripDeadlineText, getTripStatusFromBookings};
+export {
+    canApproveAnyBooking,
+    canApproveBooking,
+    getBookingDeadlineDate,
+    getBookingStatusBadge,
+    getEarliestOutstandingBooking,
+    getTripApproverAccountID,
+    getTripDeadlineText,
+    getTripStatusFromBookings,
+};
 export type {TripRoomData};

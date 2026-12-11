@@ -346,6 +346,11 @@ const tripHeaders: SearchColumnConfig[] = [
         sortColumnName: CONST.SEARCH.TABLE_COLUMNS.FROM,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.APPROVER,
+        translationKey: 'common.approver',
+        isColumnSortable: false,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.TOTAL,
         translationKey: 'common.total',
         isColumnSortable: true,

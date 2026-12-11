@@ -5401,6 +5401,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.trip.tripName';
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return 'search.trip.traveler';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
+            return 'common.approver';
         default:
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;

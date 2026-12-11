@@ -9359,6 +9359,7 @@ const CONST = {
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     TRIP_NAME: this.TABLE_COLUMNS.TRIP_NAME,
                     TRAVELER: this.TABLE_COLUMNS.TRAVELER,
+                    APPROVER: this.TABLE_COLUMNS.APPROVER,
                     TOTAL: this.TABLE_COLUMNS.TOTAL,
                     ACTION: this.TABLE_COLUMNS.ACTION,
                 },
@@ -9490,6 +9491,7 @@ const CONST = {
                     this.TABLE_COLUMNS.STATUS,
                     this.TABLE_COLUMNS.TRIP_NAME,
                     this.TABLE_COLUMNS.TRAVELER,
+                    this.TABLE_COLUMNS.APPROVER,
                     this.TABLE_COLUMNS.TOTAL,
                     this.TABLE_COLUMNS.ACTION,
                 ],
@@ -9679,6 +9681,7 @@ const CONST = {
             END_DATE: 'endDate',
             TRIP_NAME: 'tripName',
             TRAVELER: 'traveler',
+            APPROVER: 'approver',
         },
         EXPORT_CURRENCY_COLUMNS: {
             CURRENCY: 'currency',
