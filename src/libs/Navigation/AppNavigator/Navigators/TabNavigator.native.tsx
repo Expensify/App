@@ -22,6 +22,7 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import {useSplashScreenState} from '@src/SplashScreenStateContext';
 
 import type {NavigationState} from '@react-navigation/native';
 
@@ -113,7 +114,10 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
     const {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled} = useNativeTabNavigator({isFlatNavTabBarEnabled});
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isTabBarVertical = useHasVerticalBar();
-    const {screenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
+    const {screenOptions: tabBarScreenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
+    const {splashScreenState} = useSplashScreenState();
+    // Hidden tabs render only after the splash screen hides, so they don't delay the first frame of the visible tab.
+    const screenOptions = {...tabBarScreenOptions, lazy: splashScreenState !== CONST.BOOT_SPLASH_STATE.HIDDEN};
     // The More menu entry the More item shows is read from the navigator's current state, like the search key, so its
     // glyph changes in the same commit as the focused tab.
     const getMoreTabItemIDFromState = (navigation: {getState: () => NavigationState}) => {
