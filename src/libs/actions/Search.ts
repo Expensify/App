@@ -39,6 +39,7 @@ import type {
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
+import canSearchSkipWrite from '@libs/canSearchSkipWrite';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getMicroSecondOnyxErrorWithTranslationKey, getSearchErrorMessage} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
@@ -53,6 +54,7 @@ import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {isSupportAuthToken} from '@libs/Network/NetworkStore';
+import trackSkippableQueueWait from '@libs/Network/trackSkippableQueueWait';
 import {getIsOffline} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import {canPayOffline, getActivePaymentType} from '@libs/PaymentUtils';
@@ -95,7 +97,7 @@ import {
     serializeQueryJSONForBackend,
 } from '@libs/SearchQueryUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
-import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
+import {cancelSpan, endSpanWithAttributes, startSpan} from '@libs/telemetry/activeSpans';
 import {hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
@@ -1940,10 +1942,16 @@ function search({
         },
     });
 
+    // Records what the search waits for and how much of it canSearchSkipWrite would let it skip, without skipping anything.
+    const queueWait = trackSkippableQueueWait((writeCommand) => canSearchSkipWrite(queryJSON.type, writeCommand));
     let sentRequest: ReturnType<typeof startRequest> | undefined;
     const startRequestOnce = () => {
         if (!sentRequest) {
-            endSpan(queueSpanId);
+            const {queuedCommands, waitAfterBlockingWritesMs} = queueWait.finish();
+            endSpanWithAttributes(queueSpanId, {
+                [CONST.TELEMETRY.ATTRIBUTE_QUEUED_COMMANDS]: queuedCommands,
+                [CONST.TELEMETRY.ATTRIBUTE_WAIT_AFTER_EXPENSE_WRITES_MS]: waitAfterBlockingWritesMs,
+            });
             sentRequest = startRequest();
         }
         return sentRequest;

@@ -3,6 +3,7 @@ import {
     deleteRequestsByIndices as deletePersistedRequestsByIndices,
     endRequestAndRemoveFromQueue as endPersistedRequestAndRemoveFromQueue,
     getAll as getAllPersistedRequests,
+    getAllIncludingOngoing as getAllPersistedRequestsIncludingOngoing,
     getCommands,
     getOngoingRequest as getPersistedOngoingRequest,
     onCrossTabRequestsMerged as onPersistedRequestsCrossTabMerge,
@@ -183,6 +184,26 @@ function claimReadGateForDeferredWrite(): () => void {
         setDeferredWriteClaims(deferredWriteClaims - 1);
         Log.info('[SequentialQueue] Deferred write released the read gate', false, {claims: deferredWriteClaims});
     };
+}
+
+/** Whether a READ can be sent while a write with this command is still queued. */
+type CanSkipWrite = (command: string) => boolean;
+
+let queueChanged: Promise<void> | undefined;
+let resolveQueueChanged: (() => void) | undefined;
+
+/** One shared wake-up for every waiter that re-checks the queue: a request settles, a conflict check edits the queue, or the queue unpauses or resets. */
+function whenQueueChanges(): Promise<void> {
+    queueChanged ??= new Promise<void>((resolve) => {
+        resolveQueueChanged = resolve;
+    });
+    return queueChanged;
+}
+
+function notifyQueueChanged() {
+    resolveQueueChanged?.();
+    resolveQueueChanged = undefined;
+    queueChanged = undefined;
 }
 
 let isSequentialQueueRunning = false;
@@ -373,6 +394,9 @@ function getQueueFlushedData() {
  * requests to our backend is evenly distributed and it gradually decreases with time, which helps the servers catch up.
  */
 function process(): Promise<void> {
+    // Runs again after every request leaves the queue, whether it succeeded, failed or was rolled back.
+    notifyQueueChanged();
+
     // A sleeping retry always wakes up back into process(), so these two guards are where the throttle
     // stops. One throttle serves every command, so shed this run's retry count and backoff here rather
     // than charging them to whichever command runs next.
@@ -794,6 +818,9 @@ function unpause() {
     isQueuePaused = false;
     clearPauseWatchdog();
 
+    // A waiter held only by the pause can go now, without waiting for the request in flight.
+    notifyQueueChanged();
+
     // If there are no persisted requests, we need to flush the Onyx updates queue
     if (numberOfPersistedRequests === 0 && !currentOngoingRequest) {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
@@ -912,7 +939,7 @@ async function push<TKey extends OnyxKey>(newRequest: OnyxRequest<TKey>): Promis
         // don't try to serialize a function.
         // eslint-disable-next-line no-param-reassign
         delete newRequest.checkAndFixConflictingRequest;
-        persistencePromise = handleConflictActions(conflictAction, newRequest);
+        persistencePromise = handleConflictActions(conflictAction, newRequest).then(notifyQueueChanged);
     } else {
         persistencePromise = savePersistedRequest(newRequest);
     }
@@ -990,6 +1017,38 @@ async function waitForIdle(): Promise<unknown> {
     return isReadyPromise;
 }
 
+// The same wait as the start of waitForIdle(), without its log line, which the real wait already writes.
+async function waitForDeferredWrites() {
+    while (deferredWriteClaims > 0 && !isOfflineNetwork()) {
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.race([deferredWritesLanded, whenNetworkStateChanges()]);
+    }
+}
+
+/** Resolves when a READ that skips the writes accepted by canSkipWrite would stop waiting. It holds nothing back. */
+async function waitForSkippableWrites(canSkipWrite: CanSkipWrite): Promise<void> {
+    await waitForDeferredWrites();
+
+    // Going offline does not end the request in flight, so only the queue itself ends this wait, as it ends waitForIdle().
+    while (isReadyPromisePending && hasWriteToWaitFor(canSkipWrite)) {
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.race([isReadyPromise, whenQueueChanges()]);
+        // A write deferred during this wait claims the gate again.
+        // eslint-disable-next-line no-await-in-loop
+        await waitForDeferredWrites();
+    }
+}
+
+/** Whether waitForIdle() would hold a READ that called it now. */
+function isReadGateClosed(): boolean {
+    return isReadyPromisePending || (deferredWriteClaims > 0 && !isOfflineNetwork());
+}
+
+function hasWriteToWaitFor(canSkipWrite: CanSkipWrite): boolean {
+    // A paused queue is applying fetched updates, and a READ response landing in between could be overwritten by them.
+    return isQueuePaused || getAllPersistedRequestsIncludingOngoing().some((request) => !canSkipWrite(request.command));
+}
+
 /**
  * Clear any pending requests during test runs
  * This is to prevent previous requests interfering with other tests
@@ -1008,6 +1067,7 @@ function resetQueue(): void {
     unsubscribePendingNetworkStateChange?.();
     unsubscribePendingNetworkStateChange = undefined;
     pendingNetworkStateChange = undefined;
+    notifyQueueChanged();
 }
 
 export {
@@ -1023,8 +1083,11 @@ export {
     sequentialQueueRequestThrottle,
     unpause,
     waitForIdle,
+    isReadGateClosed,
+    waitForSkippableWrites,
+    whenQueueChanges,
     getQueueFlushedData,
     saveQueueFlushedData,
     clearQueueFlushedData,
 };
-export type {RequestError};
+export type {CanSkipWrite, RequestError};

@@ -3346,6 +3346,9 @@ const CONST = {
         ATTRIBUTE_LOCATION_SOURCE: 'location_source',
         ATTRIBUTE_FAST_PATH_HANDLER: 'fast_path_handler',
         ATTRIBUTE_COMMAND: 'command',
+        // What a search waited for on the write queue, and how much of that wait canSearchSkipWrite would remove.
+        ATTRIBUTE_QUEUED_COMMANDS: 'queued_commands',
+        ATTRIBUTE_WAIT_AFTER_EXPENSE_WRITES_MS: 'wait_after_expense_writes_ms',
         ATTRIBUTE_CONTENT_LENGTH: 'content_length',
         ATTRIBUTE_REQUEST_ID: 'request_id',
         ATTRIBUTE_SEARCH_SNAPSHOT_COUNT: 'search_snapshot_count',
