@@ -43,6 +43,33 @@ type CorpayBeneficialOwner = {
     addressProofForBeneficialOwner?: string;
 };
 
+/** Model of a director of an Australian company, keyed the way Corpay's onboarding API expects */
+type CorpayCompanyDirector = {
+    FullName: string;
+    JobTitle: string;
+    Occupation: string;
+
+    /** Two-letter country code */
+    NationalityCitizenship: string;
+
+    /** Formatted as YYYY-MM-DD */
+    DateOfBirth: string;
+    CompleteResidentialAddress: string;
+    Email: string;
+
+    /** International format, including the country code */
+    TelephoneNo: string;
+
+    /** Only set for US citizens. Auth strips it from the data it sends back, so a saved US director has to enter it again */
+    ssn?: string;
+};
+
+/** Model of the secretary of an Australian company, keyed the way Corpay's onboarding API expects */
+type CorpayCompanySecretary = {
+    FullLegalName: string;
+    Position: string;
+};
+
 /** Model of Corpay data */
 type Corpay = {
     /** Account holder address - country */
@@ -65,6 +92,14 @@ type Corpay = {
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.BANK_CURRENCY]: string;
     /** Company name */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.DBA_OR_REGISTERED_TRADE_NAME]?: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.DATE_OF_INCORPORATION]?: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.OTHER_BUSINESS_LEGAL_STRUCTURE]?: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.SOURCE_OF_FUNDS]?: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.OTHER_SOURCE_OF_FUNDS]?: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.NUMBER_OF_MONTHLY_TRANSACTION]?: number;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.EXPECTED_FREQUENCY_OF_TRANSACTIONS]?: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.CLIENT_INTENDS_TO_USE_CORPAY_ACCOUNT_TO]?: string;
     /** Company website */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_WEBSITE]: string;
     /** Company address - street */
@@ -105,16 +140,29 @@ type Corpay = {
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.TRADE_VOLUME]: string;
     /** Annual volume */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.ANNUAL_VOLUME]: string;
-    /** Fund destination countries */
-    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.FUND_DESTINATION_COUNTRIES]: string;
-    /** Fund source countries */
-    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.FUND_SOURCE_COUNTRIES]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_CHARITABLE_ORGANIZATION]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_DEALER_IN_STONES_PRECIOUS_METALS]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_HIGH_VALUE_DEALER]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_NETWORK_MARKETING_COMPANY]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_REAL_ESTATE_COMPANY]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_TRAVEL_OR_TOUR_COMPANY]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_CANNABIS_RELATED_COMPANY]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_CRYPTO_COMPANY]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.IS_CLIENT_MSBFI]?: boolean;
     /** Is user also an owner */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.OWNS_MORE_THAN_25_PERCENT]: boolean;
     /** Are the more owners */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.ANY_INDIVIDUAL_OWN_25_PERCENT_OR_MORE]: boolean;
     /** Array of beneficial owners data */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.BENEFICIAL_OWNERS]?: CorpayBeneficialOwner[];
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.ANY_BENEFICIAL_OWNERS_HOLD_US_CITIZENSHIP]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.POLITICALLY_EXPOSED_PERSON]?: boolean;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.NAME_TITLE_POSITION_HELD]?: string;
+    /** Only set for AU companies, where the directors are saved with the owner step */
+    companyDirectors?: CorpayCompanyDirector[];
+
+    /** Only set for AU companies, and empty when the company has no secretary */
+    companySecretary?: CorpayCompanySecretary[];
     /** Signer full name */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.SIGNER_FULL_NAME]: string;
     /** Signer DOB */
@@ -379,6 +427,8 @@ type ReimbursementAccount = OnyxCommon.OnyxValueWithOfflineFeedback<{
 export default ReimbursementAccount;
 export type {
     Corpay,
+    CorpayCompanyDirector,
+    CorpayCompanySecretary,
     WiseBusinessOnboarding,
     WiseSourceOfWealthEntry,
     BankAccountStep,

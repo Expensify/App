@@ -444,8 +444,15 @@ describe('BankAccounts', () => {
             // When fetching the Corpay onboarding fields
             getCorpayOnboardingFields(CONST.COUNTRY.GB);
 
-            // Then the request is sent with the correct countryISO
-            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.GET_CORPAY_ONBOARDING_FIELDS, {countryISO: CONST.COUNTRY.GB});
+            // Then the request is sent with the correct countryISO, and a successful response records which country the
+            // fields belong to, so the flow doesn't fetch them again on every page
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.GET_CORPAY_ONBOARDING_FIELDS,
+                {countryISO: CONST.COUNTRY.GB},
+                {
+                    successData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.CORPAY_ONBOARDING_FIELDS, value: {countryISO: CONST.COUNTRY.GB}}],
+                },
+            );
         });
     });
 });
