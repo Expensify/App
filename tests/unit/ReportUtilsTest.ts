@@ -163,6 +163,7 @@ import {
     getQueuedPaymentPayeeAccountID,
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
+    getReimbursementQueuedMessage,
     getReimbursementQueuedMessageKey,
     getReportActionWithSmartscanError,
     getReportDescription,
@@ -4649,6 +4650,17 @@ describe('ReportUtils', () => {
             // When the queued payment message is chosen
             // Then the bill asks the vendor for a bank account, because a vendor can't receive payment in a personal one
             expect(getReimbursementQueuedMessageKey(bill, CONST.IOU.PAYMENT_TYPE.VBBA)).toBe('iou.waitingOnVendorBankAccount');
+        });
+
+        it('uses the unnamed vendor message when a bill has no vendor account ID', () => {
+            // Given a bill without a vendor account ID, for which the payee name lookup returns Hidden
+            const bill = createMock<Report>({type: CONST.REPORT.TYPE.BILL});
+
+            // When the app formats the queued bank payment message
+            const message = getReimbursementQueuedMessage(translateLocal, bill, CONST.IOU.PAYMENT_TYPE.VBBA, translateLocal('common.hidden'));
+
+            // Then the message refers to the vendor without a name
+            expect(message).toBe(translateLocal('iou.waitingOnVendorBankAccount'));
         });
     });
 
