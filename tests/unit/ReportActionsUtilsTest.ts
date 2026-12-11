@@ -80,6 +80,7 @@ import {
     getPolicyWorkArrangementMessage,
     getUpdatedCommuterExclusionsMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getUpdatedCardFeedLiabilityMessage,
     getUpdatedCardFeedReimbursableMessage,
     getUpdatedCardFeedStatementPeriodMessage,
@@ -1721,6 +1722,19 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says a Mark as exported queued offline already marked the report', () => {
+            // Given a Mark as exported to Odoo made offline, so its action is still pending
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, []);
+            action.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), markedManually: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it says the report was marked as exported, because marking doesn't start an export in Odoo
+            expect(fragments).toEqual([{text: `marked this report as manually exported to ${CONST.EXPORT_LABELS.ODOO}.`, url: ''}]);
+        });
+
         it.each([CONST.EXPORT_LABELS.INTACCT, CONST.EXPORT_LABELS.SAGE_INTACCT, CONST.EXPORT_LABELS.QBD])('does not link ID-based %s company card export records', (label) => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, buildExportedToIntegrationAction(label, ['SI-123', 'SI-456']));
 
@@ -1769,6 +1783,21 @@ describe('ReportActionsUtils', () => {
                 {text: `exported to ${CONST.EXPORT_LABELS.DIGITS}`, url: ''},
                 {text: 'and successfully created a record for', url: ''},
                 {text: 'company card expenses', url: 'https://my.digits.com/@acme/transactions/ledger'},
+            ]);
+        });
+
+        it('links several Odoo card journal entries to their Odoo journal entries list', () => {
+            // Given an Odoo export that created a journal entry for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, ['https://acme.odoo.com/odoo/journal-entries/101', 'https://acme.odoo.com/odoo/journal-entries/102']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the Odoo journal entries list instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.ODOO}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://acme.odoo.com/odoo/journal-entries'},
             ]);
         });
 
@@ -6171,6 +6200,67 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceUpdateFieldMessage', () => {
+        it.each([
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: undefined,
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 'lastDayOfMonth',
+                newValue: '20',
+                expected: 'updated the second semi-monthly report submission date to "20th" (previously "Last day of the month")',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 20,
+                newValue: 'lastBusinessDayOfMonth',
+                expected: 'updated the second semi-monthly report submission date to "Last business day of the month" (previously "20th")',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'establecer la segunda fecha de envío del informe semimensual a "Último día del mes"',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: 'lastDayOfMonth',
+                newValue: 20,
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'actualizar la segunda fecha de envío del informe semimensual a "20º" (previamente "Último día del mes")',
+            },
+        ])('localizes the second submission date in $locale from $oldValue to $newValue', async ({locale, oldValue, newValue, expected}) => {
+            // Given a second-date action whose server message contains untranslated internal keys
+            await IntlStore.load(locale);
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FIELD,
+                reportActionID: '1',
+                created: '',
+                message: [{type: 'COMMENT', text: 'set autoReportingOffsetSecondSemiMonthly to "lastDayOfMonth"'}],
+                originalMessage: {
+                    updatedField: CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY,
+                    oldValue,
+                    newValue,
+                },
+            } as ReportAction;
+
+            // When formatting the admins-room entry in the selected language
+            const result = getWorkspaceUpdateFieldMessage(translateLocal, action);
+
+            // Then the second date and any previous date are localized rather than using server text
+            expect(result).toBe(expected);
+        });
+
         describe.each([
             [1, '1st'],
             [2, '2nd'],
@@ -6636,6 +6726,58 @@ describe('ReportActionsUtils', () => {
 
             // Then the text the server sent is shown instead of a half-built sentence
             expect(result).toBe('raw text');
+        });
+    });
+
+    describe('getUpdatedMemberTravelAccessMessage', () => {
+        const buildAction = (originalMessage: Record<string, unknown>, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS) =>
+            ({
+                actionName,
+                reportActionID: '1',
+                created: '',
+                originalMessage,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'fallback message', html: 'fallback message'}],
+            }) as ReportAction;
+
+        it('falls back to the report action text for another action type or a malformed message', () => {
+            // Given actions this message doesn't apply to, or whose new value isn't a boolean
+            const otherAction = buildAction({name: 'Member One', newValue: true}, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING);
+            const malformedAction = buildAction({name: 'Member One', newValue: 'on'});
+
+            // When the message is built
+            // Then it falls back to the text the server sent
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, otherAction)).toBe(ReportActionsUtils.getReportActionText(otherAction));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, malformedAction)).toBe(ReportActionsUtils.getReportActionText(malformedAction));
+        });
+
+        it('names the member, falling back to their formatted email', () => {
+            // Given a member turned off by name, and another turned on with only a phone login
+            const email = '+919383833920@expensify.sms';
+            const turnedOff = buildAction({name: 'Member One', newValue: false, oldValue: true});
+            const turnedOn = buildAction({email, newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then each says whether travel booking was turned on or off for that member
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOff)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: 'Member One', canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOn)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: true}),
+            );
+        });
+
+        it('uses the email when the name is empty, and the server text when neither is sent', () => {
+            // Given one action with an empty name and an email, and one with neither
+            const email = 'member@example.com';
+            const emptyName = buildAction({name: '', email, newValue: false, oldValue: true});
+            const noMember = buildAction({newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then the empty name falls back to the email, and an action naming no member keeps the server's text
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, emptyName)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
         });
     });
 
@@ -10298,6 +10440,19 @@ describe('ReportActionsUtils', () => {
             expect(actionIDs).toEqual(['200']);
         });
 
+        it('returns the same empty list for every report without a comment to rate', () => {
+            // Given two renders of a chat where only a person wrote, so no comment can carry the prompt
+            const sorted = [conciergeComment('100', '2026-09-01 00:00:00.000', {actorAccountID: 12345})];
+
+            // When the comments that show the prompt are picked on each render
+            const firstActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+            const secondActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+
+            // Then both renders get the same empty list, because a new list on each render makes the report list re-render every row
+            expect(firstActionIDs).toHaveLength(0);
+            expect(secondActionIDs).toBe(firstActionIDs);
+        });
+
         it('picks the newest comment of the given author out of a report actions collection', () => {
             // Given a parent report where an agent wrote twice after Concierge
             const agentAccountID = 1001;
@@ -10689,6 +10844,24 @@ describe('ReportActionsUtils', () => {
             // When the trip room message is built
             // Then it still reads as a booking instead of falling through to the generic "was updated" copy
             expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
+        });
+    });
+
+    describe('getDismissedViolationMessageText', () => {
+        it('returns the key path without translating a dismissal pair that has no text', () => {
+            // Given a dismissal reason that no language has text for, and a translator that counts its calls
+            let translateCalls = 0;
+            const countingTranslate: LocalizedTranslate = (path, ...parameters) => {
+                translateCalls += 1;
+                return translateLocal(path, ...parameters);
+            };
+
+            // When the message is built for that pair
+            const message = ReportActionsUtils.getDismissedViolationMessageText(countingTranslate, {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'});
+
+            // Then it shows the same key path production showed before, without asking for a translation that does not exist
+            expect(message).toBe('violationDismissal.rter.unknownReason');
+            expect(translateCalls).toBe(0);
         });
     });
 });

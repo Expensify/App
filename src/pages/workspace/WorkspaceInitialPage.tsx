@@ -303,6 +303,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                         />
                     )}
                     <Header.Title
+                        shouldShowTooltip
                         title={policyName}
                         titleStyles={[styles.textHeadlineH2, styles.noWrap]}
                     />

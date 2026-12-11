@@ -12,13 +12,12 @@ import Text from '@components/Text';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateMergeApprovalMode} from '@libs/actions/connections/merge';
 import {getMergeFinalApprover, isMergeConnected} from '@libs/merge/MergeUtils';
-import {getConnectedATSProvider, getMergeATSApprovalMode, getMergeATSApproverField} from '@libs/merge/RecruitingUtils';
+import {getConnectedATSProvider, getMergeATSApprovalMode, getMergeATSApproverField, getMergeATSApproverFields} from '@libs/merge/RecruitingUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MergeATSApprovalNavigatorParamList} from '@libs/Navigation/types';
@@ -57,7 +56,6 @@ function MergeATSApprovalModePage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {showConfirmModal} = useConfirmModal();
-    const {isBetaEnabled} = usePermissions();
     const policy = usePolicy(policyID);
 
     const providerName = getConnectedATSProvider(policy)?.displayName ?? CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.merge_ats;
@@ -68,6 +66,9 @@ function MergeATSApprovalModePage({
     // Advanced mode always has an approver field, since that one falls back to the recruiter field, and its final approver is optional.
     const isApproverMissing = selectedApprovalMode === CONST.MERGE.APPROVAL_MODE.BASIC && !finalApprover;
 
+    // Advanced routes each candidate to an approver read from one of the provider's approver fields, so a provider without any can't offer it.
+    const isAdvancedSupported = getMergeATSApproverFields(policy).length > 0;
+
     const approvalModeOptions: ApprovalModeListItem[] = [
         {
             text: translate('workspace.merge.approvalModes.basic'),
@@ -76,13 +77,17 @@ function MergeATSApprovalModePage({
             value: CONST.MERGE.APPROVAL_MODE.BASIC,
             isSelected: selectedApprovalMode === CONST.MERGE.APPROVAL_MODE.BASIC,
         },
-        {
-            text: translate('workspace.merge.approvalModes.advanced'),
-            alternateText: translate('workspace.recruiting.approvalModeDescriptions.advanced'),
-            keyForList: CONST.MERGE.APPROVAL_MODE.ADVANCED,
-            value: CONST.MERGE.APPROVAL_MODE.ADVANCED,
-            isSelected: selectedApprovalMode === CONST.MERGE.APPROVAL_MODE.ADVANCED,
-        },
+        ...(isAdvancedSupported
+            ? [
+                  {
+                      text: translate('workspace.merge.approvalModes.advanced'),
+                      alternateText: translate('workspace.recruiting.approvalModeDescriptions.advanced'),
+                      keyForList: CONST.MERGE.APPROVAL_MODE.ADVANCED,
+                      value: CONST.MERGE.APPROVAL_MODE.ADVANCED,
+                      isSelected: selectedApprovalMode === CONST.MERGE.APPROVAL_MODE.ADVANCED,
+                  },
+              ]
+            : []),
         {
             text: translate('workspace.merge.approvalModes.custom'),
             alternateText: translate('workspace.recruiting.approvalModeDescriptions.custom'),
@@ -154,7 +159,7 @@ function MergeATSApprovalModePage({
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED}
-            shouldBeBlocked={!isBetaEnabled(CONST.BETAS.MERGE_ATS) || (!!policy && !isMergeConnected(policy, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS))}
+            shouldBeBlocked={!!policy && !isMergeConnected(policy, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS)}
         >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding
