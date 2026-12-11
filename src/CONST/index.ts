@@ -1648,6 +1648,7 @@ const CONST = {
         SINGLE_EXPENSE_TABLE_VIEW: 'singleExpenseTableView',
         DEFAULT_ROOMS: 'defaultRooms',
         PREVENT_SPOTNANA_TRAVEL: 'preventSpotnanaTravel',
+        TRAVEL_MEMBER_ACCESS: 'travelMemberAccess',
         REPORT_FIELDS_FEATURE: 'reportFieldsFeature',
         NETSUITE_USA_TAX: 'netsuiteUsaTax',
         PER_DIEM: 'newDotPerDiem',
@@ -1673,6 +1674,8 @@ const CONST = {
         DEFAULT_LETTER_AVATARS: 'defaultLetterAvatars',
         ARCHIVE_POLICIES: 'archivePolicies',
         MERGE_ATS: 'mergeATSConnections',
+        MERGE_ATS_LEVER: 'mergeATSLever',
+        MERGE_ATS_WORKABLE: 'mergeATSWorkable',
         NL_FILTERS: 'nlFilters',
         SUPPORT_TICKET: 'supportTicket',
         PINNABLE_TABLE_COLUMNS: 'pinnableTableColumns',
@@ -2598,6 +2601,7 @@ const CONST = {
                     UPDATE_COMMUTER_EXCLUSIONS: 'POLICYCHANGELOG_UPDATE_COMMUTER_EXCLUSIONS',
                     UPDATE_POLICY_WORK_ARRANGEMENT: 'POLICYCHANGELOG_UPDATE_POLICY_WORK_ARRANGEMENT',
                     UPDATE_MEMBER_WORK_ARRANGEMENT: 'POLICYCHANGELOG_UPDATE_MEMBER_WORK_ARRANGEMENT',
+                    UPDATE_MEMBER_TRAVEL_ACCESS: 'POLICYCHANGELOG_UPDATE_MEMBER_TRAVEL_ACCESS',
                     UPDATE_REIMBURSEMENT_CHOICE: 'POLICYCHANGELOG_UPDATE_REIMBURSEMENT_CHOICE',
                     UPDATE_REIMBURSEMENT_ENABLED: 'POLICYCHANGELOG_UPDATE_REIMBURSEMENT_ENABLED',
                     UPDATE_REPORT_FIELD: 'POLICYCHANGELOG_UPDATE_REPORT_FIELD',
@@ -3728,6 +3732,7 @@ const CONST = {
         MAX_PENDING_TIME_MS: 10 * 1000,
         MAX_REQUEST_RETRIES: 10,
         MAX_OPEN_APP_REQUEST_RETRIES: 2,
+        MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS: 3,
         SUSTAINED_FAILURE_THRESHOLD_COUNT: 3,
         SUSTAINED_FAILURE_WINDOW_MS: 10 * 1000,
         RECONNECT_STAMPEDE_JITTER_MS: 5000,
@@ -6691,6 +6696,8 @@ const CONST = {
         },
     },
     PERSONAL_CARDS: {
+        // These persisted names keep the same numbering sequence across languages.
+        DEFAULT_UPLOAD_NAME_PREFIX: 'Personal Card Upload',
         STEP: {
             SELECT_BANK: 'SelectBank',
             BANK_CONNECTION: 'BankConnection',
@@ -6732,6 +6739,8 @@ const CONST = {
         },
     },
     COMPANY_CARDS: {
+        // These persisted names keep the same numbering sequence across languages.
+        DEFAULT_UPLOAD_NAME_PREFIX: 'Company Card Upload',
         CONSENT_EXPIRY_WARNING_DAYS: {
             ONE_MONTH: 30,
             TWO_WEEKS: 14,
@@ -10068,6 +10077,7 @@ const CONST = {
             EXPENSES: 'expenses',
             MY_EXPENSES: 'myExpenses',
             REPORTS: 'reports',
+            MY_REPORTS: 'myReports',
             SUBMIT: 'submit',
             APPROVE: 'approve',
             PAY: 'pay',

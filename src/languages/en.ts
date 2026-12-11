@@ -1496,6 +1496,11 @@ const translations = {
             farBelow: 'Far below',
             // @context Text after the "Far above" or "Far below" chip, completing "Far above average". A noun, not an adjective.
             average: 'average',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} flagged expense`,
+                other: (count: number) => `${formattedCount ?? count} flagged expenses`,
+            }),
+            violationRate: (percentage: string) => `${percentage} violation rate`,
         },
         recentHistory: {
             title: 'Recent history',
@@ -5881,6 +5886,11 @@ const translations = {
             title: 'Expensify Travel has been disabled',
             message: `Your admin has turned off Expensify Travel. Please follow your company's booking policy for travel arrangements.`,
         },
+        memberAccessDisabledModal: {
+            title: 'Travel is turned off for you',
+            message: 'Your workspace admin has turned off Expensify Travel for you. Reach out to your admin to get access.',
+            adminMessage: 'Expensify Travel is turned off for you in this workspace. You can turn it on in Members > Travel access.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: "You can't book travel yet",
             message:
@@ -8477,6 +8487,11 @@ const translations = {
                         subtitle: "Push this workspace's categories, tags, and report fields to Expensify Travel so travelers answer them at booking time.",
                     },
                 },
+                members: {
+                    offDescription: "Can't book travel",
+                    onDescription: 'Can book travel',
+                    travelAccess: 'Travel access',
+                },
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Travel booking',
@@ -10493,6 +10508,7 @@ const translations = {
         },
         payAndDowngrade: {
             title: 'Pay & downgrade',
+            payAndCloseAccount: 'Pay & close account',
             headline: 'Your final payment',
             description1: (formattedAmount: string) => `Your final bill for this subscription will be <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `See your breakdown below for ${date}:`,
@@ -11672,6 +11688,9 @@ const translations = {
                 `changed fixed distance exclusion to ${formattedNewDistance} per claim (previously ${formattedOldDistance})`,
             disabled: 'disabled exclude commutes for distance rates',
         },
+        // @context Workspace change log entry shown right after the admin's name (e.g. "Jane turned on travel booking for Sam"). Keep the admin as the subject of an active past-tense verb, and make the "on" and "off" versions identical apart from the verb.
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `turned on travel booking for ${displayName}` : `turned off travel booking for ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `changed ${displayName}'s work arrangement to ${newArrangement} (previously ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

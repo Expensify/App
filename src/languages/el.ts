@@ -1425,6 +1425,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Πολύ πάνω από',
             farBelow: 'Πολύ κάτω από',
             average: 'τον μέσο όρο',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} επισημασμένη δαπάνη`,
+                other: (count: number) => `${formattedCount ?? count} επισημασμένες δαπάνες`,
+            }),
+            violationRate: (percentage: string) => `ποσοστό παραβάσεων ${percentage}`,
         },
         generatingAIInsights: 'Δημιουργία AI Insights...',
         generatingAIInsightsSubtitle: 'Αυτό δεν θα πάρει πάνω από ένα λεπτό',
@@ -5745,6 +5750,11 @@ ${amount} για ${merchant} - ${date}`,
             hotelBlockCard:
                 'Γνωρίζατε ότι μπορείτε να κλείνετε και να διαχειρίζεστε ομαδικά ταξίδια όπως αυτό απευθείας στο Expensify; Γλιτώστε ταλαιπωρία την επόμενη φορά και δοκιμάστε το εργαλείο μας <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Η δυνατότητα ταξιδιών είναι απενεργοποιημένη για εσάς',
+            message: 'Ο διαχειριστής του χώρου εργασίας σας έχει απενεργοποιήσει το Expensify Travel για εσάς. Επικοινωνήστε με τον διαχειριστή σας για να αποκτήσετε πρόσβαση.',
+            adminMessage: 'Το Expensify Travel είναι απενεργοποιημένο για εσάς σε αυτόν τον χώρο εργασίας. Μπορείτε να το ενεργοποιήσετε από Μέλη > Πρόσβαση στο ταξίδι.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Δεν μπορείτε ακόμη να κάνετε κράτηση ταξιδιού',
             message:
@@ -7777,6 +7787,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             'Σπρώξτε τις κατηγορίες, τις ετικέτες και τα πεδία αναφοράς αυτού του χώρου εργασίας στο Expensify Travel, ώστε οι ταξιδιώτες να τα απαντούν κατά την ώρα της κράτησης.',
                     },
                 },
+                members: {offDescription: 'Δεν είναι δυνατή η κράτηση ταξιδιού', onDescription: 'Μπορεί να κλείνει ταξίδια', travelAccess: 'Πρόσβαση ταξιδιού'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Κράτηση ταξιδιού',
@@ -9815,6 +9826,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: 'Πληρωμή & υποβιβασμός',
+            payAndCloseAccount: 'Πληρωμή & κλείσιμο λογαριασμού',
             headline: 'Η τελική σας πληρωμή',
             description1: (formattedAmount: string) => `Ο τελικός λογαριασμός σας για αυτήν τη συνδρομή θα είναι <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Δείτε την ανάλυσή σας παρακάτω για τις ${date}:`,
@@ -11713,6 +11725,8 @@ ${reportName}`,
                 : `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να σταματήσει η προώθηση αναφορών πάνω από ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} (προηγουμένως ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `ενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}` : `απενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `άλλαξε τη ρύθμιση εργασίας του/της ${displayName} σε ${newArrangement} (προηγουμένως: ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
