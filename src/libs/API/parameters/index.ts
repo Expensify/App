@@ -9,10 +9,12 @@ export type {default as ApproveDigitalWalletCardAdditionParams} from './ApproveD
 export type {default as AddNewContactMethodParams} from './AddNewContactMethodParams';
 export type {default as AddPaymentCardParams} from './AddPaymentCardParams';
 export type {default as VerifySetupIntentParams} from './VerifySetupIntentParams';
+export type {default as ClearOutstandingBalanceParams} from './ClearOutstandingBalanceParams';
 export type {default as VerifySetupIntentAndRequestPolicyOwnerChangeParams} from './VerifySetupIntentAndRequestPolicyOwnerChangeParams';
 export type {default as AddPersonalBankAccountParams} from './AddPersonalBankAccountParams';
 export type {default as CreateCollectOnlyDepositAccountParams} from './CreateCollectOnlyDepositAccountParams';
 export type {default as CreateWithdrawalABAAccountParams} from './CreateWithdrawalABAAccountParams';
+export type {default as CreateDepositABAAccountParams} from './CreateDepositABAAccountParams';
 export type {default as RestartBankAccountSetupParams} from './RestartBankAccountSetupParams';
 export type {default as AddSchoolPrincipalParams} from './AddSchoolPrincipalParams';
 export type {default as AuthenticatePusherParams} from './AuthenticatePusherParams';
@@ -84,11 +86,15 @@ export type {default as UpdateDualEntryExportToMultipleAccountsParams} from './U
 export type {default as UpdateDualEntryCardProgramAccountParams} from './UpdateDualEntryCardProgramAccountParams';
 export type {default as UpdateDualEntryAutoSyncParams} from './UpdateDualEntryAutoSyncParams';
 export type {default as UpdateDualEntryAccountingMethodParams} from './UpdateDualEntryAccountingMethodParams';
+export type {default as UpdateDualEntryAutoCreateVendorParams} from './UpdateDualEntryAutoCreateVendorParams';
 export type {default as UpdateDualEntrySyncReimbursedReportsParams} from './UpdateDualEntrySyncReimbursedReportsParams';
 export type {default as UpdateDualEntryBillPaymentAccountParams} from './UpdateDualEntryBillPaymentAccountParams';
 export type {default as UpdateDualEntryFxExpenseAccountParams} from './UpdateDualEntryFxExpenseAccountParams';
 export type {default as UpdateDualEntrySyncExpensifyCardSettlementsParams} from './UpdateDualEntrySyncExpensifyCardSettlementsParams';
 export type {default as UpdateDualEntrySettlementsAccountParams} from './UpdateDualEntrySettlementsAccountParams';
+export type {default as UpdateDualEntrySettlementStreamEnabledParams} from './UpdateDualEntrySettlementStreamEnabledParams';
+export type {default as UpdateDualEntrySettlementStreamBankAccountParams} from './UpdateDualEntrySettlementStreamBankAccountParams';
+export type {default as UpdateDualEntrySettlementStreamCardAccountParams} from './UpdateDualEntrySettlementStreamCardAccountParams';
 export type {default as UpdateDualEntrySyncTravelBillingSettlementsParams} from './UpdateDualEntrySyncTravelBillingSettlementsParams';
 export type {default as UpdateDualEntryTravelBillingSettlementsAccountParams} from './UpdateDualEntryTravelBillingSettlementsAccountParams';
 export type {default as UpdateDualEntryTravelBillingPayableAccountParams} from './UpdateDualEntryTravelBillingPayableAccountParams';
@@ -105,6 +111,7 @@ export type {default as UpdateCampfireExportToMultipleAccountsParams} from './Up
 export type {default as UpdateCampfireCardProgramAccountParams} from './UpdateCampfireCardProgramAccountParams';
 export type {default as UpdateCampfireAutoSyncParams} from './UpdateCampfireAutoSyncParams';
 export type {default as UpdateCampfireAccountingMethodParams} from './UpdateCampfireAccountingMethodParams';
+export type {default as UpdateCampfireAutoCreateVendorParams} from './UpdateCampfireAutoCreateVendorParams';
 export type {default as UpdateCampfireSyncReimbursedReportsParams} from './UpdateCampfireSyncReimbursedReportsParams';
 export type {default as UpdateCampfireBillPaymentAccountParams} from './UpdateCampfireBillPaymentAccountParams';
 export type {default as UpdateCampfireSyncExpensifyCardSettlementsParams} from './UpdateCampfireSyncExpensifyCardSettlementsParams';
@@ -156,6 +163,10 @@ export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiary
 export type {default as UpdateOdooEnableNewCategoriesParams} from './UpdateOdooEnableNewCategoriesParams';
 export type {default as UpdateOdooFieldMappingParams} from './UpdateOdooFieldMappingParams';
 export type {default as UpdateOdooSyncTaxRatesParams} from './UpdateOdooSyncTaxRatesParams';
+export type {default as UpdateOdooExporterParams} from './UpdateOdooExporterParams';
+export type {default as UpdateOdooExportDateParams} from './UpdateOdooExportDateParams';
+export type {default as UpdateOdooDefaultVendorParams} from './UpdateOdooDefaultVendorParams';
+export type {default as UpdateOdooCreditCardAccountParams} from './UpdateOdooCreditCardAccountParams';
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
 export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';
@@ -248,6 +259,7 @@ export type {default as SearchForRoomsToMentionParams} from './SearchForRoomsToM
 export type {default as SearchForUsersParams} from './SearchForUsersParams';
 export type {default as GraphiteParams} from './GraphiteParams';
 export type {default as SetContactMethodAsDefaultParams} from './SetContactMethodAsDefaultParams';
+export type {default as SetAlertContactMethodParams} from './SetAlertContactMethodParams';
 export type {default as SignInUserWithLinkParams} from './SignInUserWithLinkParams';
 export type {default as SignInWithShortLivedAuthTokenParams} from './SignInWithShortLivedAuthTokenParams';
 export type {default as SignInWithSupportAuthTokenParams} from './SignInWithSupportAuthTokenParams';
@@ -569,6 +581,7 @@ export type {default as DisablePolicyBillableModeParams} from './DisablePolicyBi
 export type {default as SetWorkspaceEReceiptsEnabled} from './SetWorkspaceEReceiptsEnabled';
 export type {default as SetPolicyAttendeeTrackingEnabledParams} from './SetPolicyAttendeeTrackingEnabledParams';
 export type {default as SetPolicyPublicReceiptVisibilityEnabledParams} from './SetPolicyPublicReceiptVisibilityEnabledParams';
+export type {default as PolicySetAutoJoiningParams} from './PolicySetAutoJoiningParams';
 export type {default as ConfigureExpensifyCardsForPolicyParams} from './ConfigureExpensifyCardsForPolicyParams';
 export type {default as SetExpensifyCardRuleParams} from './SetExpensifyCardRuleParams';
 export type {default as CreateExpensifyCardParams} from './CreateExpensifyCardParams';
@@ -726,6 +739,7 @@ export type {default as QueueExportSearchItemsToCSVParams} from './QueueExportSe
 export type {default as QueueExportSearchWithTemplateParams} from './QueueExportSearchWithTemplateParams';
 export type {default as QueueBulkPayReportsParams} from './QueueBulkPayReportsParams';
 export type {default as QueueBulkApproveReportsParams} from './QueueBulkApproveReportsParams';
+export type {default as QueueBulkUnapproveReportParams} from './QueueBulkUnapproveReportParams';
 export type {default as QueueBulkSubmitReportsParams} from './QueueBulkSubmitReportsParams';
 export type {default as QueueBulkHoldExpensesParams} from './QueueBulkHoldExpensesParams';
 export type {default as QueueBulkUnholdExpensesParams} from './QueueBulkUnholdExpensesParams';

@@ -60,6 +60,7 @@ import {
     getDescription,
     getMerchant,
     isManagedCardTransaction,
+    isFromCreditCardImport,
     isExpensifyCardTransaction,
     isCardTransactionReimbursableEditable,
     isScanRequest,
@@ -677,13 +678,18 @@ function getMerchantName(transaction: TransactionWithOptionalSearchFields, trans
     return merchantName !== CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT && merchantName !== CONST.TRANSACTION.DEFAULT_MERCHANT ? (merchantName ?? '') : '';
 }
 
-/** Names a transaction for its selection control. The description is stored as HTML, so it is read as plain text. */
-function getTransactionSelectionAccessibilityLabel(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
+/** Names a transaction for screen readers: its merchant, else its description. The description is stored as HTML, so it is read as plain text. */
+function getTransactionAccessibilityName(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
     const merchant = getMerchantName(transaction, translate);
     if (merchant) {
         return merchant;
     }
-    return StringUtils.lineBreaksToSpaces(Parser.htmlToText(getDescription(transaction))) || translate('common.select');
+    return StringUtils.lineBreaksToSpaces(Parser.htmlToText(getDescription(transaction)));
+}
+
+/** Names a transaction for its selection control, so a row without a merchant or description still has a name. */
+function getTransactionSelectionAccessibilityLabel(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
+    return getTransactionAccessibilityName(transaction, translate) || translate('common.select');
 }
 
 function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): Attendee | undefined {
@@ -885,40 +891,6 @@ function getTagForDisplay(transaction: OnyxEntry<Pick<Transaction, 'tag'>>, tagI
  */
 function isUnreportedTransactionOwnedByCurrentUser(transaction: OnyxEntry<Pick<Transaction, 'managedCard'>>, isCardHeldByCurrentUser: boolean): boolean {
     return !isManagedCardTransaction(transaction) || isCardHeldByCurrentUser;
-}
-
-/**
- * Determine whether a transaction is imported from a credit card.
- * This includes managed cards (Expensify/Company cards) and personal cards imported via bank connection.
- */
-function isFromCreditCardImport(transaction: OnyxEntry<Transaction>): boolean {
-    // CSV-imported card transactions (bank === 'upload') must be checked before transactionType to avoid search snapshot inconsistency
-    if (transaction?.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD) {
-        return false;
-    }
-
-    // This can be set in transactions found in the search snapshot
-    if (transaction?.transactionType === CONST.SEARCH.TRANSACTION_TYPE.CARD) {
-        return true;
-    }
-
-    if (transaction?.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME) {
-        return false;
-    }
-
-    if (isManagedCardTransaction(transaction)) {
-        return true;
-    }
-
-    if (transaction?.cardNumber) {
-        return true;
-    }
-
-    if (transaction?.bank) {
-        return true;
-    }
-
-    return false;
 }
 
 function getCardName(transaction: OnyxEntry<Transaction>): string {
@@ -1672,6 +1644,7 @@ export {
     getMerchantName,
     hasAnyTransactionWithoutRTERViolation,
     getMerchantOrDescription,
+    getTransactionAccessibilityName,
     getTransactionSelectionAccessibilityLabel,
     getMCCGroup,
     getCreated,

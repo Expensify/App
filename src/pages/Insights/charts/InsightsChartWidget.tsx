@@ -30,7 +30,7 @@ import InsightsExplainButton from '@pages/Insights/ai/InsightsExplainButton';
 import buildInsightsChartCSV from '@pages/Insights/buildInsightsChartCSV';
 import InsightsGroupByDropdown from '@pages/Insights/controls/InsightsGroupByDropdown';
 import type {InsightsChartSpec, InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
-import INSIGHTS_DASHBOARD_SPECS, {isStackedChart} from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {getChartViewForComparison, isStackedChart} from '@pages/Insights/dashboardSpecs';
 import {getInsightsDetailsItemParams} from '@pages/Insights/details/insightsDetailsItem';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import {buildExclusionsFilterQuery} from '@pages/Insights/insightsExclusions';
@@ -205,7 +205,7 @@ function InsightsChartWidget({
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
     const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
     useReportChartCaptureLoading(isLoading || isSummaryLoading);
-    const view = comparison && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
+    const view = getChartViewForComparison(chart, !!comparison);
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
     const [firstStackStage, ...otherStackStages] = isStackedChart(chart)
@@ -271,10 +271,12 @@ function InsightsChartWidget({
         ) : null;
 
     const explainViolationStage = violationStage ?? chart.violationStage;
+    const chartMenuAccessibilityLabel = translate('insightsPage.moreForChart', translate(chart.titleKey));
     const explainButton =
         state === INSIGHTS_CHART_STATE.READY || isLoading ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
+                accessibilityLabel={translate('insightsPage.explainChart', translate(chart.titleKey))}
                 insightsScope={{
                     ...insightsScope,
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
@@ -336,6 +338,7 @@ function InsightsChartWidget({
                 violationStage={shownViolationStage}
                 onViolationStageChange={onViolationStageChange}
                 actions={shownMenuActions}
+                accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     } else if (shownMenuActions.length > 0) {
@@ -345,6 +348,7 @@ function InsightsChartWidget({
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
                 menuItems={shownMenuActions.map((action) => ({...action, shouldCallAfterModalHide: true}))}
+                accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     }
@@ -452,6 +456,7 @@ function InsightsChartWidget({
                                 chartContainerStyle={cardPaddingHorizontal}
                                 dateFilterKey={chart.dateFilterKey}
                                 trackedFrom={trackedFrom}
+                                shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
                                 today={today}
                                 shouldShowSinglePointAsBar
                                 shouldShowGroupLabels={isTimeGrouped}
