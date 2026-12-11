@@ -785,8 +785,8 @@ function updateSplitTransactions({
     // reports in place but never adds one, so the indexes stay valid for the whole loop.
     let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
     const policyExpenseChatsByPolicyID = new Map<string, Map<number, OnyxTypes.Report>>();
-    const getCurrentUserPolicyExpenseChat = (policyID: string | undefined) => {
-        if (!policyID) {
+    const getOwnerPolicyExpenseChat = (policyID: string | undefined, ownerAccountID: number | undefined) => {
+        if (!policyID || !ownerAccountID) {
             return undefined;
         }
         let chatsByOwnerAccountID = policyExpenseChatsByPolicyID.get(policyID);
@@ -794,7 +794,7 @@ function updateSplitTransactions({
             chatsByOwnerAccountID = getPolicyExpenseChatsByOwnerAccountID(policyID, allReportsList);
             policyExpenseChatsByPolicyID.set(policyID, chatsByOwnerAccountID);
         }
-        return chatsByOwnerAccountID.get(currentUserPersonalDetails.accountID);
+        return chatsByOwnerAccountID.get(ownerAccountID);
     };
 
     // The original transaction a reverse split SETs back, read after the loop to update the snapshots
@@ -996,8 +996,13 @@ function updateSplitTransactions({
         // For confirmed workspace transactions, override participant and parentChatReport.
         // When viewing from selfDM context, participants and expenseReport are null/selfDM-based,
         // so we must derive the correct workspace expense chat from the existing transaction data.
-        const workspaceChatReport = isConfirmedWorkspaceTransaction ? getCurrentUserPolicyExpenseChat(existingTransactionReport?.policyID) : undefined;
-        if (isConfirmedWorkspaceTransaction && workspaceChatReport) {
+        // The editor may be an admin or delegate, so use the transaction report's chat and owner instead.
+        const workspaceChatReport = isConfirmedWorkspaceTransaction
+            ? (allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${existingTransactionReport?.chatReportID}`] ??
+              reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${existingTransactionReport?.chatReportID}`] ??
+              getOwnerPolicyExpenseChat(existingTransactionReport?.policyID, existingTransactionReport?.ownerAccountID))
+            : undefined;
+        if (workspaceChatReport?.reportID && isPolicyExpenseChatReportUtil(workspaceChatReport)) {
             requestMoneyInformation.participantParams.participant = {
                 accountID: 0,
                 reportID: workspaceChatReport.reportID,
