@@ -71,6 +71,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
         | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER
         | null
     >(null);
+    const [selectedSortBy, setSelectedSortBy] = useState(queryJSON.sortBy);
 
     const [hasViolationSearchPolicy = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasViolationSearchPolicySelector});
 
@@ -111,7 +112,10 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
             <ScrollView contentContainerStyle={[styles.pv4]}>
                 <MenuItemField
                     name={translate('search.display.sortBy')}
-                    onPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY)}
+                    onPress={() => {
+                        setSelectedSortBy(queryJSON.sortBy);
+                        setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY);
+                    }}
                     sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}
                     value={`${translate(getSearchColumnTranslationKey(sortByValue, queryJSON.type, shouldReturnTripRooms))} ${CONST.DOT_SEPARATOR} ${translate(`search.filters.sortOrder.${sortOrderValue}`)}`}
                 />
@@ -204,6 +208,8 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
                     searchResults={searchResults}
                     queryJSON={queryJSON}
                     groupBy={groupBy}
+                    selectedSortBy={selectedSortBy}
+                    setSelectedSortBy={setSelectedSortBy}
                     onSort={onSort}
                     onSortOrderPress={() => setSelectedDisplayFilter(CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER)}
                     onBackButtonPress={goBack}
@@ -215,6 +221,7 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
             return (
                 <SortOrderPopup
                     queryJSON={queryJSON}
+                    selectedSortBy={selectedSortBy}
                     onSort={onSort}
                     onBackButtonPress={goBack}
                     closeOverlay={closeOverlay}
