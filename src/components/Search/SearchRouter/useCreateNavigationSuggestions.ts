@@ -78,7 +78,7 @@ function buildCreateNavigationItems(items: CreateNavigationItem[]): NavigationSu
 
 // Search Router is already hidden when this runs, so the topmost modal is an underlying RHP.
 // Wait for it to close before opening the Create flow to avoid stacking modal routes.
-function replaceTopmostModalWithAction(action: () => void) {
+function replaceTopmostModalWithAction(action: () => void | Promise<void>) {
     if (!Navigation.isTopmostRouteModalScreen()) {
         action();
         return;
@@ -147,7 +147,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             matchesNavigationQuery(matchQuery, ...terms),
         );
 
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
             if (!policy?.id) {
                 return;
@@ -215,7 +215,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             keyForList: 'create_expense',
         },
         {
-            visible: isCreateReportVisible,
+            visible: true,
             text: translate('report.newReport.createReport'),
             icon: icons.Document,
             matchTerms: matchTerms.createReport,
