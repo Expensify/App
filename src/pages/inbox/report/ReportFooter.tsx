@@ -98,7 +98,7 @@ function ReportFooter() {
 
     const shouldShowComposerOptimistically = !isAnonymousUser && isPublicRoom(report) && !!isLoadingInitialReportActions;
     const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived) ?? shouldShowComposerOptimistically;
-    const shouldHideComposer = !canPerformWriteAction || (isBlockedFromChat ?? false) || (isOffline && isSupportTicket(report));
+    const shouldHideComposer = !canPerformWriteAction || (isBlockedFromChat ?? false) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
     const canWriteInReport = canWriteInReportUtil(report);
     const isSystemChat = isSystemChatUtil(report);
     const isAdminsOnlyPostingRoom = isAdminsOnlyPostingRoomUtil(report);
@@ -128,7 +128,7 @@ function ReportFooter() {
     // Happy path — user can compose
     if (!shouldHideComposer) {
         const composer = (
-            <SwipeableView onSwipeDown={Keyboard.dismiss}>
+            <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
                 <ReportActionCompose reportID={reportIDFromRoute} />
             </SwipeableView>
         );
@@ -222,7 +222,7 @@ function ReportFooter() {
             <View style={[styles.chatFooter, !isEditingWithComposer && styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
                 {isEditingWithComposer && (
                     <View style={[isComposerFullSize ? styles.chatFooterFullCompose : undefined, styles.mb2]}>
-                        <SwipeableView onSwipeDown={Keyboard.dismiss}>
+                        <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
                             <ReportActionCompose.EditOnly reportID={reportIDFromRoute} />
                         </SwipeableView>
                     </View>

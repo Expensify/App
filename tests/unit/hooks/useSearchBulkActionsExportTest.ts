@@ -1,9 +1,10 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {getTemplateGroupExportQuery} from '@components/Search/selectionBuilders';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
-import useSearchBulkActions, {getTemplateGroupExportQuery} from '@hooks/useSearchBulkActions';
+import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
 import {markAsManuallyExported} from '@libs/actions/Report';
 import {
@@ -225,18 +226,31 @@ jest.mock('@hooks/useUndeleteTransactions', () => ({
 }));
 
 jest.mock('@libs/SearchUIUtils', () => {
-    const {canChangeWorkspaceOfSearchReport, getColumnsToShow, getTransactionsByReportID} = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
+    const {
+        canChangeWorkspaceOfSearchReport,
+        canPolicyAdminChangeApprover,
+        getAllMatchingExpenseActionQuery,
+        getAllMatchingExportQueryAndExclusions,
+        getColumnsToShow,
+        getExportCurrencyColumn,
+        getTransactionsByReportID,
+        replaceIncludedFilterValues,
+    } = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
     const actualCONSTForSearchUIUtils = jest.requireActual<{default: typeof CONSTType}>('@src/CONST').default;
     return {
+        getAllMatchingExpenseActionQuery,
+        getAllMatchingExportQueryAndExclusions,
         shouldShowDeleteOption: () => false,
+        canDeleteAnyLoadedItem: () => false,
         getSelectedGroupFilterEntry: jest.fn(),
         isGroupEntry: (key: string) => key.startsWith(actualCONSTForSearchUIUtils.SEARCH.GROUP_PREFIX),
         navigateToSearchRHP: jest.fn(),
-        // The real validator, so the `groupBy === GROUP_BY.CARD` comparison is exercised against it rather than an identity stub.
-        getValidGroupBy: jest.fn(jest.requireActual<{getValidGroupBy: (groupBy?: string) => string | undefined}>('@libs/SearchUIUtils').getValidGroupBy),
         getSearchColumnTranslationKey: jest.fn((column: string) => column),
+        getExportCurrencyColumn,
         canChangeWorkspaceOfSearchReport,
+        canPolicyAdminChangeApprover,
         getColumnsToShow,
+        replaceIncludedFilterValues,
         // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
         getTransactionsByReportID,
         insertColumnBeforeTotalAmount: (columns: string[], columnId: string) => {
@@ -322,6 +336,7 @@ const POLICY_ID_2 = 'policy2';
 const NETSUITE_FRIENDLY_NAME = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[CONST.POLICY.CONNECTIONS.NAME.NETSUITE];
 const QBO_FRIENDLY_NAME = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[CONST.POLICY.CONNECTIONS.NAME.QBO];
 const IES_FRIENDLY_NAME = CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
+const DIGITS_FRIENDLY_NAME = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[CONST.POLICY.CONNECTIONS.NAME.DIGITS];
 
 const expenseReportQueryJSON: SearchQueryJSON = {
     inputQuery: 'type:expense-report status:all',
@@ -389,6 +404,7 @@ function makeSelectedReport(overrides: Partial<SelectedReports> = {}): SelectedR
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: undefined,
@@ -405,7 +421,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -765,7 +780,48 @@ describe('useSearchBulkActions - export options', () => {
         markAsExportedIESOption?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.QBO, expect.objectContaining({id: POLICY_ID_2}));
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.QBO,
+                expect.objectContaining({id: POLICY_ID_2}),
+            );
+        });
+    });
+
+    it('offers the Digits export option with the Digits icon and marks reports as exported to Digits', async () => {
+        // Given a selected report on a workspace connected to Digits
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID_2}`, {
+            id: POLICY_ID_2,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {}},
+        });
+        mockCurrentSearchResults = makeSearchResults([makeSnapshotReport(REPORT_ID_2, POLICY_ID_2)]);
+        mockSelectedReports = [makeSelectedReport({reportID: REPORT_ID_2, policyID: POLICY_ID_2})];
+        mockSelectedTransactions = {tx2: makeSelectedTransaction({reportID: REPORT_ID_2, policyID: POLICY_ID_2})};
+
+        // When the export bulk-action menu is built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            const subMenuItems = getExportSubMenuItems(result.current.headerButtonsOptions);
+            expect(subMenuItems?.some((item) => item.text === DIGITS_FRIENDLY_NAME)).toBe(true);
+        });
+
+        // Then the Digits option shows the Digits icon like the other integrations, which needs the icon loaded by the hook
+        const subMenuItems = getExportSubMenuItems(result.current.headerButtonsOptions) ?? [];
+        expect(subMenuItems.find((item) => item.text === DIGITS_FRIENDLY_NAME)?.icon).toBe('DigitsSquare');
+
+        // When the admin picks the Digits "Mark as exported" option
+        const markAsExportedDigitsOption = subMenuItems.find(
+            (item) => item.text === 'workspace.common.markAsExported' && item.accessibilityLabel === `workspace.common.markAsExported, ${DIGITS_FRIENDLY_NAME}`,
+        );
+        markAsExportedDigitsOption?.onSelected?.();
+
+        // Then the report is marked as exported to Digits
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+                expect.objectContaining({id: POLICY_ID_2}),
+            );
         });
     });
 
@@ -904,10 +960,52 @@ describe('useSearchBulkActions - export options', () => {
 
         // No blocking modal, and both reports (from different companies) are marked together in one call.
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID, REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID}), expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
         });
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(exportToIntegrationOnSearch).not.toHaveBeenCalled();
+    });
+
+    it('passes each report\'s live export state to "Mark as exported", so a failed request rolls back to it', async () => {
+        // Given two approved NetSuite reports: one never exported in live Onyx while its stale snapshot says it was,
+        // and one that exists only in the search snapshot
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+            id: POLICY_ID,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {accountID: 'company-A'}},
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...makeSnapshotReport(), isExportedToIntegration: false});
+        mockCurrentSearchResults = makeSearchResults([{...makeSnapshotReport(), isExportedToIntegration: true}, makeSnapshotReport(REPORT_ID_2)]);
+        mockSelectedReports = [makeSelectedReport(), makeSelectedReport({reportID: REPORT_ID_2})];
+        mockSelectedTransactions = {
+            tx1: makeSelectedTransaction(),
+            tx2: makeSelectedTransaction({reportID: REPORT_ID_2}),
+        };
+
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getExportSubMenuItems(result.current.headerButtonsOptions)?.some((item) => item.text === 'workspace.common.markAsExported')).toBe(true);
+        });
+
+        // When the user picks "Mark as exported"
+        getExportSubMenuItems(result.current.headerButtonsOptions)
+            ?.find((item) => item.text === 'workspace.common.markAsExported')
+            ?.onSelected?.();
+
+        // Then each report carries its live export state, never the snapshot's, so a failed request restores what is really stored
+        await waitFor(() => {
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [
+                    {reportID: REPORT_ID, isExportedToIntegration: false},
+                    {reportID: REPORT_ID_2, isExportedToIntegration: undefined},
+                ],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
+        });
     });
 
     it('shows the partial-export modal for a multi-integration selection, then exports only the chosen integration subset', async () => {
@@ -1220,7 +1318,7 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
 
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
@@ -1258,7 +1356,11 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID, REPORT_ID_2], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith(
+                [expect.objectContaining({reportID: REPORT_ID}), expect.objectContaining({reportID: REPORT_ID_2})],
+                CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+                expect.anything(),
+            );
         });
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
@@ -1289,7 +1391,7 @@ describe('useSearchBulkActions - export options', () => {
             ?.onSelected?.();
 
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
@@ -1476,7 +1578,7 @@ describe('useSearchBulkActions - export options', () => {
         // Then: the existing per-report flow runs (markAsManuallyExported with the loaded report IDs), and the
         // select-all backend command is never called.
         await waitFor(() => {
-            expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
+            expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, expect.anything());
         });
         expect(queueBulkMarkAsExported).not.toHaveBeenCalled();
     });
@@ -1859,6 +1961,139 @@ describe('useSearchBulkActions - export options', () => {
             // Then there is no query, so the export shows the download error, because the template export rebuilds the query
             // from its text and would drop September's date scope
             expect(templateQuery).toBeUndefined();
+        });
+    });
+
+    describe('Template export on a violation grouping', () => {
+        beforeEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockImplementation(jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getSelectedGroupFilterEntry);
+        });
+
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
+        it('scopes the selected violation groups with one violation filter on the ungrouped query', () => {
+            // Given two violation groups ticked on a search grouped by violation. One expense can be in both, so the
+            // export has to ask for the union rather than add up the groups
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const missingCategoryKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.MISSING_CATEGORY}`;
+            const overLimitKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.OVER_LIMIT}`;
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 1, currency: 'USD', total: 100},
+                [overLimitKey]: {violation: CONST.VIOLATIONS.OVER_LIMIT, count: 1, currency: 'USD', total: 100},
+            });
+            const selectedTransactions = {[missingCategoryKey]: makeSelectedTransaction(), [overLimitKey]: makeSelectedTransaction()};
+
+            // When the template export query is built
+            const templateQuery = getTemplateGroupExportQuery(queryJSON, selectedTransactions, searchResults.data);
+
+            // Then the export is ungrouped and filtered to both violations, so the server returns each expense once
+            expect(templateQuery?.groupBy).toBeUndefined();
+            expect(templateQuery?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                filters: [
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.MISSING_CATEGORY},
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.OVER_LIMIT},
+                ],
+            });
+        });
+
+        it('keeps a violation exclusion from the parent query', () => {
+            // Given a violation grouping that hides Missing category, with the Over limit group ticked. An expense can
+            // have both violations, so the exclusion still matters inside the Over limit group
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} -violation:${CONST.VIOLATIONS.MISSING_CATEGORY}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const overLimitKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.OVER_LIMIT}`;
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [overLimitKey]: {violation: CONST.VIOLATIONS.OVER_LIMIT, count: 1, currency: 'USD', total: 100},
+            });
+
+            // When the template export query is built
+            const templateQuery = getTemplateGroupExportQuery(queryJSON, {[overLimitKey]: makeSelectedTransaction()}, searchResults.data);
+
+            // Then the export asks for Over limit and still leaves out expenses with Missing category
+            expect(templateQuery?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO, value: CONST.VIOLATIONS.MISSING_CATEGORY}],
+            });
+            expect(templateQuery?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.OVER_LIMIT}],
+            });
+        });
+    });
+
+    describe('Current view on a violation grouping', () => {
+        const MISSING_CATEGORY_GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.MISSING_CATEGORY}`;
+
+        beforeEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockImplementation(jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getSelectedGroupFilterEntry);
+        });
+
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
+        async function runCurrentViewExport(inputQuery: string) {
+            const queryJSON = buildSearchQueryJSON(inputQuery);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [MISSING_CATEGORY_GROUP_KEY]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 1, currency: 'USD', total: 100},
+            });
+            mockCurrentSearchResults = searchResults;
+            mockSelectedTransactions = {[MISSING_CATEGORY_GROUP_KEY]: makeSelectedTransaction(), tx2: makeSelectedTransaction()};
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            return getLastCSVExportParameters();
+        }
+
+        it("sends the search's violation names alongside the selected group's filter", async () => {
+            // Given the Missing category group and an expense from another group ticked on a search limited to two violations
+
+            // When the user exports the current view
+            const {searchViolationNameList, transactionIDList, query} = await runCurrentViewExport(
+                `type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} violation:${CONST.VIOLATIONS.OVER_LIMIT},${CONST.VIOLATIONS.MISSING_CATEGORY}`,
+            );
+
+            // Then the query only names the selected group, so the search's two violations are sent on their own and the
+            // expense ticked on its own is exported only under the violations the search shows
+            expect(transactionIDList).toEqual(['tx2']);
+            expect(query).toMatchObject({
+                flatFilters: expect.arrayContaining([
+                    {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.MISSING_CATEGORY}]},
+                ]),
+            });
+            expect(searchViolationNameList).toEqual([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_CATEGORY]);
+        });
+
+        it('sends no violation names when the search has no violation filter', async () => {
+            // Given the Missing category group and an expense from another group ticked on a search with every violation
+
+            // When the user exports the current view
+            const {searchViolationNameList} = await runCurrentViewExport(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+
+            // Then no names are sent, so the expense ticked on its own is exported under every violation it has, as Search shows it
+            expect(searchViolationNameList).toEqual([]);
         });
     });
 
@@ -2402,8 +2637,13 @@ describe('useSearchBulkActions - export options', () => {
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
 
         // translate and the column translation key are both mocked as the identity here, so every column
-        // carries a label of its own name - what matters is that a label is sent for each one.
-        expect(columnLabels).toEqual(Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])));
+        // carries a label of its own name - what matters is that a label is sent for each one. The amount and the
+        // group total are exported as plain numbers, so the currency columns that follow them get labels too.
+        expect(columnLabels).toEqual({
+            ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'common.groupCurrency',
+        });
     });
 
     it('exports Violations on a grouped search that filters by submitted-violation even without saved columns', async () => {
@@ -2429,7 +2669,11 @@ describe('useSearchBulkActions - export options', () => {
         const {isBasicExport, query, columnLabels} = getLastCSVExportParameters();
         expect(isBasicExport).toBe(false);
         expect(query).toEqual(expect.objectContaining({columns: expectedColumns, groupColumns: expectedGroupColumns}));
-        expect(columnLabels).toEqual(Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])));
+        expect(columnLabels).toEqual({
+            ...Object.fromEntries([...expectedColumns, ...expectedGroupColumns].map((column) => [column, column])),
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.CURRENCY]: 'common.currency',
+            [CONST.SEARCH.EXPORT_CURRENCY_COLUMNS.GROUP_CURRENCY]: 'common.groupCurrency',
+        });
     });
 
     it('exports Violations on a grouped submitted-violation search even when saved columns omit it', async () => {

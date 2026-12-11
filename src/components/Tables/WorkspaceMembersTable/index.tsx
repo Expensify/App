@@ -1,6 +1,7 @@
 import type {DropdownOption, WorkspaceMemberBulkActionType} from '@components/ButtonWithDropdownMenu/types';
 import type {CompareItemsCallback, FilterConfig, IsItemInFilterCallback, IsItemInSearchCallback, TableColumn, TableData, TableHandle} from '@components/Table';
 import Table, {composeTableListHeader} from '@components/Table';
+import {getBadgeColumnDragMinWidth, getBadgeWidth} from '@components/Table/badgeCellWidths';
 import compareOptionalValues from '@components/Table/compareOptionalValues';
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
@@ -10,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPolicyApproverLogins, isControlPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
+import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import {getFirstApproverLabel} from '@libs/WorkflowUtils';
 
 import {fontScale} from '@styles/typography';
@@ -25,9 +27,9 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-import WorkspaceMembersTableRow from './WorkspaceMembersTableRow';
+import WorkspaceMembersTableRow, {getBankAccountLabel} from './WorkspaceMembersTableRow';
 
-type WorkspaceMembersTableColumnKey = 'member' | 'approver' | 'role' | 'actions' | 'officeLocation' | 'customField1' | 'customField2' | 'bankAccount';
+type WorkspaceMembersTableColumnKey = 'member' | 'approver' | 'role' | 'travel' | 'actions' | 'officeLocation' | 'customField1' | 'customField2' | 'bankAccount';
 
 type WorkspaceMemberRowData = TableData & {
     accountID: number;
@@ -42,6 +44,7 @@ type WorkspaceMemberRowData = TableData & {
     approverLogin?: string;
     approverPendingAction?: OnyxCommon.PendingAction;
     officeLocationName?: string;
+    hasBankAccount?: boolean;
     bankAccountLastFour?: string;
     name: string;
     email: string;
@@ -55,6 +58,12 @@ type WorkspaceMemberRowData = TableData & {
     dismissError: () => void;
     canEditRole?: boolean;
     onChangeRole?: (role: ValueOf<typeof CONST.POLICY.ROLE>) => void;
+
+    /** Whether the member can book travel, set on workspaces provisioned for travel */
+    canUseTravel?: boolean;
+
+    canEditTravelAccess?: boolean;
+    onChangeTravelAccess?: (canUseTravel: boolean) => void;
 };
 
 type WorkspaceMembersTableProps = {
@@ -69,15 +78,13 @@ type WorkspaceMembersTableProps = {
     shouldUseOrdinalApproverLabel: boolean;
     shouldShowOfficeLocationColumn: boolean;
     shouldShowBankAccountColumn: boolean;
+    shouldShowTravelColumn: boolean;
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected members support, offered in the floating bar the wide layout shows while rows are selected. */
     bulkActionOptions?: Array<DropdownOption<WorkspaceMemberBulkActionType>>;
 };
-
-/** Width the approver cell's avatar and the gap the row lays it out with, which the name starts after. */
-const APPROVER_CELL_AVATAR_WIDTH = variables.avatarSizeXxxSmall + variables.spacing2;
 
 const WORKSPACE_MEMBER_FILTER_VALUES = {
     ADMINS: 'admins',
@@ -103,6 +110,7 @@ export default function WorkspaceMembersTable({
     shouldUseOrdinalApproverLabel,
     shouldShowOfficeLocationColumn,
     shouldShowBankAccountColumn,
+    shouldShowTravelColumn,
     members,
     onRowSelectionChange,
     headerComponent,
@@ -113,9 +121,8 @@ export default function WorkspaceMembersTable({
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     useCopySelectionEvent();
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
-    // The badge sits after the name with gap2, and its padding and border apply on both sides, so those values are doubled.
-    const ownerBadgeExtraWidth = members.some((member) => member.isOwner) ? styles.gap2.gap + styles.defaultBadge.paddingHorizontal * 2 + styles.defaultBadge.borderWidth * 2 : 0;
-    const ownerMemberColumnDragMinWidth = Math.ceil(variables.tableMemberCellAvatarWidth + variables.workspaceRoomsMembersColumnWidth + ownerBadgeExtraWidth);
+    const ownerBadgeWidth = getBadgeWidth(styles, translate('common.owner'));
+    const hasOwnerBadge = members.some((member) => member.isOwner);
 
     const workspaceMembersColumns: Array<TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = [
         {
@@ -123,15 +130,15 @@ export default function WorkspaceMembersTable({
             label: translate('common.member'),
             sortable: true,
             dynamicSizing: {
-                // The cell stacks the member's name above their email, so whichever of the two renders wider decides the
-                // column's width. Owner rows also render a badge after the name, so that label is measured with the name
-                // and extraWidth covers the gap and the badge's padding and border.
+                // The cell stacks the member's name, with the owner's badge after it, above their email, so whichever of the
+                // two renders wider decides the column's width.
                 getContentToMeasure: (item) => [
-                    {text: item.isOwner ? `${item.name}${translate('common.owner')}` : item.name, fontSize: fontScale.text},
+                    {text: item.name, fontSize: fontScale.text, trailingWidth: item.isOwner ? ownerBadgeWidth : undefined},
                     {text: item.email, fontSize: fontScale.label},
                 ],
-                extraWidth: variables.tableMemberCellAvatarWidth + ownerBadgeExtraWidth,
-                dragMinWidth: ownerMemberColumnDragMinWidth,
+                extraWidth: variables.tableMemberCellAvatarWidth,
+                minWidth: variables.tableMemberColumnMinWidth,
+                dragMinWidth: getBadgeColumnDragMinWidth(hasOwnerBadge ? [ownerBadgeWidth] : [], variables.tableMemberCellAvatarWidth),
             },
         },
 
@@ -144,7 +151,7 @@ export default function WorkspaceMembersTable({
                       label: getFirstApproverLabel(shouldUseOrdinalApproverLabel, translate, toLocaleOrdinalWithWords),
                       dynamicSizing: {
                           getContentToMeasure: (item: WorkspaceMemberRowData) => (item.approverDisplayName ? [{text: item.approverDisplayName}] : []),
-                          extraWidth: APPROVER_CELL_AVATAR_WIDTH,
+                          extraWidth: variables.tableInlineAvatarCellWidth,
                       },
                   },
               ]
@@ -192,8 +199,7 @@ export default function WorkspaceMembersTable({
                       key: 'bankAccount' as const,
                       label: translate('common.bankAccount'),
                       dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) =>
-                              item.bankAccountLastFour ? [{text: `${translate('paymentMethodList.accountLastFour')} ${item.bankAccountLastFour}`, fontSize: fontScale.text}] : [],
+                          getContentToMeasure: (item: WorkspaceMemberRowData) => [{text: getBankAccountLabel(item, translate), fontSize: fontScale.text}],
                       },
                   },
               ]
@@ -210,10 +216,27 @@ export default function WorkspaceMembersTable({
                 getContentToMeasure: (item) => [{text: translate('workspace.common.roleName', item.role), fontSize: fontScale.text}],
                 // A role is one of a short, known set of labels, so the column always shows them in full.
                 shouldFitContent: true,
-                // Padding and border sit inside the track. A role is pinned to its text, so that chrome has to be measured or the label clips.
                 extraWidth: variables.editableCellChromeWidth,
             },
         },
+        ...(shouldShowTravelColumn
+            ? [
+                  {
+                      key: 'travel' as const,
+                      label: translate('workspace.moreFeatures.travel.members.travelAccess'),
+                      sortable: true,
+                      styling: {
+                          containerStyles: [styles.editableCellHeader],
+                      },
+                      dynamicSizing: {
+                          getContentToMeasure: (item: WorkspaceMemberRowData) =>
+                              item.canUseTravel !== undefined ? [{text: getTravelMemberAccessName(translate, item.canUseTravel), fontSize: fontScale.text}] : [],
+                          shouldFitContent: true,
+                          extraWidth: variables.editableCellChromeWidth,
+                      },
+                  },
+              ]
+            : []),
         {
             label: '',
             key: 'actions',
@@ -239,6 +262,11 @@ export default function WorkspaceMembersTable({
             return compareOptionalValues(item1.approverDisplayName, item2.approverDisplayName, localeCompare, orderMultiplier, memberNameComparison);
         }
 
+        if (activeSorting.columnKey === 'travel') {
+            const getTravelName = (item: WorkspaceMemberRowData) => (item.canUseTravel !== undefined ? getTravelMemberAccessName(translate, item.canUseTravel) : undefined);
+            return compareOptionalValues(getTravelName(item1), getTravelName(item2), localeCompare, orderMultiplier, memberNameComparison);
+        }
+
         if (activeSorting.columnKey === 'officeLocation') {
             return compareOptionalValues(item1.officeLocationName, item2.officeLocationName, localeCompare, orderMultiplier, memberNameComparison);
         }
@@ -252,6 +280,10 @@ export default function WorkspaceMembersTable({
         }
 
         if (activeSorting.columnKey === 'bankAccount') {
+            // Members without a bank account stay last in both directions, and members whose account digits we don't have go right before them
+            if (!!item1.hasBankAccount !== !!item2.hasBankAccount) {
+                return item1.hasBankAccount ? -1 : 1;
+            }
             return compareOptionalValues(item1.bankAccountLastFour, item2.bankAccountLastFour, localeCompare, orderMultiplier, memberNameComparison);
         }
 
@@ -394,6 +426,7 @@ export default function WorkspaceMembersTable({
                 shouldShowApproverColumn={shouldShowApproverColumn}
                 shouldShowOfficeLocationColumn={shouldShowOfficeLocationColumn}
                 shouldShowBankAccountColumn={shouldShowBankAccountColumn}
+                shouldShowTravelColumn={shouldShowTravelColumn}
                 policy={policy}
             />
         );

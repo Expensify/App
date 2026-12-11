@@ -25,7 +25,7 @@ import colors from '@styles/theme/colors';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactElement} from 'react';
 
@@ -36,7 +36,7 @@ import Button from './Button';
 import DotIndicatorMessage from './DotIndicatorMessage';
 import RenderHTML from './RenderHTML';
 
-type BookTravelButtonProps = WithSentryLabel & {
+type BookTravelButtonProps = WithRequiredSentryLabel & {
     text: string;
     activePolicyID?: string;
     shouldRenderErrorMessageBelowButton?: boolean;
@@ -68,7 +68,7 @@ function BookTravelButton({
     const {translate} = useLocalize();
     const {environmentURL} = useEnvironment();
     const policy = usePolicy(activePolicyID);
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard();
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
     const [errorMessage, setErrorMessage] = useState<string | ReactElement>('');
     const isRequestingTravelAccess = useRef(false);
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
@@ -185,7 +185,7 @@ function BookTravelButton({
         }
 
         if (hasPolicyAcceptedTravelTerms) {
-            if (blockIfDefaultWorkspaceLacksTravel()) {
+            if (blockIfTravelUnavailable()) {
                 return;
             }
 

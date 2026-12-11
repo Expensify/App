@@ -1,5 +1,5 @@
 import CategoryPicker from '@components/CategoryPicker';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {ListItem} from '@components/SelectionList/types';
 
@@ -16,27 +16,19 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 
+import {getBulkEditCategoryChange} from './SearchEditMultipleUtils';
+
 function SearchEditMultipleCategoryPage() {
     const {translate} = useLocalize();
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
 
-    const {policyID, isEverySelectedExpenseOwn} = useSearchBulkEditSelection();
+    const {policyID, ownerAccountID, isEverySelectedExpenseOwn} = useSearchBulkEditSelection();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const currentCategory = draftTransaction?.category ?? '';
 
     const saveCategory = (item: ListItem) => {
-        const nextCategory = item.searchText ?? '';
-        if (!nextCategory || nextCategory === currentCategory) {
-            updateBulkEditDraftTransaction({
-                category: null,
-            });
-            Navigation.goBack();
-            return;
-        }
-        updateBulkEditDraftTransaction({
-            category: nextCategory,
-        });
+        updateBulkEditDraftTransaction(getBulkEditCategoryChange(item.searchText ?? '', currentCategory));
         Navigation.goBack();
     };
 
@@ -46,15 +38,14 @@ function SearchEditMultipleCategoryPage() {
             shouldEnableMaxHeight
             testID="SearchEditMultipleCategoryPage"
         >
-            <HeaderWithBackButton
-                title={translate('common.category')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('common.category')} />
             <CategoryPicker
                 policyID={policyID}
                 selectedCategory={currentCategory}
                 onSubmit={saveCategory}
                 ownerAccountID={isEverySelectedExpenseOwn ? currentUserAccountID : undefined}
+                // When every selected expense belongs to one other member, the list is split by what that member can use
+                submitterAccountID={isEverySelectedExpenseOwn ? undefined : ownerAccountID}
             />
         </ScreenWrapper>
     );

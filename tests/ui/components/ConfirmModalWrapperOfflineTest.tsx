@@ -1,10 +1,11 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import ConfirmModalWrapper from '@components/Modal/Global/ConfirmModalWrapper';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import type useNetwork from '@hooks/useNetwork';
 
 import CONST from '@src/CONST';
@@ -17,6 +18,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@src/hooks/useResponsiveLayout');
+jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
 
 const mockUseNetwork = jest.fn<ReturnType<typeof useNetwork>, Parameters<typeof useNetwork>>(() => ({isOffline: false}));
 jest.mock('@hooks/useNetwork', () => ({
@@ -31,7 +33,7 @@ function Wrapper({children}: {children: React.ReactNode}) {
     return <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>{children}</ComposeProviders>;
 }
 
-function renderConfirmModalWrapper() {
+function renderConfirmModalWrapper(onConfirm?: () => Promise<string | void>, shouldStackButtons = true, shouldEnableConfirmShortcut = true) {
     const closeModal = jest.fn();
     const resolveModal = jest.fn();
 
@@ -48,6 +50,9 @@ function renderConfirmModalWrapper() {
                 shouldDisableConfirmButtonWhenOffline
                 // Routing confirm through the async resolve path lets us assert the confirm handler ran without depending on the modal-hide animation.
                 isConfirmLoading={false}
+                onConfirm={onConfirm}
+                shouldStackButtons={shouldStackButtons}
+                shouldEnableConfirmShortcut={shouldEnableConfirmShortcut}
             />
         </Wrapper>,
     );
@@ -102,5 +107,52 @@ describe('ConfirmModalWrapper (locked BA offline)', () => {
         fireEvent.press(confirmButton);
         await waitForBatchedUpdatesWithAct();
         expect(resolveModal).toHaveBeenCalledWith({action: 'CONFIRM'});
+    });
+
+    it('requires a button press when the confirmation shortcut is disabled', async () => {
+        // Given a confirmation that requires the user to activate its button
+        const {resolveModal} = renderConfirmModalWrapper(undefined, true, false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When an Enter key could trigger a global shortcut, none is active
+        const enterShortcuts = jest.mocked(useKeyboardShortcut).mock.calls.filter(([shortcut]) => shortcut === CONST.KEYBOARD_SHORTCUTS.ENTER);
+        expect(enterShortcuts).not.toHaveLength(0);
+        expect(enterShortcuts.every(([, , config]) => config?.isActive === false)).toBe(true);
+
+        // Then pressing the Confirm button still works
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: CONFIRM_TEXT}));
+        expect(resolveModal).toHaveBeenCalledWith({action: 'CONFIRM'});
+    });
+
+    it.each([true, false])('announces busy and offers safe retry after rejection with stacked buttons: %p', async (shouldStackButtons) => {
+        // Given an async action rejects without supplying user-facing copy
+        const pendingConfirmation = Promise.withResolvers<string | void>();
+        const confirm = jest.fn<Promise<string | void>, []>().mockReturnValueOnce(pendingConfirmation.promise).mockResolvedValueOnce('Please try again.');
+        const {closeModal, resolveModal} = renderConfirmModalWrapper(confirm, shouldStackButtons);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user confirms
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: CONFIRM_TEXT}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: CONFIRM_TEXT, busy: true})).toBeDisabled();
+        await act(async () => pendingConfirmation.reject(new Error('Private server details')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the modal offers retry and cancel, without exposing private error details or resolving as success
+        expect(screen.getByText('Oops... something went wrong and your request could not be completed. Please try again later.')).toBeOnTheScreen();
+        expect(screen.queryByText('Private server details')).not.toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: CANCEL_TEXT})).toBeEnabled();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: CONFIRM_TEXT, busy: false})).toBeEnabled();
+        expect(closeModal).not.toHaveBeenCalled();
+        expect(resolveModal).not.toHaveBeenCalled();
+
+        // When the user retries
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: CONFIRM_TEXT}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then another attempt runs and its localized feedback replaces the previous error
+        expect(confirm).toHaveBeenCalledTimes(2);
+        expect(screen.getByText('Please try again.')).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: CONFIRM_TEXT})).toBeEnabled();
     });
 });

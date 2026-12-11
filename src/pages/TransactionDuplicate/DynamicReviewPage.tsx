@@ -3,7 +3,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -18,7 +18,9 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionViolations from '@hooks/useTransactionViolations';
 
@@ -29,10 +31,13 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
-import {getLinkedTransactionID, getReportAction} from '@libs/ReportActionsUtils';
+import {getLinkedTransactionID} from '@libs/ReportActionsUtils';
+import {isReportOwner} from '@libs/ReportUtils';
 import {doesDeleteNavigateBackUrlIncludeSpecificDuplicatesReview, getParentReportActionDeletionStatus, hasLoadedReportActions, isThreadReportDeleted} from '@libs/TransactionNavigationUtils';
 import {getReviewNavigationRoute} from '@libs/TransactionPreviewUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
+import {isFromCreditCardImport} from '@libs/TransactionUtils';
+import {hasMultipleCardImports, wouldDeleteCardExpense} from '@libs/TransactionUtils/duplicates';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -56,6 +61,7 @@ function DynamicReviewPage() {
     const styles = useThemeStyles();
     const {contentHeaderHeightStyle} = useContentHeaderHeight();
     const currentPersonalDetails = useCurrentUserPersonalDetails();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {isBetaEnabled} = usePermissions();
     const {isOffline} = useNetwork();
 
@@ -93,7 +99,7 @@ function DynamicReviewPage() {
     } | null>(null);
 
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    const reportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
+    const reportAction = useParentReportAction(report);
     const transactionID = getLinkedTransactionID(reportAction);
     const transactionViolations = useTransactionViolations(transactionID);
     const duplicateTransactionIDs = transactionViolations?.find((violation) => violation.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)?.data?.duplicates ?? [];
@@ -107,8 +113,13 @@ function DynamicReviewPage() {
         }
     }
     transactions.sort((a, b) => new Date(a?.created ?? '').getTime() - new Date(b?.created ?? '').getTime());
-    const [selectedTransactionID, setSelectedTransactionID] = useState<string | undefined>(transactionID);
-    const defaultSelectedTransactionID = transactionID ?? transactions.at(0)?.transactionID;
+    const isCurrentUserReportOwner = isReportOwner(expenseReport, currentPersonalDetails.accountID);
+    const hasMultipleOwnerCardExpenses = isCurrentUserReportOwner && hasMultipleCardImports(transactions);
+    // Auth rejects the owner's merge when it deletes a card expense, so the card expense is the only one the owner can keep
+    const keepableCardTransactionID =
+        isCurrentUserReportOwner && !hasMultipleOwnerCardExpenses ? transactions.find((transaction) => isFromCreditCardImport(transaction))?.transactionID : undefined;
+    const [selectedTransactionID, setSelectedTransactionID] = useState<string | undefined>();
+    const defaultSelectedTransactionID = keepableCardTransactionID ?? transactionID ?? transactions.at(0)?.transactionID;
     const effectiveSelectedTransactionID = transactions.some((transaction) => transaction.transactionID === selectedTransactionID) ? selectedTransactionID : defaultSelectedTransactionID;
     const selectedTransaction = transactions.find((transaction) => transaction.transactionID === effectiveSelectedTransactionID);
     const [selectedTransactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selectedTransaction?.reportID}`);
@@ -120,12 +131,27 @@ function DynamicReviewPage() {
     const {hasSettledOrApprovedReport: hasSettledOrApprovedTransaction, hasUnloadedReport} = useDuplicateReportsStatus(transactions);
     // A duplicate that isn't loaded yet, or whose report isn't, may be approved or paid, and merging it fails server-side.
     const hasUnloadedTransaction = transactions.length < transactionIDs.length;
-    const canKeepSelected = !hasSettledOrApprovedTransaction && !hasUnloadedReport && !hasUnloadedTransaction;
+    const canKeepSelectedIfLoaded = !hasSettledOrApprovedTransaction && !hasUnloadedReport && !hasUnloadedTransaction;
+    // Only checked once Keep selected would otherwise show, so the card message never stacks on the paid or unavailable one
+    const isCardMergeBlocked = canKeepSelectedIfLoaded && hasMultipleOwnerCardExpenses;
+    const canKeepSelected = canKeepSelectedIfLoaded && !isCardMergeBlocked;
+    // With a single card expense the owner can still keep it, so Keep selected stays and only the cash rows are blocked
+    const isCardRemovalBlocked = canKeepSelected && isCurrentUserReportOwner && wouldDeleteCardExpense(effectiveSelectedTransactionID, transactions);
     const [isLoadingDuplicateDetails] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS}${transactionID}`);
     // Undefined means the fetch hasn't started yet, so a partial list isn't rendered for the first frame.
     const isLoadingDuplicates = !isOffline && (hasUnloadedTransaction || hasUnloadedReport) && isLoadingDuplicateDetails !== false;
-    const shouldShowUnavailableMessage = !hasSettledOrApprovedTransaction && !canKeepSelected;
+    const shouldShowUnavailableMessage = !hasSettledOrApprovedTransaction && !canKeepSelectedIfLoaded;
     useAccessibilityAnnouncement(translate('iou.someDuplicatesAreUnavailable'), shouldShowUnavailableMessage && !isLoadingDuplicates, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+        politeness: 'polite',
+    });
+    useAccessibilityAnnouncement(translate('iou.cardDuplicatesCannotBeMerged'), isCardMergeBlocked, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+        politeness: 'polite',
+    });
+    useAccessibilityAnnouncement(translate('iou.keepCardDuplicate'), isCardRemovalBlocked, {
         shouldAnnounceOnNative: true,
         shouldAnnounceOnWeb: true,
         politeness: 'polite',
@@ -246,6 +272,7 @@ function DynamicReviewPage() {
             rules,
             currentTransactionViolations,
             isTrackIntentUser,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
         Navigation.goBack();
     };
@@ -285,7 +312,7 @@ function DynamicReviewPage() {
     if (!shouldShowNotFound && transactionID && duplicateTransactionIDs.length === 0) {
         return (
             <ScreenWrapper testID="DynamicReviewPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.reviewDuplicates')}
                     onBackButtonPress={() => Navigation.goBack(backPath, {compareParams: false})}
                 />
@@ -303,7 +330,7 @@ function DynamicReviewPage() {
     if (!shouldShowNotFound && isLoadingDuplicates) {
         return (
             <ScreenWrapper testID="DynamicReviewPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.reviewDuplicates')}
                     onBackButtonPress={() => Navigation.goBack(backPath, {compareParams: false})}
                 />
@@ -321,7 +348,7 @@ function DynamicReviewPage() {
             includeSafeAreaPaddingBottom
         >
             <FullPageNotFoundView shouldShow={shouldShowNotFound}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.reviewDuplicates')}
                     onBackButtonPress={() => Navigation.goBack(backPath, {compareParams: false})}
                 />
@@ -332,6 +359,8 @@ function DynamicReviewPage() {
                     >
                         {!!hasSettledOrApprovedTransaction && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.someDuplicatesArePaid')}</Text>}
                         {shouldShowUnavailableMessage && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.someDuplicatesAreUnavailable')}</Text>}
+                        {isCardMergeBlocked && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.cardDuplicatesCannotBeMerged')}</Text>}
+                        {isCardRemovalBlocked && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.keepCardDuplicate')}</Text>}
                         <DuplicateTransactionsList
                             transactions={transactions}
                             selectedTransactionID={effectiveSelectedTransactionID}
@@ -343,7 +372,7 @@ function DynamicReviewPage() {
                     <FixedFooter style={[styles.mtAuto, styles.gap3]}>
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.KEEP_ALL_BUTTON}
-                            variant={hasSettledOrApprovedTransaction ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
+                            variant={hasSettledOrApprovedTransaction || isCardMergeBlocked ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
                             size={CONST.BUTTON_SIZE.LARGE}
                             onPress={keepAll}
                         >
@@ -355,7 +384,7 @@ function DynamicReviewPage() {
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 onPress={keepSelected}
-                                isDisabled={!selectedTransaction || !selectedTransactionReport}
+                                isDisabled={!selectedTransaction || !selectedTransactionReport || isCardRemovalBlocked}
                             >
                                 <Button.Text>{translate('iou.keepSelected')}</Button.Text>
                             </Button>

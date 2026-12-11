@@ -1,4 +1,4 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, waitFor} from '@testing-library/react-native';
 
 import SingleSelect from '@components/Search/FilterComponents/SingleSelect';
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
@@ -40,6 +40,20 @@ describe('SingleSelect', () => {
 
     beforeEach(() => {
         mockedSelectionList.mockClear();
+    });
+
+    it.each([' USD', 'USD ', ' USD ', ' dollar ', '  ', ' missing '])('ignores surrounding whitespace in the search %j', async (search) => {
+        // Given results opposite to the expected results, so the assertion can't pass before the search updates.
+        const currencies = [{text: 'USD - $', value: 'USD', searchableText: 'US Dollar'}];
+        const props = {value: undefined, items: currencies, onChange: jest.fn(), isSearchable: true};
+        const shouldFindCurrency = search !== ' missing ';
+        render(<SingleSelect {...props} />);
+        act(() => mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.(shouldFindCurrency ? 'missing' : 'USD'));
+        await waitFor(() => expect(keysOf(mockedSelectionList.mock.lastCall?.[0].data ?? [])).toEqual(shouldFindCurrency ? [] : ['USD']));
+        // When pasted search text includes surrounding whitespace.
+        act(() => mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.(search));
+        // Then only currencies matching the trimmed input are available to select.
+        await waitFor(() => expect(keysOf(mockedSelectionList.mock.lastCall?.[0].data ?? [])).toEqual(shouldFindCurrency ? ['USD'] : []));
     });
 
     it('floats the pre-selected item to the top on first render', () => {

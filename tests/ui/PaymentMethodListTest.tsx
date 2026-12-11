@@ -6,6 +6,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
@@ -236,6 +237,50 @@ describe('PaymentMethodList', () => {
         expect(screen.getByText('Admin virtual card')).toBeOnTheScreen();
     });
 
+    it('shows only the latest card error, so a generic fallback does not stack above the backend message', async () => {
+        // Given an Expensify card whose failed activation left both the generic fallback error and the backend error
+        // in the card's errors, with the backend error keyed later because the server stamps its key after dispatch
+        const GENERIC_ERROR = 'Oops... something went wrong and your request could not be completed. Please try again later.';
+        const BACKEND_ERROR = 'That did not match the last four digits on the card. Please try again.';
+        const card: Card = {
+            ...createExpensifyCard(1, DOMAIN_NAME),
+            errors: {
+                ...getMicroSecondOnyxErrorWithMessage(GENERIC_ERROR, 1700000000000000),
+                ...getMicroSecondOnyxErrorWithMessage(BACKEND_ERROR, 1700000000000001),
+            },
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(card));
+        });
+
+        // When the Wallet's assigned cards list renders
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the backend message shows, because the row renders the latest error and the backend error is keyed later
+        expect(screen.getByText(BACKEND_ERROR)).toBeOnTheScreen();
+        expect(screen.queryByText(GENERIC_ERROR)).not.toBeOnTheScreen();
+    });
+
+    it('keeps each card error on a grouped domain row', async () => {
+        // Given a legacy combo card whose physical and virtual halves each carry their own error
+        const PHYSICAL_ERROR = 'Physical card could not be activated.';
+        const VIRTUAL_ERROR = 'Virtual card could not be approved.';
+        const physicalCard: Card = {...createExpensifyCard(1, DOMAIN_NAME), errors: getMicroSecondOnyxErrorWithMessage(PHYSICAL_ERROR, 1700000000000001)};
+        const virtualCard: Card = {...createExpensifyCard(2, DOMAIN_NAME, {isVirtual: true}), errors: getMicroSecondOnyxErrorWithMessage(VIRTUAL_ERROR, 1700000000000002)};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(physicalCard, virtualCard));
+        });
+
+        // When the Wallet's assigned cards list renders and both halves collapse into one row
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both halves' errors still show, because collapsing to the latest error happens per card, not per row
+        expect(screen.getByText(PHYSICAL_ERROR)).toBeOnTheScreen();
+        expect(screen.getByText(VIRTUAL_ERROR)).toBeOnTheScreen();
+    });
+
     it('asks the admin to review a bank account Wise needs more info on', async () => {
         // Given a business bank account Wise asked for more info on, with global reimbursements in beta
         await act(async () => {
@@ -352,7 +397,7 @@ describe('PaymentMethodList', () => {
         // When the Wallet's bank accounts list renders and the admin presses Continue
         renderBankAccountsList();
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByText('Continue.'), {preventDefault: jest.fn()});
+        fireEvent.press(screen.getByText('Continue'), {preventDefault: jest.fn()});
 
         // Then the row shows the setup is in progress, and Continue opens the intro, which picks the onboarding up where the admin left it
         expect(screen.getByText('Global reimbursements setup in progress.', {exact: false})).toBeOnTheScreen();
@@ -368,25 +413,29 @@ describe('PaymentMethodList', () => {
         // When the Wallet's bank accounts list renders and the admin presses Continue
         renderBankAccountsList();
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByText('Continue.'), {preventDefault: jest.fn()});
+        fireEvent.press(screen.getByText('Continue'), {preventDefault: jest.fn()});
 
-        // Then Continue opens the status page, since the onboarding is already with Wise and only waits on the admin's answers
+        // Then the row says the setup is in progress, since the admin still has answers to give, and Continue opens the status page because the onboarding is already with Wise
+        expect(screen.getByText('Global reimbursements setup in progress.', {exact: false})).toBeOnTheScreen();
+        expect(screen.queryByText('Check status')).not.toBeOnTheScreen();
         expect(Navigation.navigate).toHaveBeenCalledWith(`settings/wallet/global-reimbursements/${WISE_BANK_ACCOUNT_ID}/status`);
     });
 
-    it('shows a submitted Wise onboarding as in progress without Continue', async () => {
+    it('shows a submitted Wise onboarding as in review, with Check status opening the status page', async () => {
         // Given a business bank account whose Wise onboarding is in review
         await act(async () => {
             await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {[WISE_BANK_ACCOUNT_ID]: createWiseBusinessBankAccount({status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW})});
         });
 
-        // When the Wallet's bank accounts list renders
+        // When the Wallet's bank accounts list renders and the admin presses Check status
         renderBankAccountsList();
         await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Check status'), {preventDefault: jest.fn()});
 
-        // Then the row shows the setup is in progress, with nothing to continue, since the answers are already with Wise
-        expect(screen.getByText('Global reimbursements setup in progress.', {exact: false})).toBeOnTheScreen();
-        expect(screen.queryByText('Continue.')).not.toBeOnTheScreen();
+        // Then the row says the setup is in review instead of offering to continue it, since the answers are already with Wise, and Check status opens its status page
+        expect(screen.getByText('Global reimbursements setup in review.', {exact: false})).toBeOnTheScreen();
+        expect(screen.queryByText('Continue')).not.toBeOnTheScreen();
+        expect(Navigation.navigate).toHaveBeenCalledWith(`settings/wallet/global-reimbursements/${WISE_BANK_ACCOUNT_ID}/status`);
     });
 
     it('hides the Wise onboarding row without the Wise beta', async () => {

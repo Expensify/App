@@ -1,4 +1,4 @@
-import type {EmitterSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import {NativeEventEmitter} from 'react-native';
 
@@ -6,9 +6,13 @@ import NativeReactNativeBackgroundTask from './NativeReactNativeBackgroundTask';
 
 type TaskManagerTaskExecutor<T = unknown> = (data: T) => void | Promise<void>;
 
-const eventEmitter = new NativeEventEmitter(NativeReactNativeBackgroundTask);
+type BackgroundTaskEvents = {
+    onBackgroundTaskExecution: [{taskName: string}];
+};
+
+const eventEmitter = new NativeEventEmitter<BackgroundTaskEvents>(NativeReactNativeBackgroundTask);
 const taskExecutors = new Map<string, TaskManagerTaskExecutor>();
-let subscription: EmitterSubscription | undefined;
+let subscription: EventSubscription | undefined;
 
 function onBackgroundTaskExecution({taskName}: {taskName: string}) {
     const executor = taskExecutors.get(taskName);

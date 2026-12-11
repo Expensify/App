@@ -1,4 +1,5 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SearchActionsContextValue, SearchGroupBy, SearchStateContextValue} from '@components/Search/types';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
@@ -15,6 +16,7 @@ import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {rand64} from '@libs/NumberUtils';
+import {getObjectKeys, hasKey} from '@libs/ObjectUtils';
 import Parser from '@libs/Parser';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getDistanceRateCustomUnitRate, resolveCurrentTaxCode} from '@libs/PolicyUtils';
@@ -33,14 +35,16 @@ import {
 import {
     buildOptimisticAddCommentReportAction,
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
-    getChatByParticipants,
+    getChatsByParticipantsKey,
     getParsedComment,
-    getPolicyExpenseChat,
+    getParticipantsChatKey,
+    getPolicyExpenseChatsByOwnerAccountID,
     getReimbursableTotal,
     getReportOrDraftReport,
     getTransactionDetails,
     getUnheldReimbursableTotal,
     isArchivedReport,
+    isMoneyRequestReport,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtil,
     isSelfDM,
     updateOptimisticParentReportAction,
@@ -62,7 +66,7 @@ import {removeActiveTransactionIDsForReport} from '@userActions/TransactionThrea
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Attendee, Participant, SplitExpense} from '@src/types/onyx/IOU';
+import type {Participant, SplitExpense} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
@@ -77,7 +81,7 @@ import type {BuildOnyxDataForMoneyRequestKeys, MoneyRequestInformationParams} fr
 import type {UpdateMoneyRequestDataKeys} from './UpdateMoneyRequest';
 
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
-import {getAllReports, getIOUAndChatReportForIOUAction} from './index';
+import {getIOUAndChatReportForIOUAction} from './index';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {getMoneyRequestInformation, getReportPreviewReportAction} from './MoneyRequestBuilder';
 import {getDeleteTrackExpenseInformation} from './TrackExpense';
@@ -85,6 +89,7 @@ import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 
 /** The splits to save and everything they are built from. The split-expenses flow takes only this and decides how the write runs itself. */
 type UpdateSplitTransactionsData = {
+    translate: LocaleContextProps['translate'];
     allTransactionsList: OnyxCollection<OnyxTypes.Transaction>;
     allReportsList: OnyxCollection<OnyxTypes.Report>;
     /** Draft reports, so chats that only exist in REPORT_DRAFT (e.g. a not-yet-created workspace chat) still resolve */
@@ -121,7 +126,9 @@ type UpdateSplitTransactionsData = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    accountIDToName?: Record<string, string>;
 };
 
 type UpdateSplitTransactionsParams = UpdateSplitTransactionsData & {
@@ -130,9 +137,17 @@ type UpdateSplitTransactionsParams = UpdateSplitTransactionsData & {
     /** Readiness barrier the API write waits on before applying its optimistic data, handed down by whoever navigates. */
     writeBarrier?: WriteReadyBarrier;
 
-    /** Keeps the new splits off the highlight rail, for flows that never open the expense report */
-    shouldSkipReportHighlightRail?: boolean;
+    /** Whether the splits this update creates flash as new in the report's table. Deleting a split creates none, and flows that never show the report pass false. */
+    shouldFlagNewSplitsForReportTable: boolean;
 };
+
+/** The builder inputs a split sets up, which a reverse split or a confirmed workspace expense then overrides. The rest are passed to the builder directly. */
+type SplitMoneyRequestInputs = Pick<MoneyRequestInformationParams, 'participantParams' | 'policyParams' | 'transactionParams' | 'parentChatReport' | 'existingTransaction'>;
+
+/** Narrows a key read from the snapshot collection, which `Object.entries` widens to `string`, back to a snapshot key. */
+function isSnapshotKey(key: string): key is `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}` {
+    return key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT);
+}
 
 /**
  * Picks the transaction in `snapshotData` whose conversion can be reused for `transaction`: candidates are
@@ -245,6 +260,11 @@ function isActiveTransactionInReport(transaction: OnyxEntry<OnyxTypes.Transactio
     return transaction?.reportID === reportID && transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 }
 
+/** Whether the transaction is the split expense itself or one of its splits. */
+function isPartOfSplit(transaction: OnyxEntry<OnyxTypes.Transaction>, originalTransactionID: string): boolean {
+    return transaction?.transactionID === originalTransactionID || transaction?.comment?.originalTransactionID === originalTransactionID;
+}
+
 /**
  * Whether saving the split leaves the given expense report without any transactions: every transaction still active in
  * it is this expense or one of its splits, and none of the saved splits stays in it.
@@ -264,9 +284,7 @@ function willSplitUpdateEmptyExpenseReport(
     }
 
     // The original expense leaves the report too: it moves to the split report, or on a reverse split to the remaining split's report.
-    const isPartOfThisSplit = (itemTransaction: OnyxEntry<OnyxTypes.Transaction>) =>
-        itemTransaction?.transactionID === originalTransactionID || itemTransaction?.comment?.originalTransactionID === originalTransactionID;
-    if (!activeExpenseReportTransactions.every(isPartOfThisSplit)) {
+    if (!activeExpenseReportTransactions.every((itemTransaction) => isPartOfSplit(itemTransaction, originalTransactionID))) {
         return false;
     }
     return !splitExpenses.some((splitExpense) => {
@@ -311,6 +329,7 @@ function getExpenseReportIDsEmptiedBySplitUpdate(
 }
 
 function updateSplitTransactions({
+    translate,
     allTransactionsList,
     allReportsList,
     reportDrafts,
@@ -333,7 +352,7 @@ function updateSplitTransactions({
     policyRecentlyUsedCurrencies,
     isFromSplitExpensesFlow,
     writeBarrier,
-    shouldSkipReportHighlightRail,
+    shouldFlagNewSplitsForReportTable,
     personalDetails,
     transactionReport,
     expenseReport: expenseReportFromParams,
@@ -344,7 +363,9 @@ function updateSplitTransactions({
     getCurrencyDecimals,
     getCurrencySymbol,
     rules,
+    personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
+    accountIDToName,
 }: UpdateSplitTransactionsParams) {
     const parentTransactionReport = getReportOrDraftReport({
         reportID: transactionReport?.parentReportID,
@@ -480,7 +501,7 @@ function updateSplitTransactions({
 
     const splits: SplitTransactionSplitsParam =
         splitExpenses.map((split) => {
-            const currentDescription = getParsedComment(Parser.htmlToMarkdown(split.description ?? ''));
+            const currentDescription = getParsedComment(Parser.htmlToMarkdown(split.description ?? '', {accountIDToName}));
             changesInReportTotal += split.amount;
             return {
                 amount: split.amount,
@@ -758,6 +779,26 @@ function updateSplitTransactions({
     // SelfDM reports that splits are routed to, keyed by reportID, so the chat preview the optimistic pass points at a split can be restored on failure
     const selfDMReportsToRestoreOnFailure = new Map<string, OnyxTypes.Report>();
 
+    const savedSplitCountByReportID = new Map<string, number>();
+
+    // Built on first use so editing many splits doesn't scan every report for each of them. The loop changes some
+    // reports in place but never adds one, so the indexes stay valid for the whole loop.
+    let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
+    const policyExpenseChatsByPolicyID = new Map<string, Map<number, OnyxTypes.Report>>();
+    const getCurrentUserPolicyExpenseChat = (policyID: string | undefined) => {
+        if (!policyID) {
+            return undefined;
+        }
+        let chatsByOwnerAccountID = policyExpenseChatsByPolicyID.get(policyID);
+        if (!chatsByOwnerAccountID) {
+            chatsByOwnerAccountID = getPolicyExpenseChatsByOwnerAccountID(policyID, allReportsList);
+            policyExpenseChatsByPolicyID.set(policyID, chatsByOwnerAccountID);
+        }
+        return chatsByOwnerAccountID.get(currentUserPersonalDetails.accountID);
+    };
+
+    // The original transaction a reverse split SETs back, read after the loop to update the snapshots
+    let revertedOriginalTransaction: OnyxTypes.Transaction | undefined;
     for (const [index, splitExpense] of splitExpenses.entries()) {
         const existingTransactionID = isReverseSplitOperation ? originalTransactionID : splitExpense.transactionID;
         const splitTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransactionID}`];
@@ -841,9 +882,9 @@ function updateSplitTransactions({
 
         const splitExpenseMerchant = splitExpense.merchant ?? '';
         const originalTransactionTaxCode = resolveCurrentTaxCode(policy, originalTransactionDetails?.taxCode ?? '');
+        const originalTransactionAttendees = Array.isArray(originalTransactionDetails?.attendees) ? originalTransactionDetails.attendees : undefined;
 
-        const requestMoneyInformation = {
-            isVendorMatchingBetaEnabled,
+        const requestMoneyInformation: SplitMoneyRequestInputs = {
             participantParams: {
                 participant: participants.at(0) ?? ({} as Participant),
                 payeeEmail: currentUserPersonalDetails?.login ?? '',
@@ -852,7 +893,6 @@ function updateSplitTransactions({
             policyParams: {
                 policy,
                 policyCategories,
-                policyTags,
             },
             transactionParams: {
                 amount: Math.abs(originalTransaction?.amount ?? 0),
@@ -864,7 +904,7 @@ function updateSplitTransactions({
                 category: splitExpense.category,
                 tag: splitExpense.tags?.[0],
                 originalTransactionID,
-                attendees: splitTransaction?.comment?.attendees ?? originalTransactionDetails?.attendees,
+                attendees: splitTransaction?.comment?.attendees ?? originalTransactionAttendees,
                 source: CONST.IOU.TYPE.SPLIT,
                 linkedTrackedExpenseReportAction: currentReportAction,
                 pendingAction: splitTransaction ? (splitTransaction.pendingAction ?? null) : CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
@@ -886,7 +926,7 @@ function updateSplitTransactions({
                 waypoints: splitExpense.waypoints,
                 customUnit: splitExpense.customUnit,
                 // For distance transactions, also pass distance from customUnit.quantity so buildOptimisticTransaction sets it correctly
-                distance: splitExpense.customUnit?.quantity,
+                distance: splitExpense.customUnit?.quantity ?? undefined,
                 odometerStart: splitExpense.odometerStart,
                 odometerEnd: splitExpense.odometerEnd,
                 // Mark this split as belonging to self DM so money-request
@@ -898,19 +938,7 @@ function updateSplitTransactions({
             // For selfDM, use the selfDM report as the parent chat report so report actions are stored there
             parentChatReport: isSelfDMSplit && selfDMReportID ? getReportOrDraftReport({reportID: selfDMReportID, reportDraft: {}}) : fallbackPolicyParentChatReport,
             existingTransaction: originalTransaction,
-            isASAPSubmitBetaEnabled,
-            currentUserAccountIDParam: currentUserPersonalDetails?.accountID,
-            currentUserEmailParam: currentUserPersonalDetails?.login ?? '',
-            transactionViolations,
-            quickAction,
-            policyRecentlyUsedCurrencies,
-            personalDetails,
-            delegateAccountID,
-            isTrackIntentUser,
-            formatPhoneNumber,
-            getCurrencyDecimals,
-            rules,
-        } as MoneyRequestInformationParams;
+        };
 
         if (isReverseSplitOperation) {
             requestMoneyInformation.transactionParams = {
@@ -922,7 +950,7 @@ function updateSplitTransactions({
                 comment: splitExpense.description,
                 category: splitExpense.category,
                 tag: splitExpense.tags?.[0],
-                attendees: originalTransactionDetails?.attendees as Attendee[],
+                attendees: originalTransactionAttendees,
                 linkedTrackedExpenseReportAction: reverseSplitLinkedTrackedExpenseReportAction,
                 taxCode: splitExpense.taxCode ?? originalTransactionTaxCode,
                 taxAmount:
@@ -968,9 +996,7 @@ function updateSplitTransactions({
         // For confirmed workspace transactions, override participant and parentChatReport.
         // When viewing from selfDM context, participants and expenseReport are null/selfDM-based,
         // so we must derive the correct workspace expense chat from the existing transaction data.
-        const workspaceChatReport = isConfirmedWorkspaceTransaction
-            ? getPolicyExpenseChat(currentUserPersonalDetails.accountID, existingTransactionReport?.policyID, allReportsList)
-            : undefined;
+        const workspaceChatReport = isConfirmedWorkspaceTransaction ? getCurrentUserPolicyExpenseChat(existingTransactionReport?.policyID) : undefined;
         if (isConfirmedWorkspaceTransaction && workspaceChatReport) {
             requestMoneyInformation.participantParams.participant = {
                 accountID: 0,
@@ -983,7 +1009,7 @@ function updateSplitTransactions({
         }
 
         const {participantParams, policyParams, transactionParams, parentChatReport, existingTransaction} = requestMoneyInformation;
-        const parsedComment = getParsedComment(Parser.htmlToMarkdown(transactionParams.comment ?? ''));
+        const parsedComment = getParsedComment(Parser.htmlToMarkdown(transactionParams.comment ?? '', {accountIDToName}));
         transactionParams.comment = parsedComment;
 
         const splitExpenseIOUReportPolicyID =
@@ -1009,7 +1035,9 @@ function updateSplitTransactions({
         const {participant} = participantParams;
         const participantChatReportID = participant.isPolicyExpenseChat
             ? participant.reportID
-            : getChatByParticipants([Number(participant.accountID), currentUserPersonalDetails.accountID], allReportsList)?.reportID;
+            : (oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey(allReportsList)).get(
+                  getParticipantsChatKey([Number(participant.accountID), currentUserPersonalDetails.accountID]),
+              )?.reportID;
 
         // getMoneyRequestInformation sets lastVisibleActionCreated on the selfDM report object in place, so copy the
         // pre-split selfDM before the first call that can touch it
@@ -1023,6 +1051,7 @@ function updateSplitTransactions({
             createdReportActionIDForThread,
             transaction: optimisticTransactionFromGetMoneyRequest,
             onyxData: moneyRequestInformationOnyxData,
+            transactionOnyxValue,
             iouAction,
             iouReport: moneyRequestIOUReport,
         } = getMoneyRequestInformation({
@@ -1030,7 +1059,7 @@ function updateSplitTransactions({
             participantParams,
             parentChatReport,
             policyParams: {...policyParams, policyTagList},
-            transactionParams: {...transactionParams, shouldSkipReportHighlightRail},
+            transactionParams,
             moneyRequestReportID: moneyRequestReportIDForSplit,
             existingTransaction,
             existingTransactionID,
@@ -1042,6 +1071,8 @@ function updateSplitTransactions({
             isReportTotalChangeOnHold: isCreationOfSplits && isTransactionOnHold,
             isSplitExpense: true,
             isReverseSplitOperation,
+            // A reverse split brings the original expense back in place of the remaining split, so it adds no row.
+            shouldFlagNewTransactionForReportTable: shouldFlagNewSplitsForReportTable && !isReverseSplitOperation,
             currentReportActionID: !isReverseSplitOperation ? currentReportAction?.reportActionID : undefined,
             isASAPSubmitBetaEnabled,
             currentUserAccountIDParam: currentUserPersonalDetails?.accountID,
@@ -1056,9 +1087,14 @@ function updateSplitTransactions({
             formatPhoneNumber,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             parentChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentChatReport?.reportID}`],
             participantChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`],
+            currentUserPersonalDetails,
         });
+        if (!isSelfDMSplit) {
+            savedSplitCountByReportID.set(moneyRequestIOUReport.reportID, (savedSplitCountByReportID.get(moneyRequestIOUReport.reportID) ?? 0) + 1);
+        }
 
         let updateMoneyRequestParamsOnyxData: OnyxData<UpdateMoneyRequestDataKeys> = {};
         const currentSplit = splits.at(index);
@@ -1085,18 +1121,18 @@ function updateSplitTransactions({
                 ...existing,
                 quantity: splitTransaction.comment?.customUnit?.quantity ?? existing?.distance,
                 distanceUnit: splitTransaction.comment?.customUnit?.distanceUnit,
-            } as TransactionChanges;
+            };
 
             if (currentSplit) {
                 currentSplit.reimbursable = splitTransaction.reimbursable;
                 currentSplit.billable = splitTransaction.billable;
             }
 
-            for (const key of Object.keys(transactionChanges)) {
-                const newValue = transactionChanges[key as keyof typeof transactionChanges];
-                const oldValue = oldTransactionChanges?.[key as keyof typeof oldTransactionChanges];
+            for (const key of getObjectKeys(transactionChanges)) {
+                const newValue = transactionChanges[key];
+                const oldValue = hasKey(oldTransactionChanges, key) ? oldTransactionChanges[key] : undefined;
                 if (newValue === oldValue) {
-                    delete transactionChanges[key as keyof typeof transactionChanges];
+                    delete transactionChanges[key];
                     // Ensure we pass the currency to getUpdateMoneyRequestParams as well, so the amount message is created correctly
                 } else if (key === 'amount') {
                     transactionChanges.currency = originalTransactionDetails?.currency;
@@ -1115,8 +1151,8 @@ function updateSplitTransactions({
 
                 // For revert splits (self-DM and workspace alike), ALL field changes are already captured in
                 // requestMoneyInformation.transactionParams (amount, date, merchant, category, etc.)
-                for (const key of Object.keys(transactionChanges)) {
-                    delete transactionChanges[key as keyof typeof transactionChanges];
+                for (const key of getObjectKeys(transactionChanges)) {
+                    delete transactionChanges[key];
                 }
 
                 // Ensure moneyRequestInformationOnyxData is applied even though transactionChanges is now empty.
@@ -1132,13 +1168,15 @@ function updateSplitTransactions({
                 // belong to another split, so preferring it moved this split there whenever its amount changed.
                 const workspaceExpenseReportID = isConfirmedWorkspaceTransaction ? (splitTransaction?.reportID ?? workspaceChatReport?.iouReportID) : undefined;
                 const transactionThreadReportKey = isReverseSplitOperation ? splitExpense?.reportID : (existingTransactionThreadID ?? transactionThreadReportID);
-                const transactionThreadReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportKey}`];
+                const transactionThreadReport = allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportKey}`];
                 const iouReportID = workspaceExpenseReportID ?? splitExpense?.reportID ?? transactionThreadReport?.parentReportID;
-                const transactionIOUReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`];
+                const transactionIOUReport = allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`];
                 const newTransactionReportID = isSelfDMSplit ? CONST.REPORT.UNREPORTED_REPORT_ID : (workspaceExpenseReportID ?? splitExpense?.reportID);
                 const {onyxData: moneyRequestParamsOnyxData, params} = getUpdateMoneyRequestParams({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     transactionID: existingTransactionID,
+                    transaction: splitTransaction,
                     transactionThreadReport,
                     iouReport: transactionIOUReport,
                     iouReportOwnerLogin: getLoginByAccountID(transactionIOUReport?.ownerAccountID, personalDetails),
@@ -1274,8 +1312,8 @@ function updateSplitTransactions({
             onyxUpdates: Array<OnyxUpdate<BuildOnyxDataForMoneyRequestKeys | UpdateMoneyRequestDataKeys>> | undefined,
             fallbackViolations: OnyxTypes.TransactionViolation[],
         ) => {
-            const transactionViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${targetTransactionID}` as typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS;
-            const latestViolationUpdate = onyxUpdates?.findLast((update) => update.key === transactionViolationsKey) as OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>;
+            const transactionViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${targetTransactionID}` as const;
+            const latestViolationUpdate = onyxUpdates?.findLast((update): update is OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> => update.key === transactionViolationsKey);
             const baseViolations = latestViolationUpdate && 'value' in latestViolationUpdate && Array.isArray(latestViolationUpdate.value) ? latestViolationUpdate.value : fallbackViolations;
             const nextViolations = [
                 ...baseViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.HOLD),
@@ -1534,27 +1572,23 @@ function updateSplitTransactions({
 
         // Ensure merchant from splitExpense is preserved in optimisticData for new and existing transactions
         const transactionIDFromOptimistic = optimisticTransactionFromGetMoneyRequest?.transactionID;
-        if (transactionIDFromOptimistic && moneyRequestInformationOnyxData.optimisticData) {
-            const transactionUpdate = moneyRequestInformationOnyxData.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDFromOptimistic}`);
-            if (transactionUpdate && 'value' in transactionUpdate && typeof transactionUpdate.value === 'object' && transactionUpdate.value !== null) {
-                const transactionUpdateValue = transactionUpdate.value as OnyxTypes.Transaction;
-                const expectedMerchant = optimisticTransactionFromGetMoneyRequest?.merchant;
-                if (expectedMerchant && transactionUpdateValue.merchant !== expectedMerchant) {
-                    transactionUpdateValue.merchant = expectedMerchant;
-                }
+        if (transactionIDFromOptimistic) {
+            const expectedMerchant = optimisticTransactionFromGetMoneyRequest?.merchant;
+            if (expectedMerchant && transactionOnyxValue.merchant !== expectedMerchant) {
+                transactionOnyxValue.merchant = expectedMerchant;
+            }
 
-                // For distance transactions, the split inherits the original transaction's modifiedMerchant
-                // (e.g. the full-distance "10.00 mi @ rate" string set when the original's rate was edited).
-                // The UI shows modifiedMerchant in preference to merchant, so align it with the split's own
-                // merchant — otherwise the split displays the stale original merchant instead of its own.
-                if (
-                    expectedMerchant &&
-                    isDistanceRequestTransactionUtils(transactionUpdateValue) &&
-                    !!transactionUpdateValue.modifiedMerchant &&
-                    transactionUpdateValue.modifiedMerchant !== expectedMerchant
-                ) {
-                    transactionUpdateValue.modifiedMerchant = expectedMerchant;
-                }
+            // For distance transactions, the split inherits the original transaction's modifiedMerchant
+            // (e.g. the full-distance "10.00 mi @ rate" string set when the original's rate was edited).
+            // The UI shows modifiedMerchant in preference to merchant, so align it with the split's own
+            // merchant — otherwise the split displays the stale original merchant instead of its own.
+            if (
+                expectedMerchant &&
+                isDistanceRequestTransactionUtils(transactionOnyxValue) &&
+                !!transactionOnyxValue.modifiedMerchant &&
+                transactionOnyxValue.modifiedMerchant !== expectedMerchant
+            ) {
+                transactionOnyxValue.modifiedMerchant = expectedMerchant;
             }
         }
 
@@ -1601,14 +1635,8 @@ function updateSplitTransactions({
         if (!isReverseSplitOperation && optimisticTransactionFromGetMoneyRequest) {
             const childTransactionID = optimisticTransactionFromGetMoneyRequest.transactionID;
             const transactionKey: `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` = `${ONYXKEYS.COLLECTION.TRANSACTION}${childTransactionID}`;
-            // Use the transaction value from optimisticData if available (it may have merchant fixes applied),
-            // otherwise fall back to the raw optimistic transaction
-            const transactionUpdate = moneyRequestInformationOnyxData.optimisticData?.find((update) => update.key === transactionKey);
-            const snapshotTransaction =
-                transactionUpdate && 'value' in transactionUpdate && typeof transactionUpdate.value === 'object' && transactionUpdate.value !== null
-                    ? (transactionUpdate.value as OnyxTypes.Transaction)
-                    : optimisticTransactionFromGetMoneyRequest;
-            optimisticChildSnapshotEntries[transactionKey] = snapshotTransaction;
+            // Use the transaction value from optimisticData (it may have merchant fixes applied)
+            optimisticChildSnapshotEntries[transactionKey] = transactionOnyxValue;
             optimisticChildSnapshotKeys.push(transactionKey);
         }
 
@@ -1616,6 +1644,10 @@ function updateSplitTransactions({
             onyxData.optimisticData?.push(...(moneyRequestInformationOnyxData.optimisticData ?? []));
             onyxData.successData?.push(...(moneyRequestInformationOnyxData.successData ?? []));
             onyxData.failureData?.push(...(moneyRequestInformationOnyxData.failureData ?? []));
+            // Merging with the cached original can drop `reportID`, and the snapshot update only takes a transaction that has it
+            if (isReverseSplitOperation && Object.hasOwn(transactionOnyxValue, 'reportID')) {
+                revertedOriginalTransaction = transactionOnyxValue;
+            }
 
             const reportToRestore = isSelfDMSplit ? undefined : allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestIOUReport.reportID}`];
             if (reportToRestore && !reportsToRestoreOnFailure.has(reportToRestore.reportID)) {
@@ -1650,6 +1682,7 @@ function updateSplitTransactions({
     const undeletedTransactions = allChildTransactions.filter(
         (currentTransaction) => !processedChildTransactionIDs.includes(currentTransaction?.transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID),
     );
+    const removedSplitTransactionIDs = new Set<string>();
 
     for (const undeletedTransaction of undeletedTransactions) {
         const splitTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${undeletedTransaction?.transactionID}`];
@@ -1677,6 +1710,10 @@ function updateSplitTransactions({
         // Since original transaction will be reverted and both splits will eventually be deleted, we remove
         // the undeleted split entirely instead of marking it for deletion.
         const forceDeleteSplitTransactionID = isReverseSplitOperation ? splitExpenses.at(0)?.transactionID : undefined;
+        const shouldRemoveIOUTransaction = isReportArchived || undeletedTransaction?.transactionID === forceDeleteSplitTransactionID;
+        if (shouldRemoveIOUTransaction && undeletedTransaction?.transactionID) {
+            removedSplitTransactionIDs.add(undeletedTransaction.transactionID);
+        }
 
         const {
             optimisticData: deleteExpenseOptimisticData,
@@ -1690,7 +1727,7 @@ function updateSplitTransactions({
             currentUserAccountID: currentUserPersonalDetails.accountID,
             transactionThread: allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReportAction?.childReportID}`],
             transactionThreadReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentReportAction?.childReportID}`],
-            shouldRemoveIOUTransaction: isReportArchived || undeletedTransaction?.transactionID === forceDeleteSplitTransactionID,
+            shouldRemoveIOUTransaction,
         });
 
         // getDeleteTrackExpenseInformation only handles deleting the transaction report thread, so we need to update the report preview action here
@@ -1747,7 +1784,7 @@ function updateSplitTransactions({
 
         for (const [snapshotKey, snapshotValue] of Object.entries(allSnapshots ?? {})) {
             const snapshotData = snapshotValue?.data;
-            if (!snapshotData) {
+            if (!snapshotData || !isSnapshotKey(snapshotKey)) {
                 continue;
             }
             const hasDeletedKey = deletedSplitKeys.some((k) => Object.hasOwn(snapshotData, k));
@@ -1762,12 +1799,12 @@ function updateSplitTransactions({
             }
             onyxData.optimisticData?.push({
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: snapshotKey as `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}`,
+                key: snapshotKey,
                 value: {data: optimisticSnapshotData},
             });
             onyxData.failureData?.push({
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: snapshotKey as `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}`,
+                key: snapshotKey,
                 value: {data: failureSnapshotData},
             });
         }
@@ -1798,10 +1835,6 @@ function updateSplitTransactions({
             }
 
             const originalSnapshotTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}` as const;
-            const revertedOriginalTransactionUpdate = [...(onyxData.optimisticData ?? [])].reverse().find((update) => {
-                return update.key === originalSnapshotTransactionKey && update.value && typeof update.value === 'object' && 'reportID' in update.value;
-            });
-            const revertedOriginalTransaction = revertedOriginalTransactionUpdate?.value as OnyxTypes.Transaction | undefined;
 
             // Scan all snapshots to update any that contain the split children, regardless of whether
             // the user navigated from a search route. This mirrors the approach in the !isReverseSplitOperation
@@ -1809,11 +1842,10 @@ function updateSplitTransactions({
             // Expenses page), where searchContext.currentSearchHash would be undefined.
             for (const [snapshotKey, snapshotValue] of Object.entries(allSnapshots ?? {})) {
                 const previousSnapshotData = snapshotValue?.data;
-                if (!previousSnapshotData) {
+                if (!previousSnapshotData || !isSnapshotKey(snapshotKey)) {
                     continue;
                 }
 
-                const typedSnapshotKey = snapshotKey as `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}`;
                 const optimisticSnapshotData: Partial<Record<`${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`, OnyxTypes.Transaction | null>> = {};
                 const failureSnapshotData: Partial<Record<`${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`, OnyxTypes.Transaction | null>> = {};
 
@@ -1832,7 +1864,7 @@ function updateSplitTransactions({
                             : revertedOriginalTransaction;
                         failureSnapshotData[originalSnapshotTransactionKey] = previousSnapshotData[originalSnapshotTransactionKey] ?? null;
                     }
-                } else if (snapshotKeysToUpdate.has(typedSnapshotKey)) {
+                } else if (snapshotKeysToUpdate.has(snapshotKey)) {
                     // Snapshot doesn't contain the split children but is an active search snapshot —
                     // inject the restored original transaction so it appears in Reports > Expenses.
                     for (const newSelfDMSplitTransaction of newSelfDMSplitTransactions) {
@@ -1868,7 +1900,7 @@ function updateSplitTransactions({
 
                 onyxData.optimisticData?.push({
                     onyxMethod: Onyx.METHOD.MERGE,
-                    key: typedSnapshotKey,
+                    key: snapshotKey,
                     value: {
                         data: {
                             ...optimisticSnapshotData,
@@ -1878,7 +1910,7 @@ function updateSplitTransactions({
                 });
                 onyxData.failureData?.push({
                     onyxMethod: Onyx.METHOD.MERGE,
-                    key: typedSnapshotKey,
+                    key: snapshotKey,
                     value: {
                         data: {
                             ...failureSnapshotData,
@@ -2019,7 +2051,7 @@ function updateSplitTransactions({
             const splitTransactionKeys = newSelfDMSplitTransactions.map((tx) => `${ONYXKEYS.COLLECTION.TRANSACTION}${tx.transactionID}` as const);
 
             for (const [snapshotKey, snapshot] of Object.entries(allSnapshots ?? {})) {
-                if (!snapshot?.data) {
+                if (!snapshot?.data || !isSnapshotKey(snapshotKey)) {
                     continue;
                 }
 
@@ -2072,15 +2104,14 @@ function updateSplitTransactions({
                     continue;
                 }
 
-                const key = snapshotKey as `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}`;
                 onyxData.optimisticData?.push({
                     onyxMethod: Onyx.METHOD.MERGE,
-                    key,
+                    key: snapshotKey,
                     value: {data: {...optimisticSnapshotData, ...reportActionsMergePatch}},
                 });
                 onyxData.failureData?.push({
                     onyxMethod: Onyx.METHOD.MERGE,
-                    key,
+                    key: snapshotKey,
                     value: {data: {...failureSnapshotData, ...reportActionsFailurePatch}},
                 });
             }
@@ -2224,6 +2255,52 @@ function updateSplitTransactions({
         pushExpenseReportDeletionToOnyxData(emptiedExpenseReportID);
     }
 
+    // Each split write sets the old count plus one, so the count is rebuilt from the report's own count, as Onyx may hold only some of its transactions.
+    const splitMemberTransactions = Object.values(allTransactionsList ?? {}).filter((transaction) => isPartOfSplit(transaction, originalTransactionID));
+    // A split pending deletion keeps its row and stays counted, as with any delete, so only the original, saved splits and removed splits leave.
+    const isLeavingItsReport = (transaction: OnyxEntry<OnyxTypes.Transaction>) =>
+        transaction?.transactionID === originalTransactionID ||
+        processedChildTransactionIDs.includes(transaction?.transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID) ||
+        removedSplitTransactionIDs.has(transaction?.transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID);
+    const countedReportIDs = new Set([expenseReportID, ...splitMemberTransactions.map((splitMemberTransaction) => splitMemberTransaction?.reportID), ...savedSplitCountByReportID.keys()]);
+    for (const countedReportID of countedReportIDs) {
+        if (!countedReportID || emptiedExpenseReportIDs.includes(countedReportID)) {
+            continue;
+        }
+        const countedReport = allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${countedReportID}`];
+        if (!countedReport || !isMoneyRequestReport(countedReport)) {
+            continue;
+        }
+        const isWrittenBySplit = reportsToRestoreOnFailure.has(countedReportID);
+        if (countedReport.transactionCount === undefined) {
+            // With no count to start from, the split write's guess is cleared rather than kept
+            if (isWrittenBySplit) {
+                onyxData.optimisticData?.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${countedReportID}`, value: {transactionCount: null}});
+            }
+            continue;
+        }
+        const membersInReport = splitMemberTransactions.filter((splitMemberTransaction) => splitMemberTransaction?.reportID === countedReportID);
+        const leavingCount = membersInReport.filter(isLeavingItsReport).length;
+        const savedSplitCount = savedSplitCountByReportID.get(countedReportID) ?? 0;
+        // The report holds at least the rows this split leaves in it, even when its count was already wrong
+        const transactionCount = Math.max(countedReport.transactionCount - leavingCount + savedSplitCount, membersInReport.length - leavingCount + savedSplitCount);
+        if (!isWrittenBySplit && transactionCount === countedReport.transactionCount) {
+            continue;
+        }
+        onyxData.optimisticData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${countedReportID}`,
+            value: {transactionCount},
+        });
+        if (!isWrittenBySplit) {
+            onyxData.failureData?.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${countedReportID}`,
+                value: {transactionCount: countedReport.transactionCount},
+            });
+        }
+    }
+
     if (!isCreationOfSplits && !isReverseSplitOperation) {
         const splitUpdateFailureDataKeys: Array<`${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` | `${typeof ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${string}`> = [
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`,
@@ -2308,12 +2385,14 @@ function updateSplitTransactions({
     };
 
     if (isReverseSplitOperation) {
-        const parameters = {
-            ...splits.at(0),
-            comment: splits.at(0)?.comment?.comment,
-            waypoints: splits.at(0)?.waypoints ? JSON.stringify(splits.at(0)?.waypoints) : undefined,
-            copiedComments: splits.at(0)?.copiedComments ? JSON.stringify(splits.at(0)?.copiedComments) : undefined,
-        } as RevertSplitTransactionParams;
+        // A reverse split always has exactly one split left.
+        const [firstSplit] = splits;
+        const parameters: RevertSplitTransactionParams = {
+            ...firstSplit,
+            comment: firstSplit.comment?.comment,
+            waypoints: firstSplit.waypoints ? JSON.stringify(firstSplit.waypoints) : undefined,
+            copiedComments: firstSplit.copiedComments ? JSON.stringify(firstSplit.copiedComments) : undefined,
+        };
         writeSplit(WRITE_COMMANDS.REVERT_SPLIT_TRANSACTION, parameters);
     } else {
         // Prepare splitApiParams for the Transaction_Split API call which requires a specific format for the splits

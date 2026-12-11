@@ -1,10 +1,14 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
+import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
-import type {NativeTabName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NATIVE_TAB_GLYPHS';
+import isTablet from '@libs/isTablet';
+import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/getNativeTabIconGlyphs';
+import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import type {MoreMenuItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import {fontScale} from '@styles/typography';
 import variables from '@styles/variables';
@@ -12,11 +16,36 @@ import variables from '@styles/variables';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
 import {isLiquidGlassAvailable} from 'expo-glass-effect';
+import {Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
+import type {GetTabBarHorizontalInset} from './types';
+
+const isTabletDevice = isTablet();
+
+/** First iOS version with the liquid glass tab bar. */
+const LIQUID_GLASS_IOS_VERSION = 26;
 
 /** UITabBar sits above the home indicator inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTabBarFloatingButtonsBottom + bottomInset;
+
+/** Distance from the bottom of the window to the top edge of the bar, which the floating buttons rest on. */
+const getTabBarTop = getFloatingButtonsBottom;
+
+/**
+ * The liquid glass bar of a phone in landscape is only as wide as its items and sits in the middle of the window. UIKit
+ * sizes each of those items to its icon, which carries the label. Every other bar spans the window.
+ */
+const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLandscapeMode, isTabBarVertical, itemIconWidths}) => {
+    const itemCount = itemIconWidths.length;
+    if (!isLiquidGlassAvailable() || !isInLandscapeMode || isTabBarVertical || itemCount === 0) {
+        return variables.iosNativeTabBarEdgeInset;
+    }
+    const itemsWidth = itemIconWidths.reduce((width, iconWidth) => width + iconWidth + variables.iosNativeTabBarLandscapeItemPadding, 0);
+    const barWidth = 2 * variables.iosNativeTabBarLandscapePadding + itemsWidth + (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
+    // Items too wide for the window leave the bar the room it has in portrait.
+    return Math.max(variables.iosNativeTabBarEdgeInset, (windowWidth - barWidth) / 2);
+};
 
 const TAB_ICON_LAYOUT: TabIconLayout = {
     glyphSize: variables.iconNativeTabBarIOS,
@@ -34,25 +63,55 @@ const LANDSCAPE_TAB_ICON_LAYOUT: TabIconLayout = {
 };
 
 /**
+ * The floating bar iPadOS draws at the top shows a tab's image or its title, never both, and clips the image to a 24pt
+ * circle, so iPad tabs show a glyph alone, small enough that the circle never cuts its corners or its status dot.
+ * The bar scales a wider image down to fit, so the More chevron goes over the glyph's corner and every tab keeps the same size.
+ */
+const IPAD_TAB_ICON_LAYOUT: TabIconLayout = {
+    glyphSize: variables.iconNativeTabBarIPad,
+    iconBoxSize: variables.iconNativeTabBarIPad,
+    direction: 'inline',
+    accessoryPlacement: 'corner',
+};
+
+/**
  * iOS 26 never applies the inactive icon color or the title color from `UITabBarItemAppearance`, and paints every badge
  * in the color of the selected tab, so each icon is drawn with its own colors, its status dot and its label. Both
  * selection states are images, because RNScreens rejects a tab whose icon and selectedIcon differ in type.
  */
-function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: NativeTabBarOptionsParams) {
+function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels}: NativeTabBarOptionsParams) {
     const theme = useTheme();
+    const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
     const {isInLandscapeMode} = useResponsiveLayout();
-    const tabIconLayout = isInLandscapeMode ? LANDSCAPE_TAB_ICON_LAYOUT : TAB_ICON_LAYOUT;
+    // Only the iOS 26 bar ignores the title colors, so only it gets the labels drawn into the icons. The classic bar of
+    // iOS 18 and below squeezes every tab image into a small slot in landscape, which would shrink a drawn label.
+    const shouldDrawLabels = Number.parseInt(String(Platform.Version), 10) >= LIQUID_GLASS_IOS_VERSION;
+    // A column has the height for a stacked tab whatever the orientation.
+    const isInline = isInLandscapeMode && !isTabBarVertical;
+    // The classic bar and the column squeeze an icon widened by the More chevron, so the chevron goes over the glyph's corner there.
+    const accessoryPlacement = shouldDrawLabels && !isTabBarVertical ? 'beside' : 'corner';
+    const phoneTabIconLayout: TabIconLayout = {...(isInline ? LANDSCAPE_TAB_ICON_LAYOUT : TAB_ICON_LAYOUT), accessoryPlacement};
+    const tabIconLayout = isTabletDevice ? IPAD_TAB_ICON_LAYOUT : phoneTabIconLayout;
     const barItemCount = Object.keys(tabLabels).length;
     const itemWidth = (windowWidth - 2 * variables.iosNativeTabBarHorizontalInset) / barItemCount - variables.iosNativeTabBarLabelInset;
     // In landscape the label shares the item's width with the glyph's box beside it and the space after it.
-    const labelMaxWidth = isInLandscapeMode ? itemWidth - tabIconLayout.iconBoxSize - variables.nativeTabIconLabelGap - (tabIconLayout.trailingInset ?? 0) : itemWidth;
+    const labelMaxWidth = isInline ? itemWidth - tabIconLayout.iconBoxSize - variables.nativeTabIconLabelGap - (tabIconLayout.trailingInset ?? 0) : itemWidth;
 
     const screenOptions: NativeBottomTabNavigationOptions = {
-        // The labels are drawn into the icons.
-        tabBarLabel: '',
-        tabBarActiveTintColor: theme.iconMenu,
-        tabBarInactiveTintColor: theme.icon,
+        ...(shouldDrawLabels
+            ? {
+                  // The labels are drawn into the icons.
+                  tabBarLabel: '',
+                  tabBarActiveTintColor: theme.iconMenu,
+                  tabBarInactiveTintColor: theme.icon,
+              }
+            : {
+                  // The tint only reaches the labels, since the icons arrive already colored.
+                  tabBarActiveTintColor: theme.text,
+                  tabBarInactiveTintColor: theme.textSupporting,
+                  tabBarLabelStyle: {fontFamily: styles.textSmall.fontFamily, fontWeight: styles.textSmall.fontWeight, fontSize: styles.textSmall.fontSize},
+              }),
         // Every tab shares one style, so the bar reads the current visibility in the same render that changed it.
         // The background only lands on iOS 18 and below; iOS 26 keeps its own glass material.
         tabBarStyle: {display: shouldShowNativeTabBar ? 'flex' : 'none', backgroundColor: theme.appBG},
@@ -61,21 +120,32 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: 
         tabBarMinimizeBehavior: 'none',
     };
 
-    const getTabOptions = (name: NativeTabName): NativeBottomTabNavigationOptions => ({
-        tabBarIcon: getTabBarIcon(tabIconLayout, (isSelected) => ({
-            name,
-            color: isSelected ? theme.iconMenu : theme.icon,
-            dotColor: dotColors[name],
-            label: {
-                text: tabLabels[name],
-                color: isSelected ? theme.text : theme.textSupporting,
-                isBold: isSelected,
-                fontSize: fontScale.micro,
-                gap: variables.nativeTabIconLabelGap,
-                maxWidth: labelMaxWidth,
-            },
-        })),
-        // The label is drawn into the icon, so VoiceOver reads it from here.
+    const getTabOptions = (name: NativeTabRouteName, moreTabItemID?: MoreMenuItemID): NativeBottomTabNavigationOptions => ({
+        ...(!shouldDrawLabels && {tabBarLabel: tabLabels[name]}),
+        tabBarIcon: getTabBarIcon(tabIconLayout, (isSelected) => {
+            const {name: glyphName, accessoryName, reservesAccessory} = getNativeTabIconGlyphs(name, moreTabItemID, isSelected);
+            return {
+                name: glyphName,
+                color: isSelected ? theme.iconMenu : theme.icon,
+                dotColor: dotColors[name],
+                // The chevron keeps the inactive color in both states, as in the design.
+                accessory: accessoryName ? {name: accessoryName, color: theme.icon} : undefined,
+                reservesAccessory,
+                // A column is too narrow for the labels and the iPad bar clips them, so both show the icons alone.
+                label:
+                    shouldDrawLabels && !isTabBarVertical && !isTabletDevice
+                        ? {
+                              text: tabLabels[name],
+                              color: isSelected ? theme.text : theme.textSupporting,
+                              isBold: isSelected,
+                              fontSize: fontScale.micro,
+                              gap: variables.nativeTabIconLabelGap,
+                              maxWidth: labelMaxWidth,
+                          }
+                        : undefined,
+            };
+        }),
+        // On iOS 26 the label is drawn into the icon, so VoiceOver reads it from here.
         tabBarAccessibilityLabel: tabLabels[name],
     });
 
@@ -83,4 +153,4 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: 
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};

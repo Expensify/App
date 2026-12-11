@@ -142,6 +142,8 @@ function DebugReportPage({
             hasGuidesEmails,
             derivedIsEmptyReport,
             transactionViolations,
+            pendingExpenseActionMetadata,
+            isOffline,
         });
         metadata = [
             {

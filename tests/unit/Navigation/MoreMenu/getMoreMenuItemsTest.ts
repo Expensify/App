@@ -1,19 +1,40 @@
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {FLAT_NAV_SECTION_DEFINITIONS} from '@libs/Navigation/FlatNav/FlatNavUtils';
-import type {FlatNavSection, FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
+import type {FlatNavSavedSearchItem, FlatNavSection, FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import getMoreMenuItems from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import type {GetMoreMenuItemsParams} from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
+import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
-/** The items of a section do not matter here, only whether the section is visible. */
-function createSections(ids: FlatNavSectionID[]): FlatNavSection[] {
-    return FLAT_NAV_SECTION_DEFINITIONS.filter((definition) => ids.includes(definition.id)).map(({id, translationPath, iconName}) => ({id, translationPath, iconName, items: []}));
+/** The More menu lists a section only when it has a search to open, and any item that can be opened will do here. */
+function createSavedSearchItem(overrides: Partial<FlatNavSavedSearchItem> = {}): FlatNavSavedSearchItem {
+    return {
+        type: FLAT_NAV.ITEM_TYPE.SAVED_SEARCH,
+        key: savedSearchIDToSearchKey('1'),
+        sectionID: FLAT_NAV.SECTION.SAVED,
+        savedSearchID: '1',
+        name: 'Saved 1',
+        title: 'Saved 1',
+        query: 'type:expense',
+        iconName: 'Bookmark',
+        isDisabled: false,
+        ...overrides,
+    };
 }
 
-const ALL_SECTIONS = createSections([FLAT_NAV.SECTION.EXPENSES, FLAT_NAV.SECTION.REPORTS, FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.SAVED]);
+function createSections(ids: FlatNavSectionID[]): FlatNavSection[] {
+    return FLAT_NAV_SECTION_DEFINITIONS.filter((definition) => ids.includes(definition.id)).map(({id, translationPath, iconName}) => ({
+        id,
+        translationPath,
+        iconName,
+        items: [createSavedSearchItem()],
+    }));
+}
+
+const ALL_SECTIONS = createSections([FLAT_NAV.SECTION.EXPENSES, FLAT_NAV.SECTION.REPORTS, FLAT_NAV.SECTION.INVOICES, FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.SAVED]);
 
 function getSection(id: FlatNavSectionID): FlatNavSection {
     const section = ALL_SECTIONS.find((visibleSection) => visibleSection.id === id);
@@ -38,17 +59,19 @@ function getWorkspacesItem(overrides: Partial<GetMoreMenuItemsParams>) {
 }
 
 describe('getMoreMenuItems', () => {
-    it('should list Accounting, Saved, Insights and Workspaces in order', () => {
+    it('should list Invoices, Saved, Accounting, Insights and Workspaces in order', () => {
         // Given a user who can see every More destination
         // When the More entries are built
         const items = getItems();
 
-        // Then they come in the order of the design, labelled and drawn like their flat nav sections and tabs
-        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
-        expect(items.at(0)).toMatchObject({translationPath: 'search.tabs.accounting', iconName: 'Connect'});
+        // Then they come in the order of the flat nav sections followed by the tabs, labelled and drawn like them, so
+        // Invoices, which has no tab bar slot of its own, can be opened from More
+        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.INVOICES, MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
+        expect(items.at(0)).toMatchObject({translationPath: 'search.tabs.invoices', iconName: 'InvoiceGeneric'});
         expect(items.at(1)).toMatchObject({translationPath: 'search.savedSearchesMenuItemTitle', iconName: 'Bookmark'});
-        expect(items.at(2)).toMatchObject({translationPath: 'common.insights', iconName: 'PieChart'});
-        expect(items.at(3)).toMatchObject({translationPath: 'common.workspacesTabTitle', iconName: 'Buildings'});
+        expect(items.at(2)).toMatchObject({translationPath: 'search.tabs.accounting', iconName: 'Book'});
+        expect(items.at(3)).toMatchObject({translationPath: 'common.insights', iconName: 'PieChart'});
+        expect(items.at(4)).toMatchObject({translationPath: 'common.workspacesTabTitle', iconName: 'Buildings'});
     });
 
     it('should carry the section and its badge on the section entries', () => {
@@ -60,17 +83,42 @@ describe('getMoreMenuItems', () => {
         const items = getItems({sections: [accountingSection, savedSection]});
 
         // Then each section entry holds the section it opens and copies its badge, so the menu can navigate and show the count without looking the section up again
-        expect(items.at(0)).toMatchObject({id: MORE_MENU.ITEM.ACCOUNTING, section: accountingSection, badgeText: '3'});
-        expect(items.at(1)).toMatchObject({id: MORE_MENU.ITEM.SAVED, section: savedSection, badgeText: undefined});
+        expect(items.at(0)).toMatchObject({id: MORE_MENU.ITEM.SAVED, section: savedSection, badgeText: undefined});
+        expect(items.at(1)).toMatchObject({id: MORE_MENU.ITEM.ACCOUNTING, section: accountingSection, badgeText: '3'});
     });
 
-    it('should drop Accounting and Saved when their sections are not visible', () => {
-        // Given a user without workspaces or saved searches, so the flat nav model has neither section
+    it('should drop Invoices, Accounting and Saved when their sections are not visible', () => {
+        // Given a user without invoices, workspaces or saved searches, so the flat nav model has none of these sections
         // When the More entries are built
         const items = getItems({sections: createSections([FLAT_NAV.SECTION.EXPENSES, FLAT_NAV.SECTION.REPORTS])});
 
         // Then only the destinations that always exist are listed, so More never offers an empty section
         expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
+    });
+
+    it('should drop Saved while every saved search is pending delete', () => {
+        // Given an offline user who deleted their only saved search, so the Saved section is still visible but its only row is disabled
+        const savedSection: FlatNavSection = {...getSection(FLAT_NAV.SECTION.SAVED), items: [createSavedSearchItem({isDisabled: true})]};
+
+        // When the More entries are built
+        const items = getItems({sections: [getSection(FLAT_NAV.SECTION.ACCOUNTING), savedSection]});
+
+        // Then Saved is left out, because the entry would have no search to open and a press on it would do nothing
+        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
+    });
+
+    it('should keep Saved while one saved search can still be opened', () => {
+        // Given an offline user who deleted one of two saved searches, so the Saved section has a disabled row followed by a live one
+        const savedSection: FlatNavSection = {
+            ...getSection(FLAT_NAV.SECTION.SAVED),
+            items: [createSavedSearchItem({isDisabled: true}), createSavedSearchItem({key: savedSearchIDToSearchKey('2'), savedSearchID: '2'})],
+        };
+
+        // When the More entries are built
+        const items = getItems({sections: [getSection(FLAT_NAV.SECTION.ACCOUNTING), savedSection]});
+
+        // Then Saved stays listed, because a press on it still opens the live saved search
+        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
     });
 
     it('should draw the Workspaces dot with the color the tab bar uses', () => {
@@ -97,6 +145,7 @@ describe('getMoreMenuItems', () => {
     });
 
     it.each([
+        [FLAT_NAV.SECTION.INVOICES, MORE_MENU.ITEM.INVOICES],
         [FLAT_NAV.SECTION.ACCOUNTING, MORE_MENU.ITEM.ACCOUNTING],
         [FLAT_NAV.SECTION.SAVED, MORE_MENU.ITEM.SAVED],
     ])('should mark the %s section as active while Search shows it', (activeFlatNavSectionID, itemID) => {

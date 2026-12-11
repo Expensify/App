@@ -2,17 +2,17 @@ import type {Emoji} from '@assets/emojis/types';
 
 import Composer from '@components/Composer';
 import type {ComposerRef, CustomSelectionChangeEvent, TextSelection} from '@components/Composer/types';
+import FSClassContext from '@components/FSClassView/FSClassContext';
 import {useWideRHPState} from '@components/WideRHPContextProvider';
 
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
-import useKeyboardState from '@hooks/useKeyboardState';
+import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
-import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSidePanelState from '@hooks/useSidePanelState';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -27,12 +27,15 @@ import convertToLTRForComposer from '@libs/convertToLTRForComposer';
 import {containsOnlyEmojis, extractEmojis, getAddedEmojis, getTextVSCursorOffset, insertTextVSBetweenDigitAndEmoji, replaceAndExtractEmojis} from '@libs/EmojiUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {detectAndRewritePaste} from '@libs/MarkdownLinkHelpers';
+import NativeModules from '@libs/NativeModules';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import Parser from '@libs/Parser';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
+import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import {isValidReportIDFromPath, shouldAutoFocusOnKeyPress} from '@libs/ReportUtils';
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutside';
@@ -61,12 +64,13 @@ import type {BlurEvent, LayoutChangeEvent, MeasureInWindowOnSuccessCallback, Tex
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import lodashDebounce from 'lodash/debounce';
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
-import {DeviceEventEmitter, NativeModules, StyleSheet, View} from 'react-native';
+import {DeviceEventEmitter, StyleSheet, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 import {useAnimatedRef} from 'react-native-reanimated';
 
 import type {SuggestionsRef} from './ReportActionCompose';
 
-import {useComposerActions, useComposerEditState, useComposerText} from './ComposerContext';
+import {toSuggestionHotkeyEvent, useComposerActions, useComposerEditState, useComposerText} from './ComposerContext';
 import getUpdatedSyncSelection from './getUpdatedSyncSelection';
 import ReportActionComposeUtils from './ReportActionComposeUtils';
 import shouldYieldFocusToSidePanelComposer from './shouldYieldFocusToSidePanelComposer';
@@ -142,6 +146,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
 type SwitchToCurrentReportProps = {
     preexistingReportID: string;
     reportToCopyDraftTo: string;
+    isSharedWithOtherComposer: boolean;
     callback: () => void;
 };
 const {RNTextInputReset} = NativeModules;
@@ -210,7 +215,7 @@ function ComposerWithSuggestions({
 }: ComposerWithSuggestionsProps) {
     const lastReportAction = useLastEditableAction(reportID);
     const route = useRoute();
-    const {isKeyboardShown} = useKeyboardState();
+    const isKeyboardShownRef = useKeyboardShownRef();
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -286,8 +291,10 @@ function ComposerWithSuggestions({
 
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
-    const reportIDToName = useReportIDToNameMap();
-    const accountIDToName = useAccountIDToNameMap();
+    // ArrowUp edits the last message, so only the users it mentions are needed
+    const lastReportActionMessage = Array.isArray(lastReportAction?.message) ? (lastReportAction?.message?.at(-1) ?? null) : (lastReportAction?.message ?? null);
+    const lastReportActionHtml = lastReportActionMessage?.html ?? '';
+    const accountIDToName = useMentionedAccountIDToNameMap(lastReportActionHtml);
 
     const commentRef = useRef(initialText);
 
@@ -402,17 +409,21 @@ function ComposerWithSuggestions({
     };
 
     useEffect(() => {
-        const switchToCurrentReport = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, ({reportToCopyDraftTo, callback}: SwitchToCurrentReportProps) => {
-            if (!commentRef.current) {
-                callback();
-                return;
-            }
+        const switchToCurrentReport = DeviceEventEmitter.addListener(
+            `switchToPreExistingReport_${reportID}`,
+            ({reportToCopyDraftTo, isSharedWithOtherComposer, callback}: SwitchToCurrentReportProps) => {
+                // When Help and the main pane show the same report, only the focused composer can have text newer than the saved draft
+                if (isSharedWithOtherComposer ? !composerRef.current?.isFocused() : !commentRef.current) {
+                    callback();
+                    return;
+                }
 
-            // Mark that we're transitioning to a preexisting report
-            // This prevents SilentCommentUpdater from overwriting the draft
-            isTransitioningToPreExistingReport.current = true;
-            saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
-        });
+                // Mark that we're transitioning to a preexisting report
+                // This prevents SilentCommentUpdater from overwriting the draft
+                isTransitioningToPreExistingReport.current = true;
+                saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
+            },
+        );
 
         return () => {
             switchToCurrentReport.remove();
@@ -555,34 +566,41 @@ function ComposerWithSuggestions({
         updateComment(insertText(commentRef.current, selection, newText), true);
     };
 
+    const editLastReportAction = async () => {
+        if (!lastReportAction) {
+            return;
+        }
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Parser used to read these names from a module-level Onyx.connect; the composer never renders inside a Search scope, so this reads the same live reports that connect did
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        const reportIDToName = buildReportIDToNameMap(reports, getMentionedReportIDs(lastReportActionHtml));
+        saveReportActionDraft(reportID, lastReportAction, reportActions, Parser.htmlToMarkdown(lastReportActionHtml, {reportIDToName, accountIDToName}), isOffline);
+    };
+
     const handleKeyPress = (event: TextInputKeyPressEvent) => {
-        const webEvent = event as unknown as KeyboardEvent;
-        if (!webEvent || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShown)) {
+        const hotkeyEvent = toSuggestionHotkeyEvent(event);
+        if (!event || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
             return;
         }
 
-        if (suggestionsRef.current?.triggerHotkeyActions(webEvent)) {
+        if (hotkeyEvent && suggestionsRef.current?.triggerHotkeyActions(hotkeyEvent)) {
             return;
         }
 
         // Submit the form when Enter is pressed
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey && !webEvent.shiftKey) {
-            webEvent.preventDefault();
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey && !hotkeyEvent.shiftKey) {
+            hotkeyEvent.preventDefault();
             onEnterKeyPress();
         }
 
         // Trigger the edit box for last sent message if ArrowUp is pressed and the comment is empty and Chronos is not in the participants
         const isEmptyComment = !text || !!text.match(CONST.REGEX.EMPTY_COMMENT);
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey && selection.start <= 0 && isEmptyComment && !includeChronos) {
-            webEvent.preventDefault();
-            if (lastReportAction) {
-                const message = Array.isArray(lastReportAction?.message) ? (lastReportAction?.message?.at(-1) ?? null) : (lastReportAction?.message ?? null);
-                saveReportActionDraft(reportID, lastReportAction, reportActions, Parser.htmlToMarkdown(message?.html ?? '', {reportIDToName, accountIDToName}), isOffline);
-            }
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey && selection.start <= 0 && isEmptyComment && !includeChronos) {
+            hotkeyEvent.preventDefault();
+            editLastReportAction();
         }
         // Flag emojis like "Wales" have several code points. Default backspace key action does not remove such flag emojis completely.
         // so we need to handle backspace key action differently with grapheme segmentation.
-        if (webEvent.key === CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey) {
+        if (hotkeyEvent?.key === CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey) {
             if (selection.start === 0) {
                 return;
             }
@@ -770,7 +788,7 @@ function ComposerWithSuggestions({
         }
 
         // if we're typing on another input/text area, do not focus
-        if (([CONST.ELEMENT_NAME.INPUT, CONST.ELEMENT_NAME.TEXTAREA] as string[]).includes((e.target as Element | null)?.nodeName ?? '')) {
+        if (isTextFieldElement(e.target)) {
             return;
         }
 
@@ -893,15 +911,18 @@ function ComposerWithSuggestions({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useImperativeHandle(ref, (): ComposerWithSuggestionsRef => ({
-        focus,
-        replaceSelectionWithText,
-        getCurrentText,
-        clearWorklet,
-        resetHeight,
-        blur: () => composerRef.current?.blur(),
-        isFocused: () => composerRef.current?.isFocused() ?? false,
-    }));
+    useImperativeHandle(
+        ref,
+        (): ComposerWithSuggestionsRef => ({
+            focus,
+            replaceSelectionWithText,
+            getCurrentText,
+            clearWorklet,
+            resetHeight,
+            blur: () => composerRef.current?.blur(),
+            isFocused: () => composerRef.current?.isFocused() ?? false,
+        }),
+    );
 
     const onClear = (textOnClear: string) => {
         resetScrollPosition();
@@ -914,7 +935,8 @@ function ComposerWithSuggestions({
     const containerComposeStyles = StyleSheet.flatten(StyleUtils.getContainerComposeStyles());
 
     const handleContentSizeChange = (e: TextInputContentSizeChangeEvent) => {
-        const paddingTopAndBottom = (containerComposeStyles.paddingVertical as number) * 2;
+        const paddingVertical = containerComposeStyles?.paddingVertical;
+        const paddingTopAndBottom = (typeof paddingVertical === 'number' ? paddingVertical : 0) * 2;
         const inputHeight = e.nativeEvent.contentSize.height;
         const totalHeight = inputHeight + paddingTopAndBottom;
 
@@ -1007,19 +1029,22 @@ function ComposerWithSuggestions({
                 />
             </View>
 
-            <Suggestions
-                ref={suggestionsRef}
-                isComposerFocused={isComposerFocused}
-                updateComment={updateComment}
-                measureParentContainerAndReportCursor={measureParentContainerAndReportCursor}
-                isGroupPolicyReport={isGroupPolicyReport}
-                policyID={policyID}
-                // Input
-                value={text}
-                selection={selection}
-                setSelection={onSuggestionSelected}
-                resetKeyboardInput={resetKeyboardInput}
-            />
+            {/* The suggestions render in a portal, outside the chat's masked views, so they take the chat's FullStory class from this context */}
+            <FSClassContext.Provider value={forwardedFSClass}>
+                <Suggestions
+                    ref={suggestionsRef}
+                    isComposerFocused={isComposerFocused}
+                    updateComment={updateComment}
+                    measureParentContainerAndReportCursor={measureParentContainerAndReportCursor}
+                    isGroupPolicyReport={isGroupPolicyReport}
+                    policyID={policyID}
+                    // Input
+                    value={text}
+                    selection={selection}
+                    setSelection={onSuggestionSelected}
+                    resetKeyboardInput={resetKeyboardInput}
+                />
+            </FSClassContext.Provider>
 
             {isValidReportIDFromPath(reportID) && (
                 <SilentCommentUpdater

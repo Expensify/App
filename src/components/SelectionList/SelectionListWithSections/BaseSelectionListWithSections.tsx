@@ -10,6 +10,7 @@ import useSelectionListScroll from '@components/SelectionList/hooks/useSelection
 import useSelectionListShortcuts from '@components/SelectionList/hooks/useSelectionListShortcuts';
 import useSelectionListTextInput from '@components/SelectionList/hooks/useSelectionListTextInput';
 import ListItemRenderer from '@components/SelectionList/ListItem/ListItemRenderer';
+import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
 import {getListboxRole} from '@components/SelectionList/utils/getListboxRole';
 import Text from '@components/Text';
 
@@ -105,6 +106,7 @@ function BaseSelectionListWithSectionsImpl({
     selectionButtonPosition,
     shouldFooterBeInsideList = false,
     setShouldDisableHoverStyle = () => {},
+    shouldUseOptionRole = true,
 }: SelectionListWithSectionsProps<ListItem>) {
     const styles = useThemeStyles();
     const isScreenFocused = useIsFocused();
@@ -122,7 +124,7 @@ function BaseSelectionListWithSectionsImpl({
     const targetScrollIndex = initialScrollIndex ?? (initialFocusedIndex < 0 ? undefined : initialFocusedIndex);
     const listRef = useRef<FlashListRef<FlattenedItem<ListItem>> | null>(null);
     const {scrollToIndex, debouncedScrollToIndex} = useSelectionListScroll(listRef, flattenedData);
-    const {containerRef, trackScrollOffset, scrollInputIntoView} = useScrollToFocusedInput(listRef, isKeyboardShown);
+    const {containerRef, trackScrollOffset, scrollInputIntoView, scrollToReveal} = useScrollToFocusedInput(listRef);
 
     const {focusedIndex, setFocusedIndex, isKeyboardNavigating, setHasKeyBeenPressed} = useSelectionListKeyboardFocus({
         initialFocusedIndex,
@@ -218,8 +220,9 @@ function BaseSelectionListWithSectionsImpl({
             updateExternalTextInputFocus,
             getFocusedOption: getFocusedItem,
             scrollInputIntoView,
+            scrollToReveal,
         }),
-        [focusTextInput, scrollToIndex, clearInputAfterSelect, updateAndScrollToFocusedIndex, updateExternalTextInputFocus, getFocusedItem, scrollInputIntoView],
+        [focusTextInput, scrollToIndex, clearInputAfterSelect, updateAndScrollToFocusedIndex, updateExternalTextInputFocus, getFocusedItem, scrollInputIntoView, scrollToReveal],
     );
 
     const syncedSearchValue = searchValueForFocusSync ?? textInputOptions?.value;
@@ -315,29 +318,32 @@ function BaseSelectionListWithSectionsImpl({
                 const isItemVisuallyFocused = isItemFocused && (shouldHighlightInitiallyFocusedItem || isKeyboardNavigating);
                 const isDisabled = !!item.isDisabled && !item.isSelected;
 
+                // The provider wraps each row rather than the whole list, so a list rendered in the header or footer, such as a field's dropdown, keeps its own row roles
                 return (
-                    <ListItemRenderer
-                        ListItem={ListItem}
-                        selectRow={selectRow}
-                        showTooltip={shouldShowTooltips}
-                        item={item}
-                        index={index}
-                        normalizedIndex={index}
-                        isFocused={isItemFocused}
-                        isFocusVisible={isItemVisuallyFocused}
-                        isDisabled={isDisabled}
-                        canSelectMultiple={canSelectMultiple}
-                        shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
-                        onDismissError={onDismissError}
-                        setFocusedIndex={setFocusedIndex}
-                        singleExecution={singleExecution}
-                        shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
-                        shouldIgnoreFocus={shouldIgnoreFocus}
-                        titleNumberOfLines={titleNumberOfLines}
-                        shouldDisableHoverStyle={shouldDisableHoverStyle}
-                        selectionButtonPosition={selectionButtonPosition}
-                        shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
-                    />
+                    <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
+                        <ListItemRenderer
+                            ListItem={ListItem}
+                            selectRow={selectRow}
+                            showTooltip={shouldShowTooltips}
+                            item={item}
+                            index={index}
+                            normalizedIndex={index}
+                            isFocused={isItemFocused}
+                            isFocusVisible={isItemVisuallyFocused}
+                            isDisabled={isDisabled}
+                            canSelectMultiple={canSelectMultiple}
+                            shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
+                            onDismissError={onDismissError}
+                            setFocusedIndex={setFocusedIndex}
+                            singleExecution={singleExecution}
+                            shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
+                            shouldIgnoreFocus={shouldIgnoreFocus}
+                            titleNumberOfLines={titleNumberOfLines}
+                            shouldDisableHoverStyle={shouldDisableHoverStyle}
+                            selectionButtonPosition={selectionButtonPosition}
+                            shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
+                        />
+                    </ListItemOptionRoleContext.Provider>
                 );
             }
             default:
@@ -373,7 +379,7 @@ function BaseSelectionListWithSectionsImpl({
                 />
             ) : (
                 <FlashList
-                    role={getListboxRole(canSelectMultiple)}
+                    role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                     data={flattenedData}
                     renderItem={renderItem}
                     ref={listRef}

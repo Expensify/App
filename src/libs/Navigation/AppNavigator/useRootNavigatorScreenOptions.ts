@@ -17,7 +17,7 @@ import type {StackCardInterpolationProps} from '@react-navigation/stack';
 import type {EnterAnimation} from './useModalCardStyleInterpolator';
 
 import hideKeyboardOnSwipe from './hideKeyboardOnSwipe';
-import RHP_WEB_TRANSITION_SPEC from './RHPTransitionSpec';
+import RHP_WEB_TRANSITION_SPEC, {getNarrowLayoutTransitionSpec} from './RHPTransitionSpec';
 import useModalCardStyleInterpolator from './useModalCardStyleInterpolator';
 
 type RootNavigatorScreenOptions = {
@@ -63,7 +63,7 @@ const useRootNavigatorScreenOptions = () => {
                         enter: rhpEnter,
                         applySidePanelOffset: true,
                     }),
-                transitionSpec: shouldUseNarrowLayout ? undefined : RHP_WEB_TRANSITION_SPEC,
+                transitionSpec: shouldUseNarrowLayout ? getNarrowLayoutTransitionSpec() : RHP_WEB_TRANSITION_SPEC,
             },
         },
         basicModalNavigator: {
@@ -86,9 +86,7 @@ const useRootNavigatorScreenOptions = () => {
         centeredModalNavigator: {
             presentation: Presentation.TRANSPARENT_MODAL,
             native: {
-                contentStyle: {
-                    ...StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, variables.overlayOpacity),
-                },
+                contentStyle: StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, variables.overlayOpacity),
             },
             animation: InternalPlatformAnimations.FADE,
         },

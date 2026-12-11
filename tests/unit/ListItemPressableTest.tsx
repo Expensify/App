@@ -1,7 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import {useListItemHovered} from '@components/SelectionList/ListItemContext';
+import {ListItemOptionRoleContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useHover from '@hooks/useHover';
 
@@ -75,6 +75,31 @@ describe('ListItemPressable', () => {
         expect(screen.getByLabelText('Item text')).toBeTruthy();
     });
 
+    it.each([
+        ['selects a checkbox row, since the list Enter shortcut stands down while a checkbox is focused', CONST.ROLE.CHECKBOX, 1],
+        ['leaves an option row to the list Enter shortcut, so the row is not selected twice', undefined, 0],
+    ])('Enter on a focused row %s', (_case, accessibilityRole, expectedSelections) => {
+        // Given a row that leaves Enter to the list, as every row of a list with its Enter shortcut on does
+        const onSelectRow = jest.fn();
+        render(
+            <ListItemComposed
+                item={{keyForList: '1', text: 'Item text'}}
+                accessibilityRole={accessibilityRole}
+                canSelectMultiple={accessibilityRole === CONST.ROLE.CHECKBOX}
+                shouldPreventEnterKeySubmit
+                onSelectRow={onSelectRow}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // When the browser turns Enter on the focused row into a press
+        fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`), {key: CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey});
+
+        // Then only a checkbox row is selected by it
+        expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
+    });
+
     it('should keep the button role for a navigational row when shouldUseOptionRole is false', () => {
         render(
             <ListItemComposed
@@ -98,6 +123,44 @@ describe('ListItemPressable', () => {
             />,
         );
         expect(screen.queryByRole(CONST.ROLE.BUTTON)).toBeNull();
+    });
+
+    it('should take the button role from a list whose rows are not options', () => {
+        // Given a row inside a list whose rows are not choices, which tells its rows through context
+        // When the row renders without a role preference of its own
+        render(
+            <ListItemOptionRoleContext.Provider value={false}>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then it stays a button like its list expects, instead of becoming an option outside a listbox
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
+        expect(screen.queryByRole(CONST.ROLE.OPTION)).toBeNull();
+    });
+
+    it('should let the row prop override the role from its list', () => {
+        // Given a row that sets shouldUseOptionRole itself, like a Search row, inside a list that uses the option role
+        // When the row renders
+        render(
+            <ListItemOptionRoleContext.Provider value>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    shouldUseOptionRole={false}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then the row's own preference wins, so rows rendered in a list that is not a SelectionList keep their role
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
     });
 
     it('should be presentational (not a button) when accessible is false, so nested controls stay reachable', () => {

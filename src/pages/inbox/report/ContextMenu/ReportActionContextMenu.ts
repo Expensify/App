@@ -1,7 +1,8 @@
+import {getIsShareSheetOpen} from '@libs/fileDownload/shareSheetState';
 import type {ComposerType} from '@libs/ReportActionComposeFocusManager';
 
 import type CONST from '@src/CONST';
-import type {ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {ComponentRef, RefObject} from 'react';
 // eslint-disable-next-line no-restricted-imports
@@ -19,7 +20,7 @@ type OnCancel = () => void;
 
 type ContextMenuType = ValueOf<typeof CONST.CONTEXT_MENU_TYPES>;
 
-type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText> | ComponentRef<typeof TextInput> | HTMLDivElement | null | undefined;
+type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText> | ComponentRef<typeof TextInput> | Element | null | undefined;
 
 type ShowContextMenuParams = {
     type: ContextMenuType;
@@ -43,6 +44,9 @@ type ShowContextMenuParams = {
     shouldCloseOnTarget?: boolean;
     isOverflowMenu?: boolean;
     withoutOverlay?: boolean;
+
+    /** Whether the report action is shown in the side panel. The popover is mounted outside it, so it cannot read the side panel context. */
+    isInSidePanel?: boolean;
 };
 
 type ShowContextMenu = (params: ShowContextMenuParams) => void;
@@ -62,6 +66,7 @@ type ReportActionContextMenu = {
     hideContextMenu: HideContextMenu;
     showDeleteModal: (reportID: string, reportAction: OnyxEntry<ReportAction>, shouldSetModalVisibility?: boolean, onConfirm?: OnConfirm, onCancel?: OnCancel) => void;
     hideDeleteModal: () => void;
+    handleHoldEducationalModal: (performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>) => void;
     isActiveReportAction: (accountID: string | number) => boolean;
     instanceIDRef: RefObject<string>;
     runAndResetOnPopoverHide: () => void;
@@ -124,6 +129,13 @@ function hideContextMenu(shouldDelay?: boolean, onHideCallback = () => {}, param
  * @param [onHide=() => {}] - Run a callback when Menu is hidden
  */
 function showContextMenu(showContextMenuParams: ShowContextMenuParams) {
+    // UIKit can't present the menu while the share sheet is up (it would count as open without ever being shown and the press that
+    // started under the sheet would never end), so don't show it until the sheet is closed. Callers mark their row as active before
+    // calling this and only clear it in onHide, so report the menu as hidden right away or the row would stay dimmed.
+    if (getIsShareSheetOpen()) {
+        showContextMenuParams.callbacks?.onHide?.();
+        return;
+    }
     if (!contextMenuRef.current) {
         // Popover is lazy-mounted; trigger eager mount and retry until the ref is populated
         // so a fast cold-start interaction isn't silently dropped.
@@ -193,5 +205,23 @@ function clearActiveReportAction() {
     return contextMenuRef.current.clearActiveReportAction();
 }
 
-export {contextMenuRef, showContextMenu, hideContextMenu, isActiveReportAction, clearActiveReportAction, showDeleteModal, hideDeleteModal, registerEnsureContextMenuMounted};
+function handleHoldEducationalModal(performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>) {
+    if (!contextMenuRef.current) {
+        performHold();
+        return;
+    }
+    contextMenuRef.current.handleHoldEducationalModal(performHold, moneyRequestChatReport);
+}
+
+export {
+    contextMenuRef,
+    showContextMenu,
+    hideContextMenu,
+    isActiveReportAction,
+    clearActiveReportAction,
+    showDeleteModal,
+    hideDeleteModal,
+    handleHoldEducationalModal,
+    registerEnsureContextMenuMounted,
+};
 export type {ContextMenuType, ReportActionContextMenu, ContextMenuAnchor};

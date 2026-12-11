@@ -36,7 +36,12 @@ import Onyx from 'react-native-onyx';
 import type {LinkToOptions} from './helpers/linkTo/types';
 import type {NavigationPartialRoute, NavigationRef, NavigationRoute, NavigationStateRoute, ReportsSplitNavigatorParamList, RightModalNavigatorParamList, State} from './types';
 
-import {consumePreMountReplaceOutcome, getFocusedRouteFromNavigatorState, getPreInsertedOriginalTabRoute} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
+import {
+    clearPreInsertedOriginalTabRoute,
+    consumePreMountReplaceOutcome,
+    getFocusedRouteFromNavigatorState,
+    getPreInsertedOriginalTabRoute,
+} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
 import getInitialSplitNavigatorState from './AppNavigator/createSplitNavigator/getInitialSplitNavigatorState';
 import {clearPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import originalCloseRHPFlow from './helpers/closeRHPFlow';
@@ -591,22 +596,47 @@ function goUp(backToRoute: Route, options?: GoBackOptions): boolean {
             (route, idx) => idx < topRootIndex && route.name === NAVIGATORS.TAB_NAVIGATOR && route.state?.routes?.at(route.state?.index ?? 0)?.name === payload.name,
         );
         const jumpParams = 'params' in payload ? payload.params : undefined;
+        let destinationTabState = targetState;
         if (underlyingTabNavIndex !== -1) {
             // A prevented pop leaves the tab navigator covered, so jumping in it would change the tab under the prompt.
-            if (!dispatch(StackActions.pop(topRootIndex - underlyingTabNavIndex))) {
+            // Without a target, the deepest focused stack (e.g. Settings) would take the pop.
+            if (!dispatch({...StackActions.pop(topRootIndex - underlyingTabNavIndex), target: rootState.key})) {
                 return true;
             }
             // The uncovered tab navigator has the right tab active, but not necessarily the requested screen inside
             // it, so the jump still has to be applied there rather than to the tab navigator that was popped.
-            const underlyingTabStateKey = rootState.routes.at(underlyingTabNavIndex)?.state?.key;
-            if (underlyingTabStateKey) {
-                dispatch({...TabActions.jumpTo(payload.name, jumpParams), target: underlyingTabStateKey});
+            const underlyingTabState = rootState.routes.at(underlyingTabNavIndex)?.state;
+            if (!underlyingTabState?.key) {
+                return true;
             }
-            return true;
+            destinationTabState = underlyingTabState;
+        }
+
+        // jumpTo with params keeps the split the tab shows, so a split of another workspace or domain would keep its
+        // sidebar. Replace it inside the tab instead, keeping the routes under it.
+        const destinationTabIndex = destinationTabState.routes.findIndex((route) => route.name === payload.name);
+        const destinationTabStack = destinationTabIndex === -1 ? undefined : destinationTabState.routes.at(destinationTabIndex)?.state;
+        // Only a mounted tab has a split to replace.
+        if (destinationTabStack?.key && destinationTabStack.stale === false) {
+            const {
+                action: splitAction,
+                targetState: splitTargetState,
+                isFocusedRouteInDifferentScope,
+            } = getMinimalAction(getNestedAction(minimalAction, destinationTabStack), destinationTabStack);
+            if (isFocusedRouteInDifferentScope && splitTargetState.key === destinationTabStack.key) {
+                // A guard kept the other split, so don't show the tab with it.
+                if (!dispatch({...splitAction, type: CONST.NAVIGATION.ACTION_TYPE.REPLACE, target: destinationTabStack.key})) {
+                    return true;
+                }
+                if (destinationTabState.index !== destinationTabIndex) {
+                    dispatch({...TabActions.jumpTo(payload.name), target: destinationTabState.key});
+                }
+                return true;
+            }
         }
         dispatch({
             ...TabActions.jumpTo(payload.name, jumpParams),
-            target: targetState.key,
+            target: destinationTabState.key,
         });
         return true;
     }
@@ -1005,7 +1035,7 @@ function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.g
  * For detailed information about dismissing modals,
  * see the NAVIGATION.md documentation.
  */
-function dismissModal({ref = navigationRef, afterTransition, waitForTransition}: {ref?: NavigationRef; afterTransition?: () => void; waitForTransition?: boolean} = {}) {
+function dismissModal({ref = navigationRef, afterTransition, waitForTransition}: {ref?: NavigationRef; afterTransition?: () => void | Promise<void>; waitForTransition?: boolean} = {}) {
     clearSelectedTextIfComposerBlurred();
     const runImmediately = !waitForTransition;
     const performDismiss = () => {
@@ -1198,6 +1228,28 @@ function navigateBackToLastSuperWideRHPScreen(options: {afterTransition?: () => 
 
 function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {
     navigateBackToLastSuperWideRHPScreen(options);
+}
+
+/**
+ * Swaps the fullscreen route under the open RHP and leaves the RHP open.
+ *
+ * It is synchronous so it can run inside a beforeRemove listener. If the listener doesn't cancel the removal,
+ * React Navigation runs the same action again on the new state (see `getState() !== state` in useOnAction),
+ * so the back lands on this route.
+ *
+ * This is not a pre-insert, so the saved original tab route is cleared. Otherwise the next pre-insert would use it.
+ */
+function replaceFullscreenUnderRHP(route: Route) {
+    if (!canNavigate('replaceFullscreenUnderRHP', {route}) || !navigationRef.current) {
+        Log.hmmm(`[Navigation] Unable to replace fullscreen under RHP. Can't navigate.`, {route});
+        return;
+    }
+
+    navigationRef.current.dispatch({
+        type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_FULLSCREEN_UNDER_RHP,
+        payload: {route},
+    });
+    clearPreInsertedOriginalTabRoute();
 }
 
 /**
@@ -1418,6 +1470,7 @@ export default {
     isValidateLoginFlow,
     dismissToPreviousRHP,
     dismissToSuperWideRHP,
+    replaceFullscreenUnderRHP,
     revealRouteBeforeDismissingModal,
     getPreMountedFullscreenRouteKey,
     getIsRevealingPreMountedFullscreen,

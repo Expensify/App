@@ -1,6 +1,8 @@
+import * as Reconnect from '@libs/actions/Reconnect';
+import redirectToSignIn from '@libs/actions/SignInRedirect';
 import Reauthentication, {resetReauthentication} from '@libs/Middleware/Reauthentication';
 import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
-import reauthenticate from '@libs/Reauthentication';
+import reauthenticate, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -251,10 +253,10 @@ describe('Reauthentication middleware', () => {
         });
     });
 
-    test('should report one exception when reauthentication runs out of retries and signs the user out', () => {
-        // Given every Authenticate attempt fails on the network and the retry throttle has no retries left
-        const networkError = new Error('Unable to retry Authenticate request');
-        jest.mocked(reauthenticate).mockRejectedValueOnce(networkError);
+    test('should report one exception when reauthentication runs out of retries on an unexpected error and signs the user out', () => {
+        // Given every Authenticate attempt fails with an error that is not a network failure, and the retry throttle has no retries left
+        const unexpectedError = new Error('Something broke');
+        jest.mocked(reauthenticate).mockRejectedValueOnce(unexpectedError);
         const sleepSpy = jest.spyOn(RequestThrottle.prototype, 'sleep').mockRejectedValueOnce(undefined);
 
         const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
@@ -266,14 +268,152 @@ describe('Reauthentication middleware', () => {
         // When an expired session triggers reauthentication
         return Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), request, false)
             .then(() => {
-                // Then the sign-out is reported once as an actionable exception, since the per-attempt network_retry reports only go to Sentry logs
+                // Then the user is signed out, and the sign-out is reported once as an actionable exception
+                expect(redirectToSignIn).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'passwordForm.error.fallback');
                 expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
-                expect(trackAuthenticationError).toHaveBeenCalledWith(networkError, expect.objectContaining({errorType: 'retries_exhausted', functionName: 'reauthenticate'}));
+                expect(trackAuthenticationError).toHaveBeenCalledWith(unexpectedError, expect.objectContaining({errorType: 'retries_exhausted', functionName: 'reauthenticate'}));
             })
             .finally(() => {
                 sleepSpy.mockRestore();
                 resetReauthentication();
             });
+    });
+
+    describe('when reauthentication runs out of retries on network failures', () => {
+        let sleepSpy: jest.SpyInstance;
+
+        // A request that gets a 407, so it waits on reauthentication
+        const sendExpiredRequest = (
+            request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {command: 'OpenReport', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}},
+            isFromSequentialQueue = false,
+        ) => Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), request, isFromSequentialQueue);
+
+        beforeEach(() => {
+            // The retry throttle has no retries left, so each reauthentication gives up after its first failed attempt
+            sleepSpy = jest.spyOn(RequestThrottle.prototype, 'sleep').mockRejectedValue(undefined);
+
+            // The real reauthenticate pauses the network before it sends Authenticate
+            NetworkStore.setIsAuthenticating(true);
+        });
+
+        afterEach(() => {
+            sleepSpy.mockRestore();
+            NetworkStore.setIsAuthenticating(false);
+            resetReauthentication();
+        });
+
+        test('keeps the session, unpauses the network and fails the request like a network error', async () => {
+            // Given a request with failure updates whose reauthentication fails on the network
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            const resolve = jest.fn();
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'OpenReport',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldFailAllRequests: true}}],
+                resolve,
+            };
+
+            // When reauthentication gives up
+            await sendExpiredRequest(request);
+
+            // Then the server never rejected the credentials, so the user stays signed in and the network can send requests again
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(NetworkStore.isAuthenticating()).toBe(false);
+
+            // And the request fails like any other network failure, keeping its failure updates so its loading state is cleared
+            expect(resolve).toHaveBeenCalledWith({jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY});
+            expect(request.failureData).toBeDefined();
+
+            // And it is reported once with the type that goes to Sentry logs, not as the retries_exhausted exception
+            expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
+            expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'network_retries_exhausted'}));
+        });
+
+        test('rejects a queued write instead of signing out', async () => {
+            // Given a queued write with failure updates whose reauthentication fails on the network
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'TestCommand',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldFailAllRequests: true}}],
+            };
+
+            // When reauthentication gives up
+            const result = sendExpiredRequest(request, true);
+
+            // Then the write is rejected, which leaves it to the sequential queue's own retries, and the user stays signed in
+            await expect(result).rejects.toThrow('Failed to reauthenticate');
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(request.failureData).toBeDefined();
+        });
+
+        test('keeps the session when an earlier attempt failed with an unexpected error', async () => {
+            // Given the throttle allows one retry, the first Authenticate attempt fails with an unexpected error and the last one fails on the network
+            sleepSpy.mockResolvedValueOnce(undefined);
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new Error('Something broke')).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+
+            // When reauthentication gives up
+            await sendExpiredRequest();
+
+            // Then only the last attempt decides the outcome, so the earlier error neither signs the user out nor reports the give-up a second time
+            expect(reauthenticate).toHaveBeenCalledTimes(2);
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
+            expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'network_retries_exhausted'}));
+        });
+
+        test('signs the user out once the give-ups reach the limit in a row', async () => {
+            // Given every reauthentication before the last allowed one already gave up on the network, as when the server answers
+            // Authenticate with an app-level 503 that never takes the app offline
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+
+            // When the next reauthentication gives up as well
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the loop stops by signing the user out, and that sign-out is reported as the actionable exception
+            expect(redirectToSignIn).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'passwordForm.error.fallback');
+            expect(trackAuthenticationError).toHaveBeenLastCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'retries_exhausted'}));
+        });
+
+        test('starts counting again after a reauthentication that does not give up on the network', async () => {
+            // Given reauthentication gave up on the network one time short of the limit
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+
+            // When the next one ends without giving up on the network, under the same token, and a later one gives up on the network
+            jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: false});
+            await sendExpiredRequest();
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the earlier give-ups no longer count, so the user is not signed out on that give-up
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        });
+
+        test('starts counting again when the session token changes outside reauthentication', async () => {
+            // Given reauthentication gave up on the network one time short of the limit
+            NetworkStore.setAuthToken('expiredToken');
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+
+            // When the token is replaced without this flow, as when another tab re-authenticates or the user signs in again,
+            // and reauthentication of the new session gives up on the network
+            NetworkStore.setAuthToken('newSessionToken');
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the new session does not inherit the old session's give-ups, so it is not signed out on its first one
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        });
     });
 
     test('does not reauthenticate HTTP 407 while offline', () => {
@@ -301,5 +441,445 @@ describe('Reauthentication middleware', () => {
                 expect(resolve).toHaveBeenCalledWith({jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY});
             })
             .finally(() => setHasRadio(true));
+    });
+
+    test('retries a request with the current authToken instead of reauthenticating when another request already replaced it', async () => {
+        // Given a request is sent with a token that another request's re-authentication replaces before its 407 arrives
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest
+            .spyOn(HttpUtils, 'xhr')
+            .mockImplementationOnce(() => {
+                NetworkStore.setAuthToken('newToken');
+                return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            })
+            .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+        // When the 407 for the replaced token is handled
+        const response = await Request.processWithMiddleware({
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+        });
+
+        // Then the request is retried with the current token and no second re-authentication starts
+        expect(reauthenticate).not.toHaveBeenCalled();
+        expect(xhrSpy).toHaveBeenCalledTimes(2);
+        expect(xhrSpy.mock.calls.at(1)?.at(1)).toEqual(expect.objectContaining({authToken: 'newToken'}));
+        expect(response?.jsonCode).toBe(CONST.JSON_CODE.SUCCESS);
+    });
+
+    test('does not retry a request under a copilot session that started after the request was sent', async () => {
+        // Given a request is sent with the user's own token and they connect as a copilot before its 407 arrives
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockImplementationOnce(() =>
+            Onyx.merge(ONYXKEYS.SESSION, {accountID: 2, authToken: 'copilotToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE})
+                .then(waitForBatchedUpdates)
+                .then(() => ({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})),
+        );
+        const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+            failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldFailAllRequests: true}}],
+        };
+
+        // When the 407 is handled
+        const response = await Request.processWithMiddleware(request);
+
+        // Then the request is neither re-authenticated nor retried, and its updates are not applied to the copilot account
+        expect(reauthenticate).not.toHaveBeenCalled();
+        expect(xhrSpy).toHaveBeenCalledTimes(1);
+        expect(response?.jsonCode).toBe(CONST.JSON_CODE.NOT_AUTHENTICATED);
+        expect(request.failureData).toBeUndefined();
+    });
+
+    test('reauthenticates a request sent with the current authToken before the session account ID was updated', async () => {
+        // Given a request is sent with the current copilot token while the session still has the previous account ID,
+        // and the account ID is updated before the request's 407 arrives
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'copilotToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        jest.spyOn(HttpUtils, 'xhr').mockImplementationOnce(() =>
+            Onyx.merge(ONYXKEYS.SESSION, {accountID: 2})
+                .then(waitForBatchedUpdates)
+                .then(() => ({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})),
+        );
+        jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: false});
+
+        // When the 407 is handled
+        await Request.processWithMiddleware({
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+        });
+
+        // Then the current session expired, so it is re-authenticated instead of being treated as another account's request
+        expect(reauthenticate).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not retry a request under a copilot session that started while re-authentication was in flight', async () => {
+        // Given the user connects as a copilot while the re-authentication for an expired request is in flight
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+        jest.mocked(reauthenticate).mockImplementationOnce(() =>
+            Onyx.merge(ONYXKEYS.SESSION, {accountID: 2, authToken: 'copilotToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE})
+                .then(waitForBatchedUpdates)
+                .then(() => ({wasSuccessful: true})),
+        );
+
+        // When re-authentication finishes
+        const response = await Request.processWithMiddleware({
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+        });
+
+        // Then the request sent for the user's own account is not retried with the copilot token
+        expect(reauthenticate).toHaveBeenCalledTimes(1);
+        expect(xhrSpy).toHaveBeenCalledTimes(1);
+        expect(response?.jsonCode).toBe(CONST.JSON_CODE.NOT_AUTHENTICATED);
+    });
+
+    test('retries a request with the re-authenticated token when ConnectAsDelegate updated the session account before the copilot token', async () => {
+        // Given a request's token expires while ConnectAsDelegate's response has already set the session's accountID to the delegator,
+        // but the copilot token is not saved yet, so re-authentication issues a new token for the user's own account
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest
+            .spyOn(HttpUtils, 'xhr')
+            .mockImplementationOnce(() =>
+                Onyx.merge(ONYXKEYS.SESSION, {accountID: 2})
+                    .then(waitForBatchedUpdates)
+                    .then(() => ({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})),
+            )
+            .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS});
+        jest.mocked(reauthenticate).mockImplementationOnce(() => {
+            NetworkStore.setAuthToken('newToken');
+            return Promise.resolve({wasSuccessful: true});
+        });
+
+        // When re-authentication finishes
+        const response = await Request.processWithMiddleware({
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+        });
+
+        // Then the request is retried with the user's new token instead of being dropped as another account's request
+        expect(xhrSpy).toHaveBeenCalledTimes(2);
+        expect(xhrSpy.mock.calls.at(1)?.at(1)).toEqual(expect.objectContaining({authToken: 'newToken'}));
+        expect(response?.jsonCode).toBe(CONST.JSON_CODE.SUCCESS);
+    });
+
+    test('reauthenticates a request that carries its own authToken instead of retrying it with that token', async () => {
+        // Given a request that sends its own authToken, which differs from the session's current token
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'currentToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+        jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: false});
+
+        // When its 407 is handled
+        await Request.processWithMiddleware({
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS, authToken: 'ownToken'},
+        });
+
+        // Then it goes through re-authentication, because retrying would send the same token again and fail forever
+        expect(reauthenticate).toHaveBeenCalledTimes(1);
+        expect(xhrSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('gives every retry of one re-authentication flow the token the flow started with', async () => {
+        // Given Authenticate fails once on the network, and the user connects as a copilot during the backoff
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        const sleepSpy = jest.spyOn(RequestThrottle.prototype, 'sleep').mockImplementationOnce(() => {
+            NetworkStore.setAuthToken('copilotToken');
+            return Promise.resolve();
+        });
+        jest.mocked(reauthenticate).mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH)).mockResolvedValueOnce({wasSuccessful: false});
+
+        try {
+            // When an expired request starts re-authentication
+            await Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), {command: 'TestCommand', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}}, false);
+
+            // Then the retry compares against the original token, so it can tell that the session changed
+            expect(jest.mocked(reauthenticate).mock.calls.map((call) => call.at(1))).toEqual(['expiredToken', 'expiredToken']);
+        } finally {
+            sleepSpy.mockRestore();
+            resetReauthentication();
+        }
+    });
+
+    test('does not sign out a session that switched while re-authentication ran out of retries', async () => {
+        // Given every Authenticate attempt fails on the network, and the user connects as a copilot while it retries
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        jest.mocked(reauthenticate).mockImplementationOnce(() => {
+            NetworkStore.setAuthToken('copilotToken');
+            return Promise.reject(new Error(CONST.ERROR.FAILED_TO_FETCH));
+        });
+        const sleepSpy = jest.spyOn(RequestThrottle.prototype, 'sleep').mockRejectedValueOnce(undefined);
+        const reconnectSpy = jest.spyOn(Reconnect, 'reconnect').mockImplementation(() => {});
+
+        try {
+            // When the retries run out
+            await Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), {command: 'TestCommand', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}}, false);
+
+            // Then the failure belongs to the previous session, so the copilot session is not signed out
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(trackAuthenticationError).not.toHaveBeenCalled();
+        } finally {
+            sleepSpy.mockRestore();
+            reconnectSpy.mockRestore();
+            resetReauthentication();
+        }
+    });
+
+    test('removes a queued write sent for another account instead of retrying it under the copilot account', async () => {
+        // Given a queued write is sent with the user's own token and they connect as a copilot before its 407 arrives
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockImplementationOnce(() =>
+            Onyx.merge(ONYXKEYS.SESSION, {accountID: 2, authToken: 'copilotToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE})
+                .then(waitForBatchedUpdates)
+                .then(() => ({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})),
+        );
+        const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+            failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldFailAllRequests: true}}],
+        };
+
+        // When the 407 is handled by the sequential queue
+        const response = await Request.processWithMiddleware(request, true);
+
+        // Then the write resolves so the queue removes it, and it is never sent with the copilot token
+        expect(reauthenticate).not.toHaveBeenCalled();
+        expect(xhrSpy).toHaveBeenCalledTimes(1);
+        expect(response?.jsonCode).toBe(CONST.JSON_CODE.NOT_AUTHENTICATED);
+        expect(request.failureData).toBeUndefined();
+    });
+
+    test('retries a queued write with the current authToken when another request already replaced it', async () => {
+        // Given a queued write is sent with a token that another request's re-authentication replaces before its 407 arrives
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest
+            .spyOn(HttpUtils, 'xhr')
+            .mockImplementationOnce(() => {
+                NetworkStore.setAuthToken('newToken');
+                return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            })
+            .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+        // When the sequential queue handles the 407
+        const response = await Request.processWithMiddleware({command: 'TestCommand', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}}, true);
+
+        // Then the write is sent again with the current token without starting another re-authentication
+        expect(reauthenticate).not.toHaveBeenCalled();
+        expect(xhrSpy).toHaveBeenCalledTimes(2);
+        expect(xhrSpy.mock.calls.at(1)?.at(1)).toEqual(expect.objectContaining({authToken: 'newToken'}));
+        expect(response?.jsonCode).toBe(CONST.JSON_CODE.SUCCESS);
+    });
+
+    test('reauthenticates instead of retrying when the session has no authToken by the time the 407 arrives', async () => {
+        // Given the session loses its token while a request sent with the previous token is in flight
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockImplementationOnce(() => {
+            NetworkStore.setAuthToken(null);
+            return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+        });
+        jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: false});
+
+        // When the 407 is handled
+        await Request.processWithMiddleware({
+            command: 'TestCommand',
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+        });
+
+        // Then there is no token to retry with, so re-authentication decides what happens next
+        expect(reauthenticate).toHaveBeenCalledTimes(1);
+        expect(xhrSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('replays a DeprecatedAPI request through the main queue when another request already replaced its authToken', async () => {
+        // Given a DeprecatedAPI request is sent with a token that another request's re-authentication replaces before its 407 arrives
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        jest.spyOn(HttpUtils, 'xhr').mockImplementationOnce(() => {
+            NetworkStore.setAuthToken('newToken');
+            return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+        });
+        const replaySpy = jest.spyOn(MainQueue, 'replay').mockImplementation(() => {});
+        const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {command: 'TestCommand', data: {shouldRetry: true}, resolve: jest.fn()};
+
+        try {
+            // When the 407 is handled
+            await Request.processWithMiddleware(request);
+
+            // Then the main queue sends it again with the current token without another re-authentication
+            expect(reauthenticate).not.toHaveBeenCalled();
+            expect(replaySpy).toHaveBeenCalledWith(request);
+        } finally {
+            replaySpy.mockRestore();
+        }
+    });
+
+    test('resolves a DeprecatedAPI request sent for another account with the original 407', async () => {
+        // Given a DeprecatedAPI request is sent with the user's own token and they connect as a copilot before its 407 arrives
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+        await waitForBatchedUpdates();
+        Request.addMiddleware(Reauthentication);
+        jest.spyOn(HttpUtils, 'xhr').mockImplementationOnce(() =>
+            Onyx.merge(ONYXKEYS.SESSION, {accountID: 2, authToken: 'copilotToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE})
+                .then(waitForBatchedUpdates)
+                .then(() => ({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})),
+        );
+        const replaySpy = jest.spyOn(MainQueue, 'replay').mockImplementation(() => {});
+        const resolve = jest.fn();
+
+        try {
+            // When the 407 is handled
+            await Request.processWithMiddleware({command: 'TestCommand', data: {shouldRetry: true}, resolve});
+
+            // Then its caller receives the 407 and the request is not sent again under the copilot account
+            expect(resolve).toHaveBeenCalledWith(expect.objectContaining({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}));
+            expect(replaySpy).not.toHaveBeenCalled();
+            expect(reauthenticate).not.toHaveBeenCalled();
+        } finally {
+            replaySpy.mockRestore();
+        }
+    });
+
+    test('should give each reauthentication flow a fresh retry budget', async () => {
+        // Given three separate expired-session flows where each Authenticate fails 4 times before it succeeds,
+        // so the failures add up to more than MAX_REQUEST_RETRIES across the session but not within one flow
+        jest.useFakeTimers({doNotFake: ['nextTick', 'setImmediate']});
+        const reconnectSpy = jest.spyOn(Reconnect, 'reconnect').mockImplementation(() => {});
+        const failuresPerFlow = 4;
+        const flowCount = 3;
+        expect(failuresPerFlow * flowCount).toBeGreaterThan(CONST.NETWORK.MAX_REQUEST_RETRIES);
+
+        try {
+            for (let flow = 0; flow < flowCount; flow++) {
+                for (let failure = 0; failure < failuresPerFlow; failure++) {
+                    jest.mocked(reauthenticate).mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+                }
+                jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: true});
+
+                // When a READ request hits an expired session and the retries run out their backoff timers
+                const middlewarePromise = Reauthentication(
+                    Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}),
+                    {command: 'TestCommand', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}},
+                    false,
+                );
+                await jest.runAllTimersAsync();
+                await middlewarePromise;
+            }
+
+            // Then every flow reauthenticates and the user is never signed out
+            expect(reauthenticate).toHaveBeenCalledTimes(flowCount * (failuresPerFlow + 1));
+            expect(reconnectSpy).toHaveBeenCalledTimes(flowCount);
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        } finally {
+            jest.mocked(reauthenticate).mockReset();
+            reconnectSpy.mockRestore();
+            jest.useRealTimers();
+        }
+    });
+
+    describe('replay after a successful reauthentication', () => {
+        beforeEach(() => {
+            Request.addMiddleware(Reauthentication);
+            jest.mocked(reauthenticate).mockResolvedValue({wasSuccessful: true});
+        });
+
+        test('replays a queued write once and resolves when the replay succeeds', () => {
+            // Given a queued write whose session expired, and a server that accepts it with the fresh token
+            const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}).mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'TestCommand',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+            };
+
+            // When the queue sends it
+            return Request.processWithMiddleware(request, true).then((response) => {
+                // Then it is replayed once after reauthenticating, so a normal session expiry still recovers in place
+                expect(response?.jsonCode).toBe(CONST.JSON_CODE.SUCCESS);
+                expect(reauthenticate).toHaveBeenCalledTimes(1);
+                expect(xhr).toHaveBeenCalledTimes(2);
+            });
+        });
+
+        test('rejects a queued write that is rejected again after reauthentication instead of replaying it forever', () => {
+            // Given a queued write the server keeps rejecting even with a fresh token, like a body the browser sent empty
+            const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'TestCommand',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+            };
+
+            // When the queue sends it
+            return (
+                expect(Request.processWithMiddleware(request, true))
+                    // Then the second rejection is handed to the queue's backoff instead of reauthenticating and replaying again
+                    .rejects.toThrow(CONST.ERROR.REAUTH_REPLAY_REJECTED)
+                    .then(() => {
+                        expect(reauthenticate).toHaveBeenCalledTimes(1);
+                        expect(xhr).toHaveBeenCalledTimes(2);
+                    })
+            );
+        });
+
+        test('rejects the same way when the replay gets an HTTP 407', () => {
+            // Given a queued write that keeps failing with an HTTP-level 407 instead of a JSON one
+            const xhr = jest.spyOn(HttpUtils, 'xhr').mockRejectedValue(
+                new HttpsError({
+                    message: 'Proxy Authentication Required',
+                    status: String(CONST.JSON_CODE.NOT_AUTHENTICATED),
+                }),
+            );
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'TestCommand',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+            };
+
+            // When the queue sends it
+            return (
+                expect(Request.processWithMiddleware(request, true))
+                    // Then the second rejection is handed to the queue's backoff instead of reauthenticating and replaying again
+                    .rejects.toThrow(CONST.ERROR.REAUTH_REPLAY_REJECTED)
+                    .then(() => {
+                        expect(reauthenticate).toHaveBeenCalledTimes(1);
+                        expect(xhr).toHaveBeenCalledTimes(2);
+                    })
+            );
+        });
+
+        test('resolves a side-effect request with the 407 when the replay is rejected again', () => {
+            // Given a side-effect request the server keeps rejecting even with a fresh token
+            const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'TestCommand',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+            };
+
+            // When it is sent outside the queue
+            return Request.processWithMiddleware(request, false).then((response) => {
+                // Then the caller gets the 407 after one replay, so its failure data runs instead of the request hanging
+                expect(response?.jsonCode).toBe(CONST.JSON_CODE.NOT_AUTHENTICATED);
+                expect(reauthenticate).toHaveBeenCalledTimes(1);
+                expect(xhr).toHaveBeenCalledTimes(2);
+            });
+        });
     });
 });

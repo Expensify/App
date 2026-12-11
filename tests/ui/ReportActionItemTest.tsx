@@ -74,7 +74,7 @@ jest.mock('@libs/actions/Link', () => {
                 Url.hasSameExpensifyOrigin(href, CONSTreal.STAGING_NEW_EXPENSIFY_URL) ||
                 Url.hasSameExpensifyOrigin(href, CONSTreal.QA_NEW_EXPENSIFY_URL) ||
                 href.startsWith(CONSTreal.DEV_NEW_EXPENSIFY_URL)) &&
-                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.find((p) => attrPath.startsWith(p))
+                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.some((p) => attrPath.startsWith(p))
                 ? attrPath
                 : '';
         },
@@ -187,7 +187,7 @@ describe('ReportActionItem', () => {
             const senderAccountID = 321;
             const bill: Report = {
                 reportID: '9876',
-                type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                type: CONST.REPORT.TYPE.BILL,
                 ownerAccountID: ACTOR_ACCOUNT_ID,
                 managerID: 789,
                 billSenderAccountID: senderAccountID,
@@ -272,8 +272,8 @@ describe('ReportActionItem', () => {
         });
 
         it.each([
-            [CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.CREATED, 'created this bill on behalf of sender1@sender.com'],
-            [CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 'sent this bill to receiver@receiver.com'],
+            [CONST.REPORT.TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.CREATED, 'created this bill on behalf of sender1@sender.com'],
+            [CONST.REPORT.TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 'sent this bill to receiver@receiver.com'],
             [CONST.REPORT.TYPE.INVOICE, CONST.REPORT.ACTIONS.TYPE.CREATED, 'created this invoice on behalf of sender1@sender.com'],
             [CONST.REPORT.TYPE.INVOICE, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 'sent this invoice to receiver@receiver.com'],
         ] as const)('uses the submission emails when personal details omit names for %s %s', async (type, actionName, message) => {
@@ -3062,6 +3062,44 @@ describe('ReportActionItem', () => {
             expect(screen.getByLabelText(translateLocal('accessibilityHints.chatWelcomeMessage'))).toBeOnTheScreen();
         });
 
+        it('CREATED names the chat whose details its avatar opens', async () => {
+            // Given a new chat with Concierge, whose welcome avatar opens the chat's details
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}testReport`, {
+                    reportID: 'testReport',
+                    type: CONST.REPORT.TYPE.CHAT,
+                    reportName: 'Concierge',
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the created action renders
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.CREATED, {});
+            render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                    <ScreenWrapper testID="test">
+                        <PortalProvider>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={{reportID: 'testReport', type: CONST.REPORT.TYPE.CHAT}}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                            />
+                        </PortalProvider>
+                    </ScreenWrapper>
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then a screen reader hears whose details the avatar opens instead of a bare "Details"
+            expect(screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('accessibilityHints.chatDetails', 'Concierge')})).toBeOnTheScreen();
+        });
+
         it('isChronosOOOListAction renders ChronosOOOListActions', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.CHRONOS_OOO_LIST, {});
             renderItemWithAction(action);
@@ -3401,6 +3439,62 @@ describe('ReportActionItem', () => {
     });
 
     describe('Actionable alerts, previews, and remaining action types', () => {
+        it.each([CONST.REPORT.TYPE.CHAT, CONST.REPORT.TYPE.SUPPORT_TICKET])('shows the appropriate mention invite options for %s', async (type) => {
+            // Given a workspace admin mentioning someone outside their workspace
+            const policyID = 'mention-invite-policy';
+            const report = createMock<Report>({
+                reportID: '123',
+                policyID,
+                type,
+                ownerAccountID: ACTOR_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, role: CONST.POLICY.ROLE.ADMIN});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            });
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER, {inviteeAccountIDs: [999], inviteeEmails: ['stranger@test.com']});
+
+            // When the mention invite prompt appears
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then tickets offer only chat invitations and dismissal
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.inviteToChat'))).toBeOnTheScreen();
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.nothing'))).toBeOnTheScreen();
+            expect(!!screen.queryByText(translateLocal('actionableMentionWhisperOptions.inviteToSubmitExpense'))).toBe(type !== CONST.REPORT.TYPE.SUPPORT_TICKET);
+        });
+
+        it('hides an unanswered mention invitation when the support ticket is resolved', async () => {
+            // Given a customer who has not answered a mention invitation on an open ticket
+            const report = createMock<Report>({
+                reportID: '123',
+                type: CONST.REPORT.TYPE.SUPPORT_TICKET,
+                ownerAccountID: ACTOR_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            });
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER, {inviteeAccountIDs: [999], inviteeEmails: ['stranger@test.com']});
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.inviteToChat'))).toBeOnTheScreen();
+
+            // When the rep resolves the ticket before the customer accepts the invitation
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+            });
+
+            // Then the customer can dismiss the prompt but cannot invite anyone
+            expect(screen.queryByText(translateLocal('actionableMentionWhisperOptions.inviteToChat'))).not.toBeOnTheScreen();
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.nothing'))).toBeOnTheScreen();
+        });
+
         it('CHANGE_POLICY renders changed workspace message', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY, {fromPolicy: 'pA', toPolicy: 'pB'});
             renderItemWithAction(action);
@@ -4236,6 +4330,53 @@ describe('ReportActionItem', () => {
     });
 
     describe('ChatMessageContent moderation and actionable buttons', () => {
+        function createModeratedComment(decision?: DecisionName, reportActionID = '12345') {
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
+            action.reportActionID = reportActionID;
+            action.message = [
+                {
+                    type: 'COMMENT',
+                    html: 'flagged receipt',
+                    text: 'flagged receipt',
+                    ...(decision ? {moderationDecision: {decision}} : {}),
+                },
+            ];
+            return action;
+        }
+
+        // The reaction response replaces the action object while leaving the moderation decision alone.
+        function replaceActionLikeReactionResponse(action: ReportAction): ReportAction {
+            return {
+                ...action,
+                created: '2026-11-23 12:00:00.000',
+                message: Array.isArray(action.message) ? [...action.message] : action.message,
+            };
+        }
+
+        function ModeratedReportActionItem({action}: {action: ReportAction}) {
+            return (
+                <ComposeProviders
+                    components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider, HTMLEngineProvider, PlaybackContextProvider]}
+                >
+                    <ScreenWrapper testID="test">
+                        <PortalProvider>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={undefined}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                            />
+                        </PortalProvider>
+                    </ScreenWrapper>
+                </ComposeProviders>
+            );
+        }
+
         it('flagged message shows "Reveal message" button when moderation decision is hidden', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
             action.message = [{type: 'COMMENT', html: 'bad message', text: 'bad message', moderationDecision: {decision: CONST.MODERATION.MODERATOR_DECISION_HIDDEN}}];
@@ -4256,6 +4397,85 @@ describe('ReportActionItem', () => {
 
             expect(screen.getByText('Hide message')).toBeOnTheScreen();
         });
+
+        it('keeps a revealed flagged attachment visible when a reaction replaces the action object', async () => {
+            // Given a bullying flag hides the attachment until the receiver chooses to reveal it
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+
+            // When the receiver reveals it and the reaction response merges a new action object with the same decision
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+            rerender(<ModeratedReportActionItem action={replaceActionLikeReactionResponse(action)} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the reveal sticks, because the moderation decision did not change
+            expect(screen.getByText('flagged receipt')).toBeOnTheScreen();
+            expect(screen.getByText('Hide message')).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal('moderation.flaggedContent'))).not.toBeOnTheScreen();
+        });
+
+        it('requires a fresh reveal when the moderation decision changes, including a return to the revealed decision', async () => {
+            // Given the receiver has revealed a pending-hide attachment
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+
+            // When a moderator hides it, then the decision returns to pending hide
+            const hiddenAction = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_HIDDEN);
+            rerender(<ModeratedReportActionItem action={hiddenAction} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new decision hides the attachment again
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+
+            const pendingHideAgain = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            rerender(<ModeratedReportActionItem action={pendingHideAgain} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then returning to the previously revealed decision still requires a fresh reveal
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.getByText('Reveal message')).toBeOnTheScreen();
+        });
+
+        it('hides a different flagged action rendered by the same row', async () => {
+            // Given the receiver revealed one flagged attachment
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE, 'action-a');
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row is reused for another attachment with the same decision
+            rerender(<ModeratedReportActionItem action={createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE, 'action-b')} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then that attachment starts hidden, so a reveal does not leak across actions
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+        });
+
+        it.each([CONST.MODERATION.MODERATOR_DECISION_APPROVED, CONST.MODERATION.MODERATOR_DECISION_PENDING, CONST.MODERATION.MODERATOR_DECISION_PENDING_REMOVE, undefined])(
+            'keeps a comment visible when the moderation decision is %s',
+            async (decision) => {
+                // Given approved, pending, pending-remove, and an absent decision are not hide decisions
+                const action = createModeratedComment(decision);
+
+                // When the row mounts, because these decisions must stay visible from the first render
+                render(<ModeratedReportActionItem action={action} />);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the comment stays visible and offers no reveal control
+                expect(screen.getByText('flagged receipt')).toBeOnTheScreen();
+                expect(screen.queryByText('Reveal message')).not.toBeOnTheScreen();
+            },
+        );
 
         it('actionable track expense whisper renders track expense buttons', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER, {

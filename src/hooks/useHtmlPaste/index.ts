@@ -1,10 +1,11 @@
 import {buildAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
-import {buildReportIDToNameMap} from '@hooks/useReportIDToNameMap';
 
+import resolveComposerPaste from '@libs/Clipboard/resolveComposerPaste';
 import {isStandaloneURL, toMarkdownLink} from '@libs/MarkdownLinkHelpers';
 import Parser from '@libs/Parser';
+import {buildReportIDToNameMap} from '@libs/ReportIDToNameMapUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -50,31 +51,48 @@ const insertAtCaret = (target: HTMLElement, insertedText: string, maxLength: num
 };
 
 /**
- * Checks whether an image contains Slack's metadata identifying it as an emoji.
+ * Identifies pasted emoji images using metadata supplied by the source app or known `src` URL patterns.
  *
  * @param image The image element to inspect.
- * @returns `true` when Slack's emoji metadata is present; otherwise, `false`.
+ * @returns True if the image has recognized emoji data attributes or its `src` matches a known emoji image URL pattern.
  */
 function isEmojiImage(image: HTMLImageElement): boolean {
     const dataset = image.dataset;
 
-    return dataset.stringifyEmoji !== undefined || dataset.stringifyType === 'emoji';
+    if (dataset.stringifyEmoji !== undefined || dataset.stringifyType === 'emoji' || dataset.emoji !== undefined || dataset.type === 'emoji') {
+        return true;
+    }
+
+    // Some sources omit emoji data-* fields, and alt text alone is not reliable.
+    // Check the image's src against known emoji URL patterns instead.
+    const source = image.getAttribute('src') ?? '';
+    const patterns = CONST.REGEX.EMOJI_IMAGE_SOURCE;
+    return patterns.TEAMS.test(source) || patterns.META.test(source) || patterns.YOUTUBE.test(source);
 }
 
 /**
- * Returns the text that should replace an image identified by Slack's emoji metadata.
+ * Returns the emoji text supplied by recognized image metadata or alt text.
  *
  * @param image Image element being pasted.
- * @returns The shortcode or legacy alt text, or an empty string when the image should remain unchanged.
+ * @returns Source emoji text, or an empty string when the image should remain unchanged.
  */
 function getEmojiReplacementText(image: HTMLImageElement): string {
     if (!isEmojiImage(image)) {
         return '';
     }
 
-    // Slack's data-* metadata identifies the emoji and supplies its shortcode, with alt text as the legacy fallback.
-    const shortcode = image.dataset.stringifyEmoji;
-    return shortcode?.length ? shortcode : image.alt;
+    const dataset = image.dataset;
+    const metadataText = dataset.stringifyEmoji || dataset.emoji;
+    if (metadataText) {
+        return metadataText;
+    }
+
+    // Prefer Discord's alt text, which already contains the skin tone, over a shortcode the Composer may not recognize.
+    if (dataset.type === 'emoji') {
+        return image.alt || dataset.name || '';
+    }
+
+    return image.alt;
 }
 
 /**
@@ -179,19 +197,6 @@ const useHtmlPaste: UseHtmlPaste = (textInputRef, preHtmlPasteCallback, isActive
     );
 
     /**
-     * Manually place the pasted HTML into Composer
-     *
-     * @param {String} html - pasted HTML
-     */
-    const handlePastedHTML = useCallback(
-        (html: string) => {
-            // Built here rather than in render so it costs nothing until a paste actually happens.
-            paste(Parser.htmlToMarkdown(html, {reportIDToName: buildReportIDToNameMap(reports), accountIDToName: buildAccountIDToNameMap(personalDetailsList)}));
-        },
-        [paste, reports, personalDetailsList],
-    );
-
-    /**
      * Paste the plaintext content into Composer.
      * If the clipboard contains a single URL and there is selected text, wrap the selected text in a markdown link.
      */
@@ -234,17 +239,10 @@ const useHtmlPaste: UseHtmlPaste = (textInputRef, preHtmlPasteCallback, isActive
             event.preventDefault();
 
             const TEXT_HTML = 'text/html';
+            const pastedHTML = event.clipboardData?.types?.includes(TEXT_HTML) ? (event.clipboardData.getData(TEXT_HTML) ?? '') : '';
 
-            // If paste contains HTML
-            if (event.clipboardData?.types?.includes(TEXT_HTML)) {
-                const pastedHTML = event.clipboardData.getData(TEXT_HTML);
-
-                // Native markdown input adds this wrapper and styling when copied, so preserve its original plain text.
-                if (pastedHTML.startsWith('<p dir="ltr">')) {
-                    handlePastePlainText(event);
-                    return;
-                }
-
+            let preparedHTML = pastedHTML;
+            if (pastedHTML) {
                 const domparser = new DOMParser();
                 const htmlDocument = domparser.parseFromString(pastedHTML, TEXT_HTML);
                 const embeddedImages = Array.from(htmlDocument.images);
@@ -261,13 +259,21 @@ const useHtmlPaste: UseHtmlPaste = (textInputRef, preHtmlPasteCallback, isActive
                     emojiImageReplacements.set(image, emojiText);
                 }
 
-                handlePastedHTML(replaceEmojiImagesInHTML(pastedHTML, embeddedImages, emojiImageReplacements));
+                preparedHTML = replaceEmojiImagesInHTML(pastedHTML, embeddedImages, emojiImageReplacements);
+            }
+
+            // Empty HTML, native `<p dir="ltr">` wrappers, and HTML that converts to nothing fall back to text/plain.
+            const composerPaste = resolveComposerPaste(preparedHTML, (html) =>
+                Parser.htmlToMarkdown(html, {reportIDToName: buildReportIDToNameMap(reports), accountIDToName: buildAccountIDToNameMap(personalDetailsList)}),
+            );
+            if (composerPaste.kind === 'html') {
+                paste(composerPaste.markdown);
                 return;
             }
             handlePastePlainText(event);
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [handlePastedHTML, handlePastePlainText, preHtmlPasteCallback],
+        [handlePastePlainText, paste, personalDetailsList, preHtmlPasteCallback, reports],
     );
 
     const handlePasteRef = useRef<(event: ClipboardEvent) => void>(handlePaste);
