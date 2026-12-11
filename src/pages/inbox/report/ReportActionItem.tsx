@@ -381,6 +381,8 @@ function ReportActionItem({
     };
 
     const onClose = () => {
+        // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         const errors = linkedTransactionRouteError ?? getLatestErrorMessageField(action as OnyxDataWithErrors);
         const errorEntries = Object.entries(errors ?? {});
         const errorMessages = mapValues(Object.fromEntries(errorEntries), (error) => error);
@@ -485,7 +487,7 @@ function ReportActionItem({
                 callbacks: {
                     onShow: toggleContextMenuFromActiveReportAction,
                     onHide: toggleContextMenuFromActiveReportAction,
-                    setIsEmojiPickerActive: setIsEmojiPickerActive as () => void,
+                    setIsEmojiPickerActive,
                 },
                 disabledOptions: disabledActions,
                 isInSidePanel,
@@ -659,6 +661,8 @@ function ReportActionItem({
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
                                                 shouldHideOnDelete={!isDeletedParentAction}
+                                                // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
+                                                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                                                 errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
