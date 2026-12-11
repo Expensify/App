@@ -93,7 +93,6 @@ import {View} from 'react-native';
 import type {IOURequestStepConfirmationProps} from './types';
 import type {ConfirmationSubmissionParams, ConfirmationVariantProps} from './variants/types';
 
-import useConfirmationDiscardGuard from './useConfirmationDiscardGuard';
 import useConfirmationTransactionPager from './useConfirmationTransactionPager';
 import useParticipantPickerState from './useParticipantPickerState';
 import useSubmitDestinationPreMount from './useSubmitDestinationPreMount';
@@ -145,7 +144,16 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
     );
 }
 
-function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
+function IOURequestStepConfirmationContent({
+    report: reportReal,
+    reportDraft,
+    route,
+    transaction: initialTransaction,
+    shouldHideHeader = false,
+    navigation,
+    isDiscardModalVisible = false,
+    onUnsavedAmountInputChange,
+}: IOURequestStepConfirmationProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
     const {iouType, reportID, transactionID: initialTransactionID, action, backToReport, backTo} = params;
@@ -389,14 +397,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;
 
-    const {setHasUnsavedAmountInput, suppressDiscardPrompt, isDiscardModalVisible} = useConfirmationDiscardGuard({
-        // Embedded on the start page, this confirmation is the flow's first step, so leaving it throws the draft away
-        shouldConfirmDiscardingChanges: shouldHideHeader,
-        requestType,
-        isAmountSet: !!transaction?.isAmountSet,
-        isSubmitting: isConfirmed,
-    });
-
     const {destinationReportID, optimisticP2PDestinationReportID, preMountDestinationReportID, revealPreMountDestination, cleanupPreMount, onExpenseWriteWillStart} =
         useSubmitDestinationPreMount({
             transaction,
@@ -631,8 +631,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         expensesNumber: transactions.length,
         isTimeRequest,
         shouldHideToSection,
-        onUnsavedAmountInputChange: setHasUnsavedAmountInput,
-        onSubmitWillStart: suppressDiscardPrompt,
+        onUnsavedAmountInputChange,
         isDiscardModalVisible,
     };
 

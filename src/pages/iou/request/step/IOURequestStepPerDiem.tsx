@@ -41,9 +41,12 @@ type IOURequestStepPerDiemProps = WithWritableReportOrNotFoundProps<typeof SCREE
     WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.CREATE> & {
         /** The only workspace with per diem enabled, set when the expense is started from global create and no workspace selector is shown */
         explicitPolicyID?: string;
+
+        /** Whether the create page's discard prompt covers the form, which keeps its inline inputs read-only */
+        isDiscardModalVisible?: boolean;
     };
 
-function IOURequestStepPerDiem({report, route, navigation, transaction, explicitPolicyID}: IOURequestStepPerDiemProps) {
+function IOURequestStepPerDiem({report, route, navigation, transaction, explicitPolicyID, isDiscardModalVisible}: IOURequestStepPerDiemProps) {
     const {
         params: {action, iouType, transactionID, reportID, backToReport},
     } = route;
@@ -109,6 +112,7 @@ function IOURequestStepPerDiem({report, route, navigation, transaction, explicit
                         route={confirmationRoute}
                         navigation={navigation}
                         shouldHideHeader
+                        isDiscardModalVisible={isDiscardModalVisible}
                     />
                 ) : (
                     // The header and tab bar stay above this loader, so per UI-1 it is an ActivityIndicator.

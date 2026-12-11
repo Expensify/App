@@ -210,7 +210,7 @@ function IOURequestStartPage({
 
     // This page is the first screen of the flow, so closing the RHP from any step asks first when the flow holds user input.
     // INVOICE doesn't use it: its first screen is the embedded amount step, which has its own guard.
-    const {isFlowDirty} = useCreateFlowDiscardGuard({
+    const {isFlowDirty, isDiscardModalVisible, setHasUnsavedInput} = useCreateFlowDiscardGuard({
         isEnabled: shouldEmbedConfirmation,
         requestType: transactionRequestType,
         // Runs only after the user picks Discard, so Cancel leaves the tracking and the tab under the RHP as they were.
@@ -303,6 +303,8 @@ function IOURequestStartPage({
                 route={route}
                 navigation={navigation}
                 shouldHideHeader
+                isDiscardModalVisible={isDiscardModalVisible}
+                onUnsavedAmountInputChange={setHasUnsavedInput}
             />
         );
     }
@@ -387,6 +389,7 @@ function IOURequestStartPage({
                                                                 explicitPolicyID={moreThanOnePerDiemExist ? undefined : iouRequestStartPolicies?.firstPerDiemPolicyID}
                                                                 route={route}
                                                                 navigation={navigation}
+                                                                isDiscardModalVisible={isDiscardModalVisible}
                                                             />
                                                         )}
                                                     </TabScreenWithFocusTrapWrapper>

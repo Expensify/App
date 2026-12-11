@@ -8,7 +8,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useConfirmationParticipantSelection from '@hooks/useConfirmationParticipantSelection';
-import type UseDiscardChangesConfirmationOptions from '@hooks/useDiscardChangesConfirmation/types';
 
 import {startSplitBill} from '@libs/actions/IOU/Split';
 import getCurrentPosition from '@libs/getCurrentPosition';
@@ -190,15 +189,11 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-// The page renders outside a navigator screen, so the discard guard, which reads the route, is replaced by one that keeps its dirty check
-let mockGetHasUnsavedChanges: () => boolean = () => false;
-const mockSuppressDiscardPrompt = jest.fn();
+// The page renders outside a navigator screen, where the real discard guard can't read its route. This one records whether the confirmation adds a guard.
+const mockUseDiscardChangesConfirmation = jest.fn(() => ({suppressDiscardPrompt: jest.fn()}));
 jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
     __esModule: true,
-    default: ({getHasUnsavedChanges}: UseDiscardChangesConfirmationOptions) => {
-        mockGetHasUnsavedChanges = getHasUnsavedChanges;
-        return {suppressDiscardPrompt: mockSuppressDiscardPrompt};
-    },
+    default: () => mockUseDiscardChangesConfirmation(),
 }));
 
 const ACCOUNT_ID = 1;
@@ -3358,7 +3353,17 @@ describe('IOURequestStepConfirmationPageTest', () => {
          * Renders the body the way the manual tab composes it (inside the start page's ScreenWrapper), or the
          * standalone RHP route, which brings its own.
          */
-        async function renderConfirmation({isEmbedded, iouType = 'submit'}: {isEmbedded: boolean; iouType?: 'submit' | 'split' | 'pay'}) {
+        async function renderConfirmation({
+            isEmbedded,
+            iouType = 'submit',
+            isDiscardModalVisible,
+            onUnsavedAmountInputChange,
+        }: {
+            isEmbedded: boolean;
+            iouType?: 'submit' | 'split' | 'pay';
+            isDiscardModalVisible?: boolean;
+            onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
+        }) {
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
                     ...DEFAULT_SPLIT_TRANSACTION,
@@ -3382,6 +3387,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
                     }}
                     navigation={mockNavigation}
                     shouldHideHeader={isEmbedded}
+                    isDiscardModalVisible={isDiscardModalVisible}
+                    onUnsavedAmountInputChange={onUnsavedAmountInputChange}
                 />
             );
 
@@ -3429,88 +3436,38 @@ describe('IOURequestStepConfirmationPageTest', () => {
             expect(await screen.findByTestId(CONFIRMATION_SCREEN_TEST_ID)).toBeOnTheScreen();
         });
 
-        /** Puts the draft in the state the inline amount field leaves it in: empty, or holding an amount the user typed */
-        async function setDraftAmount(amount: number, isAmountSet: boolean) {
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {amount, isAmountSet});
-            });
-            await waitForBatchedUpdatesWithAct();
-        }
+        it('leaves asking before the flow closes to the start page it is embedded in', async () => {
+            // Given the confirmation embedded as the flow's first step, holding an amount the user typed
+            mockUseDiscardChangesConfirmation.mockClear();
 
-        it('asks before discarding an amount the user typed when it opens the flow', async () => {
-            // Given the confirmation embedded as the flow's first step, with its amount field still empty
+            // When it renders inside the start page
             await renderConfirmation({isEmbedded: true});
-            await setDraftAmount(0, false);
-            expect(mockGetHasUnsavedChanges()).toBe(false);
 
-            // When the user types an amount into the inline field
-            await setDraftAmount(1000, true);
-
-            // Then leaving would throw the amount away, so going back asks first
-            expect(mockGetHasUnsavedChanges()).toBe(true);
+            // Then it adds no discard guard of its own, since the start page guards the whole flow and a second guard would ask twice
+            expect(await screen.findByText(/^(Create|Split) /i)).toBeOnTheScreen();
+            expect(mockUseDiscardChangesConfirmation).not.toHaveBeenCalled();
         });
 
-        it('does not ask before leaving the embedded form the user has not touched', async () => {
-            // Given the confirmation embedded as the flow's first step, before the user entered an amount
-            await renderConfirmation({isEmbedded: true});
-            await setDraftAmount(0, false);
+        it('keeps the amount input read-only while the start page asks to discard the flow', async () => {
+            // Given the confirmation embedded in the start page
 
-            // When the user goes back
-            const hasUnsavedChanges = mockGetHasUnsavedChanges();
+            // When the start page's discard prompt shows over it
+            await renderConfirmation({isEmbedded: true, isDiscardModalVisible: true});
 
-            // Then there is nothing to discard, so the flow closes without asking
-            expect(hasUnsavedChanges).toBe(false);
+            // Then the amount input can't take focus back, which on iOS would open the keyboard over the prompt
+            expect(await screen.findByLabelText(translateLocal('iou.amount'))).toHaveProp('readOnly', true);
         });
 
-        it('does not ask on the standalone route, where going back keeps the draft for the step before', async () => {
-            // Given the standalone confirmation, reached from an earlier step, with an amount the user typed
-            await renderConfirmation({isEmbedded: false});
-            await setDraftAmount(1000, true);
+        it('reports what the amount field holds to the start page', async () => {
+            // Given the confirmation embedded in the start page, which listens for input the draft can't hold
+            const onUnsavedAmountInputChange = jest.fn();
+            await renderConfirmation({isEmbedded: true, onUnsavedAmountInputChange});
 
-            // When the user goes back
-            const hasUnsavedChanges = mockGetHasUnsavedChanges();
+            // When the user types an amount
+            fireEvent.changeText(await screen.findByLabelText(translateLocal('iou.amount')), '12');
 
-            // Then nothing is lost, so the confirmation doesn't ask
-            expect(hasUnsavedChanges).toBe(false);
-        });
-
-        it('stops asking as soon as the user creates the expense', async () => {
-            // Given the embedded form holding an amount the user typed, so leaving it would ask
-            await renderConfirmation({isEmbedded: true});
-            expect(mockSuppressDiscardPrompt).not.toHaveBeenCalled();
-
-            // When the user creates the expense
-            fireEvent.press(await screen.findByText(/^Create .*expense/i));
-
-            // Then the prompt is off within the press itself, since the submit can close the form before it marks itself as submitting
-            expect(mockSuppressDiscardPrompt).toHaveBeenCalledTimes(1);
-            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
-        });
-
-        it('stops asking as soon as the user pays', async () => {
-            // Given the embedded Pay form holding an amount the user typed. Its Pay button opens a menu of payment methods, so the test keeps the confirm action that menu runs.
-            let confirm: ReturnType<typeof ConfirmAction.default> | undefined;
-            const originalBuildConfirmAction = ConfirmAction.default;
-            const buildConfirmActionSpy = jest.spyOn(ConfirmAction, 'default').mockImplementation((params) => {
-                confirm = originalBuildConfirmAction(params);
-                return confirm;
-            });
-            const submitWithDismissFirstSpy = jest.spyOn(SubmitWithDismissFirst, 'submitWithDismissFirst').mockImplementation(() => {});
-
-            try {
-                await renderConfirmation({isEmbedded: true, iouType: 'pay'});
-                expect(mockSuppressDiscardPrompt).not.toHaveBeenCalled();
-
-                // When the user pays elsewhere
-                act(() => confirm?.({paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}));
-
-                // Then the prompt is off within the confirm itself, since the payment closes the form before it marks itself as submitting
-                expect(mockSuppressDiscardPrompt).toHaveBeenCalledTimes(1);
-                await waitFor(() => expect(submitWithDismissFirstSpy).toHaveBeenCalled());
-            } finally {
-                buildConfirmActionSpy.mockRestore();
-                submitWithDismissFirstSpy.mockRestore();
-            }
+            // Then the field reports to the start page that nothing is left outside the draft, since the digits went into it
+            expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(false);
         });
     });
 });
