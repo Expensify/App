@@ -57,14 +57,6 @@ function memoize<Fn extends IsomorphicFn, MaxArgs extends number = NonPartial<Is
 
     const stats = new MemoizeStats(options.monitor || Memoize.isMonitoringEnabled);
 
-    /**
-     * Shared by the skipCache path and the cache-miss path, so the untyped dispatch to the original function is in one place.
-     */
-    const callFn = (isConstructorCall: boolean, args: IsomorphicParameters<Fn>): IsomorphicReturnType<Fn> => {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Fn is a function or a class, and TypeScript cannot narrow it from `new.target`, so it cannot type this call or its result
-        return (isConstructorCall ? new (fn as Constructable)(...args) : (fn as Callable)(...args)) as IsomorphicReturnType<Fn>;
-    };
-
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the wrapper takes Fn's arguments and returns its result, and gets the cache and stats API below; TypeScript cannot prove a wrapper is an Fn
     const memoized = function memoized(...args: IsomorphicParameters<Fn>): IsomorphicReturnType<Fn> {
         const statsEntry = stats.createEntry();
@@ -73,15 +65,22 @@ function memoize<Fn extends IsomorphicFn, MaxArgs extends number = NonPartial<Is
         // Detect if memoized function was called with `new` keyword. If so we need to call the original function as constructor.
         const constructable = !!new.target;
 
-        // If skipCache is set, check if we should skip the cache
-        if (options.skipCache?.(args)) {
+        // Shared by the skipCache path and the cache-miss path, so the call to the original function and its stats are written once.
+        const evaluate = () => {
             const fnTimeStart = performance.now();
-            const result = callFn(constructable, args);
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Fn is a function or a class, and TypeScript cannot narrow it from `new.target`, so it cannot type this call or its result
+            const result = (constructable ? new (fn as Constructable)(...args) : (fn as Callable)(...args)) as IsomorphicReturnType<Fn>;
 
+            // Track processing time
             statsEntry.trackTime('processingTime', fnTimeStart);
             statsEntry.track('didHit', false);
 
             return result;
+        };
+
+        // If skipCache is set, check if we should skip the cache
+        if (options.skipCache?.(args)) {
+            return evaluate();
         }
 
         const truncatedArgs = truncateArgs(args, options.maxArgs);
@@ -89,16 +88,7 @@ function memoize<Fn extends IsomorphicFn, MaxArgs extends number = NonPartial<Is
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- without transformKey the key is the truncated arguments, which is Key's default; no caller sets Key without transformKey
         const key = options.transformKey ? options.transformKey(truncatedArgs) : (truncatedArgs as Key);
 
-        const cached = cache.getSet(key, () => {
-            const fnTimeStart = performance.now();
-            const result = callFn(constructable, args);
-
-            // Track processing time
-            statsEntry.trackTime('processingTime', fnTimeStart);
-            statsEntry.track('didHit', false);
-
-            return result;
-        });
+        const cached = cache.getSet(key, evaluate);
 
         // If processing time was not tracked inside getSet callback, track it as a cache retrieval
         if (statsEntry.get('processingTime') === undefined) {
