@@ -63,6 +63,9 @@ type UseMoneyRequestReportColumnsResult = {
     /** True when the table is wider than the list and needs its own horizontal scroller */
     shouldScrollHorizontally: boolean;
 
+    /** True when the rows render as the table rather than as cards at medium width */
+    shouldShowTableAtMediumWidth: boolean;
+
     /** True when opened from an IOU report, which hides column customization */
     isExpenseReportViewFromIOUReport: boolean;
 };
@@ -87,12 +90,13 @@ function useMoneyRequestReportColumns({report, policy, transactions, reportActio
     const shouldShowCommentsColumn = hasVisibleComments(reportActions);
     // The saved column list is account-wide, so the vendor column only shows on reports whose workspace has the vendor feature.
     const isVendorColumnAvailable = hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING));
+    const configuredColumns = getConfiguredReportDetailsColumns(reportDetailsColumns, isVendorColumnAvailable);
     const columnsToShow = useStableArrayReference(
         getReportDetailsColumns({
             report,
             policy,
             transactions,
-            columns: getConfiguredReportDetailsColumns(reportDetailsColumns, isVendorColumnAvailable),
+            columns: configuredColumns,
             shouldShowCommentsColumn,
             isVendorColumnAvailable,
         }),
@@ -125,6 +129,10 @@ function useMoneyRequestReportColumns({report, policy, transactions, reportActio
     const tableWidth = availableWidth && availableWidth > 0 ? availableWidth : windowWidth;
     const shouldScrollHorizontally = !shouldUseNarrowLayout && minTableWidth > tableWidth;
 
+    // The cards show a fixed set of fields and ignore the selected columns, so once the user saves columns the table
+    // shows at medium width too, and every change in Columns is visible. IOU reports always use the default columns.
+    const shouldShowTableAtMediumWidth = shouldScrollHorizontally || (!isExpenseReportViewFromIOUReport && configuredColumns.length > 0);
+
     return {
         columnsToShow,
         dateColumnSize: shouldShowYearForSomeTransaction ? CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE : CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL,
@@ -134,6 +142,7 @@ function useMoneyRequestReportColumns({report, policy, transactions, reportActio
         columnSizeOptions,
         minTableWidth,
         shouldScrollHorizontally,
+        shouldShowTableAtMediumWidth,
         isExpenseReportViewFromIOUReport,
     };
 }

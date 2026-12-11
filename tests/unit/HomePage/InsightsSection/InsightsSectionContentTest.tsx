@@ -48,7 +48,12 @@ describe('InsightsSectionContent', () => {
             groupBy: CONST.SEARCH.GROUP_BY.TAG,
             view: CONST.SEARCH.VIEW.PIE,
             data: [],
+            comparison: undefined,
+            isEveryItemExcluded: undefined,
             state: INSIGHTS_CHART_STATE.READY,
+            shouldShowRunningTotal: false,
+            trackedFrom: undefined,
+            today: '2026-12-07',
             retry: jest.fn(),
         });
     });
