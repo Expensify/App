@@ -1905,6 +1905,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: 'Αφού η τράπεζα επιστρέψει την κατάθεση',
             fundsRefunded: 'Επιστροφή χρημάτων στον πληρωτή',
             fundsRefundedDescription: 'Η Wise επιστρέφει τα χρήματα στον εταιρικό τραπεζικό λογαριασμό.',
+            simulationError: 'Η Wise δεν αποδέχτηκε αυτό το βήμα. Περιμένετε λίγα δευτερόλεπτα να ολοκληρωθεί το προηγούμενο και δοκιμάστε ξανά.',
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Πληρώστε ${formattedAmount} ως επιχείρηση` : `Πληρωμή με επαγγελματικό λογαριασμό`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Επισήμανση ${formattedAmount} ως πληρωμένου` : `Σήμανση ως πληρωμένο`),

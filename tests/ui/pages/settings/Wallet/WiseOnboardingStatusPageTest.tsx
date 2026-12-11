@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -48,6 +48,10 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => {
     return () => ({...actualUseCurrentUserPersonalDetails(), login: mockCurrentUserLogin});
 });
 
+function spyOnWrite() {
+    return jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+}
+
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
 async function renderPage(onboardingStatus: OnboardingStatus | undefined, kycReviewFormStatus?: string) {
@@ -95,14 +99,27 @@ describe('WiseOnboardingStatusPage', () => {
         [CONST.WISE.ONBOARDING_STATUS.APPROVED, 'walletPage.wiseOnboarding.sandbox.disconnectDirectDebit', CONST.WISE.SIMULATION_ONBOARDING_EVENT.DISCONNECT_DIRECT_DEBIT],
     ])('asks the Wise sandbox to act on the %s onboarding from the test tool card', async (onboardingStatus, buttonText, simulationEvent) => {
         // Given a tester outside production on a status the sandbox can move on from
-        const writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+        const writeSpy = spyOnWrite();
         await renderPage(onboardingStatus);
 
         // When the tester presses one of the card's buttons
         fireEvent.press(screen.getByText(buttonText));
 
         // Then the server asks the sandbox for that event, and the new status arrives later from Wise's webhooks
-        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, {bankAccountID: BANK_ACCOUNT_ID, simulationEvent});
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, {bankAccountID: BANK_ACCOUNT_ID, simulationEvent}, expect.anything());
+    });
+
+    it('shows the tester why the onboarding did not move when Wise refuses the event', async () => {
+        // Given a tester on an onboarding Wise is reviewing
+        const writeSpy = spyOnWrite();
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+
+        // When the tester presses Approve on the test tool card and the server refuses it
+        fireEvent.press(screen.getByText('common.approve'));
+        await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.failureData ?? []));
+
+        // Then the card tells them Wise didn't take the step, since the status itself would never change
+        expect(screen.getByText('iou.wiseSandboxPanel.simulationError')).toBeOnTheScreen();
     });
 
     it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.IN_REVIEW])(

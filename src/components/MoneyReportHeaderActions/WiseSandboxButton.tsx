@@ -1,3 +1,6 @@
+/**
+ * The report header button that opens the Wise sandbox test tool for a sandbox payment. Never shown on production.
+ */
 import Button from '@components/Button';
 import FilterPopupButton from '@components/Search/FilterDropdowns/FilterPopupButton';
 

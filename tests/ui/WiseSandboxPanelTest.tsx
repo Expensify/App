@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import WiseSandboxPanel from '@components/MoneyReportHeaderActions/WiseSandboxPanel';
 
@@ -17,6 +17,8 @@ const REPORT_ID = '4242';
 
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 
+type WriteSpy = jest.SpiedFunction<typeof API.write>;
+
 async function renderPanel(transferState: string) {
     render(
         <WiseSandboxPanel
@@ -32,11 +34,12 @@ describe('WiseSandboxPanel', () => {
         Onyx.init({keys: ONYXKEYS});
     });
 
-    let writeSpy: jest.SpyInstance;
+    let writeSpy: WriteSpy;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.restoreAllMocks();
         writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+        await Onyx.clear();
     });
 
     it.each([
@@ -52,7 +55,7 @@ describe('WiseSandboxPanel', () => {
         fireEvent.press(screen.getByText(rowTitle), {nativeEvent: {}});
 
         // Then the server asks the sandbox for that event, and the payment's new state arrives later from Wise's webhooks
-        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent});
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent}, expect.anything());
     });
 
     it('marks a converted payment sent from the timeline', async () => {
@@ -64,7 +67,11 @@ describe('WiseSandboxPanel', () => {
         fireEvent.press(screen.getByText('iou.wiseSandboxPanel.markSent'));
 
         // Then the server asks the sandbox to send the money to the employee
-        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.OUTGOING_PAYMENT_SENT});
+        expect(writeSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.SIMULATE_WISE_EVENT,
+            {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.OUTGOING_PAYMENT_SENT},
+            expect.anything(),
+        );
     });
 
     it('does nothing when the tester presses a failure Wise does not accept yet', async () => {
@@ -90,6 +97,25 @@ describe('WiseSandboxPanel', () => {
         fireEvent.press(screen.getByText('iou.wiseSandboxPanel.bouncedBack'), {nativeEvent: {}});
 
         // Then the server asks the sandbox to bounce the payment, the only failure Wise accepts after sending
-        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.BOUNCED_BACK});
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.BOUNCED_BACK}, expect.anything());
+    });
+
+    it('shows the tester why nothing happened when Wise refuses the event, until they dismiss it', async () => {
+        // Given a sandbox payment Wise hasn't collected yet
+        await renderPanel(CONST.WISE.TRANSFER_STATE.INCOMING_PAYMENT_WAITING);
+
+        // When the tester presses a row and the server refuses it, as when Wise is still busy with the last event
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.startProcessing'), {nativeEvent: {}});
+        await act(() => Onyx.update(writeSpy.mock.calls.at(-1)?.[2]?.failureData ?? []));
+
+        // Then the panel tells them Wise didn't take the step, since the report itself would never change
+        expect(screen.getByText('iou.wiseSandboxPanel.simulationError')).toBeOnTheScreen();
+
+        // When the tester dismisses the error
+        fireEvent.press(screen.getByLabelText('common.dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error is gone, so the next refusal is not mistaken for an old one
+        expect(screen.queryByText('iou.wiseSandboxPanel.simulationError')).not.toBeOnTheScreen();
     });
 });

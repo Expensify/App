@@ -1945,6 +1945,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: 'Po zwróceniu wpłaty przez bank',
             fundsRefunded: 'Zwróć pieniądze płatnikowi',
             fundsRefundedDescription: 'Wise zwraca pieniądze na firmowe konto bankowe.',
+            simulationError: 'Wise nie przyjął tego kroku. Poczekaj kilka sekund, aż poprzedni się zakończy, i spróbuj ponownie.',
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Zapłać ${formattedAmount} jako firma` : `Zapłać z konta firmowego`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Oznacz ${formattedAmount} jako zapłaconą` : `Oznacz jako zapłacone`),

@@ -1860,6 +1860,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: 'Nachdem die Bank die Einzahlung zurückgegeben hat',
             fundsRefunded: 'Zahler erstatten',
             fundsRefundedDescription: 'Wise überweist das Geld zurück auf das Firmenbankkonto.',
+            simulationError: 'Wise hat diesen Schritt nicht angenommen. Warte ein paar Sekunden, bis der letzte abgeschlossen ist, und versuche es dann erneut.',
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `${formattedAmount} als Unternehmen bezahlen` : `Mit Geschäftskonto bezahlen`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `${formattedAmount} als bezahlt markieren` : `Als bezahlt markieren`),

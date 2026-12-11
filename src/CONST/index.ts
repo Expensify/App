@@ -255,6 +255,8 @@ const RULE_TRIGGERS = {
     UPDATE_TRANSACTION: 'UpdateTransaction',
 } as const;
 
+const TEST_BANK_ACCOUNT_STAGING_EMAIL_DOMAIN = 'expensifail.com';
+
 const EMAIL = {
     ACCOUNTING: 'accounting@expensify.com',
     ACCOUNTS_PAYABLE: 'accountspayable@expensify.com',
@@ -1141,7 +1143,7 @@ const CONST = {
         },
 
         /** Email domains of the Expensify and Applause testers, the only users who can simulate Wise events */
-        SIMULATION_TESTER_DOMAINS: ['expensify.com', 'expensifail.com', EMAIL.QA_DOMAIN] as string[],
+        SIMULATION_TESTER_DOMAINS: ['expensify.com', TEST_BANK_ACCOUNT_STAGING_EMAIL_DOMAIN, EMAIL.QA_DOMAIN] as string[],
 
         /** What testers can make the Wise sandbox do to a business's onboarding, from the onboarding status page */
         SIMULATION_ONBOARDING_EVENT: {
@@ -1149,6 +1151,8 @@ const CONST = {
             SKIP_HOSTED_PAGE: 'skip_hosted_page',
             DISCONNECT_DIRECT_DEBIT: 'disconnect_direct_debit',
         },
+
+        SIMULATION_ERROR_FIELD: 'wiseSimulation',
 
         /** Countries missing from Wise's supported list, so the bank account picker leaves them out */
         EXCLUDED_BANK_ACCOUNT_COUNTRIES: [
@@ -1748,7 +1752,7 @@ const CONST = {
         BUSINESS: 'business',
         PERSONAL: 'personal',
     },
-    TEST_BANK_ACCOUNT_STAGING_EMAIL_DOMAIN: 'expensifail.com',
+    TEST_BANK_ACCOUNT_STAGING_EMAIL_DOMAIN,
     COUNTRY: {
         AS: 'AS',
         AU: 'AU',

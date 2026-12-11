@@ -34,7 +34,7 @@ function ApprovedContent({bankAccountID, onDone}: ApprovedContentProps) {
                 <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.approved.heading')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.approved.description')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
-            <WiseSandboxTestToolCard>
+            <WiseSandboxTestToolCard bankAccountID={bankAccountID}>
                 <Button
                     size={CONST.BUTTON_SIZE.SMALL}
                     sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_APPROVED.SANDBOX_DISCONNECT_DIRECT_DEBIT}

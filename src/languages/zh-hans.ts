@@ -1793,6 +1793,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: '银行退回存款后',
             fundsRefunded: '退款给付款人',
             fundsRefundedDescription: 'Wise 将资金退回公司银行账户。',
+            simulationError: 'Wise 未接受此步骤。请等待几秒钟，让上一步完成后再试一次。',
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `以企业身份支付 ${formattedAmount}` : `使用公司账户付款`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `将 ${formattedAmount} 标记为已支付` : `标记为已支付`),

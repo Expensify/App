@@ -3,7 +3,7 @@ import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimary
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
-import {getLatestWiseSandboxTransferState} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
+import {getLatestWisePayerAccountID, getLatestWiseSandboxTransferState} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useEnvironment from '@hooks/useEnvironment';
@@ -85,10 +85,16 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
         isInHomeTodoReview && isHomeTodoResultAnimation(homeTodoReview?.searchKey, {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning});
     const [primaryActionWidth, setPrimaryActionWidth] = useState(0);
     const {isProduction} = useEnvironment();
-    const {login} = useCurrentUserPersonalDetails();
+    const {login, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [latestWiseSandboxTransferState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: getLatestWiseSandboxTransferState});
-    // A canceled sandbox payment keeps its pay action but returns the report to Approved, so the report must still be settled
-    const wiseSandboxTransferState = !isProduction && isWiseSimulationTester(login) && isSettled(moneyRequestReport) ? latestWiseSandboxTransferState : undefined;
+    const [latestWisePayerAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: getLatestWisePayerAccountID});
+    const canSimulateWiseEvents =
+        !isProduction &&
+        isWiseSimulationTester(login) &&
+        (moneyRequestReport?.ownerAccountID === currentUserAccountID || latestWisePayerAccountID === currentUserAccountID) &&
+        // A canceled sandbox payment keeps its pay action but returns the report to Approved, so the report must still be settled
+        isSettled(moneyRequestReport);
+    const wiseSandboxTransferState = canSimulateWiseEvents ? latestWiseSandboxTransferState : undefined;
 
     // The More button stretches across a narrow header with no primary action, so a wrapper makes it share that width with the Wise sandbox button.
     const shouldSecondaryActionsShareWidth = !!wiseSandboxTransferState && shouldDisplayNarrowVersion && !narrowedPrimaryAction && !isInLandscapeMode;

@@ -1855,6 +1855,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: 'Nadat de bank de storting terugstuurt',
             fundsRefunded: 'De betaler terugbetalen',
             fundsRefundedDescription: 'Wise stort het geld terug op de zakelijke bankrekening.',
+            simulationError: 'Wise heeft deze stap niet geaccepteerd. Wacht een paar seconden tot de vorige klaar is en probeer het dan opnieuw.',
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Betaal ${formattedAmount} als bedrijf` : `Betalen met zakelijke rekening`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Markeer ${formattedAmount} als betaald` : `Markeren als betaald`),

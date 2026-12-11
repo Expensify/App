@@ -2015,6 +2015,7 @@ const translations = {
             afterBouncedBack: 'After the bank returns the deposit',
             fundsRefunded: 'Refund the payer',
             fundsRefundedDescription: 'Wise returns the money to the company bank account.',
+            simulationError: "Wise didn't accept this step. Wait a few seconds for the last one to finish, then try again.",
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Pay ${formattedAmount} as a business` : `Pay with business account`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Mark ${formattedAmount} as paid` : `Mark as paid`),

@@ -74,7 +74,7 @@ function MoreInfoNeededContent({bankAccountID, statusPath}: MoreInfoNeededConten
                 <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.moreInfoNeeded.title')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.moreInfoNeeded.subtitle')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
-            <WiseSandboxTestToolCard>
+            <WiseSandboxTestToolCard bankAccountID={bankAccountID}>
                 <Button
                     size={CONST.BUTTON_SIZE.SMALL}
                     sentryLabel={CONST.SENTRY_LABEL.WISE_MORE_INFO_NEEDED.SANDBOX_SKIP_HOSTED_PAGE}

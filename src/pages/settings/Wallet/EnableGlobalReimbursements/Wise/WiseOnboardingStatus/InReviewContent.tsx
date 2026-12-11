@@ -37,7 +37,7 @@ function InReviewContent({bankAccountID, onDone}: InReviewContentProps) {
                 <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.inReview.heading')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.inReview.description')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
-            <WiseSandboxTestToolCard>
+            <WiseSandboxTestToolCard bankAccountID={bankAccountID}>
                 <Button
                     size={CONST.BUTTON_SIZE.SMALL}
                     sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_IN_REVIEW.SANDBOX_APPROVE}

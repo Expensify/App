@@ -1857,6 +1857,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: 'Depois que o banco devolve o depósito',
             fundsRefunded: 'Reembolsar o pagador',
             fundsRefundedDescription: 'A Wise devolve o dinheiro para a conta bancária da empresa.',
+            simulationError: 'A Wise não aceitou esta etapa. Aguarde alguns segundos até a anterior terminar e tente novamente.',
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Pagar ${formattedAmount} como empresa` : `Pagar com conta empresarial`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Marcar ${formattedAmount} como pago` : `Marcar como pago`),

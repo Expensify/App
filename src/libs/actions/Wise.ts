@@ -122,19 +122,57 @@ function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
 /** The new transfer state reaches the report later, through Wise's webhooks */
 function simulateWiseEvent(reportID: string, simulationEvent: SimulateWiseEventParams['simulationEvent']) {
     const parameters: SimulateWiseEventParams = {reportID, simulationEvent};
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null}},
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('iou.wiseSandboxPanel.simulationError')}},
+            },
+        ],
+    };
 
-    write(WRITE_COMMANDS.SIMULATE_WISE_EVENT, parameters);
+    write(WRITE_COMMANDS.SIMULATE_WISE_EVENT, parameters, onyxData);
 }
 
 /** The new onboarding status reaches the bank account later, through Wise's webhooks */
 function simulateWiseOnboardingEvent(bankAccountID: number, simulationEvent: SimulateWiseOnboardingEventParams['simulationEvent']) {
     const parameters: SimulateWiseOnboardingEventParams = {bankAccountID, simulationEvent};
+    const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {[bankAccountID]: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null}}},
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {[bankAccountID]: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('iou.wiseSandboxPanel.simulationError')}}},
+            },
+        ],
+    };
 
-    write(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, parameters);
+    write(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, parameters, onyxData);
+}
+
+function clearWiseOnboardingSimulationError(bankAccountID: number) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {errorFields: {[CONST.WISE.SIMULATION_ERROR_FIELD]: null}}});
 }
 
 export {
     clearWiseKYCReviewEmbeddedLink,
+    clearWiseOnboardingSimulationError,
     downloadWiseTransferReceipt,
     getWiseKYCReviewEmbeddedLink,
     getWiseQuote,

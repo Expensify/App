@@ -1840,6 +1840,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: '銀行が入金を返却した後',
             fundsRefunded: '支払者に返金',
             fundsRefundedDescription: 'Wise が会社の銀行口座に資金を返金します。',
+            simulationError: 'Wise はこのステップを受け付けませんでした。前のステップが完了するまで数秒待ってから、もう一度お試しください。',
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `${formattedAmount} をビジネスとして支払う` : `ビジネスアカウントで支払う`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `${formattedAmount} を支払済みにする` : `支払い済みにする`),

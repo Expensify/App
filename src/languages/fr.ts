@@ -1867,6 +1867,7 @@ const translations: TranslationDeepObject<typeof en> = {
             afterBouncedBack: 'Après le renvoi du dépôt par la banque',
             fundsRefunded: 'Rembourser le payeur',
             fundsRefundedDescription: "Wise renvoie l'argent sur le compte bancaire de l'entreprise.",
+            simulationError: "Wise n'a pas accepté cette étape. Attendez quelques secondes que la précédente se termine, puis réessayez.",
         },
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Payer ${formattedAmount} en tant qu’entreprise` : `Payer avec le compte professionnel`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Marquer ${formattedAmount} comme payé` : `Marquer comme payé`),

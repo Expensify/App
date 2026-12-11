@@ -200,14 +200,12 @@ const SENTRY_LABEL = {
     WISE_SANDBOX_PANEL: {
         OPEN: 'WiseSandboxPanel-Open',
         MARK_SENT: 'WiseSandboxPanel-MarkSent',
-        SIMULATE_EVENT: {
-            PROCESSING: 'WiseSandboxPanel-SimulateEvent-Processing',
-            DIRECT_DEBIT_SETTLED: 'WiseSandboxPanel-SimulateEvent-DirectDebitSettled',
-            DIRECT_DEBIT_FAILED: 'WiseSandboxPanel-SimulateEvent-DirectDebitFailed',
-            BOUNCED_BACK: 'WiseSandboxPanel-SimulateEvent-BouncedBack',
-            PAYOUT_FAILURE: 'WiseSandboxPanel-SimulateEvent-PayoutFailure',
-            FUNDS_REFUNDED: 'WiseSandboxPanel-SimulateEvent-FundsRefunded',
-        },
+        START_PROCESSING: 'WiseSandboxPanel-StartProcessing',
+        DIRECT_DEBIT_SETTLED: 'WiseSandboxPanel-DirectDebitSettled',
+        DIRECT_DEBIT_FAILED: 'WiseSandboxPanel-DirectDebitFailed',
+        BOUNCED_BACK: 'WiseSandboxPanel-BouncedBack',
+        PAYOUT_FAILURE: 'WiseSandboxPanel-PayoutFailure',
+        FUNDS_REFUNDED: 'WiseSandboxPanel-FundsRefunded',
     },
     WISE_ONBOARDING_REJECTED: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingRejected-ChatWithConcierge',
