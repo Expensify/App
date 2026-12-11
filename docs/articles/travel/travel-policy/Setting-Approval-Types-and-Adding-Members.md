@@ -33,13 +33,13 @@ Note: Only Travel Admins can create or manage travel policies in Expensify Trave
 
 - **Parent Policy**: Select a parent policy to inherit approval and restriction settings.
 - **Policy Name**: Choose a clear, easily identifiable name.
-- **Policy group actions** (for Air, Hotel, Car, Rail): Choose a separate approval action for in-policy and out-of-policy bookings.
+- **Policy group actions** (for Air, Hotel, Car, Rail): Choose a separate approval action for in-policy and out-of-policy bookings. To use different actions for domestic and international flights, select **Custom**.
   - **No action**: Bookings proceed with no approval.
   - **Passive approval**: No approval required, but the approver receives an email.
-  - **Soft approval** (Recommended): Booking proceeds unless declined.
-  - **Hard approval**: Booking is canceled unless explicitly approved.
+  - **Soft approval** (Recommended): Booking proceeds unless declined. Not available for Rail.
+  - **Hard approval**: Booking is canceled unless explicitly approved. Not available for Rail.
   - **Pre-Booking Approval**: Approval must be obtained before the booking can proceed. Available for Air, Hotel, and Car only.
-  - **Block booking**: Booking is blocked and members have no way to request an exception.
+  - **Block booking**: Booking is blocked and members have no way to request an exception. Available for out-of-policy bookings only.
 - **Approver Type**:
   - **Manager Approval**: Uses the manager from the member's Expensify workflow.
   - **Designated Approver**: Sends bookings to a pre-defined approver.
@@ -58,9 +58,9 @@ Here is how the process works:
 4. The confirmation page shows that the booking is awaiting approval.
 5. Both the traveler and the approver receive an email notification.
 6. The approver has 24 hours to approve or reject the request. If the request is not approved within 24 hours, it expires and no booking is made.
-7. If approved, the traveler and the approver each receive another email notification. The traveler then has 24 hours to return to the trip in Expensify Travel and finalize the booking by completing the checkout process again.
+7. If approved, Expensify Travel finalizes the booking automatically and notifies the traveler. In some cases, the traveler must finalize the booking themselves within 24 hours of approval by returning to the trip in Expensify Travel and completing checkout again.
 
-Pre-Booking Approval includes a price buffer for approved bookings to account for minor fare changes between approval and final booking.
+Pre-Booking Approval includes a price buffer to account for minor fare changes between approval and final booking. A booking can still be finalized if the price is up to 10% higher than the approved price.
 
 ## How to add members using the Edit Members tab
 
@@ -97,8 +97,8 @@ Pre-Booking Approval is available for Air, Hotel, and Car bookings. It is not av
 
 ## What happens if the traveler does not finalize the booking after Pre-Booking Approval?
 
-If the traveler does not complete the booking within 24 hours of receiving approval, the approval expires and no booking is made. The traveler would need to submit a new approval request.
+In most cases, Expensify Travel finalizes the booking automatically after approval. When the traveler must finalize it themselves and doesn't complete the booking within 24 hours of approval, the approval expires and no booking is made. The traveler would need to submit a new approval request.
 
 ## What happens if the fare changes between approval and final booking?
 
-Pre-Booking Approval includes a price buffer to account for minor fare changes. If the fare increases beyond the buffer, the traveler may need to request a new approval.
+Pre-Booking Approval includes a price buffer of up to 10% above the approved price. If the fare increases beyond the buffer, the traveler may need to request a new approval.
