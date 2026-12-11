@@ -151,6 +151,7 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
                                                           )
                                                     : undefined
                                             }
+                                            linkRoute={ROUTES.WORKSPACE_RECEIPT_PARTNERS_CHANGE_BILLING_ACCOUNT.getRoute(policyID, CONST.POLICY.RECEIPT_PARTNERS.NAME.UBER)}
                                         />
                                     </OfflineWithFeedback>
                                 )}
