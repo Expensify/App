@@ -5,6 +5,7 @@ import useTravelBookingDecision from '@hooks/useTravelBookingDecision';
 import {approveTravelBookings, rejectTravelBooking} from '@libs/actions/Travel';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
 
 import CONST from '@src/CONST';
@@ -110,6 +111,36 @@ describe('Travel booking decisions', () => {
         expect((await getOnyxValue(reportKey))?.hasOutstandingChildRequest).toBe(true);
         snapshot = await getOnyxValue(snapshotKey);
         expect(snapshot?.data?.[reportKey]).toMatchObject({status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING});
+    });
+
+    it('spins Review while the decision is in flight, and takes the trip off Needs approval once nothing waits on the approver', async () => {
+        // Given a trip listed in Needs approval and in Trips, with two bookings waiting on the approver
+        const needsApprovalKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${getSuggestedSearches(APPROVER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS].hash}` as const;
+        const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${TRIP_ROOM_ID}` as const;
+        const tripData = buildTripData(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+        await setUpTrip(tripData);
+        await Onyx.merge(needsApprovalKey, {data: {[reportKey]: {...tripRoomReport, status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING}}});
+
+        // When they reject one booking, while the other still waits on them
+        rejectTravelBooking({tripRoomReport, tripData, currentUserAccountID: APPROVER_ACCOUNT_ID}, HOTEL_PNR_ID);
+        await applyOnyxData('optimisticData');
+
+        // Then Review spins until the server answers, and the trip stays in Needs approval since the flight still waits
+        expect((await getOnyxValue(loadingStateKey))?.isActionLoading).toBe(true);
+        await applyOnyxData('successData');
+        expect((await getOnyxValue(loadingStateKey))?.isActionLoading).toBe(false);
+        expect((await getOnyxValue(needsApprovalKey))?.data?.[reportKey]).toBeTruthy();
+
+        // When they then approve the flight, the last booking waiting on them
+        mockWrite.mockClear();
+        const decidedTripData = buildTripData(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.REJECTED, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+        approveTravelBookings({tripRoomReport, tripData: decidedTripData, currentUserAccountID: APPROVER_ACCOUNT_ID}, [FLIGHT_PNR_ID]);
+        await applyOnyxData('optimisticData');
+        await applyOnyxData('successData');
+
+        // Then the trip leaves Needs approval, like an approved expense report leaves its list, and stays in Trips
+        expect((await getOnyxValue(needsApprovalKey))?.data?.[reportKey]).toBeUndefined();
+        expect((await getOnyxValue(snapshotKey))?.data?.[reportKey]).toBeTruthy();
     });
 
     it('shows a rejection right away and keeps the green dot while another booking still waits on the approver', async () => {
