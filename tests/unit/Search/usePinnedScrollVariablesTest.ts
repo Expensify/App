@@ -144,7 +144,7 @@ type HookProps = {leftPinned: SearchColumnType[]; dataKey?: string};
 /** Renders the hook with `leftPinned` pins; pins and data can change later. */
 function renderVariables(containerRef: RefObject<ComponentRef<typeof View> | null>, isListScrollingBothAxes: boolean, initialProps: HookProps) {
     let props = initialProps;
-    const wrapper = ({children}: React.PropsWithChildren) => React.createElement(PinnedColumnsContext.Provider, {value: props.leftPinned}, children);
+    const wrapper = ({children}: React.PropsWithChildren) => React.createElement(PinnedColumnsContext.Provider, {value: {left: props.leftPinned, right: NO_PINNED_COLUMNS}}, children);
     const hook = renderHook(() => usePinnedScrollVariables(containerRef, isListScrollingBothAxes, props.dataKey), {wrapper});
     const rerenderWith = (nextProps: Partial<HookProps>) => {
         props = {...props, ...nextProps};

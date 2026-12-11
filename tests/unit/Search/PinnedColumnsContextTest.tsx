@@ -14,7 +14,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-const {MERCHANT, DESCRIPTION, DATE, TOTAL_AMOUNT} = CONST.SEARCH.TABLE_COLUMNS;
+const {MERCHANT, DESCRIPTION, DATE, TOTAL_AMOUNT, ACTION} = CONST.SEARCH.TABLE_COLUMNS;
 
 const ROW_PADDING = 12;
 const GAP = variables.searchTableColumnGap;
@@ -32,10 +32,11 @@ const SIZED_COLUMNS: Partial<Record<SearchColumnType, SearchColumnSizing>> = {
 type RenderOptions = {
     isScrollingBothAxes?: boolean;
     resizableColumnWidths?: Partial<Record<SearchColumnType, number>>;
+    rightPinned?: SearchColumnType[];
 };
 
 /** Renders in a sized two-axis list (where pins hold) unless options say otherwise. */
-function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: () => Result, {isScrollingBothAxes = true, resizableColumnWidths}: RenderOptions = {}) {
+function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: () => Result, {isScrollingBothAxes = true, resizableColumnWidths, rightPinned = []}: RenderOptions = {}) {
     const wrapper = ({children}: React.PropsWithChildren) => (
         <ListScrollAxesContext.Provider value={isScrollingBothAxes}>
             <SearchColumnWidthsProvider
@@ -44,11 +45,16 @@ function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: ()
                 columnOptions={{}}
                 resizableColumnWidths={resizableColumnWidths}
             >
-                <PinnedColumnsContext.Provider value={leftPinned}>{children}</PinnedColumnsContext.Provider>
+                <PinnedColumnsContext.Provider value={{left: leftPinned, right: rightPinned}}>{children}</PinnedColumnsContext.Provider>
             </SearchColumnWidthsProvider>
         </ListScrollAxesContext.Provider>
     );
     return renderHook(callback, {wrapper}).result.current;
+}
+
+/** Renders with only right pins, in a sized two-axis list unless options say otherwise. */
+function renderWithRightPins<Result>(rightPinned: SearchColumnType[], callback: () => Result, options: Omit<RenderOptions, 'rightPinned'> = {}) {
+    return renderWithLeftPins([], callback, {...options, rightPinned});
 }
 
 describe('pinned columns', () => {
@@ -133,7 +139,7 @@ describe('pinned columns', () => {
         // Given Total pinned, with both `flex: 1` and a width, before the table is sized
         const wrapper = ({children}: React.PropsWithChildren) => (
             <ListScrollAxesContext.Provider value>
-                <PinnedColumnsContext.Provider value={[TOTAL_AMOUNT]}>{children}</PinnedColumnsContext.Provider>
+                <PinnedColumnsContext.Provider value={{left: [TOTAL_AMOUNT], right: []}}>{children}</PinnedColumnsContext.Provider>
             </ListScrollAxesContext.Provider>
         );
 
@@ -192,5 +198,82 @@ describe('pinned columns', () => {
 
         // Then the basis uses the wide Date width
         expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px)`);
+    });
+
+    it('groups the right-pinned columns that end the row, with the Action column after them', () => {
+        // Given Merchant and Description pinned right
+        const pinned = [MERCHANT, DESCRIPTION];
+
+        // When one row ends with the pins and the Action column, and another has an unpinned column after them
+        const splits = renderWithRightPins(pinned, () => ({
+            pinsLast: usePinnedColumnSplit({columns: [DATE, MERCHANT, DESCRIPTION, ACTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+            pinsEarlier: usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION, DATE, ACTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+        }));
+
+        // Then the trailing pins and Action form the right group, so Action stays at the row's end; pins that don't end the row stay in place
+        expect(splits.pinsLast.rightPinnedColumns).toEqual([MERCHANT, DESCRIPTION, ACTION]);
+        expect(splits.pinsLast.otherColumns).toEqual([DATE]);
+        expect(splits.pinsLast.pinnedColumns).toEqual([]);
+        expect(splits.pinsEarlier.rightPinnedColumns).toEqual([]);
+        expect(splits.pinsEarlier.otherColumns).toEqual([MERCHANT, DESCRIPTION, DATE, ACTION]);
+    });
+
+    it('keeps the Action column in place when no right-pinned column comes before it', () => {
+        // Given Merchant pinned right in a row where it isn't next to the Action column
+        // When the row splits its columns
+        const split = renderWithRightPins([MERCHANT], () =>
+            usePinnedColumnSplit({columns: [MERCHANT, DATE, ACTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+        );
+
+        // Then there's no right group, so Action isn't held on its own
+        expect(split.rightPinnedColumns).toEqual([]);
+        expect(split.rightPinnedGroupFlexStyle).toBeUndefined();
+        expect(split.otherColumns).toEqual([MERCHANT, DATE, ACTION]);
+    });
+
+    it('holds both groups at once, with the unpinned columns between them', () => {
+        // Given Date pinned left and Merchant pinned right
+        // When a row splits its columns
+        const split = renderWithLeftPins(
+            [DATE],
+            () => usePinnedColumnSplit({columns: [DATE, DESCRIPTION, MERCHANT, ACTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+            {rightPinned: [MERCHANT]},
+        );
+
+        // Then each edge gets its own group and Description scrolls between them
+        expect(split.pinnedColumns).toEqual([DATE]);
+        expect(split.otherColumns).toEqual([DESCRIPTION]);
+        expect(split.rightPinnedColumns).toEqual([MERCHANT, ACTION]);
+    });
+
+    it('does not hold right pins where the list only scrolls vertically', () => {
+        // Given Merchant pinned right in a list that doesn't scroll sideways itself
+        // When a row asks for its split
+        const split = renderWithRightPins(
+            [MERCHANT],
+            () => usePinnedColumnSplit({columns: [DATE, MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+            {isScrollingBothAxes: false},
+        );
+
+        // Then nothing is grouped, as on native
+        expect(split.rightPinnedColumns).toEqual([]);
+    });
+
+    it("sizes the right group from its columns, the trailing arrow and the row padding it covers, so it matches the header's", () => {
+        // Given Merchant pinned right before Description, which ends the row here
+        // When a row sizes its right group
+        const flexStyle = renderWithRightPins(
+            [MERCHANT, DESCRIPTION],
+            () => usePinnedColumnSplit({columns: [DATE, MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).rightPinnedGroupFlexStyle,
+        );
+
+        // Then the basis adds up the columns and gaps, then the arrow and the padding after it, and the group grows like Merchant
+        const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
+        const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
+        expect(flexStyle).toEqual({
+            flexGrow: 1,
+            flexShrink: 1,
+            flexBasis: `calc(${merchantBasis}px + ${GAP}px + ${descriptionBasis}px + ${GAP}px + ${variables.iconSizeNormal}px + ${ROW_PADDING}px)`,
+        });
     });
 });

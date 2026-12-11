@@ -6,7 +6,7 @@ import {
     PINNED_START_EDGE_OPACITY_VARIABLE,
     STICKY_HEADER_HEIGHT_VARIABLE,
 } from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {useLeftPinnedColumns} from '@components/Search/PinnedColumnsContext';
+import {usePinnedColumns} from '@components/Search/PinnedColumnsContext';
 import getHTMLElement from '@components/Search/primitives/getHTMLElement';
 import getTableScroller from '@components/Search/primitives/getTableScroller';
 import {TABLE_ROW_SELECTOR} from '@components/Table/columnResize/columnWidthExpressions';
@@ -18,7 +18,7 @@ import {useLayoutEffect} from 'react';
 
 /** @param remeasureKey Finds and measures the header again whenever it changes (typically the list data), in case the header was replaced. */
 function usePinnedScrollVariables(containerRef: RefObject<ComponentRef<typeof View> | null>, isListScrollingBothAxes: boolean, remeasureKey: unknown) {
-    const hasPins = useLeftPinnedColumns().length > 0;
+    const hasPins = usePinnedColumns().left.length > 0;
 
     useLayoutEffect(() => {
         const table = getTableScroller(containerRef, isListScrollingBothAxes);
