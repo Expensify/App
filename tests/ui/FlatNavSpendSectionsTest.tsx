@@ -346,7 +346,7 @@ describe('FlatNavSpendSections', () => {
             expect(getOpenedSection()).toMatchObject({id: FLAT_NAV.SECTION.REPORTS, rowItem: {key: SEARCH_KEYS.REPORTS}});
         });
 
-        it('should list All expenses and My expenses under Expenses and mark My expenses while it is open', async () => {
+        it('should list only My expenses under Expenses and mark it while it is open', async () => {
             // Given a user who has My expenses, with that search open
             jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
                 {
@@ -359,11 +359,28 @@ describe('FlatNavSpendSections', () => {
             // When the bar renders
             await renderSections();
 
-            // Then Expenses is the selected section, its subnav lists both searches, and only My expenses is selected in it
+            // Then Expenses is the selected section, its subnav lists only My expenses, selected, and no All expenses item
             expect(getRow(EXPENSES())).toBeSelected();
-            expect(getRow(translateLocal('search.tabs.allExpenses'))).toBeOnTheScreen();
-            expect(getRow(translateLocal('search.tabs.allExpenses'))).not.toBeSelected();
             expect(getRow(translateLocal('search.tabs.myExpenses'))).toBeSelected();
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES(), translateLocal('search.tabs.myExpenses')]);
+        });
+
+        it('should select only the Expenses row while all expenses are open', async () => {
+            // Given a user who has My expenses, on all expenses, which the Expenses row opens and no item lists
+            jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                {
+                    translationPath: 'search.tabs.expenseReports',
+                    menuItems: [suggestedSearches[SEARCH_KEYS.EXPENSES], suggestedSearches[SEARCH_KEYS.MY_EXPENSES], suggestedSearches[SEARCH_KEYS.REPORTS]],
+                },
+            ]);
+            mockCurrentSearchKey = SEARCH_KEYS.EXPENSES;
+
+            // When the bar renders
+            await renderSections();
+
+            // Then Expenses is the only selected row, and its subnav offers My expenses without selecting it
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES()]);
+            expect(getRow(translateLocal('search.tabs.myExpenses'))).not.toBeSelected();
         });
 
         it('should list no subnav under Expenses for a user without My expenses', async () => {
@@ -376,7 +393,7 @@ describe('FlatNavSpendSections', () => {
             // When the bar renders
             await renderSections();
 
-            // Then Expenses lists a single search, which its row already opens
+            // Then Expenses lists no search, since its row already opens all expenses
             expect(getRow(EXPENSES())).toBeSelected();
             expect(querySubnav()).toBeNull();
         });
