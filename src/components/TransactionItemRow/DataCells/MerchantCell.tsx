@@ -259,6 +259,8 @@ function MerchantOrDescriptionCell({
     if (draftTransactionID && canEdit && onSave) {
         return (
             <DraftMerchantOrDescriptionCell
+                // The list recycles rows for other expenses, and the cell's typed text and focus state must not follow along.
+                key={draftTransactionID}
                 merchantOrDescription={merchantOrDescription}
                 isDescription={isDescription}
                 isMerchantRequired={isMerchantRequired}
