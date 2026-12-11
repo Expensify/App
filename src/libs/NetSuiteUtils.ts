@@ -233,6 +233,18 @@ function getNetSuiteCustomFieldUpdate(fieldName: string, newValue: string | unde
     return undefined;
 }
 
+const NETSUITE_CUSTOM_FIELD_IMPORT_TYPES = [CONST.INTEGRATION_ENTITY_MAP_TYPES.NETSUITE_DEFAULT, CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG, CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD];
+
+/**
+ * Returns the label for a custom segment or list mapping, matched without regard to case.
+ * A mapping with no import type label is returned as saved.
+ */
+function getNetSuiteCustomFieldMappingLabel(mapping: string, translate: LocalizedTranslate): string {
+    const upperCaseMapping = mapping.toUpperCase();
+    const importType = NETSUITE_CUSTOM_FIELD_IMPORT_TYPES.find((type) => type === upperCaseMapping);
+    return importType ? translate(`workspace.netsuite.import.importTypes.${importType}.label`) : mapping;
+}
+
 export {
     getNetSuiteVendorOptions,
     getNetSuitePayableAccountOptions,
@@ -252,8 +264,8 @@ export {
     getNetSuiteApprovalAccountOptions,
     getCustomersOrJobsLabelNetSuite,
     getNetSuiteImportCustomFieldLabel,
-    isNetSuiteCustomSegmentRecord,
     getNameFromNetSuiteCustomField,
     isNetSuiteCustomFieldPropertyEditable,
     getNetSuiteCustomFieldUpdate,
+    getNetSuiteCustomFieldMappingLabel,
 };
