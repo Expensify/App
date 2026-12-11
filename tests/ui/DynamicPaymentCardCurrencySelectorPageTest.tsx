@@ -71,13 +71,6 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeader({title}: {title: string}) {
-        return title;
-    }
-    return MockHeader;
-});
-
 jest.mock('@components/SelectionList', () => {
     function MockSelectionList({
         data,

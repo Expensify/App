@@ -194,7 +194,7 @@ function reportMatchesTodoBucket(
                 return false;
             }
 
-            // Empty drafts can't be submitted, but they still belong in the Drafts tab and to-do so users can find and clean them up.
+            // Empty drafts still belong in the Drafts tab so users can find and clean them up. Home excludes them from submission to-dos.
             // Gate on areTransactionsLoaded since unloaded transactions look identical to zero transactions.
             if (reportTransactions.length === 0) {
                 return areTransactionsLoaded && isOpenReport(report) && isGroupPolicy(policy) && !isArchivedReport(reportNameValuePair);
@@ -276,13 +276,18 @@ type TodosReportsAndTransactions = ReturnType<typeof createTodosReportsAndTransa
 let lastTodosParams: CreateTodosReportsAndTransactionsParams | undefined;
 let lastTodos: TodosReportsAndTransactions | undefined;
 
+/** Whether every param is the same reference, which is what makes a classification result reusable. */
+function areTodosParamsEqual(params: CreateTodosReportsAndTransactionsParams, otherParams: CreateTodosReportsAndTransactionsParams): boolean {
+    const otherValues: Record<string, unknown> = otherParams;
+    const paramEntries = Object.entries(params);
+    return paramEntries.length === Object.keys(otherValues).length && paramEntries.every(([key, value]) => otherValues[key] === value);
+}
+
 /**
  * Returns the last result of `getTodosReportsAndTransactions` if every param is the same reference, without computing anything.
  */
 function peekTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions | undefined {
-    const previousParams: Record<string, unknown> | undefined = lastTodosParams;
-    const paramEntries = Object.entries(params);
-    if (lastTodos && previousParams && paramEntries.length === Object.keys(previousParams).length && paramEntries.every(([key, value]) => previousParams[key] === value)) {
+    if (lastTodos && lastTodosParams && areTodosParamsEqual(params, lastTodosParams)) {
         return lastTodos;
     }
     return undefined;
@@ -324,6 +329,11 @@ function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosRep
     return {reports, transactionsByReportID};
 }
 
+/** Home submission tasks require expenses, even though Spend keeps empty drafts discoverable. */
+function isEmptySubmitReport(searchKey: SearchKey, reportID: string, transactionsByReportID: Record<string, Transaction[]>): boolean {
+    return searchKey === CONST.SEARCH.SEARCH_KEYS.SUBMIT && (transactionsByReportID[reportID]?.length ?? 0) === 0;
+}
+
 /**
  * Keeps the reports from `reportIDs` that still belong in the `searchKey` to-do bucket, in the same order. Lets a
  * Home to-do review skip reports that left the row after it started, such as one another approver already approved.
@@ -333,6 +343,9 @@ function filterReportIDsNeedingTodoAction(searchKey: SearchKey, reportIDs: strin
     return reportIDs.filter((reportID) => {
         const report = params.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
         if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+            return false;
+        }
+        if (isEmptySubmitReport(searchKey, reportID, transactionsByReportID)) {
             return false;
         }
         return reportMatchesTodoBucket(searchKey, report, buildTodoBucketContext(report, transactionsByReportID, params));
@@ -358,7 +371,9 @@ export {
     filterReportIDsNeedingTodoAction,
     getTodoReportsForSearchKey,
     getTodosReportsAndTransactions,
+    isEmptySubmitReport,
     peekTodosReportsAndTransactions,
+    areTodosParamsEqual,
     sortTodoReportsBySearchOrder,
 };
 export type {CreateTodosReportsAndTransactionsParams};

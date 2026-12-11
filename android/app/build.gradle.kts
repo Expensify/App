@@ -79,8 +79,8 @@ android {
         minSdkVersion(rootProject.extra["minSdkVersion"] as Int)
         targetSdkVersion(rootProject.extra["targetSdkVersion"] as Int)
         multiDexEnabled = rootProject.extra["multiDexEnabled"] as Boolean
-        versionCode = 1009055906
-        versionName = "9.5.59-6"
+        versionCode = 1009056301
+        versionName = "9.5.63-1"
         // Supported language variants must be declared here to avoid from being removed during the compilation.
         // This also helps us to not include unnecessary language variants in the APK.
         resConfigs("en", "es")

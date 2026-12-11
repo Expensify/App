@@ -2,6 +2,14 @@ import {useActionListContext} from '@pages/inbox/ActionListContext';
 
 import type {ReportScrollManagerData, ScrollToIndexOptions} from './types';
 
+type NativeScrollRef = {
+    scrollToEnd: (params?: {animated?: boolean}) => void;
+};
+
+function canScrollToEnd(scrollView: unknown): scrollView is NativeScrollRef {
+    return typeof scrollView === 'object' && scrollView !== null && 'scrollToEnd' in scrollView && typeof scrollView.scrollToEnd === 'function';
+}
+
 function useReportScrollManager(): ReportScrollManagerData {
     const {getListRef} = useActionListContext();
 
@@ -42,7 +50,7 @@ function useReportScrollManager(): ReportScrollManagerData {
 
         const scrollViewRef = listRef.current.getNativeScrollRef?.();
         // Try to scroll on underlying scrollView if available, fallback to usual listRef
-        if (scrollViewRef && typeof scrollViewRef.scrollToEnd === 'function') {
+        if (canScrollToEnd(scrollViewRef)) {
             scrollViewRef.scrollToEnd({animated: false});
             return;
         }
