@@ -21,10 +21,7 @@ import CONST from '@src/CONST';
 import {clearBillingReceiptDetailsErrors, payAndDowngrade} from '@src/libs/actions/Policy/Policy';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {BillingReceiptDetails} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -34,14 +31,6 @@ type BillingItem = {
     value: string;
     isTotal: boolean;
 };
-
-/** The server's reason when it sent one, otherwise the fallback when the payment failed without one */
-function getPaymentErrorMessage(billingDetails: OnyxEntry<BillingReceiptDetails>, genericFailureMessage: string): string | undefined {
-    if (billingDetails?.errors) {
-        return billingDetails.errors;
-    }
-    return billingDetails?.hasPaymentFailed ? genericFailureMessage : undefined;
-}
 
 function DynamicPayAndDowngradePage() {
     const styles = useThemeStyles();
@@ -56,7 +45,7 @@ function DynamicPayAndDowngradePage() {
     const [billingDetails] = useOnyx(ONYXKEYS.BILLING_RECEIPT_DETAILS);
     const prevIsLoading = usePrevious(billingDetails?.isLoading);
 
-    const errorMessage = getPaymentErrorMessage(billingDetails, translate('workspace.payAndDowngrade.genericFailureMessage'));
+    const errorMessage = billingDetails?.errors ?? (billingDetails?.hasPaymentFailed ? translate('workspace.payAndDowngrade.genericFailureMessage') : undefined);
 
     let items: BillingItem[];
     if (isEmptyObject(billingDetails)) {
