@@ -514,6 +514,7 @@ function SubmitDetailsPage({
                     optimisticChatReportID: routeReportID,
                     rules,
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    currentUserPersonalDetails,
                 });
             }
 
