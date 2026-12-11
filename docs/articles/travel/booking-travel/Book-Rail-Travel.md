@@ -20,11 +20,11 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
 
 1. Select the **Rail** tab.  
 2. Enter your search details:  
-   - Travel type: round trip, one way, or open return  
+   - Travel type: round trip, one way, or open return (open return is only available when both stations are in the UK)  
    - Departure and destination stations  
    - Travel dates  
-   - Railcard (if applicable)  
-3. Click **Search Rail**.  
+   - Railcard (if applicable). You may need to show the physical railcard during your journey.  
+3. Click **Search**.  
    - Use filters for time, class, or duration.  
 4. Click **Select** on your preferred ticket, then click **Continue**.  
 5. On the first checkout screen, review:  
@@ -34,8 +34,9 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
    - Optional extras  
 6. Click **Next**.  
 7. Choose an existing trip or create a new one.  
-8. Confirm trip details and payment method.  
-9. Click **Pay** to finalize your booking.
+8. Confirm trip details, payment method, and ticket delivery.  
+9. Check the box to accept the rail carrier's conditions of travel.  
+10. Click **Confirm and Pay** to finalize your booking.
 
 ## What happens after booking with Expensify Travel 
 
