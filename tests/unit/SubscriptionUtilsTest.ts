@@ -84,37 +84,25 @@ Onyx.init({keys: ONYXKEYS});
 
 describe('SubscriptionUtils', () => {
     describe('getSubscriptionPlanInfo', () => {
-        it.each(Object.values(CONST.SUBSCRIPTION.TYPE))('advertises the lowest USD Control price for %s subscriptions', (subscriptionType) => {
-            // Given a USD subscriber whose current billing cadence must not determine the advertised minimum
-            const currency = CONST.PAYMENT_CARD_CURRENCY.USD;
+        describe.each([
+            [CONST.PAYMENT_CARD_CURRENCY.USD, '$9', 1800],
+            [CONST.PAYMENT_CARD_CURRENCY.GBP, '£7', 1400],
+            [CONST.PAYMENT_CARD_CURRENCY.EUR, '€8', 1600],
+            [CONST.PAYMENT_CARD_CURRENCY.AUD, 'A$15', 3000],
+            [CONST.PAYMENT_CARD_CURRENCY.NZD, 'NZ$16', 3200],
+        ] as const)('%s Control comparison pricing', (currency, price, payPerUsePrice) => {
+            it.each([...Object.values(CONST.SUBSCRIPTION.TYPE), undefined])('advertises the minimum for %s subscriptions', (subscriptionType) => {
+                // Given a subscriber whose current billing cadence must not determine the advertised minimum
+                const plan = CONST.POLICY.TYPE.CORPORATE;
 
-            // When they compare the Control plan with their current plan
-            const planInfo = getSubscriptionPlanInfo(translateLocal, CONST.POLICY.TYPE.CORPORATE, subscriptionType, currency, true, false, defaultIllustrations);
+                // When they compare the Control plan with their current plan
+                const planInfo = getSubscriptionPlanInfo(translateLocal, plan, subscriptionType, currency, true, false, defaultIllustrations);
 
-            // Then the tile advertises the annual minimum, without changing the actual pay-per-use price
-            expect(planInfo.subtitle).toBe('Custom pricing');
-            expect(planInfo.note).toBe('as low as $9 per active member/month');
-            expect(getSubscriptionPrice(CONST.POLICY.TYPE.CORPORATE, currency, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, false)).toBe(1800);
-        });
-
-        it.each([
-            [CONST.PAYMENT_CARD_CURRENCY.AUD, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, 'A$30'],
-            [CONST.PAYMENT_CARD_CURRENCY.AUD, CONST.SUBSCRIPTION.TYPE.ANNUAL, 'A$15'],
-            [CONST.PAYMENT_CARD_CURRENCY.GBP, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, '£14'],
-            [CONST.PAYMENT_CARD_CURRENCY.GBP, CONST.SUBSCRIPTION.TYPE.ANNUAL, '£7'],
-            [CONST.PAYMENT_CARD_CURRENCY.NZD, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, 'NZ$32'],
-            [CONST.PAYMENT_CARD_CURRENCY.NZD, CONST.SUBSCRIPTION.TYPE.ANNUAL, 'NZ$16'],
-            [CONST.PAYMENT_CARD_CURRENCY.EUR, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, '€16'],
-            [CONST.PAYMENT_CARD_CURRENCY.EUR, CONST.SUBSCRIPTION.TYPE.ANNUAL, '€8'],
-        ] as const)('preserves the %s Control comparison price for %s subscriptions', (currency, subscriptionType, price) => {
-            // Given a non-USD subscriber whose advertised pricing is not being changed
-            const plan = CONST.POLICY.TYPE.CORPORATE;
-
-            // When they compare plans
-            const planInfo = getSubscriptionPlanInfo(translateLocal, plan, subscriptionType, currency, true, false, defaultIllustrations);
-
-            // Then their existing cadence-specific price remains visible
-            expect(planInfo.note).toBe(`as low as ${price} per active member/month`);
+                // Then every currency advertises its annual minimum, without changing the actual pay-per-use price
+                expect(planInfo.subtitle).toBe('Custom pricing');
+                expect(planInfo.note).toBe(`as low as ${price} per active member/month`);
+                expect(getSubscriptionPrice(plan, currency, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, false)).toBe(payPerUsePrice);
+            });
         });
 
         it.each([
