@@ -53,6 +53,41 @@ beforeEach(async () => {
     await waitForBatchedUpdates();
 });
 
+it('keeps the newest page after releasing an unread anchor and pruning older pages', async () => {
+    // Given unread messages on an older page, opening the chat should preserve that unread window.
+    const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+    const actions = Object.fromEntries(
+        ['1', '2', '3', '4'].map((id) => [
+            id,
+            {
+                reportActionID: id,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: `2026-11-01 12:00:0${id}.000`,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: id, text: id}],
+            } satisfies ReportAction,
+        ]),
+    );
+    await Onyx.set(reportKey, {reportID, type: CONST.REPORT.TYPE.CHAT, lastReadTime: '2026-11-01 12:00:01.500'});
+    await Onyx.set(actionsKey, actions);
+    await Onyx.set(pagesKey, [
+        ['4', '3'],
+        ['2', '1'],
+    ]);
+    await waitForBatchedUpdates();
+    const {result} = renderHook(() => useReportActionsPagination(reportID, undefined));
+    await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['2', '1']));
+
+    // When posting jumps to the newest window, the older unread page is pruned before the temporary override ends.
+    act(() => result.current.setTreatAsNoPaginationAnchor(true));
+    await act(async () => {
+        await Onyx.set(pagesKey, [['4', '3']]);
+    });
+    act(() => result.current.setTreatAsNoPaginationAnchor(false));
+
+    // Then the mounted chat must stay on the newest page instead of isolating the stale unread action.
+    await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['4', '3']));
+});
+
 it('keeps the placeholder identity through unrelated writes and newer actions', async () => {
     // Given an offline report whose CREATED action has not loaded.
     const {result} = renderHook(() => useReportActionsPagination(reportID, undefined));

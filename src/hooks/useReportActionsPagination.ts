@@ -46,7 +46,16 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
     const {isOffline} = useNetwork();
     const parentReportAction = useParentReportAction(report);
 
-    const [treatAsNoPaginationAnchor, setTreatAsNoPaginationAnchor] = useState(false);
+    const [treatAsNoPaginationAnchor, setTreatAsNoPaginationAnchorState] = useState(false);
+    const [isUnreadAnchorReleased, setIsUnreadAnchorReleased] = useState(false);
+
+    const setTreatAsNoPaginationAnchor = (value: boolean) => {
+        if (value) {
+            // The unread page may be pruned when jumping to newest, so do not restore its anchor afterward.
+            setIsUnreadAnchorReleased(true);
+        }
+        setTreatAsNoPaginationAnchorState(value);
+    };
 
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
 
@@ -59,7 +68,7 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
         sortedAllReportActions,
         oldestUnreadReportAction,
     } = usePaginatedReportActions(reportID, reportActionIDFromRoute, {
-        shouldLinkToOldestUnreadReportAction: !shouldBeAlignedToTop,
+        shouldLinkToOldestUnreadReportAction: !shouldBeAlignedToTop && !isUnreadAnchorReleased,
         treatAsNoPaginationAnchor,
         // Scope the first-defined lastReadTime snapshot to Concierge so the cold-open unread anchor resolves
         // (https://github.com/Expensify/App/issues/93196) without changing regular inbox chat pagination.
