@@ -9779,6 +9779,7 @@ ${reportName}`,
                 fallbackBanner: 'これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。${explanation}`,
+                applyToExistingExpenses: '既存の経費に適用',
             },
             tabs: {
                 general: '一般',

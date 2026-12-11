@@ -312,6 +312,7 @@ function AddAgentRulePage({
                                 <ApplyToExistingExpensesSwitch
                                     isOn={isSwitchOn}
                                     onToggle={setIsSwitchOn}
+                                    isChecking={isCheckingRule}
                                 />
                             )}
                         </AddAgentRuleWriteTab>

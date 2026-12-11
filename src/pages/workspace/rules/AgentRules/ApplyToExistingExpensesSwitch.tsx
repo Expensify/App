@@ -15,9 +15,10 @@ import {View} from 'react-native';
 type ApplyToExistingExpensesSwitchProps = {
     isOn: boolean;
     onToggle: (isOn: boolean) => void;
+    isChecking: boolean;
 };
 
-function ApplyToExistingExpensesSwitch({isOn, onToggle}: ApplyToExistingExpensesSwitchProps) {
+function ApplyToExistingExpensesSwitch({isOn, onToggle, isChecking}: ApplyToExistingExpensesSwitchProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const label = translate('workspace.rules.agentRules.applyToExistingExpenses');
@@ -36,6 +37,7 @@ function ApplyToExistingExpensesSwitch({isOn, onToggle}: ApplyToExistingExpenses
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENT_RULE_APPLY_TO_EXISTING_SWITCH}
                 isOn={isOn}
                 onToggle={onToggle}
+                pending={isChecking}
             />
         </View>
     );

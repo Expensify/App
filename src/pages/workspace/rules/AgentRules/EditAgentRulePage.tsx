@@ -31,7 +31,7 @@ import INPUT_IDS from '@src/types/form/EditAgentRuleForm';
 
 import type {TextInputKeyPressEvent} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useLayoutEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import ApplyToExistingExpensesSwitch from './ApplyToExistingExpensesSwitch';
@@ -53,6 +53,10 @@ function EditAgentRulePage({
     const shouldUseExpandedRevampFormLayout = useShouldUseExpandedRevampFormLayout();
     const policy = usePolicy(policyID);
     const agentRule = policy?.rules?.agentRules?.[ruleID];
+    const currentRuleRef = useRef(agentRule);
+    useLayoutEffect(() => {
+        currentRuleRef.current = agentRule;
+    }, [agentRule]);
     const formRef = useRef<FormRef>(null);
     const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
     const {canApplyToExistingExpenses, isSwitchOn, setIsSwitchOn, shouldApplyToExistingExpenses, openAdminsRoomIfApplying} = useApplyToExistingExpenses(policyID);
@@ -77,10 +81,15 @@ function EditAgentRulePage({
     };
 
     const saveRule = (newPrompt: string): void => {
-        const previousPrompt = agentRule?.prompt ?? '';
+        // The check preserves the admin's submitted choice, but rollback must use the rule as it exists at save time.
+        const currentRule = currentRuleRef.current;
+        if (!currentRule) {
+            return;
+        }
+        const previousPrompt = currentRule.prompt;
         // The admin can ask RuleBot again to apply a rule whose prompt is unchanged
         if (newPrompt !== previousPrompt || shouldApplyToExistingExpenses) {
-            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, agentRule?.title, shouldApplyToExistingExpenses);
+            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, currentRule.title, shouldApplyToExistingExpenses);
         }
         Navigation.goBack();
         openAdminsRoomIfApplying();
@@ -177,6 +186,7 @@ function EditAgentRulePage({
                             <ApplyToExistingExpensesSwitch
                                 isOn={isSwitchOn}
                                 onToggle={setIsSwitchOn}
+                                isChecking={isChecking}
                             />
                         )}
                         <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>

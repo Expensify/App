@@ -741,8 +741,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                     rules: {
                         agentRules: {
                             [agentRuleID]: {
-                                prompt: previousPrompt,
-                                title: previousTitle ?? null,
+                                ...(hasPromptChanged ? {prompt: previousPrompt, title: previousTitle ?? null} : {}),
                                 pendingAction: null,
                                 errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
                             },

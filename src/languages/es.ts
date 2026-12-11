@@ -10037,6 +10037,7 @@ ${reportName}`,
                 fallbackBanner: 'Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe. ${explanation}`,
+                applyToExistingExpenses: 'Aplicar a los gastos existentes',
             },
             tabs: {
                 general: 'General',
