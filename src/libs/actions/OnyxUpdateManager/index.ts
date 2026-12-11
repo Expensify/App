@@ -32,6 +32,7 @@ import {
     isEmpty as isEmptyDeferredOnyxUpdates,
     setMissingOnyxUpdatesQueryPromise,
 } from './utils/DeferredOnyxUpdates';
+import {clear as clearHeldRequestData, hold as holdRequestData} from './utils/HeldRequestData';
 
 // This file is in charge of looking at the updateIDs coming from the server and comparing them to the last updateID that the client has.
 // If the client is behind the server, then we need to
@@ -77,6 +78,7 @@ let stalledFetch: {clientUpdateID: number; time: number} | undefined;
 
 const resetDeferralLogicVariables = () => {
     clearDeferredOnyxUpdates({shouldUnpauseSequentialQueue: false});
+    clearHeldRequestData();
     stalledFetch = undefined;
 };
 
@@ -164,6 +166,8 @@ function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number 
                 return;
             }
             if (escalateIfFetchStalled(response, lastUpdateIDFromClient)) {
+                // finalizeUpdatesAndResumeQueue clears the deferred updates, and the ReconnectApp brings back only their server data.
+                holdRequestData(getDeferredOnyxUpdates());
                 return;
             }
             return validateAndReplayHeldUpdates(clientLastUpdateID);
@@ -326,6 +330,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
 
         // Checked before enqueueing: a skipped cycle finalizes right away, which would wipe the just-deferred update anyway.
         if (isFetchAlreadyStalled(lastUpdateIDFromClient)) {
+            holdRequestData({[Number(lastUpdateIDFromServer)]: onyxUpdatesFromServer});
             return true;
         }
 
