@@ -71,7 +71,7 @@ const ONYXKEYS = {
     /** The ID of the bank account whose business details the Wise intro page has started reading. RAM-only, since a reload ends the read. */
     RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID: 'wiseIntroReadBankAccountID',
 
-    /** The reports a Home to-do row's `Begin` button pages through. RAM-only, since a reload ends the review. */
+    /** The reports a Home to-do row's `Begin` button pages through. RAM-only so each browser tab keeps its own review, and restored from session storage after a refresh. */
     RAM_ONLY_HOME_TODO_REVIEW: 'homeTodoReview',
 
     /** Ordered reportIDs from the latest SearchForReports response, used to display server search results in the tier order Auth returned. */
@@ -232,6 +232,9 @@ const ONYXKEYS = {
     /** UTC signup timestamp for the account's Odoo waitlist membership */
     NVP_ODOO_WAITLIST: 'nvp_expensify_odooWaitlist',
 
+    /** UTC signup timestamp for the account's Greenhouse (ATS) waitlist membership */
+    NVP_GREENHOUSE_WAITLIST: 'nvp_expensify_greenhouseWaitlist',
+
     /** Accounting integrations the user is waiting for, one entry per integration and workspace */
     NVP_ACCOUNTING_INTEGRATION_WAITLIST: 'nvp_accountingIntegrationWaitlist',
 
@@ -308,6 +311,10 @@ const ONYXKEYS = {
 
     /** Whether the "For You" section has ever shown an actionable to-do (keeps the section visible once seen) */
     NVP_HAS_SEEN_FOR_YOU_TODO: 'nvp_hasSeenForYouTodo',
+
+    /** Keep the suggested searches visible after the user's first rejected or held expense. */
+    NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH: 'nvp_hasSeenRejectedSuggestedSearch',
+    NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH: 'nvp_hasSeenHeldSuggestedSearch',
 
     /** The insight the user last selected in the Home page insights card (defaults to Spend over time) */
     NVP_HOME_SELECTED_INSIGHT: 'nvp_homeSelectedInsight',
@@ -464,6 +471,9 @@ const ONYXKEYS = {
     /** Stores information whether wallet data is stale */
     RAM_ONLY_HAS_FRESH_WALLET_DATA: 'hasFreshWalletData',
 
+    /** Whether the latest OpenSearchPage request succeeded, since the app started or Onyx was cleared */
+    RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA: 'hasFreshSearchPageData',
+
     /** Whether a successful OpenApp or ReconnectApp has been applied since the app started or Onyx was cleared, in this tab or in the leader tab that processed it */
     RAM_ONLY_HAS_FRESH_APP_DATA: 'hasFreshAppData',
 
@@ -572,6 +582,9 @@ const ONYXKEYS = {
     RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CATEGORY_DATA: 'isLoadingSearchFiltersCategoryData',
 
     HAS_LOADED_APP: 'hasLoadedApp',
+
+    /** Changes each time OpenApp succeeds, so every tab can tell that fresh app data arrived */
+    LAST_OPEN_APP_SUCCESS_ID: 'lastOpenAppSuccessID',
 
     /** Changes each time OpenApp or ReconnectApp succeeds. Persisted so tabs that did not process the response see it too */
     APP_DATA_REFRESH_ID: 'appDataRefreshID',
@@ -742,6 +755,9 @@ const ONYXKEYS = {
 
     /** Screen name that initiated the current 3DS verification, so only that screen reacts to the link by navigating */
     VERIFY_3DS_SUBSCRIPTION_SOURCE: 'verify3dsSubscriptionSource',
+
+    /** Whether the current 3DS verification is for a retry payment, which authenticates a Payment Intent instead of a Setup Intent */
+    VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT: 'verify3dsSubscriptionIsRetryPayment',
 
     /** Holds the checks used while transferring the ownership of the workspace */
     POLICY_OWNERSHIP_CHANGE_CHECKS: 'policyOwnershipChangeChecks',
@@ -1458,8 +1474,6 @@ const ONYXKEYS = {
         WORKSPACE_TAX_CODE_FORM: 'workspaceTaxCodeForm',
         WORKSPACE_TAX_CODE_FORM_DRAFT: 'workspaceTaxCodeFormDraft',
         WORKSPACE_TAX_NAME_FORM_DRAFT: 'workspaceTaxNameFormDraft',
-        WORKSPACE_TAX_VALUE_FORM: 'workspaceTaxValueForm',
-        WORKSPACE_TAX_VALUE_FORM_DRAFT: 'workspaceTaxValueFormDraft',
         WORKSPACE_INVOICES_COMPANY_NAME_FORM: 'workspaceInvoicesCompanyNameForm',
         WORKSPACE_INVOICES_COMPANY_NAME_FORM_DRAFT: 'workspaceInvoicesCompanyNameFormDraft',
         WORKSPACE_INVOICES_COMPANY_WEBSITE_FORM: 'workspaceInvoicesCompanyWebsiteForm',
@@ -1596,6 +1610,8 @@ const ONYXKEYS = {
         ODOO_CREDENTIALS_FORM_DRAFT: 'odooCredentialsFormDraft',
         ABA_WITHDRAWAL_ACCOUNT_FORM: 'abaWithdrawalAccountForm',
         ABA_WITHDRAWAL_ACCOUNT_FORM_DRAFT: 'abaWithdrawalAccountFormDraft',
+        ABA_DEPOSIT_ACCOUNT_FORM: 'abaDepositAccountForm',
+        ABA_DEPOSIT_ACCOUNT_FORM_DRAFT: 'abaDepositAccountFormDraft',
     },
     DERIVED: {
         REPORT_ATTRIBUTES: 'reportAttributes',
@@ -1610,6 +1626,7 @@ const ONYXKEYS = {
         GUIDE_ACCOUNT_IDS: 'guideAccountIDs',
         SPEND_DATA_SIGNATURE: 'spendDataSignature',
         ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
+        HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
     },
 
@@ -1689,7 +1706,6 @@ type OnyxFormValuesMapping = {
     [ONYXKEYS.FORMS.POLICY_DISTANCE_RATE_TAX_RECLAIMABLE_ON_EDIT_FORM]: FormTypes.PolicyDistanceRateTaxReclaimableOnEditForm;
     [ONYXKEYS.FORMS.WORKSPACE_TAX_NAME_FORM]: FormTypes.WorkspaceTaxNameForm;
     [ONYXKEYS.FORMS.WORKSPACE_TAX_CODE_FORM]: FormTypes.WorkspaceTaxCodeForm;
-    [ONYXKEYS.FORMS.WORKSPACE_TAX_VALUE_FORM]: FormTypes.WorkspaceTaxValueForm;
     [ONYXKEYS.FORMS.WORKSPACE_INVOICES_COMPANY_NAME_FORM]: FormTypes.WorkspaceInvoicesCompanyNameForm;
     [ONYXKEYS.FORMS.WORKSPACE_INVOICES_COMPANY_WEBSITE_FORM]: FormTypes.WorkspaceInvoicesCompanyWebsiteForm;
     [ONYXKEYS.FORMS.WORKSPACE_TIME_TRACKING_DEFAULT_RATE_FORM]: FormTypes.WorkspaceTimeTrackingDefaultRateForm;
@@ -1761,6 +1777,7 @@ type OnyxFormValuesMapping = {
     [ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM]: FormTypes.BusinessCentralCredentialsForm;
     [ONYXKEYS.FORMS.ODOO_CREDENTIALS_FORM]: FormTypes.OdooCredentialsForm;
     [ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM]: FormTypes.ABAWithdrawalAccountForm;
+    [ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM]: FormTypes.ABADepositAccountForm;
 };
 
 type OnyxFormDraftValuesMapping = {
@@ -1973,6 +1990,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID]: string;
     [ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST]: string;
     [ONYXKEYS.NVP_ODOO_WAITLIST]: string;
+    [ONYXKEYS.NVP_GREENHOUSE_WAITLIST]: string;
     [ONYXKEYS.NVP_ACCOUNTING_INTEGRATION_WAITLIST]: OnyxTypes.AccountingIntegrationWaitlist;
     [ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS]: OnyxTypes.AccountingIntegrationWaitlistRequests;
     [ONYXKEYS.NVP_RECENT_ATTENDEES]: Attendee[];
@@ -2014,6 +2032,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.USER_WALLET]: OnyxTypes.UserWallet;
     [ONYXKEYS.RAM_ONLY_WALLET_ONFIDO]: OnyxTypes.WalletOnfido;
     [ONYXKEYS.RAM_ONLY_HAS_FRESH_WALLET_DATA]: boolean;
+    [ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA]: boolean;
     [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: boolean;
     [ONYXKEYS.WALLET_ADDITIONAL_DETAILS]: OnyxTypes.WalletAdditionalDetails;
     [ONYXKEYS.WALLET_TERMS]: OnyxTypes.WalletTerms;
@@ -2059,8 +2078,11 @@ type OnyxValuesMapping = {
     [ONYXKEYS.POLICY_ROOMS_METADATA]: Record<string, OnyxTypes.PolicyRoomsMetadata>;
     [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: Record<string, number>;
     [ONYXKEYS.HAS_LOADED_APP]: boolean;
+    [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: string;
     [ONYXKEYS.APP_DATA_REFRESH_ID]: string;
     [ONYXKEYS.NVP_HAS_SEEN_FOR_YOU_TODO]: boolean;
+    [ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH]: boolean;
+    [ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH]: boolean;
     [ONYXKEYS.NVP_HOME_SELECTED_INSIGHT]:
         | typeof CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME
         | typeof CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS
@@ -2078,6 +2100,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_WORKSPACE_CATEGORIES_SELECTED_FOR_BULK_EDIT]: OnyxTypes.WorkspaceCategoriesSelectedForBulkEdit;
     [ONYXKEYS.VERIFY_3DS_SUBSCRIPTION]: string;
     [ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE]: string;
+    [ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT]: boolean;
     [ONYXKEYS.PREFERRED_THEME]: ValueOf<typeof CONST.THEME>;
     [ONYXKEYS.SIGN_IN_HIGH_CONTRAST_INTENT]: boolean;
     [ONYXKEYS.MAPBOX_ACCESS_TOKEN]: OnyxTypes.MapboxAccessToken;
@@ -2253,6 +2276,7 @@ type OnyxDerivedValuesMapping = {
     [ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
     [ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS]: OnyxTypes.GuideAccountIDsDerivedValue;
     [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: OnyxTypes.OneOnOneChatReportIDsDerivedValue;
+    [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
 };
 
 type OnyxValues = OnyxValuesMapping & OnyxCollectionValuesMapping & OnyxFormValuesMapping & OnyxFormDraftValuesMapping & OnyxDerivedValuesMapping;

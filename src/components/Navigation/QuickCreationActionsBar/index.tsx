@@ -97,7 +97,7 @@ function QuickCreationActionsBar() {
         });
     };
 
-    const {createReport, isVisible: isCreateReportReady} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
         onNavigateToWorkspaceSelection: navigateToCreateReportWorkspaceSelection,
         shouldHandleNavigationBack: false,
@@ -142,7 +142,6 @@ function QuickCreationActionsBar() {
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={createReport}
-                isDisabled={!isCreateReportReady}
                 style={styles.quickCreationActionsBarButton}
                 testID={CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.REPORT}
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.QUICK_CREATE.REPORT}

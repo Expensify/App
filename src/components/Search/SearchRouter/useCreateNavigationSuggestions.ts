@@ -147,7 +147,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             matchesNavigationQuery(matchQuery, ...terms),
         );
 
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
             if (!policy?.id) {
                 return;
@@ -215,7 +215,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             keyForList: 'create_expense',
         },
         {
-            visible: isCreateReportVisible,
+            visible: true,
             text: translate('report.newReport.createReport'),
             icon: icons.Document,
             matchTerms: matchTerms.createReport,

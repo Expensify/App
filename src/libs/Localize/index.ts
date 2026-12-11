@@ -1,6 +1,7 @@
 import Log from '@libs/Log';
 import memoize from '@libs/memoize';
 import type {MessageElementBase, MessageTextElement} from '@libs/MessageElement';
+import {isRecord} from '@libs/ObjectUtils';
 
 import Config from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -45,6 +46,7 @@ function getTranslatedPhrase<TKey extends TranslationPaths>(language: Locale, ph
              * Alternatively, before evaluating the translated result, we can check if the 'count' parameter
              * exists in the passed parameters.
              */
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- TypeScript cannot match the translation function of a generic key to that key's parameters
             const translateFunction = translatedPhrase as unknown as (...parameters: TranslationParameters<TKey>) => string | PluralForm;
             const translateResult = translateFunction(...parameters);
 
@@ -52,12 +54,13 @@ function getTranslatedPhrase<TKey extends TranslationPaths>(language: Locale, ph
                 return translateResult;
             }
 
-            const phraseObject = parameters[0] as {count?: number};
-            if (typeof phraseObject?.count !== 'number') {
+            const phraseObject: unknown = parameters[0];
+            const count = isRecord(phraseObject) ? phraseObject.count : undefined;
+            if (typeof count !== 'number') {
                 throw new Error(`Invalid plural form for '${phraseKey}'`);
             }
 
-            const pluralRule = memoizedCreatePluralRules(language).select(phraseObject.count);
+            const pluralRule = memoizedCreatePluralRules(language).select(count);
 
             const pluralResult = translateResult[pluralRule];
             if (pluralResult) {
@@ -65,14 +68,14 @@ function getTranslatedPhrase<TKey extends TranslationPaths>(language: Locale, ph
                     return pluralResult;
                 }
 
-                return pluralResult(phraseObject.count);
+                return pluralResult(count);
             }
 
             if (typeof translateResult.other === 'string') {
                 return translateResult.other;
             }
 
-            return translateResult.other(phraseObject.count);
+            return translateResult.other(count);
         }
 
         return translatedPhrase;

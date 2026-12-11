@@ -283,7 +283,7 @@ function buildReportParticipants(args: SubmitAmountArgs) {
         const participantAccountID = participant?.accountID ?? CONST.DEFAULT_NUMBER_ID;
         const privateIsArchived = !!allReportNVPs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${participant.reportID}`]?.private_isArchived;
         return participantAccountID
-            ? getParticipantsOption(participant, allPersonalDetails, translate)
+            ? getParticipantsOption(participant, allPersonalDetails, translate, formatPhoneNumber)
             : getReportOption({
                   participant,
                   privateIsArchived,

@@ -39,7 +39,7 @@ import fileDownload from '@libs/fileDownload';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
-import {hasEnabledOptions} from '@libs/OptionsListUtils';
+import {isOptionEnabled} from '@libs/OptionsListUtils';
 // eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
 import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
@@ -1385,9 +1385,9 @@ function deleteWorkspaceCategories(
         return acc;
     }, {});
 
-    const shouldDisableRequiresCategory = !hasEnabledOptions(
-        Object.values(policyData.categories).filter((category) => !categoryNamesToDelete.includes(category.name) && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
-    );
+    // Use a Set so the membership check is O(1) per category instead of scanning the selection each time.
+    const categoryNamesToDeleteSet = new Set(categoryNamesToDelete);
+    const shouldDisableRequiresCategory = !Object.values(policyData.categories).some((category) => !categoryNamesToDeleteSet.has(category.name) && isOptionEnabled(category));
     const optimisticPolicyData: Partial<Policy> = shouldDisableRequiresCategory
         ? {
               requiresCategory: false,

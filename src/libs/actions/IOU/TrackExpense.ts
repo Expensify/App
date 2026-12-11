@@ -1792,6 +1792,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         rules,
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
+        currentUserPersonalDetails,
     } = requestMoneyInformation;
     const {payeeAccountID} = participantParams;
     const parsedComment = getParsedComment(transactionParams.comment ?? '');
@@ -1925,6 +1926,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         parentChatReportActions: undefined,
         participantChatReportActions: undefined,
         shouldDeferAutoSubmit,
+        currentUserPersonalDetails,
     });
     const activeReportID = isMoneyRequestReport ? report?.reportID : chatReport.reportID;
 
@@ -2149,6 +2151,7 @@ function convertBulkTrackedExpensesToIOU({
     isVendorMatchingBetaEnabled,
     chatReportActions,
     accountIDToName,
+    currentUserPersonalDetails,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactions: OnyxTypes.Transaction[];
@@ -2170,6 +2173,8 @@ function convertBulkTrackedExpensesToIOU({
     rules: OnyxCollection<OnyxTypes.Rule>;
     chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     accountIDToName?: Record<string, string>;
+    /** The current user, shown as the sender of the moved expenses in search results */
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 }) {
     const iouReportID = iouReport?.reportID;
 
@@ -2300,6 +2305,7 @@ function convertBulkTrackedExpensesToIOU({
             // The IOU report is already known here and its report preview action can only live in its own chat report,
             // so a chat found by participants would never contain it.
             participantChatReportActions: undefined,
+            currentUserPersonalDetails,
         });
 
         const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);

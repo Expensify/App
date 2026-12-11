@@ -4,7 +4,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldShowRequire2FAPage from '@hooks/useShouldShowRequire2FAPage';
 
 import {dismissMarketingWindow} from '@libs/actions/User';
-import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
+import Navigation, {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
 import openExternalLink from '@libs/openExternalLink';
 import {getActiveProductMarketingAnnouncement, isProductMarketingAnnouncementDismissed} from '@libs/ProductMarketingWindowUtils';
 
@@ -72,8 +72,6 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
         setAccountIDsWithObservedActiveOnboarding((accountIDs) => new Set(accountIDs).add(currentAccountID));
     }
 
-    // The window shows only after OpenApp finishes. Otherwise an admin could briefly see
-    // (and dismiss, via the shared update key) the member variant while policies are still loading.
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [hasActiveAdminPolicies = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies: OnyxCollection<Policy>) => hasActiveAdminPoliciesSelector(policies, currentUserLogin ?? ''),
@@ -117,9 +115,14 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
     };
 
     const completeCta = () => {
-        // Record the dismissal before leaving so the window doesn't flash again while the new tab opens.
+        // Record the dismissal before leaving so the window doesn't flash again during navigation.
         persistDismissal();
-        openExternalLink(announcement.ctaUrl);
+        const destination = announcement.ctaDestination;
+        if (destination.type === 'externalLink') {
+            openExternalLink(destination.url);
+            return;
+        }
+        Navigation.navigate(destination.route);
     };
 
     return (

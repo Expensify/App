@@ -37,7 +37,7 @@ function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
     const {translate} = useLocalize();
     const {currentSearchKey} = useSearchQueryContext();
     const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(accountingSubtabDefinition ? SEARCH_TYPE_MENU_ICON_NAMES : ['Receipt', 'Document', 'Pencil', ...SAVED_SEARCH_ICON_NAMES]);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(accountingSubtabDefinition ? SEARCH_TYPE_MENU_ICON_NAMES : ['Receipt', 'Document', 'Pencil', 'User', ...SAVED_SEARCH_ICON_NAMES]);
     const [policyInfo] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: staticPolicyInfoSelector});
     const activeSavedSearch = useActiveSavedSearch();
     const hasGroupPolicy = policyInfo?.hasGroupPolicy ?? false;
@@ -72,6 +72,18 @@ function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
         {key: expensesSearch.key, icon: expensifyIcons.Receipt, title: translate(expensesSearch.translationPath), sentryLabel: getSearchTypeMenuTabSentryLabel(expensesSearch.key)},
     ];
 
+    // Shown only while it is the open search, as the static menu can't tell whether the user has it
+    const isMyExpensesActive = currentSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
+    if (isMyExpensesActive) {
+        const myExpensesSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES];
+        tabs.push({
+            key: myExpensesSearch.key,
+            icon: expensifyIcons.User,
+            title: translate(myExpensesSearch.translationPath),
+            sentryLabel: getSearchTypeMenuTabSentryLabel(myExpensesSearch.key),
+        });
+    }
+
     if (hasGroupPolicy) {
         tabs.push({key: submitSearch.key, icon: expensifyIcons.Pencil, title: translate(submitSearch.translationPath), sentryLabel: getSearchTypeMenuTabSentryLabel(submitSearch.key)});
     }
@@ -85,7 +97,8 @@ function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
         });
     }
 
-    const activeKey = activeSavedSearch ? currentSearchKey : getActiveKey(queryJSON.similarSearchHash, hasGroupPolicy, suggestedSearches);
+    // The saved search with this query is not an active one, because the search resolves to the fixed item instead
+    const activeKey = activeSavedSearch || isMyExpensesActive ? currentSearchKey : getActiveKey(queryJSON.similarSearchHash, hasGroupPolicy, suggestedSearches);
 
     return (
         <SearchTypeMenuNarrowContent

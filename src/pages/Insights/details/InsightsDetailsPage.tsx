@@ -4,7 +4,6 @@ import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
-import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -25,7 +24,6 @@ import type SCREENS from '@src/SCREENS';
 
 import {getYear, parseISO} from 'date-fns';
 import React from 'react';
-import {View} from 'react-native';
 
 import InsightsBiggestChanges from './InsightsBiggestChanges';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
@@ -120,22 +118,16 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         >
             <Header>
                 <Header.BackButton />
-                <Header.Title title={translate('common.details')} />
+                <Header.Title
+                    title={item.title}
+                    subtitle={chartTitle}
+                />
             </Header>
             {!!item && !!drillDownQuery && (
                 <ScrollView
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
                     addBottomSafeAreaPadding
                 >
-                    <View style={styles.gap1}>
-                        <Text
-                            variant="label"
-                            style={styles.textSupporting}
-                        >
-                            {chartTitle}
-                        </Text>
-                        <Text variant="h1">{item.title}</Text>
-                    </View>
                     {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError

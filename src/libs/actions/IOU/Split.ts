@@ -174,6 +174,9 @@ type CreateDistanceRequestInformation = {
 
     /** The current user, shown as the sender of the new expense in search results. Optional because createExpenseByType and handleMoneyRequestStepDistanceNavigation do not pass it yet. */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
+    existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 type DistanceRequestOnyxKeys =
@@ -485,11 +488,11 @@ function splitBillAndOpenReport({
     rules,
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
-}: SplitBillActionsParams) {
+    existingTransactionDraft,
+}: SplitBillWithDraftParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
-        // The draft still comes from the deprecated Onyx.connect subscription until this flow is refactored, tracked in https://github.com/Expensify/App/issues/108339
-        existingTransactionDraft: getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+        existingTransactionDraft,
         participants,
         currentUserLogin,
         currentUserAccountID,
@@ -2179,6 +2182,8 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         isVendorMatchingBetaEnabled,
         reusableDistanceRoutes,
         currentUserPersonalDetails,
+        // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
+        existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
     } = distanceRequestInformation;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
     const parsedComment = getParsedComment(transactionParams.comment);
@@ -2235,8 +2240,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             splits,
             onyxData: splitOnyxData,
         } = createSplitsAndOnyxData({
-            // The draft still comes from the deprecated Onyx.connect subscription until this flow is refactored, tracked in https://github.com/Expensify/App/issues/108339
-            existingTransactionDraft: getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+            existingTransactionDraft,
             participants,
             currentUserLogin: currentUserLogin ?? '',
             currentUserAccountID,

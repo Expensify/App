@@ -27,6 +27,7 @@ import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton';
 
 import getButtonState from '@libs/getButtonState';
+import isHTMLElement from '@libs/isHTMLElement';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAccountIDFromAvatarID} from '@libs/UserAvatarUtils';
 
@@ -34,8 +35,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-
-import type {SvgProps} from 'react-native-svg';
 
 import React from 'react';
 import {Keyboard, StyleSheet, View} from 'react-native';
@@ -181,7 +180,8 @@ function HeaderWithBackButton({
                     sentryLabel={singleMenuItem.sentryLabel}
                 >
                     <Icon
-                        src={singleMenuItem.icon as React.FC<SvgProps>}
+                        // Keeps `src` within the types `Icon` accepts, so an image URL string or a list of icons passes no icon. Current callers pass Expensify SVG icons.
+                        src={typeof singleMenuItem.icon === 'string' || Array.isArray(singleMenuItem.icon) ? undefined : singleMenuItem.icon}
                         fill={theme.icon}
                     />
                 </PressableWithoutFeedback>
@@ -265,7 +265,9 @@ function HeaderWithBackButton({
                                         onPress={(event) => {
                                             // Blur the pressable in case this button triggers a Growl notification
                                             // We do not want to overlap Growl with the Tooltip (#15271)
-                                            (event?.currentTarget as HTMLElement)?.blur();
+                                            if (isHTMLElement(event?.currentTarget)) {
+                                                event.currentTarget.blur();
+                                            }
 
                                             if (!isDownloadButtonActive) {
                                                 return;
