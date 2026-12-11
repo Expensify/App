@@ -791,17 +791,13 @@ describe('WorkspaceMembers', () => {
                 // Given the auditor isn't an approver on employeeList, but was made the approver of a submitted report through "Change approver"
                 const reportID = '999';
                 await act(async () => {
-                    await Onyx.set(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {
-                        [policy.id]: {
-                            [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: {
-                                reportID,
-                                policyID: policy.id,
-                                type: CONST.REPORT.TYPE.EXPENSE,
-                                managerID: auditorAccountID,
-                                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
-                            },
-                        },
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                        reportID,
+                        policyID: policy.id,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        managerID: auditorAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                     });
                     await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, isArchived ? {private_isArchived: '2025-01-01 00:00:00'} : {});
                 });

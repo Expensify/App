@@ -14,11 +14,12 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import useLoadSearchCardData from './useLoadSearchCardData';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 
 /** Whether the selected expenses can be moved to another report together. */
 function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactions, allTransactions: OnyxCollection<Transaction>): boolean {
     const {currentSearchResults} = useSearchResultsContext();
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);

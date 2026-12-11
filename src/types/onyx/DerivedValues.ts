@@ -7,7 +7,6 @@ import type {Card, ReportAction} from '.';
 import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
-import type Report from './Report';
 import type Rule from './Rule';
 import type Transaction from './Transaction';
 import type TransactionViolations from './TransactionViolation';
@@ -88,11 +87,6 @@ type ReportTransactionsAndViolations = {
  * The derived value for report transactions.
  */
 type ReportTransactionsAndViolationsDerivedValue = Record<string, ReportTransactionsAndViolations>;
-
-/**
- * The derived value for report outstanding reports.
- */
-type OutstandingReportsByPolicyIDDerivedValue = Record<string, OnyxCollection<Report>>;
 
 /**
  * The workspace approval workflow rules, grouped by the policy ID they belong to.
@@ -266,7 +260,6 @@ export type {
     ReportNamesDerivedValue,
     ReportTransactionsAndViolationsDerivedValue,
     ReportTransactionsAndViolations,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,

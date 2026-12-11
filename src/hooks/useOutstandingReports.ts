@@ -11,6 +11,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import useMappedPolicies from './useMappedPolicies';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 
 /** Maps a policy to its ID when the report owner can create expenses on it, and to null when they cannot. */
 const createEligiblePolicyIdMapper = (reportOwnerLogin: string | undefined) => (policy: OnyxEntry<Policy>) =>
@@ -30,7 +31,7 @@ export default function useOutstandingReports(
     isEditing: boolean,
     reportOwnerLogin?: string,
 ) {
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const [eligiblePoliciesID] = useMappedPolicies(createEligiblePolicyIdMapper(reportOwnerLogin));
     const [selectedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`);

@@ -2,6 +2,7 @@ import type CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type CollectionDataSet from '@src/types/utils/CollectionDataSet';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type * as OnyxCommon from './OnyxCommon';
@@ -316,6 +317,21 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
 /** Collection of reports, indexed by report_{reportID} */
 type ReportCollectionDataSet = CollectionDataSet<typeof ONYXKEYS.COLLECTION.REPORT>;
 
+/** The open and submitted workspace expense reports, grouped by the ID of the policy they belong to */
+type OutstandingReportsByPolicyID = Record<string, OnyxCollection<Report>>;
+
 export default Report;
 
-export type {NotificationPreference, RoomVisibility, WriteCapability, Note, ReportCollectionDataSet, Participant, Participants, InvoiceReceiver, InvoiceReceiverType, ReportNextStep};
+export type {
+    NotificationPreference,
+    RoomVisibility,
+    WriteCapability,
+    Note,
+    ReportCollectionDataSet,
+    Participant,
+    Participants,
+    InvoiceReceiver,
+    InvoiceReceiverType,
+    ReportNextStep,
+    OutstandingReportsByPolicyID,
+};
