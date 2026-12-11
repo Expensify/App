@@ -4659,9 +4659,15 @@ function getSortedTransactionData(
     sortOrder?: SortOrder,
     options?: SortSectionsOptions,
 ) {
-    if (!sortBy || !sortOrder) {
+    if (!sortBy || !sortOrder || data.length < 2) {
         return data;
     }
+
+    // Computing display values inside the comparator repeats lookups and formatting as rows are compared again.
+    const sortByDisplayValue = (getValue: (transaction: TransactionListItemType) => unknown, shouldCompareOriginalValue = false) => {
+        const valuesByTransaction = new Map(data.map((transaction) => [transaction, getValue(transaction)]));
+        return data.sort((a, b) => compareValues(valuesByTransaction.get(a), valuesByTransaction.get(b), sortOrder, sortBy, localeCompare, shouldCompareOriginalValue));
+    };
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.REPORT_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID) {
         return data.sort((a, b) => {
@@ -4682,24 +4688,21 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_PAYROLL_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.ORDER_DEAL_NUMBERS) {
-        return data.sort((a, b) => {
-            const aValue = getReportCustomColumnValue(sortBy, a.report);
-            const bValue = getReportCustomColumnValue(sortBy, b.report);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getReportCustomColumnValue(sortBy, transaction.report));
     }
 
     const sortingProperty =
         sortBy === CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE || sortBy === CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE ? undefined : transactionColumnNamesToSortingProperty[sortBy];
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME) {
-        return data.sort((a, b) => {
-            const aIsUnreported = a.report?.type !== CONST.REPORT.TYPE.EXPENSE && a.report?.type !== CONST.REPORT.TYPE.INVOICE;
-            const bIsUnreported = b.report?.type !== CONST.REPORT.TYPE.EXPENSE && b.report?.type !== CONST.REPORT.TYPE.INVOICE;
+        const unavailableTranslation = translate('workspace.common.unavailable');
+        return sortByDisplayValue((transaction) => {
+            const {report, policy} = transaction;
+            if (report?.type !== CONST.REPORT.TYPE.EXPENSE && report?.type !== CONST.REPORT.TYPE.INVOICE) {
+                return '';
+            }
 
-            const aValue = !aIsUnreported ? getPolicyName({report: a.report, policy: a.policy, unavailableTranslation: translate('workspace.common.unavailable')}) : '';
-            const bValue = !bIsUnreported ? getPolicyName({report: b.report, policy: b.policy, unavailableTranslation: translate('workspace.common.unavailable')}) : '';
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+            return getPolicyName({report, policy, unavailableTranslation});
         });
     }
 
@@ -4712,14 +4715,7 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.VENDOR) {
-        // Resolving a vendor name scans the workspace's whole synced vendor list, so each row's name is resolved once
-        // here instead of twice on every comparison.
-        const vendorNameByTransactionID = new Map(data.map((item) => [item.transactionID, getVendorDisplayName(item.policy, item.comment?.vendor)]));
-        return data.sort((a, b) => {
-            const aValue = vendorNameByTransactionID.get(a.transactionID) ?? '';
-            const bValue = vendorNameByTransactionID.get(b.transactionID) ?? '';
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getVendorDisplayName(transaction.policy, transaction.comment?.vendor));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CARD) {
@@ -4731,78 +4727,39 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {
-        return data.sort((a, b) => {
-            const aReport = a.report;
-            const bReport = b.report;
-
-            const aValue = getReportStatusTranslation({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, translate});
-            const bValue = getReportStatusTranslation({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, translate});
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue(({report}) => getReportStatusTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, translate}));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE) {
-        return data.sort((a, b) => {
-            const aExchangeRate = getExchangeRate(a);
-            const bExchangeRate = getExchangeRate(b);
-            return compareValues(aExchangeRate, bExchangeRate, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue(getExchangeRate, true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.TAX_RATE) {
-        return data.sort((a, b) => {
-            const aValue = getTaxName(translate, a.policy, a);
-            const bValue = getTaxName(translate, b.policy, b);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTaxName(translate, transaction.policy, transaction));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT) {
-        return data.sort((a, b) => {
-            const aValue = getOriginalAmountForDisplay(a, a.report?.type === CONST.REPORT.TYPE.EXPENSE);
-            const bValue = getOriginalAmountForDisplay(b, b.report?.type === CONST.REPORT.TYPE.EXPENSE);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue((transaction) => getOriginalAmountForDisplay(transaction, transaction.report?.type === CONST.REPORT.TYPE.EXPENSE), true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionPolicyConvertedDisplayAmount(a, a.report, a.policy);
-            const bValue = getTransactionPolicyConvertedDisplayAmount(b, b.report, b.policy);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue((transaction) => getTransactionPolicyConvertedDisplayAmount(transaction, transaction.report, transaction.policy), true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.MCC) {
-        return data.sort((a, b) => {
-            const aValue = getMCCForDisplay(a.mcc);
-            const bValue = getMCCForDisplay(b.mcc);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getMCCForDisplay(transaction.mcc));
     }
 
     if (sortBy === CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionCategoryGLCodeSortValue(a, options);
-            const bValue = getTransactionCategoryGLCodeSortValue(b, options);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTransactionCategoryGLCodeSortValue(transaction, options));
     }
 
     if (sortBy === CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionTagGLCodeSortValue(a, options);
-            const bValue = getTransactionTagGLCodeSortValue(b, options);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTransactionTagGLCodeSortValue(transaction, options));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.ATTENDEES) {
-        return data.sort((a, b) => {
-            const aValue = convertAttendeesToArray(a.comment?.attendees).length;
-            const bValue = convertAttendeesToArray(b.comment?.attendees).length;
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => convertAttendeesToArray(transaction.comment?.attendees).length);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE) {
@@ -4815,11 +4772,7 @@ function getSortedTransactionData(
             return totalAmount / attendeesCount;
         };
 
-        return data.sort((a, b) => {
-            const aValue = getTotalPerAttendee(a);
-            const bValue = getTotalPerAttendee(b);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue(getTotalPerAttendee);
     }
 
     // Held has no property of its own on the row, so getTransactionSortValue reads it from the hold on the transaction comment

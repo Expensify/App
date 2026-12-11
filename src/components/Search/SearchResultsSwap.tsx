@@ -40,15 +40,18 @@ type SearchResultsSwapProps = {
     /** Hash of the search the results belong to. */
     hash: number;
 
+    /** Identity of the mounted results. Defaults to the query hash. */
+    resultsKey?: number;
+
     /** Whether the results of `hash` report through `useMarkSearchResultsReady` once they lay out. Otherwise the previous results are dropped at once. */
     shouldWaitForResults?: boolean;
 
-    /** The results area, keyed on `hash`. */
+    /** The results area. */
     children: ReactNode;
 };
 
 type Layer = {
-    hash: number;
+    resultsKey: number;
     children: ReactNode;
     queryContext: ReturnType<typeof useSearchQueryContext>;
     queryActions: ReturnType<typeof useSearchQueryActions>;
@@ -60,23 +63,18 @@ type Layer = {
     isReady?: boolean;
 };
 
-type HeldLayer = Layer & {
-    /** Hash of the results that replace this layer once they lay out. */
-    replacedByHash: number;
-};
-
 type SwapState = {
     current: Layer;
-    held?: HeldLayer;
+    held?: Layer;
 };
 
-type SwapAction = {type: 'render'; layer: Layer; shouldWaitForResults: boolean} | {type: 'laidOut'; hash: number};
+type SwapAction = {type: 'render'; layer: Layer; shouldWaitForResults: boolean} | {type: 'laidOut'; resultsKey: number};
 
-const MarkSearchResultsReadyContext = createContext<(hash: number) => void>(() => {});
+const MarkSearchResultsReadyContext = createContext(() => {});
 
 const IsCoveredByPreviousResultsContext = createContext(false);
 
-/** Returns the callback that tells the enclosing `SearchResultsSwap` that the results of a hash have laid out. */
+/** Returns the callback that tells the enclosing `SearchResultsSwap` that the mounted results have laid out. */
 function useMarkSearchResultsReady() {
     return useContext(MarkSearchResultsReadyContext);
 }
@@ -137,38 +135,44 @@ function provideSearchContexts(values: SearchContextValues, children: ReactNode)
 
 function swapReducer(state: SwapState, action: SwapAction): SwapState {
     if (action.type === 'laidOut') {
-        const isCurrentNewlyReady = state.current.hash === action.hash && !state.current.isReady;
-        const isHeldReplaced = state.held?.replacedByHash === action.hash;
-        if (!isCurrentNewlyReady && !isHeldReplaced) {
+        if (state.current.resultsKey !== action.resultsKey || state.current.isReady) {
             return state;
         }
-        return {current: isCurrentNewlyReady ? {...state.current, isReady: true} : state.current, held: isHeldReplaced ? undefined : state.held};
+        return {current: {...state.current, isReady: true}};
     }
 
     const {layer, shouldWaitForResults} = action;
-    if (state.current.hash === layer.hash) {
-        // Results that stopped waiting, e.g. for a loading skeleton that never lays them out, release the held results.
+    if (state.current.resultsKey === layer.resultsKey) {
         return {current: {...layer, isReady: state.current.isReady}, held: shouldWaitForResults ? state.held : undefined};
     }
 
     // A quick return to the held search takes its results back: they share the key of the new layer, so they stay mounted.
-    if (state.held?.hash === layer.hash) {
+    if (state.held?.resultsKey === layer.resultsKey) {
         return {current: {...layer, isReady: state.held.isReady}};
     }
 
     // Results that never laid out showed nothing, so nothing has to stay on screen in their place.
     const visibleLayer = state.held ?? (state.current.isReady ? state.current : undefined);
-    return {current: layer, held: shouldWaitForResults && visibleLayer ? {...visibleLayer, replacedByHash: layer.hash} : undefined};
+    return {current: layer, held: shouldWaitForResults ? visibleLayer : undefined};
 }
 
-function renderLayer(layer: Layer, markReady: (hash: number) => void, style: StyleProp<ViewStyle>, isCovered: boolean, isInteractive: boolean) {
+type SearchResultsLayerProps = {
+    layer: Layer;
+    markReady: (resultsKey: number) => void;
+    style: StyleProp<ViewStyle>;
+    isCovered: boolean;
+    isInteractive: boolean;
+};
+
+function SearchResultsLayer({layer, markReady, style, isCovered, isInteractive}: SearchResultsLayerProps) {
+    const {resultsKey} = layer;
+    // The same mounted table can receive a new query hash before its first layout, such as when changing its sort.
+    const [markLayerReady] = useState(() => () => markReady(resultsKey));
+
     return (
-        <SearchQueryContext
-            key={layer.hash}
-            value={layer.queryContext}
-        >
+        <SearchQueryContext value={layer.queryContext}>
             <SearchQueryActionsContext value={layer.queryActions}>
-                <MarkSearchResultsReadyContext value={markReady}>
+                <MarkSearchResultsReadyContext value={markLayerReady}>
                     <IsCoveredByPreviousResultsContext value={isCovered}>
                         <View
                             style={style}
@@ -186,16 +190,16 @@ function renderLayer(layer: Layer, markReady: (hash: number) => void, style: Sty
     );
 }
 
-function SearchResultsSwap({hash, shouldWaitForResults = false, children}: SearchResultsSwapProps) {
+function SearchResultsSwap({hash, resultsKey = hash, shouldWaitForResults = false, children}: SearchResultsSwapProps) {
     const styles = useThemeStyles();
     const queryContext = useSearchQueryContext();
     const queryActions = useSearchQueryActions();
     const searchContextValues = useSearchContextValues();
-    const layer: Layer = {hash, children, queryContext, queryActions, searchContextValues};
+    const layer: Layer = {resultsKey, children, queryContext, queryActions, searchContextValues};
     const [{current, held}, dispatch] = useReducer(swapReducer, {current: layer});
 
     const hasLayerChanged =
-        current.hash !== hash ||
+        current.resultsKey !== resultsKey ||
         current.children !== children ||
         current.queryContext !== queryContext ||
         current.queryActions !== queryActions ||
@@ -205,12 +209,30 @@ function SearchResultsSwap({hash, shouldWaitForResults = false, children}: Searc
     }
 
     // Search reads it in the dependencies of its layout callbacks, so it keeps one identity.
-    const [markReady] = useState(() => (laidOutHash: number) => dispatch({type: 'laidOut', hash: laidOutHash}));
+    const [markReady] = useState(() => (laidOutResultsKey: number) => dispatch({type: 'laidOut', resultsKey: laidOutResultsKey}));
 
     // Both layers sit in one keyed array, so the held results keep their instance when the new layer mounts next to them.
     // The held results are frozen, so they take no input: a tap on them would act on state they no longer show.
-    const currentLayer = renderLayer(layer, markReady, held ? [StyleSheet.absoluteFill, styles.opacity0] : StyleSheet.absoluteFill, !!held, !held);
-    return held ? [renderLayer(held, markReady, StyleSheet.absoluteFill, false, false), currentLayer] : [currentLayer];
+    return [
+        held && (
+            <SearchResultsLayer
+                key={held.resultsKey}
+                layer={held}
+                markReady={markReady}
+                style={StyleSheet.absoluteFill}
+                isCovered={false}
+                isInteractive={false}
+            />
+        ),
+        <SearchResultsLayer
+            key={layer.resultsKey}
+            layer={layer}
+            markReady={markReady}
+            style={held ? [StyleSheet.absoluteFill, styles.opacity0] : StyleSheet.absoluteFill}
+            isCovered={!!held}
+            isInteractive={!held}
+        />,
+    ];
 }
 
 export default SearchResultsSwap;

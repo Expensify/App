@@ -205,6 +205,12 @@ function Search({
     // Wide layout floats the bulk action bar over the end of the list, so the list has to leave room for it.
     const shouldReserveBulkActionBarSpace = useShouldShowBulkActionBar(shownQueryJSON);
     const [offset, setOffset] = useState(0);
+    const [pagingHash, setPagingHash] = useState(hash);
+    // Sorting can keep the table mounted. Start the new query at page one before its request effect runs.
+    if (pagingHash !== hash) {
+        setPagingHash(hash);
+        setOffset(0);
+    }
     // a page left running by a previous mount is still in flight, so wait for it rather than revealing or skipping its rows
     const isLivePageRunningAtMount = () => shouldUseLiveData && isSearchPending(searchResults) && (searchResults?.search?.offset ?? 0) > 0;
     // live paging owns its in-flight flag, keyed to the offset it asked for so other searches on this hash don't read as ours
@@ -1007,18 +1013,8 @@ function Search({
         };
     }, [carouselSource, isFocused]);
 
-    // An unmounting instance always gives up ownership, even while Search is still the topmost full-screen route.
-    // This page is keyed by the query hash, so sorting, filtering or switching Spend tabs unmounts this instance
-    // and mounts a new one under `search:<newHash>`. The blur-time release above stands down in that moment
-    // (Search is still topmost), which left `search:<oldHash>` owning the carousel with no mounted screen able to
-    // refresh or release it, so the replacement list could never seed and the stale one kept driving the arrows.
-    //
-    // It hands ownership over rather than clearing: the expense open in the RHP keeps its arrows while the new
-    // results load, instead of losing them for the duration - and for good, when the new results no longer hold
-    // that expense. The header already drops the arrows on its own once the open expense isn't in the list.
-    //
-    // `carouselSource` is constant for an instance's lifetime (the hash is its React key), so this runs on
-    // unmount only.
+    // Release the previous query on unmount or when a mounted table changes sort order. Disowning lets the
+    // next query seed the carousel while the expense open in the RHP keeps its arrows until the results update.
     useEffect(() => {
         return () => {
             if (!hasSeededCarouselRef.current) {
@@ -1099,6 +1095,13 @@ function Search({
     // and onEndReached only fires on the edge, so a page we cannot fetch yet is remembered here rather than
     // dropped. Stays set until that page actually shows up in the snapshot.
     const wantedOffsetRef = useRef<number | undefined>(undefined);
+    useLayoutEffect(() => {
+        wantedOffsetRef.current = undefined;
+    }, [hash]);
+
+    // Cached rows may stay on screen during a sort. Their cursor belongs to the previous query.
+    const snapshotHash = searchResults?.search?.hash;
+    const isShowingPreviousSnapshot = !shouldUseLiveData && snapshotHash !== undefined && snapshotHash !== hash;
 
     // rebuilds report ends too, only a scroll moves the visible rows; not onScroll, it's a worklet on native
     const hasScrolledSinceLastEndRef = useRef(true);
@@ -1107,6 +1110,9 @@ function Search({
     };
 
     const fetchMoreResults = useCallback(() => {
+        if (isShowingPreviousSnapshot) {
+            return;
+        }
         // A first-page response replaces the snapshot rather than appending to it, so deriving the next page
         // from `offset` instead of the snapshot's own cursor drifts the moment one lands mid-pagination.
         // Live rows don't come from the snapshot, so live paging follows the pages that answered instead.
@@ -1187,6 +1193,7 @@ function Search({
     }, [
         isFocused,
         isOffline,
+        isShowingPreviousSnapshot,
         shouldUseLiveData,
         answeredLiveOffset,
         isSnapshotPending,
@@ -1210,6 +1217,9 @@ function Search({
     // Ask again for a page that never arrived, either because a search was still running when the list hit
     // its end or because a first-page response replaced it. Both leave the request with nothing to retry it.
     useEffect(() => {
+        if (isShowingPreviousSnapshot) {
+            return;
+        }
         const serverOffset = shouldUseLiveData ? answeredLiveOffset : (searchResults?.search?.offset ?? 0);
         // A first-page response that lands after the page it displaces drags the cursor back below the page we
         // hold, after that page's arrival already cleared the intent. The list has not moved, so arm it again.
@@ -1230,7 +1240,17 @@ function Search({
         }
 
         fetchMoreResults();
-    }, [answeredLiveOffset, didLastLivePageFail, fetchMoreResults, isLoadingMorePage, offset, searchResults?.search?.hasMoreResults, searchResults?.search?.offset, shouldUseLiveData]);
+    }, [
+        answeredLiveOffset,
+        didLastLivePageFail,
+        fetchMoreResults,
+        isLoadingMorePage,
+        isShowingPreviousSnapshot,
+        offset,
+        searchResults?.search?.hasMoreResults,
+        searchResults?.search?.offset,
+        shouldUseLiveData,
+    ]);
 
     const onLayoutBase = useCallback(() => {
         hasHadFirstLayout.current = true;
@@ -1257,8 +1277,8 @@ function Search({
     const onLayout = useCallback(() => {
         onLayoutBase();
         onContentReady?.();
-        markSearchResultsReady(hash);
-    }, [onLayoutBase, onContentReady, markSearchResultsReady, hash]);
+        markSearchResultsReady();
+    }, [onLayoutBase, onContentReady, markSearchResultsReady]);
 
     // Results that still wait for their first data have nothing in common with the previous search, so the skeleton
     // replaces the previous results instead of leaving them on screen for the whole request.
@@ -1267,8 +1287,8 @@ function Search({
         if (!isShowingLoadingSkeleton) {
             return;
         }
-        markSearchResultsReady(hash);
-    }, [isShowingLoadingSkeleton, markSearchResultsReady, hash]);
+        markSearchResultsReady();
+    }, [isShowingLoadingSkeleton, markSearchResultsReady]);
 
     // Must be a ref, not state: cancelNavigationSpans is called during render
     // (inside conditional returns), so using setState would trigger infinite re-renders.
@@ -1299,7 +1319,7 @@ function Search({
         // different component" warning. setIsSearchReady is idempotent, so
         // firing this on every bail-out render is safe.
         onContentReady?.();
-        markSearchResultsReady(hash);
+        markSearchResultsReady();
         if (!hasPendingSearchWrite()) {
             return;
         }
@@ -1311,7 +1331,7 @@ function Search({
         hasHadFirstLayout.current = true;
         // The chart has no onContentReady (that would also dismiss the submit overlay), so it tells a preloaded tab directly.
         markPreloadedTabContentReady();
-        markSearchResultsReady(hash);
+        markSearchResultsReady();
         if (isInPreloadedTab) {
             return;
         }
@@ -1320,7 +1340,7 @@ function Search({
         });
         endNavigateToReportsFirstPaint(CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST);
         endNavigateToReportsContentLoad();
-    }, [isInPreloadedTab, markPreloadedTabContentReady, markSearchResultsReady, hash]);
+    }, [isInPreloadedTab, markPreloadedTabContentReady, markSearchResultsReady]);
 
     // Tracks whether the pending-expense tracking was re-armed on re-focus
     // (subsequent expense creation while Search stays mounted). Used by the
