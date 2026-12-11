@@ -165,6 +165,17 @@ function navigateAfterOnboarding(
     }
 }
 
+function exitOnboardingAfterAccountMerge() {
+    dismissOnboardingModalBeforeExit(() => {
+        Navigation.setNavigationActionToMicrotaskQueue(() => {
+            setDisableDismissOnEscape(false);
+            // The merged account keeps its own landing screen, so only a route the user asked for before signing up changes it.
+            consumeDeepLinkToOpenAfterOnboarding();
+            openPendingNativeShare({afterOnboarding: true});
+        });
+    });
+}
+
 function navigateAfterOnboardingWithMicrotaskQueue(
     isSmallScreenWidth: boolean,
     canUseDefaultRooms: boolean | undefined,
@@ -225,4 +236,10 @@ function navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyID?: s
     });
 }
 
-export {navigateAfterOnboarding, navigateAfterOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue};
+export {
+    exitOnboardingAfterAccountMerge,
+    navigateAfterOnboarding,
+    navigateAfterOnboardingWithMicrotaskQueue,
+    setDeepLinkToOpenAfterOnboarding,
+    navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue,
+};

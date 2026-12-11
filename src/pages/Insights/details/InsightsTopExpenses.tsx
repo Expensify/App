@@ -1,4 +1,5 @@
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
+import ChartErrorState from '@components/Search/ChartErrorState';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchQueryString} from '@components/Search/types';
@@ -35,7 +36,6 @@ import {View} from 'react-native';
 
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 
-import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 import InsightsDetailsViewAllLink from './InsightsDetailsViewAllLink';
@@ -113,15 +113,6 @@ function InsightsTopExpenses({expenses, violationsByTransactionID, state, title,
         });
     };
 
-    if (state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) {
-        return (
-            <InsightsDetailsSectionError
-                isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
-                onRetry={onRetry}
-            />
-        );
-    }
-
     if (isEmpty && !emptyText) {
         return null;
     }
@@ -146,6 +137,14 @@ function InsightsTopExpenses({expenses, violationsByTransactionID, state, title,
                     />
                 )}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
+                {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
+                    <View style={styles.pt5}>
+                        <ChartErrorState
+                            isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
+                            onRetry={onRetry}
+                        />
+                    </View>
+                )}
                 {isEmpty && (
                     <Text
                         variant="label"

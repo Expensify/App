@@ -1,4 +1,4 @@
-import {cleanup, fireEvent, render, screen} from '@testing-library/react-native';
+import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -6,6 +6,7 @@ import FlatNavSpendSections from '@components/Navigation/FlatNavigationBar/FlatN
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 
+import useDeferredTodoCounts from '@hooks/useDeferredTodoCounts';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useTodoCounts from '@hooks/useTodoCounts';
 
@@ -20,6 +21,8 @@ import {navigateToFlatNavItem, navigateToFlatNavSection} from '@libs/SearchNavig
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
+
+import colors from '@styles/theme/colors';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -51,6 +54,7 @@ jest.mock('@hooks/useSearchTypeMenuSections', () => ({
 }));
 jest.mock('@libs/Navigation/FlatNav/useShouldUseAccountingSubtabs', () => () => mockShouldUseAccountingSubtabs);
 jest.mock('@hooks/useTodoCounts', () => jest.fn());
+jest.mock('@hooks/useDeferredTodoCounts', () => jest.fn());
 jest.mock('@libs/Navigation/FlatNav/useFlatNavSavedSearchItems', () => jest.fn());
 jest.mock('@libs/SearchNavigationUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/SearchNavigationUtils'),
@@ -92,6 +96,7 @@ const SAVED_ITEM: FlatNavSavedSearchItem = {
 const ALL_KEYS = [
     SEARCH_KEYS.EXPENSES,
     SEARCH_KEYS.REPORTS,
+    SEARCH_KEYS.MY_REPORTS,
     SEARCH_KEYS.SUBMIT,
     SEARCH_KEYS.APPROVE,
     SEARCH_KEYS.PAY,
@@ -157,11 +162,12 @@ function getOpenedSection() {
 }
 
 function getItemLabel(key: TestSearchKey) {
-    return translateLocal(key === SEARCH_KEYS.REPORTS ? 'search.tabs.myReports' : suggestedSearches[key].translationPath);
+    return translateLocal(suggestedSearches[key].translationPath);
 }
 
 const EXPENSES = () => translateLocal('search.tabs.expenses');
 const REPORTS = () => translateLocal('common.reports');
+const MY_REPORTS = () => translateLocal('search.tabs.myReports');
 const ACCOUNTING = () => translateLocal('search.tabs.accounting');
 const TRAVEL = () => translateLocal('search.tabs.travel');
 const SAVED = () => translateLocal('search.savedSearchesMenuItemTitle');
@@ -192,6 +198,7 @@ describe('FlatNavSpendSections', () => {
                 [SEARCH_KEYS.EXPORT]: [],
             },
         });
+        jest.mocked(useDeferredTodoCounts).mockReturnValue(undefined);
         jest.mocked(useFlatNavSavedSearchItems).mockReturnValue([SAVED_ITEM]);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
@@ -249,8 +256,8 @@ describe('FlatNavSpendSections', () => {
             // When the rows render
             await renderSections({isSearchSelected: false});
 
-            // Then each section has its own row, in the order the Spend menu groups them
-            expect(getRowLabels()).toEqual([EXPENSES(), REPORTS(), ACCOUNTING(), TRAVEL(), SAVED()]);
+            // Then each section has its own row, with Accounting last so it sits directly above Insights
+            expect(getRowLabels()).toEqual([EXPENSES(), REPORTS(), TRAVEL(), SAVED(), ACCOUNTING()]);
         });
 
         it('should select Travel while a trips search is open', async () => {
@@ -310,6 +317,68 @@ describe('FlatNavSpendSections', () => {
                     name: getItemLabel(SEARCH_KEYS.APPROVE),
                 }),
             ).toBeNull();
+        });
+
+        it('should select only the Reports row while all reports are open', async () => {
+            // Given the current search is all reports, which the Reports row opens and no item lists
+            mockCurrentSearchKey = SEARCH_KEYS.REPORTS;
+
+            // When the rows render on the Search page
+            await renderSections();
+
+            // Then Reports is the only selected row, and its subnav offers My reports without selecting it
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([REPORTS()]);
+            expect(getRow(MY_REPORTS())).not.toBeSelected();
+        });
+
+        it('should select My reports under Reports while the reports of the user are open', async () => {
+            // Given the current search is My reports, the first item of Reports
+            mockCurrentSearchKey = SEARCH_KEYS.MY_REPORTS;
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then both rows were selected, and the press opens the section, since its row leads to all reports instead
+            expect(getRow(REPORTS())).toBeSelected();
+            expect(getRow(MY_REPORTS())).toBeSelected();
+            expect(navigateToFlatNavSection).toHaveBeenCalledTimes(1);
+            expect(getOpenedSection()).toMatchObject({id: FLAT_NAV.SECTION.REPORTS, rowItem: {key: SEARCH_KEYS.REPORTS}});
+        });
+
+        it('should list All expenses and My expenses under Expenses and mark My expenses while it is open', async () => {
+            // Given a user who has My expenses, with that search open
+            jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                {
+                    translationPath: 'search.tabs.expenseReports',
+                    menuItems: [suggestedSearches[SEARCH_KEYS.EXPENSES], suggestedSearches[SEARCH_KEYS.MY_EXPENSES], suggestedSearches[SEARCH_KEYS.REPORTS]],
+                },
+            ]);
+            mockCurrentSearchKey = SEARCH_KEYS.MY_EXPENSES;
+
+            // When the bar renders
+            await renderSections();
+
+            // Then Expenses is the selected section, its subnav lists both searches, and only My expenses is selected in it
+            expect(getRow(EXPENSES())).toBeSelected();
+            expect(getRow(translateLocal('search.tabs.allExpenses'))).toBeOnTheScreen();
+            expect(getRow(translateLocal('search.tabs.allExpenses'))).not.toBeSelected();
+            expect(getRow(translateLocal('search.tabs.myExpenses'))).toBeSelected();
+        });
+
+        it('should list no subnav under Expenses for a user without My expenses', async () => {
+            // Given a user without My expenses, on all expenses
+            jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                {translationPath: 'search.tabs.expenseReports', menuItems: [suggestedSearches[SEARCH_KEYS.EXPENSES], suggestedSearches[SEARCH_KEYS.REPORTS]]},
+            ]);
+            mockCurrentSearchKey = SEARCH_KEYS.EXPENSES;
+
+            // When the bar renders
+            await renderSections();
+
+            // Then Expenses lists a single search, which its row already opens
+            expect(getRow(EXPENSES())).toBeSelected();
+            expect(querySubnav()).toBeNull();
         });
 
         it('should select Saved and its search for a saved search', async () => {
@@ -404,6 +473,125 @@ describe('FlatNavSpendSections', () => {
         });
     });
 
+    describe('section to-do badge', () => {
+        const SECTION_TODO_COUNTS = {
+            [SEARCH_KEYS.SUBMIT]: 2,
+            [SEARCH_KEYS.APPROVE]: 1,
+            [SEARCH_KEYS.PAY]: 0,
+            [SEARCH_KEYS.EXPORT]: 0,
+        };
+        const REPORTS_WITH_REVIEW = () => `${REPORTS()}. ${translateLocal('common.yourReviewIsRequired')}`;
+
+        beforeEach(() => {
+            jest.mocked(useDeferredTodoCounts).mockReturnValue(SECTION_TODO_COUNTS);
+        });
+
+        it('should sum the to-dos of Reports on its row while another tab is on screen', async () => {
+            // Given reports to submit and approve, and Inbox on screen
+            // When the rows render
+            await renderSections({isSearchSelected: false});
+
+            // Then the Reports row carries their sum and asks for review, since none of its searches are listed
+            expect(getRow(REPORTS_WITH_REVIEW())).toBeOnTheScreen();
+            expect(screen.getByText('3')).toBeOnTheScreen();
+            expect(screen.queryByTestId('FlatNavItemStatusIndicator')).toBeNull();
+        });
+
+        it('should sum the to-dos of Reports on its row while another section is selected', async () => {
+            // Given reports to submit and approve, while the user is on Awaiting export
+            mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
+
+            // When the rows render on the Search page
+            await renderSections();
+
+            // Then the Reports row carries their sum, since its searches are not listed
+            expect(getRow(REPORTS_WITH_REVIEW())).not.toBeSelected();
+            expect(screen.getByText('3')).toBeOnTheScreen();
+        });
+
+        it('should leave the sum off the row while its searches are listed under it', async () => {
+            // Given reports to submit and approve, while the user is on Reports
+            mockCurrentSearchKey = SEARCH_KEYS.SUBMIT;
+
+            // When the rows render on the Search page
+            await renderSections();
+
+            // Then the row has no sum, since each listed search shows its own count
+            expect(getRow(REPORTS())).toBeSelected();
+            expect(screen.queryByText('3')).toBeNull();
+        });
+
+        it.each([
+            ['an unselected', false],
+            ['the selected', true],
+        ] as const)('should draw a dot instead of the sum on %s section of the rail', async (_, isReportsSelected) => {
+            // Given reports to submit and approve, on a bar drawn as a rail
+            mockCurrentSearchKey = isReportsSelected ? SEARCH_KEYS.SUBMIT : undefined;
+
+            // When the rows render
+            await renderSections({isSearchSelected: isReportsSelected, isVisuallyCollapsed: true});
+
+            // Then Reports shows a green dot and its sum is faded out, since the rail has no room for the badge and never lists the subnav
+            const reportsRow = getRow(REPORTS_WITH_REVIEW());
+            expect(within(reportsRow).getByTestId('FlatNavItemStatusIndicator')).toHaveStyle({backgroundColor: colors.green400});
+            expect(screen.getAllByTestId('FlatNavItemStatusIndicator')).toHaveLength(1);
+            expect(within(reportsRow).getByText('3')).not.toBeVisible();
+        });
+
+        it('should bring the sum back in place of the dot when the rail peeks, and the dot back when the peek ends', async () => {
+            // Given reports to submit and approve, on a rail that shows a dot on Reports while another section is selected
+            mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
+            const {rerender} = await renderSections({isVisuallyCollapsed: true});
+            expect(screen.getByTestId('FlatNavItemStatusIndicator')).toBeOnTheScreen();
+
+            // When the bar peeks and shows its labels
+            rerender(<Sections isVisuallyCollapsed={false} />);
+
+            // Then Reports carries the sum again and drops the dot, since a peeking bar has room for the badge like an expanded one
+            expect(within(getRow(REPORTS_WITH_REVIEW())).getByText('3')).toBeVisible();
+            expect(screen.queryByTestId('FlatNavItemStatusIndicator')).toBeNull();
+
+            // When the pointer leaves and the bar narrows back to the rail
+            rerender(<Sections isVisuallyCollapsed />);
+
+            // Then Reports swaps the sum for the dot again, since the rail has no room for the badge
+            expect(screen.getByTestId('FlatNavItemStatusIndicator')).toBeOnTheScreen();
+            expect(within(getRow(REPORTS_WITH_REVIEW())).getByText('3')).not.toBeVisible();
+        });
+
+        it('should hand the count back to the listed searches when the rail peeks on the selected section', async () => {
+            // Given reports to submit and approve, on a rail that shows a dot on the selected Reports section
+            mockCurrentSearchKey = SEARCH_KEYS.SUBMIT;
+            const {rerender} = await renderSections({isVisuallyCollapsed: true});
+            expect(screen.getByTestId('FlatNavItemStatusIndicator')).toBeOnTheScreen();
+
+            // When the bar peeks and lists the Reports subnav again
+            rerender(<Sections isVisuallyCollapsed={false} />);
+
+            // Then the row has neither a dot nor a sum, since the listed Needs approval search shows its own count
+            expect(getRow(REPORTS())).toBeSelected();
+            expect(screen.queryByTestId('FlatNavItemStatusIndicator')).toBeNull();
+            expect(screen.queryByText('3')).toBeNull();
+            expect(querySubnav()?.props.accessibilityElementsHidden).toBe(false);
+            expect(within(getRow(getItemLabel(SEARCH_KEYS.APPROVE))).getByText('2')).toBeOnTheScreen();
+        });
+
+        it.each([
+            ['before the first count', undefined],
+            ['without to-dos', {[SEARCH_KEYS.SUBMIT]: 0, [SEARCH_KEYS.APPROVE]: 0, [SEARCH_KEYS.PAY]: 0, [SEARCH_KEYS.EXPORT]: 0}],
+        ] as const)('should show nothing %s', async (_, counts) => {
+            // Given counts that are not classified yet, or that hold no to-do
+            jest.mocked(useDeferredTodoCounts).mockReturnValue(counts);
+
+            // When the rows render
+            await renderSections({isSearchSelected: false});
+
+            // Then no row carries a badge or a dot
+            expect(getRow(REPORTS())).toBeOnTheScreen();
+            expect(screen.queryByTestId('FlatNavItemStatusIndicator')).toBeNull();
+        });
+    });
+
     describe('presses', () => {
         it.each([
             ['from another tab, timing the tab switch', false, undefined, FLAT_NAV.SECTION.REPORTS, REPORTS, true],
@@ -424,7 +612,7 @@ describe('FlatNavSpendSections', () => {
         });
 
         it('should do nothing when the section default is already open', async () => {
-            // Given the user is on My reports, the default of Reports
+            // Given the user is on all reports, which the Reports row opens
             mockCurrentSearchKey = SEARCH_KEYS.REPORTS;
             await renderSections();
 
@@ -508,7 +696,7 @@ describe('FlatNavSpendSections', () => {
         });
 
         it('should follow the search the preload was built with after the stored last search changes', async () => {
-            // Given a preload built with My reports, and a stored last search that was cleared since, as creating a report does
+            // Given a preload built with all reports, and a stored last search that was cleared since, as creating a report does
             setIdlePreloadedSearchTabRoute('search-1', suggestedSearches[SEARCH_KEYS.REPORTS].searchQuery);
             await Onyx.set(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {});
             await renderSections({isSearchSelected: false});
@@ -519,7 +707,7 @@ describe('FlatNavSpendSections', () => {
             fireEvent(getRow(EXPENSES()), 'hoverOut');
             fireEvent(getRow(REPORTS()), 'hoverIn');
 
-            // Then only Reports unfreezes the tab, because the preloaded screen still holds My reports
+            // Then only Reports unfreezes the tab, because the preloaded screen still holds all reports
             expect(isHoveredOnExpenses).toBe(false);
             expect(getIsSearchTabHovered()).toBe(true);
         });

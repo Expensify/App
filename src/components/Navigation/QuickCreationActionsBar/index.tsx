@@ -55,7 +55,7 @@ function QuickCreationActionsBar() {
     const {getCurrencyDecimals} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {isBetaEnabled} = usePermissions();
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
@@ -97,7 +97,7 @@ function QuickCreationActionsBar() {
         });
     };
 
-    const {createReport, isVisible: isCreateReportReady} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
         onNavigateToWorkspaceSelection: navigateToCreateReportWorkspaceSelection,
         shouldHandleNavigationBack: false,
@@ -115,7 +115,7 @@ function QuickCreationActionsBar() {
 
     const handleBookTravel = () =>
         interceptAnonymousUser(() => {
-            if (blockIfDefaultWorkspaceLacksTravel()) {
+            if (blockIfTravelUnavailable()) {
                 return;
             }
 
@@ -142,7 +142,6 @@ function QuickCreationActionsBar() {
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={createReport}
-                isDisabled={!isCreateReportReady}
                 style={styles.quickCreationActionsBarButton}
                 testID={CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.REPORT}
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.QUICK_CREATE.REPORT}
