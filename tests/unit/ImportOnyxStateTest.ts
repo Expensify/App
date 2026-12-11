@@ -69,8 +69,8 @@ describe('cleanAndTransformState', () => {
     });
 
     it.each(['null', '[1, 2]', '5', '"text"'])('throws when the file %s is valid JSON but not an object', (file) => {
-        // Given a file that is valid JSON but holds no Onyx state, which only a hand-made file can be
-        // When the import screens clean it, which they do before they clear Onyx and import the result
+        // Given valid JSON whose top-level value lacks the object shape of an Onyx export
+        // When the cleaner checks the file so it can reject that value before the import clears Onyx
         const clean = () => cleanAndTransformState(file);
 
         // Then it throws the not-an-object error, which the screens catch and show as the invalid-file message
