@@ -1381,6 +1381,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Ver boven',
             farBelow: 'Ver onder',
             average: 'het gemiddelde',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} gemarkeerde uitgave`,
+                other: (count: number) => `${formattedCount ?? count} gemarkeerde uitgaven`,
+            }),
+            violationRate: (percentage: string) => `${percentage} overtredingspercentage`,
         },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
@@ -9451,6 +9456,7 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
         },
         payAndDowngrade: {
             title: 'Betalen en downgraden',
+            payAndCloseAccount: 'Betalen en account sluiten',
             headline: 'Uw laatste betaling',
             description1: (formattedAmount: string) => `Je laatste factuur voor dit abonnement bedraagt <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Bekijk hieronder je uitsplitsing voor ${date}:`,

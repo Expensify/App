@@ -1383,6 +1383,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Weit über',
             farBelow: 'Weit unter',
             average: 'dem Durchschnitt',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} markierte Ausgabe`,
+                other: (count: number) => `${formattedCount ?? count} markierte Ausgaben`,
+            }),
+            violationRate: (percentage: string) => `${percentage} Verstoßquote`,
         },
         generatingAIInsights: 'KI-Einblicke werden erzeugt ...',
         generatingAIInsightsSubtitle: 'Das sollte nicht länger als eine Minute dauern',
@@ -9536,6 +9541,7 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
         },
         payAndDowngrade: {
             title: 'Bezahlen & Downgrade',
+            payAndCloseAccount: 'Bezahlen & Konto schließen',
             headline: 'Ihre letzte Zahlung',
             description1: (formattedAmount: string) => `Ihre letzte Rechnung für dieses Abonnement beträgt <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Sieh dir unten deine Aufschlüsselung für den ${date} an:`,

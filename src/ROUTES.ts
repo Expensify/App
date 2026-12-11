@@ -1371,7 +1371,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_PAY_AND_DOWNGRADE: {
         path: 'pay-and-downgrade',
-        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE],
+        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE, SCREENS.SETTINGS.CLOSE],
     },
     WORKSPACE_DOWNGRADE: {
         path: 'downgrade',

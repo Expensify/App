@@ -3807,14 +3807,15 @@ function getExportIntegrationActionFragments(
     const base62ReportID = getBase62ReportID(Number(reportID));
 
     const result: Array<{text: string; url: string}> = [];
-    if (isPending) {
-        result.push({
-            text: translate('report.actions.type.exportedToIntegration.pending', displayLabel),
-            url: '',
-        });
-    } else if (markedManually) {
+    // A queued Mark as exported is pending too, but nothing is being exported, so it already reads as marked
+    if (markedManually) {
         result.push({
             text: translate('report.actions.type.exportedToIntegration.manual', displayLabel),
+            url: '',
+        });
+    } else if (isPending) {
+        result.push({
+            text: translate('report.actions.type.exportedToIntegration.pending', displayLabel),
             url: '',
         });
     } else if (automaticAction) {

@@ -3812,8 +3812,8 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
  * Every other search keeps the stricter default-filter-keys check.
  */
 function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
-    // The From filter is what makes this search the user's own, so another person in it is a different search.
-    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES) {
+    // The From filter is what makes these searches the user's own, so another person in it is a different search.
+    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES || searchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
         return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) && haveSameFromFilter(queryJSON, defaultQueryJSON);
     }
 

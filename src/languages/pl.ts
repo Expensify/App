@@ -1423,6 +1423,13 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Znacznie powyżej',
             farBelow: 'Znacznie poniżej',
             average: 'średniej',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} oznaczony wydatek`,
+                few: (count: number) => `${formattedCount ?? count} oznaczone wydatki`,
+                many: (count: number) => `${formattedCount ?? count} oznaczonych wydatków`,
+                other: (count: number) => `${formattedCount ?? count} oznaczonego wydatku`,
+            }),
+            violationRate: (percentage: string) => `Wskaźnik naruszeń: ${percentage}`,
         },
         generatingAIInsights: 'Generowanie podpowiedzi AI...',
         generatingAIInsightsSubtitle: 'To nie powinno zająć więcej niż minutę',
@@ -9538,6 +9545,7 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
         },
         payAndDowngrade: {
             title: 'Zapłać i zdegraduj',
+            payAndCloseAccount: 'Zapłać i zamknij konto',
             headline: 'Twoja ostatnia płatność',
             description1: (formattedAmount: string) => `Twój końcowy rachunek za tę subskrypcję wyniesie <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Zobacz swoje podsumowanie poniżej dla ${date}:`,

@@ -3728,6 +3728,7 @@ const CONST = {
         MAX_PENDING_TIME_MS: 10 * 1000,
         MAX_REQUEST_RETRIES: 10,
         MAX_OPEN_APP_REQUEST_RETRIES: 2,
+        MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS: 3,
         SUSTAINED_FAILURE_THRESHOLD_COUNT: 3,
         SUSTAINED_FAILURE_WINDOW_MS: 10 * 1000,
         RECONNECT_STAMPEDE_JITTER_MS: 5000,
@@ -6748,6 +6749,8 @@ const CONST = {
         },
     },
     PERSONAL_CARDS: {
+        // These persisted names keep the same numbering sequence across languages.
+        DEFAULT_UPLOAD_NAME_PREFIX: 'Personal Card Upload',
         STEP: {
             SELECT_BANK: 'SelectBank',
             BANK_CONNECTION: 'BankConnection',
@@ -6789,6 +6792,8 @@ const CONST = {
         },
     },
     COMPANY_CARDS: {
+        // These persisted names keep the same numbering sequence across languages.
+        DEFAULT_UPLOAD_NAME_PREFIX: 'Company Card Upload',
         CONSENT_EXPIRY_WARNING_DAYS: {
             ONE_MONTH: 30,
             TWO_WEEKS: 14,
@@ -10125,6 +10130,7 @@ const CONST = {
             EXPENSES: 'expenses',
             MY_EXPENSES: 'myExpenses',
             REPORTS: 'reports',
+            MY_REPORTS: 'myReports',
             SUBMIT: 'submit',
             APPROVE: 'approve',
             PAY: 'pay',

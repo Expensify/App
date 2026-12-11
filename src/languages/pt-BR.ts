@@ -1384,6 +1384,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Muito acima',
             farBelow: 'Muito abaixo',
             average: 'da média',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} despesa sinalizada`,
+                other: (count: number) => `${formattedCount ?? count} despesas sinalizadas`,
+            }),
+            violationRate: (percentage: string) => `Taxa de violações de ${percentage}`,
         },
         generatingAIInsights: 'Gerando insights de IA...',
         generatingAIInsightsSubtitle: 'Isso não deve levar mais de um minuto',
@@ -9467,6 +9472,7 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
         },
         payAndDowngrade: {
             title: 'Pagar e rebaixar',
+            payAndCloseAccount: 'Pagar e encerrar conta',
             headline: 'Seu pagamento final',
             description1: (formattedAmount: string) => `Sua fatura final desta assinatura será de <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Veja o seu detalhamento abaixo para ${date}:`,

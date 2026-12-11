@@ -52,6 +52,9 @@ type ImportSpreadsheetProps = {
     /** Whether the imported tag lists are appended to the existing (accounting connection) tag lists */
     isAppendingToExistingLists?: boolean;
 
+    /** Include populated columns beyond the first row, whose trailing blank cells may be omitted by the parser. Defaults to false. */
+    shouldExpandToFitData?: boolean;
+
     /** Whether an OFX/QFX bank statement can be picked alongside a spreadsheet */
     shouldAllowBankStatements?: boolean;
 
@@ -69,6 +72,7 @@ function ImportSpreadsheet({
     shouldForceReplaceNavigation = false,
     isImportingMultiLevelTags,
     isAppendingToExistingLists,
+    shouldExpandToFitData = false,
     shouldAllowBankStatements,
     onStatementPicked,
     getSpreadsheetDataError,
@@ -214,6 +218,7 @@ function ImportSpreadsheet({
                             isImportingMultiLevelTags ?? false,
                             importedSpreadsheet?.importTransactionSettings,
                             isAppendingToExistingLists,
+                            shouldExpandToFitData,
                         ).then(() => {
                             Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
                         });
