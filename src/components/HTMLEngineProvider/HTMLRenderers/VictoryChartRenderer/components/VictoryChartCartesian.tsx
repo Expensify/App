@@ -7,7 +7,6 @@ import getChartDesignWidth from '@components/HTMLEngineProvider/HTMLRenderers/Vi
 import getChartLayoutModeProps from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getChartLayoutModeProps';
 import getHierarchyID from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getHierarchyID';
 import resolveChartThemeColor from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveChartThemeColor';
-import sortData from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/sortData';
 
 import useCurrentTimezone from '@hooks/useCurrentTimezone';
 import useTheme from '@hooks/useTheme';
@@ -59,7 +58,7 @@ function VictoryChartCartesian({explicitSize, headless, onRenderArgs}: VictoryCh
 
     return (
         <CartesianChart
-            data={sortData(data, isHorizontal, categories)}
+            data={isHorizontal ? Object.values(data).reverse() : Object.values(data)}
             orientation={isHorizontal ? ORIENTATION.HORIZONTAL : ORIENTATION.VERTICAL}
             xKey={xKey}
             yKeys={yKeys}

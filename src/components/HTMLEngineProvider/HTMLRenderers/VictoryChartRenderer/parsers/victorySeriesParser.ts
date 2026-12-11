@@ -4,14 +4,18 @@ import getChartPointMetadataKey from '@components/HTMLEngineProvider/HTMLRendere
 import getYKey from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getYKey';
 import {parseAttributeAsStringArray} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseAttribute';
 import parseRawChartData from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseRawChartData';
+import resolveCategoryIndex from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveCategoryIndex';
 
 import type {TNode} from '@native-html/render';
+import type {SkTypeface} from 'react-native-skia';
 
 /**
  * Parse data points from a `<victorybar>` or `<victoryline>` node.
  * Both series types share the same data structure: an array of {x, y} points.
  */
-function parseVictorySeriesNode(tnode: TNode): PartialProcessNodeResult {
+function parseVictorySeriesNode(tnode: TNode, typeface: SkTypeface | null, rootProcessedResult: ProcessNodeResult | null): PartialProcessNodeResult {
+    const isHorizontal = rootProcessedResult?.isHorizontal;
+    const categories = rootProcessedResult?.categories;
     const points = parseRawChartData(tnode.attributes.data);
     const yKey = getYKey(tnode);
     const data: Record<string, CartesianChartData> = {};
@@ -38,9 +42,13 @@ function parseVictorySeriesNode(tnode: TNode): PartialProcessNodeResult {
                 [getChartPointMetadataKey(point.x)]: metadata,
             };
         }
-        const chartData: CartesianChartData = {[X_KEY]: point.x};
-        chartData[yKey] = point.y;
-        data[point.x] = chartData;
+
+        const x = isHorizontal ? resolveCategoryIndex(categories, String(point.x)) : point.x;
+        const y = point.y;
+
+        const chartData: CartesianChartData = {[X_KEY]: x};
+        chartData[yKey] = y;
+        data[x] = chartData;
     }
     return {data, yKeys: [yKey], pointMetadata};
 }
