@@ -8,18 +8,22 @@ type SubStepValues<TProps extends keyof ReimbursementAccountForm> = {
     [TKey in TProps]: ReimbursementAccountForm[TKey];
 };
 
+/** Reads the value the server saved under a form key, from achData first, then from achData.corpay. Some of those keys have a different type there than in the form, so the value is unknown. */
+function getSavedValue(reimbursementAccount: OnyxEntry<ReimbursementAccount>, key: string): unknown {
+    const achData: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData;
+    const corpay: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData?.corpay;
+    return achData?.[key] ?? corpay?.[key];
+}
+
 function getSubStepValues<TProps extends keyof ReimbursementAccountForm>(
     inputKeys: Record<string, TProps>,
     reimbursementAccountDraft: OnyxEntry<ReimbursementAccountForm>,
     reimbursementAccount: OnyxEntry<ReimbursementAccount>,
 ): SubStepValues<TProps> {
-    const achData: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData;
-    const corpay: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData?.corpay;
     const values = Object.entries(inputKeys).reduce<Partial<Record<string, unknown>>>((acc, [, value]) => {
         acc[value] =
             reimbursementAccountDraft?.[value] ??
-            achData?.[value] ??
-            corpay?.[value] ??
+            getSavedValue(reimbursementAccount, value) ??
             (value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.ACH_AUTHORIZATION_FORM || value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.BANK_STATEMENT ? [] : '');
         return acc;
     }, {});
@@ -28,3 +32,4 @@ function getSubStepValues<TProps extends keyof ReimbursementAccountForm>(
 }
 
 export default getSubStepValues;
+export {getSavedValue};

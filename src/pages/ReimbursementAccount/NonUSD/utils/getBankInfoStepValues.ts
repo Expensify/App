@@ -1,3 +1,5 @@
+import {getSavedValue} from '@pages/ReimbursementAccount/utils/getSubStepValues';
+
 import type {ReimbursementAccountForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type {ReimbursementAccount} from '@src/types/onyx';
@@ -16,8 +18,6 @@ function getBankInfoStepValues<TProps extends keyof ReimbursementAccountForm>(
     reimbursementAccountDraft: OnyxEntry<ReimbursementAccountForm>,
     reimbursementAccount: OnyxEntry<ReimbursementAccount>,
 ): SubStepValues<TProps> {
-    const achData: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData;
-    const corpay: Partial<Record<string, unknown>> | undefined = reimbursementAccount?.achData?.corpay;
     const values = Object.entries(inputKeys).reduce<Partial<Record<string, unknown>>>((acc, [, value]) => {
         switch (value) {
             case INPUT_IDS.ADDITIONAL_DATA.ROUTING_CODE:
@@ -42,7 +42,7 @@ function getBankInfoStepValues<TProps extends keyof ReimbursementAccountForm>(
                 acc[value] = reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_ZIP_CODE] ?? '';
                 break;
             default:
-                acc[value] = reimbursementAccountDraft?.[value] ?? achData?.[value] ?? corpay?.[value] ?? '';
+                acc[value] = reimbursementAccountDraft?.[value] ?? getSavedValue(reimbursementAccount, value) ?? '';
                 break;
         }
         return acc;
