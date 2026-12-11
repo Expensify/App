@@ -5691,6 +5691,11 @@ ${amount} für ${merchant} – ${date}`,
             hotelBlockCard:
                 'Wussten Sie, dass Sie Gruppenreisen wie diese direkt in Expensify buchen und verwalten können? Sparen Sie sich beim nächsten Mal den Aufwand und probieren Sie unser Tool <a href="https://help.expensify.com/travel/hubs/event-management/">Reise-Events</a> aus.',
         },
+        memberAccessDisabledModal: {
+            title: 'Reisen ist für Sie deaktiviert',
+            message: 'Ihre Workspace-Admin hat Expensify Travel für Sie deaktiviert. Wenden Sie sich an Ihre Admin, um Zugriff zu erhalten.',
+            adminMessage: 'Expensify Travel ist für Sie in diesem Workspace deaktiviert. Sie können es unter Mitglieder > Reisezugriff aktivieren.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Sie können noch keine Reisen buchen',
             message:
@@ -7673,6 +7678,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                         subtitle: 'Kategorien, Tags und Berichtsfelder dieses Arbeitsbereichs an Expensify Travel übertragen, damit Reisende sie beim Buchen beantworten.',
                     },
                 },
+                members: {offDescription: 'Kann keine Reise buchen', onDescription: 'Kann Reisen buchen', travelAccess: 'Reisezugriff'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Reisebuchung',
@@ -11548,6 +11554,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 : `hat den Genehmigungs-Workflow für ${member} so geändert, dass Berichte über ${previousLimit} nicht mehr weitergeleitet werden`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `hat den Genehmigungsworkflow für ${member} geändert, um Berichte über ${limit} weiterzuleiten (zuvor ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `hat Reisebuchung für ${displayName} aktiviert` : `hat Reisebuchung für ${displayName} deaktiviert`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `hat die Arbeitsregelung von ${displayName} auf ${newArrangement} geändert (zuvor ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
