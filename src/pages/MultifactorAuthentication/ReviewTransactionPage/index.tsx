@@ -46,6 +46,9 @@ function addBreadcrumb(message: string, data?: Record<string, string | number | 
 
 type ReviewTransactionPageProps = PlatformStackScreenProps<MultifactorAuthenticationParamList, typeof SCREENS.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION>;
 
+/** Result of reporting fraud, rendered in place of the review screen */
+type Outcome = {type: 'frozen'; cardID: number | undefined} | {type: 'alreadyReviewed'} | {type: 'serverFailure'};
+
 /** Forced review where the cardholder tells us whether they recognize a transaction declined as possible fraud */
 function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
     const transactionID = route.params.transactionID;
@@ -54,7 +57,7 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
     const {translate} = useLocalize();
 
     const [isReportingFraud, setIsReportingFraud] = useState(false);
-    const [outcomeScreen, setOutcomeScreen] = useState<React.ReactElement | null>(null);
+    const [outcome, setOutcome] = useState<Outcome | null>(null);
 
     const [transactionQueue] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW);
     const transaction = transactionQueue?.[transactionID];
@@ -66,20 +69,14 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         Navigation.closeRHPFlow();
     };
 
+    const openCardDetails = (cardID: number) => {
+        closeOutcome();
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(cardID)), ROUTES.SETTINGS_WALLET));
+    };
+
     // The card ID is read when the fraud is reported, since the server then removes the review from the queue
     const showFrozenCardOutcome = (cardID: number | undefined) => {
-        const openCardDetails = () => {
-            closeOutcome();
-            if (cardID) {
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(cardID)), ROUTES.SETTINGS_WALLET));
-            }
-        };
-        setOutcomeScreen(
-            <FrozenCardOutcomeScreen
-                onUnfreezePress={openCardDetails}
-                onClose={closeOutcome}
-            />,
-        );
+        setOutcome({type: 'frozen', cardID});
     };
 
     // Backing out reports fraud, and the outcome shows right away since nobody waits for the response
@@ -98,7 +95,7 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         transactionID,
         isTransactionPendingReview: !!transaction,
         isSubmitting: isReportingFraud,
-        isShowingOutcome: !!outcomeScreen,
+        isShowingOutcome: !!outcome,
         onConfirmBackOut: reportFraudAndShowOutcome,
         addBreadcrumb,
     });
@@ -121,15 +118,27 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
                 return;
             }
             if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.ALREADY_REVIEWED) {
-                setOutcomeScreen(<AlreadyReviewedFailureScreen onClose={closeOutcome} />);
+                setOutcome({type: 'alreadyReviewed'});
                 return;
             }
-            setOutcomeScreen(<DeniedTransactionServerFailureScreen onClose={closeOutcome} />);
+            setOutcome({type: 'serverFailure'});
         });
     };
 
-    if (outcomeScreen) {
-        return outcomeScreen;
+    if (outcome?.type === 'frozen') {
+        const {cardID} = outcome;
+        return (
+            <FrozenCardOutcomeScreen
+                onUnfreezePress={cardID ? () => openCardDetails(cardID) : undefined}
+                onClose={closeOutcome}
+            />
+        );
+    }
+    if (outcome?.type === 'alreadyReviewed') {
+        return <AlreadyReviewedFailureScreen onClose={closeOutcome} />;
+    }
+    if (outcome) {
+        return <DeniedTransactionServerFailureScreen onClose={closeOutcome} />;
     }
 
     // This will briefly be true after the fraud report has succeeded and Onyx has removed the transaction

@@ -120,8 +120,8 @@ jest.mock('@components/MultifactorAuthentication/config/scenarios/AuthorizeTrans
 jest.mock(
     '@pages/MultifactorAuthentication/ReviewTransactionPage/FrozenCardOutcomeScreen',
     () =>
-        ({onUnfreezePress}: {onUnfreezePress: () => void}) =>
-            mockOutcome('frozen-outcome', 'unfreeze', onUnfreezePress),
+        ({onUnfreezePress}: {onUnfreezePress?: () => void}) =>
+            onUnfreezePress ? mockOutcome('frozen-outcome', 'unfreeze', onUnfreezePress) : mockLabel('frozen-outcome'),
 );
 
 function renderPage() {
@@ -163,6 +163,22 @@ describe('ReviewTransactionPage', () => {
         // Then they saw the frozen result and land on the page of the card that was frozen
         expect(Navigation.closeRHPFlow).toHaveBeenCalled();
         expect(jest.mocked(Navigation.navigate).mock.calls.at(0)?.at(0)).toContain(String(CARD_ID));
+    });
+
+    it('hides unfreeze on the frozen card outcome when the review has no card', async () => {
+        // Given a review without a card ID, so there is no card page to open
+        await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW, {[TRANSACTION_ID]: {cardID: null}});
+        mockReportResult(CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED);
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder says they don't recognize the transaction
+        fireEvent.press(screen.getByTestId('not-recognized'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the frozen result shows without an unfreeze button that would only close the screen
+        expect(screen.getByText('frozen-outcome')).toBeOnTheScreen();
+        expect(screen.queryByTestId('unfreeze')).toBeNull();
     });
 
     it('shows the already reviewed outcome when another device answered first', async () => {
