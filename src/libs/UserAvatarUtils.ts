@@ -10,14 +10,11 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {md5, Str} from 'expensify-common';
 
 import type {LetterAvatarColorStyle} from './Avatars/letterAvatarPalette';
-import type {DefaultAvatarIDs} from './Avatars/UserAvatarCatalog.types';
 
 import {findAvatarIDFromURL, findCatalogMatchForURL, findLocalAvatarForURL} from './Avatars/AvatarLookup';
 import {DEFAULT_LETTER_AVATAR_SCHEME, isLetterAvatarSchemeKey, LETTER_AVATAR_COLOR_KEYS, LETTER_AVATAR_SCHEMES} from './Avatars/letterAvatarPalette';
 import {DEFAULT_AVATAR_PREFIX, USER_AVATARS} from './Avatars/UserAvatarCatalog';
 import {addSMSDomainIfPhoneNumber} from './PhoneNumber';
-
-type AvatarRange = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24;
 
 type AvatarSource = IconAsset | string;
 
@@ -76,24 +73,24 @@ type DefaultAvatarsType = {
  * @param args.accountID - The user's account ID
  * @param args.accountEmail - The user's email address (for consistency with backend logic, used for hash calculation if provided)
  * @param args.avatarURL - Existing avatar URL (parsed to extract avatar number if available)
- * @returns A number from 1-24 indicating which avatar bucket the account belongs to
+ * @returns A number from 1-24 indicating which avatar bucket the account belongs to. With avatarURL it is the number read from the URL as is, or null when the URL has none
  */
-function getAccountIDHashBucket({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, avatarURL}: DefaultAvatarArgsType): AvatarRange {
+function getAccountIDHashBucket({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, avatarURL}: DefaultAvatarArgsType): number | null {
     // There are 24 possible default avatars, so we choose which one this user has based
     // on a simple modulo operation of their login number. Note that Avatar count starts at 1.
 
     // When creating a chat the backend response will return the actual user ID.
     // But the avatar link still corresponds to the original ID-generated link. So we extract the SVG image number from the backend's link instead of using the user ID directly
-    let accountIDHashBucket: AvatarRange = 1;
+    let accountIDHashBucket: number | null = 1;
     if (avatarURL) {
         const match = avatarURL.match(/(default-avatar_|avatar_)(\d+)(?=\.)/);
         const lastDigit = match && parseInt(match[2], 10);
-        accountIDHashBucket = lastDigit as AvatarRange;
+        accountIDHashBucket = lastDigit;
     } else if (accountEmail) {
         const intVal = Number.parseInt(md5(accountEmail).substring(0, 4), 16);
-        accountIDHashBucket = ((intVal % CONST.DEFAULT_AVATAR_COUNT) + 1) as AvatarRange;
+        accountIDHashBucket = (intVal % CONST.DEFAULT_AVATAR_COUNT) + 1;
     } else if (accountID > 0) {
-        accountIDHashBucket = ((accountID % CONST.DEFAULT_AVATAR_COUNT) + 1) as AvatarRange;
+        accountIDHashBucket = (accountID % CONST.DEFAULT_AVATAR_COUNT) + 1;
     }
     return accountIDHashBucket;
 }
@@ -130,7 +127,7 @@ function getDefaultAvatar({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, av
  * @param args.avatarURL - Existing avatar URL (parsed to extract avatar number if available)
  * @returns The custom avatar name identifier (e.g., "default-avatar_5")
  */
-function getDefaultAvatarName({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, avatarURL}: DefaultAvatarArgsType): DefaultAvatarIDs {
+function getDefaultAvatarName({accountID = CONST.DEFAULT_NUMBER_ID, accountEmail, avatarURL}: DefaultAvatarArgsType): string {
     return `${DEFAULT_AVATAR_PREFIX}_${getAccountIDHashBucket({accountID, accountEmail, avatarURL})}`;
 }
 
