@@ -189,7 +189,7 @@ function createJoinWorkspaceOnboardingContent(
 async function completeOnboardingAfterAccountMerge() {
     // All onboarding guards must see completion before the merge screen is dismissed, including on hybrid's first transition.
     await Promise.all([
-        Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true}),
+        Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true, isMergingAccountBlocked: false}),
         Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {completedHybridAppOnboarding: true}}),
     ]);
     await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, null);

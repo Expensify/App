@@ -1,6 +1,7 @@
 import CONST from '@src/CONST';
 
 import Log from './Log';
+import BackfillOnboardingMergeAccountBlockedTranslationKey from './migrations/BackfillOnboardingMergeAccountBlockedTranslationKey';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
@@ -30,6 +31,7 @@ export default function () {
             RenameLegacySageIntacctExportDate,
             RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,
+            BackfillOnboardingMergeAccountBlockedTranslationKey,
         ];
 
         // Reduce all promises down to a single promise. All promises run in a linear fashion, waiting for the

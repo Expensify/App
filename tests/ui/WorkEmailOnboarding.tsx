@@ -18,6 +18,7 @@ import * as SessionActions from '@libs/actions/Session';
 import * as TaskActions from '@libs/actions/Task';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import HttpUtils from '@libs/HttpUtils';
+import BackfillOnboardingMergeAccountBlockedTranslationKey from '@libs/migrations/BackfillOnboardingMergeAccountBlockedTranslationKey';
 import * as OnboardingNavigation from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -872,6 +873,34 @@ describe('OnboardingWorkEmail Page', () => {
             expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
         });
 
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        {legacyExplanation: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', expectedExplanation: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'},
+        {legacyExplanation: null, expectedExplanation: 'onboarding.mergeBlockScreen.subtitle'},
+    ] as const)('should restore a legacy blocker with $expectedExplanation and a usable confirmation', async ({legacyExplanation, expectedExplanation}) => {
+        // Given a legacy blocked cache without the new retained-guidance key
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, isMergingAccountBlocked: true});
+        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, legacyExplanation);
+        await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+
+        // When startup backfills the cache before the validation screen mounts
+        await BackfillOnboardingMergeAccountBlockedTranslationKey();
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, undefined);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both the explanation and Got it render, even if transient feedback is subsequently cleared
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, null);
+        });
+        expect(screen.getByText(TestHelper.translateLocal(expectedExplanation, workEmail))).toBeOnTheScreen();
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.buttonConfirm')));
+        await waitForBatchedUpdatesWithAct();
+        expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PURPOSE.getRoute());
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(expectedExplanation);
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
