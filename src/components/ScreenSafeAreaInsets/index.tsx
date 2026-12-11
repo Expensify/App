@@ -14,9 +14,9 @@ function WindowSafeAreaInsets({children}: WindowSafeAreaInsetsProps) {
 }
 
 /** Elsewhere every screen has the window's insets, so a screen presented as a modal already has the side insets of the screens under it. */
-function StackScreenSideSafeAreaInsets({children}: ChildrenProps) {
+function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
     return children;
 }
 
 export default ScreenSafeAreaInsets;
-export {WindowSafeAreaInsets, StackScreenSideSafeAreaInsets};
+export {WindowSafeAreaInsets, NavigationStackSideSafeAreaInsets};

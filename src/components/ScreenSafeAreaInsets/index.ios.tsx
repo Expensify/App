@@ -33,27 +33,27 @@ const ScreenAndWindowInsetsContext = createContext<ScreenAndWindowInsets | null>
 type SideInsets = Pick<EdgeInsets, 'left' | 'right'>;
 
 /** The side insets UIKit gives the screens of the navigation stack, all of them the same, kept for the screens presented over them. */
-let stackScreenSideInsets: SideInsets = {left: 0, right: 0};
-const stackScreenSideInsetsListeners = new Set<() => void>();
+let navigationStackSideInsets: SideInsets = {left: 0, right: 0};
+const navigationStackSideInsetsListeners = new Set<() => void>();
 
-function setStackScreenSideInsets({left, right}: EdgeInsets) {
-    if (stackScreenSideInsets.left === left && stackScreenSideInsets.right === right) {
+function setNavigationStackSideInsets({left, right}: EdgeInsets) {
+    if (navigationStackSideInsets.left === left && navigationStackSideInsets.right === right) {
         return;
     }
-    stackScreenSideInsets = {left, right};
-    for (const listener of stackScreenSideInsetsListeners) {
+    navigationStackSideInsets = {left, right};
+    for (const listener of navigationStackSideInsetsListeners) {
         listener();
     }
 }
 
-function subscribeToStackScreenSideInsets(onChange: () => void) {
-    stackScreenSideInsetsListeners.add(onChange);
+function subscribeToNavigationStackSideInsets(onChange: () => void) {
+    navigationStackSideInsetsListeners.add(onChange);
     return () => {
-        stackScreenSideInsetsListeners.delete(onChange);
+        navigationStackSideInsetsListeners.delete(onChange);
     };
 }
 
-const getStackScreenSideInsets = () => stackScreenSideInsets;
+const getNavigationStackSideInsets = () => navigationStackSideInsets;
 
 function isSameInsets(first: EdgeInsets | null, second: EdgeInsets) {
     return first?.top === second.top && first.right === second.right && first.bottom === second.bottom && first.left === second.left;
@@ -74,7 +74,7 @@ function ScreenSafeAreaInsets({children, isInNavigationStack = true}: ScreenSafe
         <SafeAreaListener
             onChange={({insets}) => {
                 if (isInNavigationStack) {
-                    setStackScreenSideInsets(insets);
+                    setNavigationStackSideInsets(insets);
                 }
                 setScreenInsets((previousInsets) => (isSameInsets(previousInsets, insets) ? previousInsets : insets));
             }}
@@ -103,20 +103,21 @@ function WindowSafeAreaInsets({children, shouldKeepScreenSideInsets = false}: Wi
 /**
  * Gives a screen presented as a native modal over the whole window, like onboarding, the side insets of the stack's
  * screens under it, which cover the vertical bar in Split View, where the window and the modal have none. The modal then
- * leaves room for its own bar there, like the screens do.
+ * leaves room for its own bar there, like the screens do. Only for a screen that draws that bar, so ModalScreenVerticalBar
+ * adds it, not the screen.
  */
-function StackScreenSideSafeAreaInsets({children}: ChildrenProps) {
+function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
     const insets = useContext(SafeAreaInsetsContext);
-    const stackSideInsets = useSyncExternalStore(subscribeToStackScreenSideInsets, getStackScreenSideInsets, getStackScreenSideInsets);
+    const navigationStackInsets = useSyncExternalStore(subscribeToNavigationStackSideInsets, getNavigationStackSideInsets, getNavigationStackSideInsets);
 
     if (!insets) {
         return children;
     }
 
     // The larger of the two: outside Split View the modal's own insets already leave room for the bar.
-    const modalInsets = {...insets, left: Math.max(insets.left, stackSideInsets.left), right: Math.max(insets.right, stackSideInsets.right)};
+    const modalInsets = {...insets, left: Math.max(insets.left, navigationStackInsets.left), right: Math.max(insets.right, navigationStackInsets.right)};
     return <SafeAreaInsetsContext.Provider value={modalInsets}>{children}</SafeAreaInsetsContext.Provider>;
 }
 
 export default ScreenSafeAreaInsets;
-export {WindowSafeAreaInsets, StackScreenSideSafeAreaInsets};
+export {WindowSafeAreaInsets, NavigationStackSideSafeAreaInsets};

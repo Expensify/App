@@ -1,6 +1,6 @@
 import {render} from '@testing-library/react-native';
 
-import ScreenSafeAreaInsets, {StackScreenSideSafeAreaInsets, WindowSafeAreaInsets} from '@components/ScreenSafeAreaInsets/index.ios';
+import ScreenSafeAreaInsets, {NavigationStackSideSafeAreaInsets, WindowSafeAreaInsets} from '@components/ScreenSafeAreaInsets/index.ios';
 
 import type {EdgeInsets, SafeAreaListenerProps} from 'react-native-safe-area-context';
 
@@ -74,9 +74,9 @@ describe('ScreenSafeAreaInsets', () => {
         render(
             <SafeAreaInsetsContext.Provider value={WINDOW_INSETS}>
                 <ScreenSafeAreaInsets isInNavigationStack={false}>
-                    <StackScreenSideSafeAreaInsets>
+                    <NavigationStackSideSafeAreaInsets>
                         <Reader onRead={onReadInModalScreen} />
-                    </StackScreenSideSafeAreaInsets>
+                    </NavigationStackSideSafeAreaInsets>
                 </ScreenSafeAreaInsets>
             </SafeAreaInsetsContext.Provider>,
         );
