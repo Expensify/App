@@ -24,7 +24,7 @@ function RenderCommentHTML({html, source, containsOnlyEmojis}: RenderCommentHTML
     const [contentWidth, setContentWidth] = useState(0);
 
     // Tables (only produced by Concierge) need the full message width, which must be measured above
-    // react-native-render-html's per-block wrappers because those shrink-wrap to their content. Other comments render
+    // @native-html/render's per-block wrappers because those shrink-wrap to their content. Other comments render
     // without this extra wrapper so their layout is untouched.
     if (!html.includes('<table')) {
         return <RenderHTML html={commentHtml} />;

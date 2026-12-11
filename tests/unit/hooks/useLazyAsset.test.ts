@@ -418,6 +418,7 @@ describe('useMemoizedLazyExpensifyIcons', () => {
         // Given a cold chunk and callers that recreate their names array on every render.
         const mockChunk = createMock<ExpensifyIconsChunk>({});
         mockChunk.getExpensifyIcon = jest.fn(() => mockAsset);
+        mockChunk.AVAILABLE_EXPENSIFY_ICONS = ['AddReaction'];
         mockGetExpensifyIconsChunk.mockReturnValue(null);
         // Keep unexpected reloads pending so a regression fails without an infinite update loop.
         mockLoadExpensifyIconsChunk.mockImplementation(() => new Promise<ExpensifyIconsChunk>(() => {})).mockResolvedValueOnce(mockChunk);
@@ -475,6 +476,7 @@ describe('useMemoizedLazyIllustrations', () => {
         // Given the same cold-loading path for illustrations, with freshly allocated names arrays.
         const mockChunk = createMock<IllustrationsChunk>({});
         mockChunk.getIllustration = jest.fn(() => mockAsset);
+        mockChunk.AVAILABLE_ILLUSTRATIONS = ['Building'];
         mockGetIllustrationsChunk.mockReturnValue(null);
         mockLoadIllustrationsChunk.mockImplementation(() => new Promise<IllustrationsChunk>(() => {})).mockResolvedValueOnce(mockChunk);
 

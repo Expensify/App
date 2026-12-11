@@ -225,7 +225,7 @@ function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoo
     const {approveBookings} = useTravelBookingDecision(tripRoomReport);
     const tripRoomReportID = tripRoomReport.reportID;
     const {convertToDisplayString} = useCurrencyListActions();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const StyleUtils = useStyleUtils();
     // Spend opens trips in the wide RHP, which has room for the desktop row, so only mobile and the narrow RHP stack the buttons
     const {shouldUseNarrowLayout: shouldStackDecisionRow} = useResponsiveLayoutOnWideRHP();
     const {isBetaEnabled} = usePermissions();
@@ -291,7 +291,7 @@ function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoo
             <Section
                 title={getBookingTitle(translate, reservations)}
                 subtitle={statusBadge ? undefined : subtitle}
-                containerStyles={[styles.ph0, styles.mh0, styles.mb0, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}
+                containerStyles={[styles.ph0, styles.mh0, styles.mb0, styles.w100, StyleUtils.getMaximumWidth(CONST.REPORT.CAROUSEL_MAX_WIDTH_WIDE)]}
                 titleStyles={[styles.textStrong, styles.textNormal, styles.ph5]}
                 subtitleStyles={[styles.ph5, styles.pb1, styles.mt1]}
                 subtitleTextStyles={[styles.textLabelSupporting, styles.textLineHeightNormal]}
