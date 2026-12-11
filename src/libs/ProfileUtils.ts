@@ -29,13 +29,18 @@ function getChatHistoryTranslationKey(isCustomAgent: boolean, login: string | un
     return isCustomAgent || isAgentEmail(login) ? 'profilePage.viewAgentHistory' : 'profilePage.seeChatHistory';
 }
 
-/** Opens a chat search filtered to the messages sent by the given account */
-function navigateToChatHistory(accountID: number) {
+/** Builds the chat search filtered to the messages sent by the given account */
+function getChatHistoryRoute(accountID: number) {
     const query = buildQueryStringFromFilterFormValues({
         type: CONST.SEARCH.DATA_TYPES.CHAT,
         from: [String(accountID)],
     });
-    Navigation.revealRouteBeforeDismissingModal(ROUTES.SEARCH_ROOT.getRoute({query, rawQuery: query}));
+    return ROUTES.SEARCH_ROOT.getRoute({query, rawQuery: query});
 }
 
-export {shouldShowLocalTime, getChatHistoryTranslationKey, navigateToChatHistory};
+/** Opens a chat search filtered to the messages sent by the given account */
+function navigateToChatHistory(accountID: number) {
+    Navigation.revealRouteBeforeDismissingModal(getChatHistoryRoute(accountID));
+}
+
+export {shouldShowLocalTime, getChatHistoryTranslationKey, getChatHistoryRoute, navigateToChatHistory};

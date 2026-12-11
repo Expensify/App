@@ -787,6 +787,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             <View>
                                 <MenuItemSectionRoot
                                     onPress={readOnly ? undefined : onPressAddress}
+                                    linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_OVERVIEW_ADDRESS.path)}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.ADDRESS}
                                 >
                                     <MenuItemField.Row
@@ -810,6 +811,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             <View>
                                 <MenuItemSectionRoot
                                     onPress={onPressPlanType}
+                                    linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_OVERVIEW_PLAN.path)}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.PLAN_TYPE}
                                 >
                                     <MenuItemField.Row

@@ -216,7 +216,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         const root = screen.UNSAFE_getAllByType(MenuItem.Root).find((item) => item.props.testID === 'card-123');
         expect(root?.props.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
         navigate.mockClear();
-        fireEvent.press(row, {nativeEvent: {}});
+        fireEvent.press(row, {nativeEvent: {}, preventDefault: jest.fn()});
 
         // Then deleted cards cannot navigate and lose their chevron, while active cards open details
         expect(root?.props.isDisabled).toBe(isDeleted);
@@ -1202,15 +1202,17 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Given a member with no first or last name
         await setMemberPersonalDetails({firstName: '', lastName: '', displayName: invitedEmail});
 
-        // When the admin opens the member details and presses the display name row
+        // When the admin opens the member details and presses the display name row. It is a link, so the press also prevents the browser's own navigation.
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(await screen.findByTestId('member-display-name-menu-item'), {nativeEvent: {}});
+        const displayNameRow = await screen.findByTestId('member-display-name-menu-item');
+        fireEvent.press(displayNameRow, {nativeEvent: {}, preventDefault: jest.fn()});
 
-        // Then the display name editor opens on top of the member details
+        // Then the display name editor opens on top of the member details, and the row links to it so it can open in a new tab
         await waitFor(() => {
             expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path));
         });
+        expect(displayNameRow.props.href).toEqual(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path));
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

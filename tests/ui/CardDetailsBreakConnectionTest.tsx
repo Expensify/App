@@ -50,6 +50,7 @@ jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetail: () => [undefined]}));
 jest.mock('@hooks/usePolicy', () => () => ({policyAccountID: 1}));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: true}));
+jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (dynamicRouteSuffix: string) => dynamicRouteSuffix);
 jest.mock('@hooks/useThemeIllustrations', () => () => ({}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@libs/CardNavigationUtils', () => jest.fn());
