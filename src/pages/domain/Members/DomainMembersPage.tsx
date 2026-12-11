@@ -28,10 +28,19 @@ import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButton
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearDomainMemberError, closeUserAccount, exportMembersToCSV, setDomainMembersSelectedForMove} from '@libs/actions/Domain';
+import {
+    clearDomainAccountMergeRequestDenied,
+    clearDomainAccountMergeRequestError,
+    clearDomainMemberError,
+    closeUserAccount,
+    denyDomainAccountMergeRequest,
+    exportMembersToCSV,
+    setDomainMembersSelectedForMove,
+} from '@libs/actions/Domain';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {getMemberCustomRowProps, hasDomainMembersSettingsErrors} from '@libs/DomainUtils';
 import {getLatestError} from '@libs/ErrorUtils';
+import Growl from '@libs/Growl';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -50,14 +59,16 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {
+    accountMergeRequestPendingActionSelector,
     domainIsLoadingMembersSelector,
     domainNameSelector,
     domainValidatedSelector,
     memberAccountIDsSelector,
     memberPendingActionSelector,
+    isAdminSelector,
     selectSecurityGroupForAccount,
 } from '@selectors/Domain';
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -99,6 +110,46 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
+    const [mergeRequestPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestPendingActionSelector});
+    const submittingMergeRequests = useRef(new Set<string>());
+    const handledDenials = useRef(new Set<string>());
+
+    // Queue insertion is not API success, and live removal can mean another reviewer acted first.
+    useEffect(() => {
+        for (const [requestID, feedback] of Object.entries(mergeRequestPendingActions ?? {})) {
+            if (!feedback?.isDenied || handledDenials.current.has(requestID)) {
+                continue;
+            }
+            handledDenials.current.add(requestID);
+            clearDomainAccountMergeRequestDenied(domainAccountID, requestID);
+            if (canUseMergeDomainAccounts) {
+                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied')});
+            }
+        }
+    }, [mergeRequestPendingActions, domainAccountID, canUseMergeDomainAccounts, translate]);
+
+    const denyMergeRequest = async (requestID: string) => {
+        if (!canUseMergeDomainAccounts || submittingMergeRequests.current.has(requestID)) {
+            return;
+        }
+        // Lock before reading so two presses cannot both pass the pending-state check.
+        submittingMergeRequests.current.add(requestID);
+        try {
+            const [requests, pendingActions, domain, session] = await Promise.all([
+                Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`),
+                Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`),
+                Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`),
+                Onyx.get(ONYXKEYS.SESSION),
+            ]);
+            // The backend review list, not target-domain admin status alone, grants review authority.
+            if (!requests?.[requestID] || pendingActions?.accountMergeRequest?.[requestID]?.pendingAction || !isAdminSelector(session?.accountID)(domain)) {
+                return;
+            }
+            await denyDomainAccountMergeRequest(domainAccountID, requestID);
+        } finally {
+            submittingMergeRequests.current.delete(requestID);
+        }
+    };
 
     // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
     const personalDetailsAccountIDs = [
@@ -145,8 +196,10 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 name: temporaryGetDisplayNameOrDefault({passedPersonalDetails: sourceDetails, translate, formatPhoneNumber}),
                 email: `${sourceEmail} → ${targetEmail}`,
                 approve: () => {},
-                deny: () => {},
-                dismissError: () => {},
+                deny: () => denyMergeRequest(request.requestID),
+                pendingAction: mergeRequestPendingActions?.[request.requestID]?.pendingAction,
+                errors: getLatestError(domainErrors?.accountMergeRequestErrors?.[request.requestID]?.errors),
+                dismissError: () => clearDomainAccountMergeRequestError(domainAccountID, request.requestID),
             };
         });
 

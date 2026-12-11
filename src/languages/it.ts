@@ -13708,6 +13708,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         },
         domainMembers: 'Membri del dominio',
         members: {
+            accountMergeRequestDenied: 'Richiesta di unione degli account rifiutata',
             title: 'Membri',
             findMember: 'Trova membro',
             addMember: 'Aggiungi membro',

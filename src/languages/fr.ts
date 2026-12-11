@@ -13801,6 +13801,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         },
         domainMembers: 'Membres du domaine',
         members: {
+            accountMergeRequestDenied: 'Demande de fusion de comptes refusée',
             title: 'Membres',
             findMember: 'Trouver un membre',
             addMember: 'Ajouter un membre',

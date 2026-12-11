@@ -18,6 +18,7 @@ import {
     declineDomainAdminshipRequest,
     deleteDomainSecurityGroup,
     deleteDomainVacationDelegate,
+    denyDomainAccountMergeRequest,
     getScimToken,
     requestDomainAdminship,
     resetCreateDomainForm,
@@ -457,6 +458,63 @@ describe('actions/Domain', () => {
             expect(errorsUpdate.value).toEqual({adminshipRequesterErrors: {[accountID]: {errors: expect.any(Object)}}});
             expect(highlightUpdate.value).toEqual({type: null, id: null});
 
+            apiWriteSpy.mockRestore();
+        });
+    });
+
+    describe('denyDomainAccountMergeRequest', () => {
+        it('keeps pending requests offline, restores retry on failure and removes only the denied request on success', async () => {
+            // Given two reviewable requests and the requester copy of the request being denied
+            const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
+            const domainAccountID = 123;
+            const mergeRequestID = 'merge-1';
+            const request = {
+                requestID: mergeRequestID,
+                requesterAccountID: 456,
+                sourceAccountID: 456,
+                targetAccountID: 789,
+                sourceDomainAccountID: domainAccountID,
+                targetDomainAccountID: 987,
+                createdAt: '2026-12-01T00:00:00Z',
+            };
+            const requestKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}${mergeRequestID}` as const;
+            const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
+            const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
+            const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
+            await Onyx.set(requestKey, request);
+            await Onyx.set(reviewKey, {[mergeRequestID]: request, other: {...request, requestID: 'other'}});
+
+            // When denial is queued, then fails, the pending request must remain available for retry
+            denyDomainAccountMergeRequest(domainAccountID, mergeRequestID);
+            expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, {domainAccountID, mergeRequestID}, expect.anything());
+            const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
+            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'optimisticData'));
+            expect((await Onyx.get(pendingKey))?.accountMergeRequest?.[mergeRequestID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect((await Onyx.get(reviewKey))?.[mergeRequestID]).toEqual(request);
+            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'failureData'));
+
+            // Then failure clears pending state without restoring stale authoritative data
+            expect((await Onyx.get(pendingKey))?.accountMergeRequest?.[mergeRequestID]).toBeFalsy();
+            expect((await Onyx.get(errorsKey))?.accountMergeRequestErrors?.[mergeRequestID]?.errors).toEqual(expect.any(Object));
+            expect(await Onyx.get(requestKey)).toEqual(request);
+            expect((await Onyx.get(reviewKey))?.[mergeRequestID]).toEqual(request);
+
+            // When retry succeeds, both authoritative copies are removed and other requests survive
+            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'optimisticData'));
+            expect((await Onyx.get(errorsKey))?.accountMergeRequestErrors?.[mergeRequestID]).toBeFalsy();
+            expect(TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', requestKey, Onyx.METHOD.SET).value).toBeNull();
+            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'successData'));
+
+            // Then only a confirmed success creates the growl marker
+            expect(await Onyx.get(requestKey)).toBeFalsy();
+            expect((await Onyx.get(reviewKey))?.[mergeRequestID]).toBeFalsy();
+            expect((await Onyx.get(reviewKey))?.other?.requestID).toBe('other');
+            expect((await Onyx.get(pendingKey))?.accountMergeRequest?.[mergeRequestID]).toEqual({isDenied: true});
+
+            // When another reviewer has already removed the request, a failed denial must not resurrect it
+            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'failureData'));
+            // Then it stays removed
+            expect((await Onyx.get(reviewKey))?.[mergeRequestID]).toBeFalsy();
             apiWriteSpy.mockRestore();
         });
     });

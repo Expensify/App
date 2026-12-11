@@ -13678,6 +13678,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         },
         domainMembers: 'Membros do domínio',
         members: {
+            accountMergeRequestDenied: 'Solicitação de mesclagem de contas negada',
             title: 'Membros',
             findMember: 'Encontrar membro',
             addMember: 'Adicionar membro',

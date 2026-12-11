@@ -102,6 +102,16 @@ type DomainPendingAction = {
      */
     adminshipRequester?: Record<number, GeneralDomainMemberPendingAction>;
 
+    /** Local feedback keyed by merge request ID, independent of member account IDs. */
+    accountMergeRequest?: Record<
+        string,
+        {
+            pendingAction?: OnyxCommon.PendingAction;
+            /** Set only by successful denial responses, consumed by the Members page growl. */
+            isDenied?: boolean;
+        }
+    >;
+
     technicalContactEmail?: OnyxCommon.PendingAction;
 
     /**

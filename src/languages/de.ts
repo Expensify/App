@@ -13771,6 +13771,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         },
         domainMembers: 'Domänenmitglieder',
         members: {
+            accountMergeRequestDenied: 'Anfrage zur Kontozusammenführung abgelehnt',
             title: 'Mitglieder',
             findMember: 'Mitglied finden',
             addMember: 'Mitglied hinzufügen',

@@ -14024,6 +14024,7 @@ ${reportName}`,
         },
         domainMembers: 'Miembros del dominio',
         members: {
+            accountMergeRequestDenied: 'Solicitud de fusión de cuentas denegada',
             title: 'Miembros',
             findMember: 'Buscar miembro',
             addMember: 'Añadir miembro',

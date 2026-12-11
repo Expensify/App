@@ -13675,6 +13675,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         },
         domainMembers: 'Domeinleden',
         members: {
+            accountMergeRequestDenied: 'Verzoek om accounts samen te voegen afgewezen',
             title: 'Leden',
             findMember: 'Lid zoeken',
             addMember: 'Lid toevoegen',

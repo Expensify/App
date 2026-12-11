@@ -169,6 +169,8 @@ function selectSecurityGroupForAccount(accountID: number) {
 }
 
 const memberPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.member ?? {};
+
+const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequest;
 /**
  * Get the vacation delegate for a specific member in a domain.
  *
@@ -394,6 +396,7 @@ export {
     defaultSecurityGroupIDSelector,
     selectSecurityGroupForAccount,
     memberPendingActionSelector,
+    accountMergeRequestPendingActionSelector,
     isSecurityGroupEntry,
     groupsSelector,
     vacationDelegateSelector,
