@@ -177,6 +177,7 @@ function doesReportMatchRankedTerms(item: SearchOptionData, terms: PreparedSearc
 /**
  * Whether a report matches every term. The substring check is cheap. The ranked check also finds apostrophes, hyphens,
  * zero-width characters, diacritics and emails searched without their dots, and only runs when the substring check misses.
+ * The ranked check does not read group participants or the policy name, so narrowing the substring check would drop those matches.
  */
 function doesReportMatchPreparedTerms(report: SearchOption<Report>, terms: PreparedSearchTerm[], translate: LocalizedTranslate): boolean {
     if (terms.length === 0) {

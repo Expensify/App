@@ -1,6 +1,6 @@
 /**
- * Pure text helpers behind the search matchers: which fields a report or contact is searched by, and how that text is
- * normalized. The plain matchers and the cached ones both read these helpers, so they cannot disagree about what is searchable.
+ * Pure text helpers behind the cached search matchers in searchTextCache: which fields a report or contact is searched
+ * by, and how that text is normalized.
  */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
@@ -16,7 +16,7 @@ import type {PersonalDetailFilterRankFields, SearchOption, SearchOptionData} fro
 import {getPersonalDetailSearchTerms} from './searchMatchUtils';
 
 /**
- * Lowercases with the host locale (not the app locale), like the substring match has always done, and folds diacritics.
+ * Lowercases with the host locale (not the app locale) and folds diacritics.
  * Do not swap `toLocaleLowerCase` for `toLowerCase`: they differ for Turkish and Lithuanian casing, and results must not change.
  */
 function normalizeReportSearchText(value: string): string {

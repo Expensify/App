@@ -3241,7 +3241,8 @@ function filterReports(reports: SearchOptionData[], searchTerms: string[], trans
 /**
  * Whether a report matches every search term. The substring check is cheap and the ranked check handles apostrophes,
  * hyphens, zero-width characters, diacritics, and emails searched without their dots. The ranked check only runs when
- * the substring check misses, so narrowing the substring check does not drop matches, but widening it can add them.
+ * the substring check misses. The ranked check does not read group participants or the policy name, so narrowing the
+ * substring check drops those matches.
  */
 function doesReportMatchSearchTerms(report: SearchOption<Report>, searchTerms: string[], translate: LocalizedTranslate): boolean {
     return doesReportMatchPreparedTerms(report, prepareSearchTerms(searchTerms), translate);
