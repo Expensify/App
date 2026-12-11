@@ -1,4 +1,4 @@
-import {act, renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
@@ -99,10 +99,10 @@ function SearchScopeWrapper({children}: PropsWithChildren) {
 async function renderAndPress(wrapper?: (props: PropsWithChildren) => ReactNode) {
     const onCreateReport = jest.fn();
     const {result} = renderHook(() => useCreateReport({onCreateReport}), {wrapper});
-    await waitFor(() => expect(result.current.isVisible).toBe(true));
+    await waitForBatchedUpdates();
 
     await act(async () => {
-        await result.current.createReport();
+        await result.current();
     });
     return onCreateReport;
 }
