@@ -792,7 +792,12 @@ type GetSectionsParams = {
  * changes the sort order.  Every other search key requires the current
  * sortBy/sortOrder to match the menu item's defaults for it to be active.
  */
-const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+const GENERIC_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([
+    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+    CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES,
+    CONST.SEARCH.SEARCH_KEYS.REPORTS,
+    CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+]);
 
 const SKIPPED_SEARCH_FILTERS = new Set([
     FILTER_KEYS.GROUP_BY,

@@ -12729,6 +12729,17 @@ describe('SearchUIUtils', () => {
             // Then it does, as a sort change does not make it another search
             expect(matchesChangedSort).toBe(true);
         });
+
+        it('should keep the My reports title after the user changes its sort, like Reports', () => {
+            // Given the My reports search, which is Reports narrowed to the user's own, and a sort that differs from its default
+            const myReportsKey = CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+
+            // When we check whether the search still matches the sort the user picked
+            const matchesChangedSort = SearchUIUtils.doesSearchItemMatchSort(myReportsKey, 'date', 'desc', 'amount', 'asc');
+
+            // Then it does, so the chart keeps the "My reports" title instead of switching to the group-by title
+            expect(matchesChangedSort).toBe(true);
+        });
     });
 
     describe('My expenses visibility parity with isSubmitterAndApprover', () => {
