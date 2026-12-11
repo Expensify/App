@@ -72,7 +72,8 @@ function ReceiptPageNavigatorOverlay({imageUri, page, pageCount, isLoading, onCh
                 style={[
                     StyleSheet.absoluteFill,
                     styles.pointerEventsBoxNone,
-                    {left: photoInset.horizontal, right: photoInset.horizontal, top: photoInset.vertical, bottom: photoInset.vertical},
+                    // No right inset: on a narrow crop the pill runs past the photo's right edge instead of being squeezed to its width
+                    {left: photoInset.horizontal, top: photoInset.vertical, bottom: photoInset.vertical},
                 ]}
             >
                 <ReceiptPageNavigator
