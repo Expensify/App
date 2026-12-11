@@ -84,13 +84,14 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         const isSuccess = embeddedFlowStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_SUCCESS;
         const isOnboardingOpen = !!onboardingStatus && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.APPROVED && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED;
 
-        // Wise names the instrument the admin authorized only in this redirect, so the server learns of it from here, even when the review asked for the admin's answers meanwhile
+        // Wise names the instrument the admin authorized only in this redirect, so the server learns of it from here. Wise's KYC form ends on its direct-debit page, so the
+        // redirect also comes while the status still asks for the admin's answers
         if (isSuccess && paymentInstrumentID && isOnboardingOpen) {
             setWisePaymentInstrument(bankAccountID, paymentInstrumentID, onboardingStatus);
         }
 
-        // A redirect without an instrument comes from the KYC form, or from a direct-debit page that failed to name it. Only an onboarding still waiting for that page takes its
-        // outcome, so an old redirect does not overwrite a status the server sent since
+        // A redirect without an instrument comes from a KYC form that had no direct-debit page to end on, or from a direct-debit page that failed to name it. Only an onboarding
+        // still waiting for the KYC form takes its outcome, so an old redirect does not overwrite a status the server sent since
         if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
             setOptimisticWiseOnboardingInReview(bankAccountID);
         }

@@ -165,30 +165,42 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
     });
 
-    it("records the authorized instrument and keeps the status when the review asked for the admin's answers meanwhile", async () => {
-        // Given a review that asked for the admin's answers while the admin authorized direct debit, and a server that is slow to answer
+    it("records the authorized instrument and shows the account in review when Wise's KYC form ends on its direct-debit page", async () => {
+        // Given a review that asks for the admin's answers, whose form ends on Wise's direct-debit page, and a server that is slow to answer
         mockFetch.pause();
 
-        // When Wise sends the admin back here with the instrument it created
+        // When Wise sends the admin back here from that page with the instrument it created
         await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
 
-        // Then the server is still told of the instrument, since only this redirect names it, and the account keeps asking for the answers, which come before the authorization
+        // Then the server is told of the instrument, since only this redirect names it, and the account shows in review meanwhile, since the admin finished both of Wise's pages
         TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, 0, {bankAccountID: BANK_ACCOUNT_ID, paymentInstrumentID: PAYMENT_INSTRUMENT_ID});
-        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
         expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
     });
 
-    it('keeps a status the server sent while the instrument was being recorded when the server refuses the instrument', async () => {
-        // Given a review that asked for the admin's answers, and a server that is slow to answer and then refuses the instrument
+    it("asks for the authorization again when the server refuses the instrument named at the end of Wise's KYC form", async () => {
+        // Given a review that asks for the admin's answers, and a server that refuses the instrument, for example because the admin authorized another bank account
         mockFetch.fail();
-        mockFetch.pause();
 
-        // When Wise sends the admin back here with the instrument it created, and the server moves the account on before refusing it
+        // When Wise sends the admin back here from the direct-debit page that ends its KYC form
         await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
-        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
-        await resumeFetch();
+        await waitForBatchedUpdatesWithAct();
 
-        // Then the refusal leaves the server's status, since the account's status never changed for the instrument, and keeps the error for when Wise asks for the authorization
+        // Then the page offers the authorization again with the error, since the server holds no instrument and the admin can only authorize again
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
+    });
+
+    it('keeps the status of an onboarding that moved on when the server refuses the instrument', async () => {
+        // Given an account the server already moved on to in review, and a server that refuses the instrument
+        mockFetch.fail();
+
+        // When an older redirect from Wise's direct-debit page brings the admin back here
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the refusal leaves the server's status, since the redirect never changed it, and keeps the error for when Wise asks for the authorization
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
         const bankAccountList = await getOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
         expect(bankAccountList?.[BANK_ACCOUNT_ID]?.errorFields?.[CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD]).toBeTruthy();
