@@ -12,6 +12,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 describe('ReceiptPageNavigator', () => {
@@ -29,6 +30,7 @@ describe('ReceiptPageNavigator', () => {
                     pageCount={7}
                     isLoading={false}
                     onChangePage={jest.fn()}
+                    getLabel={(page) => translateLocal('receipt.pageCount', {page, pageCount: 7})}
                 />
             </ComposeProviders>,
         );
@@ -38,5 +40,26 @@ describe('ReceiptPageNavigator', () => {
         // Then the hidden copy that sizes it uses the widest digit, so "Page 6 of 7" fits on one line without losing the "7"
         expect(screen.getByText('Page 8 of 7', {includeHiddenElements: true})).toBeTruthy();
         expect(screen.getByText('Page 6 of 7')).toBeTruthy();
+    });
+
+    it('shows the label its caller builds, such as photos counted without "Page"', async () => {
+        // Given a receipt made of 3 photos, whose caller counts them as "X of N" since they aren't pages of a document
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <ReceiptPageNavigator
+                    page={2}
+                    pageCount={3}
+                    isLoading={false}
+                    onChangePage={jest.fn()}
+                    getLabel={(page) => translateLocal('common.currentOfTotal', {current: page, total: 3})}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the pill is drawn
+        // Then it reads "2 of 3", as design asked for photos
+        expect(screen.getByText('2 of 3')).toBeTruthy();
+        expect(screen.queryByText('Page 2 of 3')).toBeNull();
     });
 });

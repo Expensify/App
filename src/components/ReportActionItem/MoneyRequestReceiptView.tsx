@@ -832,6 +832,7 @@ function MoneyRequestReceiptView({
                                     pageCount={receiptPageCount}
                                     isLoading={isReceiptPDFLoading}
                                     onChangePage={(page) => setReceiptPDFPagesState({source: displayedReceiptSource, page, status: 'loaded'})}
+                                    getLabel={(page) => translate('receipt.pageCount', {page, pageCount: receiptPageCount})}
                                 />
                             )}
                             {shouldShowReceiptPageCount && !shouldShowReceiptPageNavigator && (
