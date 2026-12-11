@@ -6933,6 +6933,8 @@ const translations = {
                 inviteEmployees: 'Invite employees and set approvals',
                 inviteEmployeesDescription:
                     'Import NetSuite employee records and invite employees to this workspace. Your approval workflow will default to manager approval and can be further configured on the *Members* page.',
+                inviteEmployeesWithApproversDescription:
+                    'Import NetSuite employee records and invite employees to this workspace. NetSuite sets their approvers, so your approval workflows are managed in NetSuite.',
                 autoCreateEntities: 'Auto-create employees/vendors',
                 enableCategories: 'Enable newly imported categories',
                 customFormID: 'Custom form ID',

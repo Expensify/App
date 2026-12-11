@@ -32,6 +32,7 @@ import type {ApprovalWorkflowRulesDiff} from './RuleUtils';
 import {isBankAccountPartiallySetup} from './BankAccountUtils';
 import {getConnectedHRProvider, getHRAdvancedModeFinalApprover, getHRFinalApprover, isAnyHRConnected, isHRAdvancedMode, isAnyHRReadOnlyWorkflowMode} from './merge/HRUtils';
 import {getConnectedATSProvider, isAnyRecruitingReadOnlyWorkflowMode} from './merge/RecruitingUtils';
+import {doesNetSuiteSetApprovers} from './NetSuiteUtils';
 import {rand64} from './NumberUtils';
 import {
     canMemberWrite,
@@ -77,8 +78,18 @@ function getApprovalsUpgradeRoute(policy: OnyxEntry<Policy>, controlPlanBackTo: 
     return ROUTES.WORKSPACE_UPGRADE.getRoute(policy?.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, controlPlanBackTo);
 }
 
-function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined): ApprovalWorkflowSource | undefined {
-    if (isAnyHRConnected(policy)) {
+/**
+ * Returns whether NetSuite routes the policy's reports. A sync that finds approval workflow rules leaves its approvers
+ * out, so the rules keep routing the reports even when NetSuite is set to set the approvers.
+ */
+function doesNetSuiteOwnApprovalWorkflow(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+    return doesNetSuiteSetApprovers(policy) && !hasPolicyApprovalWorkflowRules;
+}
+
+function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined, hasPolicyApprovalWorkflowRules: boolean): ApprovalWorkflowSource | undefined {
+    // An HR provider in custom mode leaves the approvers to the workspace, so NetSuite setting them is what locks the
+    // workflows then, and admins need to change NetSuite's settings to edit them
+    if (isAnyHRConnected(policy) && (isAnyHRReadOnlyWorkflowMode(policy) || !doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules))) {
         return {
             providerName: getConnectedHRProvider(policy)?.displayName ?? '',
             settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
@@ -90,11 +101,17 @@ function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string |
             settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.RECRUITING),
         };
     }
+    if (doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules)) {
+        return {
+            providerName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+            settingsRoute: ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID),
+        };
+    }
     return undefined;
 }
 
-function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>): boolean {
-    return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy);
+function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+    return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy) || doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules);
 }
 
 type GetApproversParams = {
@@ -2760,6 +2777,9 @@ type HasApprovalWorkflowWithNonMemberApproverParams = {
     /** The policy's approval-workflow rules keyed by ruleID, which route the workflows under the `MULTIPLE_APPROVERS` beta */
     rules?: Record<string, ApprovalWorkflowRule>;
 
+    /** Whether approval workflow rules route the policy's reports, whatever the beta, which keeps NetSuite from owning its workflows */
+    hasPolicyApprovalWorkflowRules?: boolean;
+
     /** Whether the `MULTIPLE_APPROVERS` beta is enabled, which builds the workflows from rules */
     isMultipleApproversBetaEnabled: boolean;
 };
@@ -2769,13 +2789,19 @@ type HasApprovalWorkflowWithNonMemberApproverParams = {
  * The workflows are built with the same builder and approval-mode filter as the page, so the red dot shows exactly
  * when a flagged card does.
  */
-function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled}: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
+function hasApprovalWorkflowWithNonMemberApprover({
+    policy,
+    currentUserLogin,
+    rules,
+    hasPolicyApprovalWorkflowRules = false,
+    isMultipleApproversBetaEnabled,
+}: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
     // Only flag workflows the page shows with an Edit button: approvals are on, an integration doesn't own the
     // workflows, a Dynamic External Workflow doesn't hide them, and the user can edit approvals
     const areApprovalsEnabled = !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL && !isSubmitPolicy(policy);
     if (
         !areApprovalsEnabled ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasPolicyApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy) ||
         !canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS)
     ) {

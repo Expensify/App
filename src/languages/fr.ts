@@ -6667,6 +6667,8 @@ ${amount} pour ${merchant} - ${date}`,
                 inviteEmployees: 'Inviter les employés et définir les approbations',
                 inviteEmployeesDescription:
                     'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. Votre workflow d’approbation sera par défaut une approbation par le responsable et pourra être davantage configuré sur la page *Membres*.',
+                inviteEmployeesWithApproversDescription:
+                    'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. NetSuite définit leurs approbateurs, vos workflows d’approbation sont donc gérés dans NetSuite.',
                 autoCreateEntities: 'Créer automatiquement des employés/fournisseurs',
                 enableCategories: 'Activer les nouvelles catégories importées',
                 customFormID: 'ID de formulaire personnalisé',

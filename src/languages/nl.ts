@@ -6610,6 +6610,8 @@ ${amount} voor ${merchant} - ${date}`,
                 inviteEmployees: 'Nodig medewerkers uit en stel goedkeuringen in',
                 inviteEmployeesDescription:
                     'Import NetSuite-medewerkersrecords en nodig werknemers uit naar deze werkruimte. Uw goedkeuringsworkflow wordt standaard ingesteld op goedkeuring door de manager en kan verder worden geconfigureerd op de pagina *Leden*.',
+                inviteEmployeesWithApproversDescription:
+                    'Import NetSuite-medewerkersrecords en nodig werknemers uit naar deze werkruimte. NetSuite stelt hun goedkeurders in, dus uw goedkeuringsworkflows worden in NetSuite beheerd.',
                 autoCreateEntities: 'Medewerkers/leveranciers automatisch aanmaken',
                 enableCategories: 'Nieuw geïmporteerde categorieën inschakelen',
                 customFormID: 'Aangepaste formulier-ID',

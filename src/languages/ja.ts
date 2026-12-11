@@ -6542,6 +6542,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 inviteEmployees: '従業員を招待して承認を設定',
                 inviteEmployeesDescription:
                     'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。承認ワークフローはデフォルトでマネージャー承認となり、さらに *メンバー* ページで設定を変更できます。',
+                inviteEmployeesWithApproversDescription:
+                    'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。NetSuite が承認者を設定するため、承認ワークフローは NetSuite で管理されます。',
                 autoCreateEntities: '従業員/取引先を自動作成',
                 enableCategories: '新しくインポートされたカテゴリを有効にする',
                 customFormID: 'カスタムフォームID',

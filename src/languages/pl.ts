@@ -6695,6 +6695,8 @@ ${amount} dla ${merchant} - ${date}`,
                 inviteEmployees: 'Zaproś pracowników i ustaw zatwierdzanie',
                 inviteEmployeesDescription:
                     'Zaimportuj rekordy pracowników NetSuite i zaproś pracowników do tego obszaru roboczego. Twój przepływ akceptacji będzie domyślnie ustawiony na akceptację przez menedżera i może zostać dalej skonfigurowany na stronie *Członkowie*.',
+                inviteEmployeesWithApproversDescription:
+                    'Zaimportuj rekordy pracowników NetSuite i zaproś pracowników do tego obszaru roboczego. NetSuite ustala ich osoby zatwierdzające, więc Twoje przepływy akceptacji są zarządzane w NetSuite.',
                 autoCreateEntities: 'Automatycznie twórz pracowników/dostawców',
                 enableCategories: 'Włącz nowo zaimportowane kategorie',
                 customFormID: 'Niestandardowy identyfikator formularza',

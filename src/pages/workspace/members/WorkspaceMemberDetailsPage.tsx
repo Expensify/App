@@ -29,6 +29,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useEnvironment from '@hooks/useEnvironment';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -188,6 +189,7 @@ const createMemberChatReportIDSelector = (memberAccountID: number, currentUserAc
 function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageProps) {
     const [personalDetails] = useAllPersonalDetails();
     const policyID = route.params.policyID;
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
     const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'RemoveMembers', 'Transfer']);
@@ -302,7 +304,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const isApprovalsEnabled = areApprovalsEnabled(policy);
     // An HR or recruiting integration in a read-only approval mode owns the workflows, so the editor rejects manual
     // edits. Keep the row visible for reference but inert, the same way the Workflows tab disables its own actions.
-    const shouldAllowApproverEdit = canWriteMembers && !isApprovalWorkflowLockedByIntegration(policy);
+    const shouldAllowApproverEdit = canWriteMembers && !isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules);
 
     // A Dynamic External Workflow set to hide people takes the whole approval configuration off screen rather than
     // disabling it, so the row follows the Workflows tab and disappears instead of pointing at a Not Found editor.
