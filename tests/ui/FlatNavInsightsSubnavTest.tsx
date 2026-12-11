@@ -6,6 +6,7 @@ import FlatNavInsightsSubnav from '@components/Navigation/FlatNavigationBar/Flat
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 
 import variables from '@styles/variables';
 
@@ -31,6 +32,9 @@ jest.mock('@pages/Insights/useAccessibleDashboards', () => ({
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {navigate: jest.fn()},
+}));
+jest.mock('@libs/telemetry/insightsDashboardSpans', () => ({
+    startInsightsDashboardContentLoadSpan: jest.fn(),
 }));
 // The marker's slide is Reanimated's work. What the subnav owns is the position it hands the marker.
 const mockSubnavMarker = jest.fn<null, [{top: number | undefined}]>(() => null);
@@ -108,5 +112,29 @@ describe('FlatNavInsightsSubnav', () => {
 
         // Then its page opens
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS.getRoute(COMPLIANCE));
+    });
+
+    it('measures the load of the dashboard it switches to', async () => {
+        // Given the subnav on Spend
+        render(<SubnavUnderTest activeDashboardID={SPEND} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Efficiency row is pressed
+        fireEvent.press(getRow(translateLocal('insightsPage.efficiency')));
+
+        // Then the load span starts, as it did from the tabs the subnav replaces
+        expect(startInsightsDashboardContentLoadSpan).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no load span for the dashboard already on screen', async () => {
+        // Given the subnav on Spend
+        render(<SubnavUnderTest activeDashboardID={SPEND} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Spend row is pressed again
+        fireEvent.press(getRow(translateLocal('common.spend')));
+
+        // Then no span starts, since nothing loads that could end it
+        expect(startInsightsDashboardContentLoadSpan).not.toHaveBeenCalled();
     });
 });

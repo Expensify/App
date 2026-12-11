@@ -6,6 +6,7 @@ import useSingleExecution from '@hooks/useSingleExecution';
 
 import {getFlatNavSubnavMarkerTop} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
@@ -53,7 +54,12 @@ function FlatNavInsightsSubnav({activeDashboardID, isVisible}: FlatNavInsightsSu
                         label={translate(INSIGHTS_DASHBOARD_SPECS[dashboardID].labelKey)}
                         isSelected={dashboardID === activeDashboardID}
                         sentryLabel={DASHBOARD_SENTRY_LABELS[dashboardID]}
-                        onPress={singleExecution(() => Navigation.navigate(ROUTES.INSIGHTS.getRoute(dashboardID)))}
+                        onPress={singleExecution(() => {
+                            if (dashboardID !== activeDashboardID) {
+                                startInsightsDashboardContentLoadSpan();
+                            }
+                            Navigation.navigate(ROUTES.INSIGHTS.getRoute(dashboardID));
+                        })}
                         linkRoute={getSignedInLinkRoute(ROUTES.INSIGHTS.getRoute(dashboardID))}
                     />
                 </FlatNavSubnavItem>
