@@ -9114,6 +9114,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: '支付并降级',
+            payAndCloseAccount: '支付并关闭账户',
             headline: '您的最终付款',
             description1: (formattedAmount: string) => `此订阅的最终账单金额为 <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `查看 ${date} 的明细如下：`,

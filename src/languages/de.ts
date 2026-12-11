@@ -9536,6 +9536,7 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
         },
         payAndDowngrade: {
             title: 'Bezahlen & Downgrade',
+            payAndCloseAccount: 'Bezahlen & Konto schließen',
             headline: 'Ihre letzte Zahlung',
             description1: (formattedAmount: string) => `Ihre letzte Rechnung für dieses Abonnement beträgt <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Sieh dir unten deine Aufschlüsselung für den ${date} an:`,
