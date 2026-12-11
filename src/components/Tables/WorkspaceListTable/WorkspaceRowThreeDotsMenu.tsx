@@ -8,6 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
+import useSetDefaultWorkspace from '@hooks/useSetDefaultWorkspace';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearCopyPolicySettings} from '@libs/actions/Policy/CopyPolicySettings';
@@ -17,8 +18,6 @@ import {canRoleCreateExpenses, canUnarchivePolicy} from '@libs/PolicyUtils';
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 
 import UnarchiveWorkspaceFlow from '@pages/workspace/archiveWorkspace/UnarchiveWorkspaceFlow';
-
-import {setNameValuePair} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -86,6 +85,7 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
     const wouldBlockDeletion = (amountOwed ?? 0) > 0 && ownedPaidPoliciesCounts?.active === 1;
 
     const [activeAction, setActiveAction] = useState<ActiveAction>();
+    const setDefaultWorkspace = useSetDefaultWorkspace();
 
     useEffect(() => {
         if (isLoadingBill) {
@@ -155,8 +155,10 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                     if (!item.policyID || !activePolicyID) {
                         return;
                     }
-                    setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, item.policyID, activePolicyID);
+                    setDefaultWorkspace(item.policyID);
                 },
+                // The upcoming hotel stays warning can open a modal, which iOS can't show while this menu is closing.
+                shouldCallAfterModalHide: true,
             });
         }
 
