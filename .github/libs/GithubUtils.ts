@@ -517,8 +517,11 @@ class GithubUtils {
             },
         });
         // With the diff media type GitHub sends the raw diff text, but Octokit types the response by route as the pull request object.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        return response.data as unknown as string;
+        const diff: unknown = response.data;
+        if (typeof diff !== 'string') {
+            throw new Error(`Expected a text diff for PR #${pullRequestNumber}, got ${typeof diff}`);
+        }
+        return diff;
     }
 }
 

@@ -26564,7 +26564,11 @@ var GithubUtils = class {
         format: "diff"
       }
     });
-    return response.data;
+    const diff = response.data;
+    if (typeof diff !== "string") {
+      throw new Error(`Expected a text diff for PR #${pullRequestNumber}, got ${typeof diff}`);
+    }
+    return diff;
   }
 };
 var GithubUtils_default = GithubUtils;
@@ -26609,6 +26613,12 @@ function getPreviousVersion(currentVersion, level) {
     return getPreviousVersion(currentVersion, SEMANTIC_VERSION_LEVELS.PATCH);
   }
   return getVersionStringFromNumber(major, minor, patch, build - 1);
+}
+function getPackageJsonVersion(packageJson) {
+  if (typeof packageJson !== "object" || packageJson === null || !("version" in packageJson) || typeof packageJson.version !== "string" || !packageJson.version) {
+    return void 0;
+  }
+  return packageJson.version;
 }
 
 // .github/libs/GitUtils.ts
@@ -26729,12 +26739,12 @@ function run() {
     setFailed(`'Error: Invalid input for 'SEMVER_LEVEL': ${semverLevel}`);
     return "";
   }
-  const packageJson = JSON.parse(readFileSync2("./package.json", "utf8"));
-  if (typeof packageJson !== "object" || packageJson === null || !("version" in packageJson) || typeof packageJson.version !== "string" || !packageJson.version) {
+  const currentVersion = getPackageJsonVersion(JSON.parse(readFileSync2("./package.json", "utf8")));
+  if (!currentVersion) {
     setFailed("Error: Could not read package.json");
     return "";
   }
-  const previousVersion = GitUtils_default.getPreviousExistingTag(packageJson.version, semverLevel);
+  const previousVersion = GitUtils_default.getPreviousExistingTag(currentVersion, semverLevel);
   setOutput("PREVIOUS_VERSION", previousVersion);
   return previousVersion;
 }

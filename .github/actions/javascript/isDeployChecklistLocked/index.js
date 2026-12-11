@@ -53456,7 +53456,11 @@ var GithubUtils = class {
         format: "diff"
       }
     });
-    return response.data;
+    const diff = response.data;
+    if (typeof diff !== "string") {
+      throw new Error(`Expected a text diff for PR #${pullRequestNumber}, got ${typeof diff}`);
+    }
+    return diff;
   }
 };
 var GithubUtils_default = GithubUtils;

@@ -190,8 +190,7 @@ async function updateConfigJSON(version: string) {
 
 async function run(semanticVersionLevel: SemverLevel) {
     // Parse the current version from package.json
-    const packageJson: unknown = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, {encoding: 'utf8'}));
-    const previousVersion = typeof packageJson === 'object' && packageJson !== null && 'version' in packageJson && typeof packageJson.version === 'string' ? packageJson.version : undefined;
+    const previousVersion = versionUpdater.getPackageJsonVersion(JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, {encoding: 'utf8'})));
     if (!previousVersion) {
         throw new Error('Could not read package.json');
     }

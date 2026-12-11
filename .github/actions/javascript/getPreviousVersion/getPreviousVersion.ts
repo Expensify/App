@@ -11,13 +11,13 @@ function run() {
         return '';
     }
 
-    const packageJson: unknown = JSON.parse(readFileSync('./package.json', 'utf8'));
-    if (typeof packageJson !== 'object' || packageJson === null || !('version' in packageJson) || typeof packageJson.version !== 'string' || !packageJson.version) {
+    const currentVersion = versionUpdater.getPackageJsonVersion(JSON.parse(readFileSync('./package.json', 'utf8')));
+    if (!currentVersion) {
         core.setFailed('Error: Could not read package.json');
         return '';
     }
 
-    const previousVersion = GitUtils.getPreviousExistingTag(packageJson.version, semverLevel);
+    const previousVersion = GitUtils.getPreviousExistingTag(currentVersion, semverLevel);
     core.setOutput('PREVIOUS_VERSION', previousVersion);
     return previousVersion;
 }

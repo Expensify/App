@@ -272,6 +272,24 @@ describe('GithubUtils', () => {
         });
     });
 
+    describe('getPullRequestDiff', () => {
+        afterEach(() => {
+            GithubUtils.internalOctokit = internalOctokit;
+        });
+
+        test('throws when GitHub does not send the diff as text', async () => {
+            // Given a GitHub reply whose body is the pull request object instead of the diff text
+            const octokit = GithubUtils.initOctokitWithToken('fake_token');
+            octokit.hook.wrap('request', async () => ({status: 200, url: 'https://api.github.com/repos/Expensify/App/pulls/123', headers: {}, data: {number: 123}, retryCount: 0}));
+
+            // When the diff for that pull request is requested
+            const diffRequest = GithubUtils.getPullRequestDiff(123);
+
+            // Then it fails with an error that names the pull request and the type it got, so no caller reads a non-string as diff text
+            await expect(diffRequest).rejects.toThrow('Expected a text diff for PR #123, got object');
+        });
+    });
+
     describe('getPullRequestURLFromNumber', () => {
         test.each([
             [1234, `https://github.com/${process.env.GITHUB_REPOSITORY}/pull/1234`],

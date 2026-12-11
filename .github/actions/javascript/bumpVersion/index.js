@@ -19646,6 +19646,12 @@ var incrementVersion = (version, level) => {
   }
   return incrementPatch(major, minor, patch);
 };
+function getPackageJsonVersion(packageJson) {
+  if (typeof packageJson !== "object" || packageJson === null || !("version" in packageJson) || typeof packageJson.version !== "string" || !packageJson.version) {
+    return void 0;
+  }
+  return packageJson.version;
+}
 
 // scripts/bumpVersion.ts
 var import_major = __toESM(require_major());
@@ -19776,8 +19782,7 @@ async function updateConfigJSON(version) {
   throw new Error("Error updating Mobile-Expensify config.json");
 }
 async function run(semanticVersionLevel) {
-  const packageJson = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, { encoding: "utf8" }));
-  const previousVersion = typeof packageJson === "object" && packageJson !== null && "version" in packageJson && typeof packageJson.version === "string" ? packageJson.version : void 0;
+  const previousVersion = getPackageJsonVersion(JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, { encoding: "utf8" })));
   if (!previousVersion) {
     throw new Error("Could not read package.json");
   }
