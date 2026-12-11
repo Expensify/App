@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -15,7 +15,7 @@ import SCREENS from '@src/SCREENS';
 
 import type {ValueOf} from 'type-fest';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {CommonActions, NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -107,6 +107,46 @@ describe('WiseOnboardingStatusPage', () => {
         expect(bankAccountList?.[BANK_ACCOUNT_ID]?.accountData?.additionalData?.wise?.status).toBe(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
         expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
         expect(screen.getByText('walletPage.wiseOnboarding.moreInfoNeeded.title')).toBeOnTheScreen();
+    });
+
+    it("shows the error page and keeps asking for more info when Wise's form ends in an error", async () => {
+        // Given Wise asked for more info
+
+        // When Wise sends the user back here after its form failed on Wise's side
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_ERROR);
+
+        // Then the page says the form failed, while the status stays so the user can try the form again, and the param leaves the URL
+        const bankAccountList = await getOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
+        expect(bankAccountList?.[BANK_ACCOUNT_ID]?.accountData?.additionalData?.wise?.status).toBe(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+        expect(screen.getAllByText('walletPage.wiseOnboarding.kycReviewError.title')).not.toHaveLength(0);
+        expect(screen.getByText('common.tryAgain')).toBeOnTheScreen();
+    });
+
+    it('moves the onboarding to review when a finished form follows an error', async () => {
+        // Given Wise's form ended in an error and the page shows it
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_ERROR);
+
+        // When the user retries and Wise sends the user back with success, as the form's mobile screen does over the same page
+        act(() => {
+            navigationRef.dispatch(CommonActions.setParams({status: CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_SUCCESS}));
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error gives way to the review, since only the last outcome counts
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.kycReviewError.description')).not.toBeOnTheScreen();
+    });
+
+    it('keeps the status the server sent when an error redirect opens the page after the onboarding moved on', async () => {
+        // Given Wise already approved the business
+
+        // When an old error redirect from Wise's form opens the page again, for example from the browser history
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.APPROVED, CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_ERROR);
+
+        // Then the approval shows instead of the error, since only an onboarding waiting for the form can have a failed form
+        expect(screen.getByText('walletPage.wiseOnboarding.approved.heading')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.kycReviewError.description')).not.toBeOnTheScreen();
     });
 
     it('keeps the status the server sent when Wise returns after the onboarding moved on', async () => {

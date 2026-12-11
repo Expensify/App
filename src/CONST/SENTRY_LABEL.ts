@@ -197,6 +197,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_KYC_REVIEW_ERROR: {
+        TRY_AGAIN: 'WiseKYCReviewError-TryAgain',
+    },
     WISE_ONBOARDING_IN_REVIEW: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',
