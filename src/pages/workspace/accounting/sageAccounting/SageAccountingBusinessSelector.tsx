@@ -55,7 +55,7 @@ function SageAccountingBusinessSelector({policy}: WithPolicyConnectionsProps) {
             return;
         }
 
-        updateSageAccountingBusiness(policyID, value, currentBusinessID);
+        updateSageAccountingBusiness(policyID, value, sageAccountingConfig?.businessID);
         Navigation.goBack();
     };
 
