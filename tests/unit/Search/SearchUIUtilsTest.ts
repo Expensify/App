@@ -19189,6 +19189,47 @@ describe('Trip search', () => {
         expect(rows.find((row) => row.reportID === '2')?.formattedTraveler).toBe('Travel Admin');
     });
 
+    it('shows the approver, and Review only on trips waiting on the current user', () => {
+        // Given a trip with a booking waiting on the current user, a trip they already approved and a trip without approvals
+        const data = createMock<OnyxTypes.SearchResults['data']>({
+            ...tripData,
+            reportNameValuePairs_1: {
+                tripData: {
+                    bookingApprovalState: {
+                        flight: {
+                            status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING,
+                            approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD,
+                            approvalID: 'approval-1',
+                            approverAccountIDs: [628],
+                            deadline: {iso8601: '2099-01-01T00:00:00', zoneId: 'UTC'},
+                        },
+                    },
+                },
+            },
+            reportNameValuePairs_2: {
+                tripData: {
+                    bookingApprovalState: {
+                        hotel: {
+                            status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED,
+                            approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD,
+                            approvalID: 'approval-2',
+                            approverAccountIDs: [629, 628],
+                            decidedByAccountID: 628,
+                        },
+                    },
+                },
+            },
+        });
+
+        // When the search results are turned into rows for the current user, account 628
+        const [rows] = getSectionsByType(getTripSections(true, data), SearchUIUtils.isTripListItemType);
+
+        // Then only the trip waiting on them asks for Review, and each trip shows who it waits on or who decided it
+        expect(rows.find((row) => row.reportID === '1')).toEqual(expect.objectContaining({action: CONST.SEARCH.ACTION_TYPES.REVIEW, formattedApprover: 'Travel Admin'}));
+        expect(rows.find((row) => row.reportID === '2')).toEqual(expect.objectContaining({action: CONST.SEARCH.ACTION_TYPES.VIEW, formattedApprover: 'Travel Admin'}));
+        expect(rows.find((row) => row.reportID === '3')).toEqual(expect.objectContaining({action: CONST.SEARCH.ACTION_TYPES.VIEW, formattedApprover: ''}));
+    });
+
     it('shows and sorts by the trip fare instead of the room total', () => {
         // Given a trip whose room total was overwritten to 0 when the room was opened, while its fare is still in the trip payload
         const data = createMock<OnyxTypes.SearchResults['data']>({
@@ -19286,14 +19327,20 @@ describe('Trip search', () => {
         expect(SearchUIUtils.normalizeTripStatuses([CONST.SEARCH.TRIP_STATUS.CANCELED])).toEqual([CONST.SEARCH.TRIP_STATUS.CANCELED]);
     });
 
-    it('offers upcoming, done and canceled as trip room statuses', () => {
+    it('offers the trip room statuses, including the approval ones', () => {
         // Given a trip search with and without the TravelApproval beta
         const getStatusValues = (shouldReturnTripRooms: boolean) =>
             SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.STATUS, CONST.SEARCH.DATA_TYPES.TRIP, translateLocal, undefined, shouldReturnTripRooms).map((option) => option.value);
 
         // When the Status filter options are built
         // Then trip rooms offer their own statuses, and the expense search keeps current and past
-        expect(getStatusValues(true)).toEqual([CONST.SEARCH.TRIP_STATUS.UPCOMING, CONST.SEARCH.TRIP_STATUS.DONE, CONST.SEARCH.TRIP_STATUS.CANCELED]);
+        expect(getStatusValues(true)).toEqual([
+            CONST.SEARCH.TRIP_STATUS.UPCOMING,
+            CONST.SEARCH.TRIP_STATUS.OUTSTANDING,
+            CONST.SEARCH.TRIP_STATUS.REJECTED,
+            CONST.SEARCH.TRIP_STATUS.DONE,
+            CONST.SEARCH.TRIP_STATUS.CANCELED,
+        ]);
         expect(getStatusValues(false)).toEqual([CONST.SEARCH.STATUS.TRIP.CURRENT, CONST.SEARCH.STATUS.TRIP.PAST]);
     });
 
@@ -19343,13 +19390,14 @@ describe('Trip search', () => {
             SearchUIUtils.getColumnsToShow({currentAccountID: 628, data: tripData, type: CONST.SEARCH.DATA_TYPES.TRIP, shouldReturnTripRooms});
 
         // When the columns are worked out with and without the beta
-        // Then trip rooms get the trip columns, with no Approver column until approval data exists, and the expense search keeps its own columns
+        // Then trip rooms get the trip columns, including the approver, and the expense search keeps its own columns
         expect(getColumns(true)).toEqual([
             CONST.SEARCH.TABLE_COLUMNS.START_DATE,
             CONST.SEARCH.TABLE_COLUMNS.END_DATE,
             CONST.SEARCH.TABLE_COLUMNS.STATUS,
             CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
             CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
+            CONST.SEARCH.TABLE_COLUMNS.APPROVER,
             CONST.SEARCH.TABLE_COLUMNS.TOTAL,
             CONST.SEARCH.TABLE_COLUMNS.ACTION,
         ]);

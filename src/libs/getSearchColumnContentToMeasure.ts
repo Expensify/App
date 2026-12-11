@@ -140,6 +140,7 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
     CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
+    CONST.SEARCH.TABLE_COLUMNS.APPROVER,
 ]);
 
 /**
@@ -187,6 +188,7 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]: 'common.tagGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME]: 'search.trip.tripName',
     [CONST.SEARCH.TABLE_COLUMNS.TRAVELER]: 'search.trip.traveler',
+    [CONST.SEARCH.TABLE_COLUMNS.APPROVER]: 'common.approver',
 };
 
 /**
@@ -215,6 +217,7 @@ function getSearchColumnExtraWidth(column: SearchColumnType): number {
         case CONST.SEARCH.TABLE_COLUMNS.PAID_BY:
         case CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME:
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
             return editableCellWidth + USER_INFO_CELL_AVATAR_WIDTH;
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             return editableCellWidth + variables.statusBadgeChromeWidth;
@@ -345,6 +348,8 @@ function getTripColumnContentToMeasure(column: SearchColumnType, item: TripListI
             return [{text: item.tripName}];
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return [{text: item.formattedTraveler}];
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
+            return [{text: item.formattedApprover}];
         default:
             return [];
     }
