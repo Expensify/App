@@ -1,8 +1,8 @@
 import {renderHook} from '@testing-library/react-native';
 
 import type {SearchColumnSizing} from '@components/Search/hooks/useSearchColumnWidths';
-import {PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
+import {PINNED_END_LINE_WIDTH_VARIABLE, PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {PinnedColumnsContext, PinnedGroupBackgroundContext, usePinnedColumnSplit, usePinnedEndLineStyle, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsContext';
 import type {SearchColumnType} from '@components/Search/types';
@@ -33,10 +33,15 @@ type RenderOptions = {
     isScrollingBothAxes?: boolean;
     resizableColumnWidths?: Partial<Record<SearchColumnType, number>>;
     rightPinned?: SearchColumnType[];
+    rowBackground?: string;
 };
 
 /** Renders in a sized two-axis list (where pins hold) unless options say otherwise. */
-function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: () => Result, {isScrollingBothAxes = true, resizableColumnWidths, rightPinned = []}: RenderOptions = {}) {
+function renderWithLeftPins<Result>(
+    leftPinned: SearchColumnType[],
+    callback: () => Result,
+    {isScrollingBothAxes = true, resizableColumnWidths, rightPinned = [], rowBackground}: RenderOptions = {},
+) {
     const wrapper = ({children}: React.PropsWithChildren) => (
         <ListScrollAxesContext.Provider value={isScrollingBothAxes}>
             <SearchColumnWidthsProvider
@@ -45,7 +50,9 @@ function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: ()
                 columnOptions={{}}
                 resizableColumnWidths={resizableColumnWidths}
             >
-                <PinnedColumnsContext.Provider value={{left: leftPinned, right: rightPinned}}>{children}</PinnedColumnsContext.Provider>
+                <PinnedColumnsContext.Provider value={{left: leftPinned, right: rightPinned}}>
+                    <PinnedGroupBackgroundContext.Provider value={rowBackground}>{children}</PinnedGroupBackgroundContext.Provider>
+                </PinnedColumnsContext.Provider>
             </SearchColumnWidthsProvider>
         </ListScrollAxesContext.Provider>
     );
@@ -248,15 +255,19 @@ describe('pinned columns', () => {
 
     it('does not hold right pins where the list only scrolls vertically', () => {
         // Given Merchant pinned right in a list that doesn't scroll sideways itself
-        // When a row asks for its split
-        const split = renderWithRightPins(
+        // When a row asks for its split and error line end
+        const result = renderWithRightPins(
             [MERCHANT],
-            () => usePinnedColumnSplit({columns: [DATE, MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+            () => ({
+                split: usePinnedColumnSplit({columns: [DATE, MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+                endLineStyle: usePinnedEndLineStyle(ROW_PADDING),
+            }),
             {isScrollingBothAxes: false},
         );
 
         // Then nothing is grouped, as on native
-        expect(split.rightPinnedColumns).toEqual([]);
+        expect(result.split.rightPinnedColumns).toEqual([]);
+        expect(result.endLineStyle).toBeUndefined();
     });
 
     it("sizes the right group from its columns, the trailing arrow and the row padding it covers, so it matches the header's", () => {
@@ -274,6 +285,23 @@ describe('pinned columns', () => {
             flexGrow: 1,
             flexShrink: 1,
             flexBasis: `calc(${merchantBasis}px + ${GAP}px + ${descriptionBasis}px + ${GAP}px + ${variables.iconSizeNormal}px + ${ROW_PADDING}px)`,
+        });
+    });
+
+    it("ends a row's error line with the right group's background and edge while right pins hold", () => {
+        // Given Merchant pinned right in a row with a hover background
+        // When the row asks for its error line end
+        const endLineStyle = renderWithRightPins([MERCHANT], () => usePinnedEndLineStyle(ROW_PADDING), {rowBackground: '#123456'});
+
+        // Then the end sticks to the right edge, as wide as the group and covering the row padding, painted like the group
+        expect(endLineStyle).toMatchObject({
+            position: 'sticky',
+            right: 0,
+            marginLeft: 'auto',
+            marginRight: -ROW_PADDING,
+            width: `var(${PINNED_END_LINE_WIDTH_VARIABLE})`,
+            borderLeftWidth: 1,
+            backgroundColor: '#123456',
         });
     });
 });

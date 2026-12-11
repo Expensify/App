@@ -15,7 +15,7 @@ import React, {createContext, useContext} from 'react';
 
 import type {SearchColumnType} from './types';
 
-import {getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
+import {getPinnedEndLineStyle, getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
 import {useIsListScrollingBothAxes} from './primitives/ListScrollAxesContext';
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
@@ -175,6 +175,22 @@ function usePinnedLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined
     return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...styles.borderRight} : undefined;
 }
 
+/**
+ * Style of the strip that ends an error line while right pins hold, else `undefined`. It carries the right group's background and
+ * border down the line, so the line's text passes beneath it like the cells pass beneath the group.
+ *
+ * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's right group covers.
+ */
+function usePinnedEndLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined {
+    const styles = useThemeStyles();
+    const shouldHoldRightPins = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT);
+    const backgroundColor = usePinnedGroupBackground();
+    if (!shouldHoldRightPins) {
+        return undefined;
+    }
+    return {...getPinnedEndLineStyle(rowPaddingHorizontal), ...styles.borderLeft, ...(backgroundColor ? {backgroundColor} : {})};
+}
+
 function usePinnedGroupBackground(): ColorValue | undefined {
     return useContext(PinnedGroupBackgroundContext);
 }
@@ -189,6 +205,7 @@ export {
     PinnedHeaderLeadingContext,
     usePinnedColumns,
     usePinnedColumnSplit,
+    usePinnedEndLineStyle,
     usePinnedGroupBackground,
     usePinnedHeaderLeading,
     usePinnedLineStyle,

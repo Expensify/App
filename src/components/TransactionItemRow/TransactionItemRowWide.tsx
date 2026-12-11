@@ -3,7 +3,7 @@ import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import {PressableWithFeedback} from '@components/Pressable';
 import RadioButton from '@components/RadioButton';
-import {usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
+import {usePinnedColumnSplit, usePinnedEndLineStyle, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import PinnedGroup from '@components/Search/PinnedGroup';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
@@ -167,6 +167,7 @@ function TransactionItemRowWide({
     // The row's `ph3` padding, which the pinned group covers and the error line starts after.
     const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
     const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal);
+    const pinnedEndLineStyle = usePinnedEndLineStyle(rowPaddingHorizontal);
     const theme = useTheme();
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
@@ -892,6 +893,16 @@ function TransactionItemRowWide({
                         transactionThreadReportID={transactionThreadReportID}
                         // While pins hold, the error line sticks beside the checkbox and ends where the group does.
                         containerStyles={[shouldUseFullHeightEditableCellHoverTarget && styles.pb2, pinnedLineStyle]}
+                        // While right pins hold, the right group's edge runs down the line and its text passes beneath.
+                        trailingContent={
+                            !!pinnedEndLineStyle && (
+                                <View
+                                    aria-hidden
+                                    style={pinnedEndLineStyle}
+                                    testID="TransactionItemRowRBRPinnedEnd"
+                                />
+                            )
+                        }
                     />
                 )}
             </View>

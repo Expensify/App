@@ -3,7 +3,7 @@ import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import type {ViewStyle} from 'react-native';
 
-import {PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
+import {PINNED_END_LINE_WIDTH_VARIABLE, PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
 
 /**
  * Sticks the error line after the row padding and ends it at the group's edge.
@@ -12,6 +12,24 @@ import {PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
  */
 function getPinnedLineStyle(rowPaddingHorizontal: number): ViewStyle {
     return toViewStyle({position: 'sticky', left: rowPaddingHorizontal, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPaddingHorizontal}px)`});
+}
+
+/**
+ * Holds an error line's end at the right edge, as wide as the right group, so the group's edge runs down past the cells. It ends the
+ * line's row, so it rests at the row's end and sticks like the group.
+ *
+ * @param rowPaddingHorizontal Row padding after the line, which the group covers too.
+ */
+function getPinnedEndLineStyle(rowPaddingHorizontal: number): ViewStyle {
+    return toViewStyle({
+        position: 'sticky',
+        right: 0,
+        marginLeft: 'auto',
+        marginRight: -rowPaddingHorizontal,
+        alignSelf: 'stretch',
+        flexShrink: 0,
+        width: `var(${PINNED_END_LINE_WIDTH_VARIABLE})`,
+    });
 }
 
 /**
@@ -24,4 +42,4 @@ function getPinnedGroupFlexStyle(basisParts: Array<number | string>, flexGrow: n
     return toViewStyle({flexGrow, flexShrink: canShrink ? 1 : 0, flexBasis: `calc(${basis})`});
 }
 
-export {getPinnedGroupFlexStyle, getPinnedLineStyle};
+export {getPinnedEndLineStyle, getPinnedGroupFlexStyle, getPinnedLineStyle};
