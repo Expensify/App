@@ -3590,6 +3590,10 @@ type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Only accounting readers receive these fields; other roles can receive null. */
         credentials?: {
+            /** ID of the QuickBooks Desktop company */
+            companyID?: string | null;
+
+            /** Name of the QuickBooks Desktop company file */
             companyFileName?: string | null;
         } | null;
 
