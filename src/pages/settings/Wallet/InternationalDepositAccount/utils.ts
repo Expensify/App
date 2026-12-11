@@ -14,32 +14,27 @@ import type {CorpayFieldsMap} from '@src/types/onyx/CorpayFields';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
 
 import lodashSortBy from 'lodash/sortBy';
 
-function getFieldsMap(corpayFields: OnyxEntry<CorpayFields>): Record<ValueOf<typeof CONST.CORPAY_FIELDS.PAGE_NAME>, CorpayFieldsMap> {
-    return (corpayFields?.formFields ?? []).reduce(
-        (acc, field) => {
-            if (!field.id) {
-                return acc;
-            }
-            if (field.id === CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY) {
-                acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE] = {[field.id]: field};
-            } else if (CONST.CORPAY_FIELDS.ACCOUNT_HOLDER_FIELDS.includes(field.id)) {
-                acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS] = acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS] ?? {};
-                acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS][field.id] = field;
-            } else if (CONST.CORPAY_FIELDS.BANK_INFORMATION_FIELDS.includes(field.id)) {
-                acc[CONST.CORPAY_FIELDS.PAGE_NAME.BANK_INFORMATION] = acc[CONST.CORPAY_FIELDS.PAGE_NAME.BANK_INFORMATION] ?? {};
-                acc[CONST.CORPAY_FIELDS.PAGE_NAME.BANK_INFORMATION][field.id] = field;
-            } else {
-                acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS] = acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS] ?? {};
-                acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS][field.id] = field;
-            }
+import type {CorpayFieldsMapByPage, InternationalBankAccountFormValues} from './types';
+
+function getFieldsMap(corpayFields: OnyxEntry<CorpayFields>): CorpayFieldsMapByPage {
+    return (corpayFields?.formFields ?? []).reduce<CorpayFieldsMapByPage>((acc, field) => {
+        if (!field.id) {
             return acc;
-        },
-        {} as Record<ValueOf<typeof CONST.CORPAY_FIELDS.PAGE_NAME>, CorpayFieldsMap>,
-    );
+        }
+        if (field.id === CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY) {
+            acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE] = {[field.id]: field};
+        } else if (CONST.CORPAY_FIELDS.ACCOUNT_HOLDER_FIELDS.includes(field.id)) {
+            (acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS] ??= {})[field.id] = field;
+        } else if (CONST.CORPAY_FIELDS.BANK_INFORMATION_FIELDS.includes(field.id)) {
+            (acc[CONST.CORPAY_FIELDS.PAGE_NAME.BANK_INFORMATION] ??= {})[field.id] = field;
+        } else {
+            (acc[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS] ??= {})[field.id] = field;
+        }
+        return acc;
+    }, {});
 }
 
 function getLatestCreatedBankAccount(bankAccountList: OnyxEntry<BankAccountList>): BankAccount | undefined {
@@ -50,10 +45,11 @@ function getSubstepValues(
     privatePersonalDetails: OnyxEntry<PrivatePersonalDetails>,
     corpayFields: OnyxEntry<CorpayFields>,
     bankAccountList: OnyxEntry<BankAccountList>,
-    internationalBankAccountDraft: OnyxEntry<InternationalBankAccountForm>,
+    // A draft holds input values only, never form status such as isLoading or errors
+    internationalBankAccountDraft: OnyxEntry<Partial<Record<string, string>>>,
     country: OnyxEntry<string>,
-    fieldsMap: Record<ValueOf<typeof CONST.CORPAY_FIELDS.PAGE_NAME>, CorpayFieldsMap>,
-): InternationalBankAccountForm {
+    fieldsMap: CorpayFieldsMapByPage,
+): InternationalBankAccountFormValues {
     const address = getCurrentAddress(privatePersonalDetails);
     const personalDetailsFieldMap = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS];
     const {street} = address ?? {};
@@ -62,6 +58,7 @@ function getSubstepValues(
     const lastName = privatePersonalDetails?.legalLastName ?? '';
     const fullName = `${firstName} ${lastName}`.trim() ? `${firstName} ${lastName}`.trim() : undefined;
     const latestBankAccount = getLatestCreatedBankAccount(bankAccountList);
+    // Copy the draft, and use undefined for each account-holder field below that this country does not use. The saved draft is not changed.
     return {
         ...internationalBankAccountDraft,
         bankCountry: internationalBankAccountDraft?.bankCountry ?? corpayFields?.bankCountry ?? address?.country ?? latestBankAccount?.bankCountry ?? country ?? '',
@@ -77,7 +74,7 @@ function getSubstepValues(
         accountHolderPhoneNumber: !isEmptyObject(personalDetailsFieldMap?.accountHolderPhoneNumber)
             ? (internationalBankAccountDraft?.accountHolderPhoneNumber ?? privatePersonalDetails?.phoneNumber)
             : undefined,
-    } as unknown as InternationalBankAccountForm;
+    };
 }
 
 function getInitialPersonalDetailsValues(privatePersonalDetails: OnyxEntry<PrivatePersonalDetails>): InternationalBankAccountForm {
@@ -95,10 +92,10 @@ function getInitialPersonalDetailsValues(privatePersonalDetails: OnyxEntry<Priva
         accountHolderCountry: address?.country ?? '',
         accountHolderPostal: address?.zip ?? '',
         accountHolderPhoneNumber: privatePersonalDetails?.phoneNumber ?? '',
-    } as InternationalBankAccountForm;
+    };
 }
 
-function testValidation(values: InternationalBankAccountForm, fieldsMap: CorpayFieldsMap = {}) {
+function testValidation(values: Partial<InternationalBankAccountForm>, fieldsMap: CorpayFieldsMap = {}) {
     for (const fieldName in fieldsMap) {
         if (!fieldName) {
             continue;
@@ -120,7 +117,7 @@ function testValidation(values: InternationalBankAccountForm, fieldsMap: CorpayF
     return true;
 }
 
-function getInitialSubstep(values: InternationalBankAccountForm, fieldsMap: Record<ValueOf<typeof CONST.CORPAY_FIELDS.PAGE_NAME>, CorpayFieldsMap>) {
+function getInitialSubstep(values: InternationalBankAccountFormValues, fieldsMap: CorpayFieldsMapByPage) {
     if (values.bankCountry === '' || isEmptyObject(fieldsMap)) {
         return CONST.CORPAY_FIELDS.INDEXES.MAPPING.COUNTRY_SELECTOR;
     }
@@ -144,12 +141,12 @@ function getInitialSubstep(values: InternationalBankAccountForm, fieldsMap: Reco
  */
 function getValidationErrors(
     values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>,
-    fieldsMap: CorpayFieldsMap,
+    fieldsMap: CorpayFieldsMap | undefined,
     translate: LocaleContextProps['translate'],
     bankCountry?: string,
 ) {
     const errors = {};
-    for (const [fieldName, field] of Object.entries(fieldsMap)) {
+    for (const [fieldName, field] of Object.entries(fieldsMap ?? {})) {
         if (field.isRequired && values[fieldName] === '') {
             addErrorMessage(errors, fieldName, translate('common.error.fieldRequired'));
             continue;
