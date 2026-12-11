@@ -1,82 +1,31 @@
-import Logo from '@assets/images/new-expensify-dark.svg';
+import Log from '@libs/Log';
 
-import ImageSVG from '@components/ImageSVG';
-
-import useThemeStyles from '@hooks/useThemeStyles';
-
-import BootSplash from '@libs/BootSplash';
-
-import type {ViewStyle} from 'react-native';
-
-import {useEffect, useRef} from 'react';
-import {StyleSheet} from 'react-native';
-import Reanimated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
-import {scheduleOnRN} from 'react-native-worklets';
+import BootSplash from '@expensify/react-native-bootsplash';
+import {useEffect} from 'react';
 
 import type {SplashScreenHiderProps, SplashScreenHiderReturnType} from './types';
 
+const MAX_WAIT_FOR_IDLE_MS = 1000;
+
 function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): SplashScreenHiderReturnType {
-    const styles = useThemeStyles();
-    const logoSizeRatio = BootSplash.logoSizeRatio || 1;
-
-    const opacity = useSharedValue(1);
-    const scale = useSharedValue(1);
-
-    const opacityStyle = useAnimatedStyle<ViewStyle>(() => ({
-        opacity: opacity.get(),
-    }));
-    const scaleStyle = useAnimatedStyle<ViewStyle>(() => ({
-        transform: [{scale: scale.get()}],
-    }));
-
-    const hideHasBeenCalled = useRef(false);
-    const hide = () => {
-        // hide can only be called once
-        if (hideHasBeenCalled.current) {
-            return;
-        }
-
-        hideHasBeenCalled.current = true;
-
-        BootSplash.hide().then(() => {
-            scale.set(
-                withTiming(0, {
-                    duration: 200,
-                    easing: Easing.back(2),
-                }),
-            );
-
-            opacity.set(
-                withTiming(
-                    0,
-                    {
-                        duration: 250,
-                        easing: Easing.out(Easing.ease),
-                    },
-                    () => scheduleOnRN(onHide),
-                ),
-            );
-        });
-    };
-
     useEffect(() => {
         if (!shouldHideSplash) {
             return;
         }
-        hide();
-    }, [shouldHideSplash, hide]);
 
-    return (
-        <Reanimated.View style={[StyleSheet.absoluteFill, styles.splashScreenHider, opacityStyle]}>
-            <Reanimated.View style={scaleStyle}>
-                <ImageSVG
-                    contentFit="fill"
-                    style={{width: 100 * logoSizeRatio, height: 100 * logoSizeRatio}}
-                    src={Logo}
-                />
-            </Reanimated.View>
-        </Reanimated.View>
-    );
+        // The native exit starts as soon as it is called, so wait for React to finish rendering the first screen.
+        // Fabric mounts on the main thread in order, so that content lands before the animation.
+        const idleCallbackID = requestIdleCallback(
+            () => {
+                Log.info('[BootSplash] hiding splash screen', false);
+                BootSplash.hide().then(() => onHide());
+            },
+            {timeout: MAX_WAIT_FOR_IDLE_MS},
+        );
+        return () => cancelIdleCallback(idleCallbackID);
+    }, [shouldHideSplash, onHide]);
+
+    return null;
 }
 
 export default SplashScreenHider;

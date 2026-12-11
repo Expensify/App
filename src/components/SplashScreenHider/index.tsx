@@ -1,11 +1,13 @@
-import BootSplash from '@libs/BootSplash';
+import Log from '@libs/Log';
 
+import BootSplash from '@expensify/react-native-bootsplash';
 import {useEffect} from 'react';
 
 import type {SplashScreenHiderProps, SplashScreenHiderReturnType} from './types';
 
 function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): SplashScreenHiderReturnType {
     const hide = () => {
+        Log.info('[BootSplash] hiding splash screen', false);
         BootSplash.hide().then(() => onHide());
     };
 
