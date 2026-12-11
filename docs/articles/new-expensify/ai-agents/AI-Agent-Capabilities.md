@@ -54,9 +54,19 @@ To accomplish this, include phrases like:
 
 ---
 
+## How to write instructions that approve selected expenses
+
+**Goal:** Approves selected expenses on a submitted report and moves the others to a new report for review. The selected expenses continue through the normal approval workflow.
+
+To accomplish this, include phrases like:
+- Approve gym expenses under $20, but leave other expenses for review
+- Approve only qualifying expenses and leave the rest for later review
+
+---
+
 ## How to write instructions that unapprove expense reports
 
-**Goal:** Undoes the approval of an Approved expense report so it can be reviewed and approved again. The report returns to Outstanding (submitted), or to Draft if the submitter approved it themselves. Requires workspace admin role, unless the agent is the approver who gave the final approval. On a workspace that uses Dynamic External Workflow approvals, only a workspace admin can unapprove. A report that has already been paid through Expensify cannot be unapproved.
+**Goal:** Undoes the approval of an Approved expense report so it can be reviewed and approved again. The report returns to Outstanding (submitted), or to Draft if the submitter approved it themselves or the workspace uses Bill.com. Requires workspace admin role, unless the agent is the approver who gave the final approval. On a workspace that uses Dynamic External Workflow approvals, only a workspace admin can unapprove. A report that has already been paid through Expensify cannot be unapproved.
 
 To accomplish this, include phrases like:
 - Unapprove reports over $10,000
@@ -118,13 +128,14 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that route reports to a specific approver
 
-**Goal:** Routes a submitted report to a specific approver by email, replacing the current approver in the workflow. Requires workspace admin role.
+**Goal:** Routes a submitted report to a specific approver by email, replacing the current approver in the workflow. The agent can attach a private note that explains why. Only the new approver can see the note. Requires workspace admin role.
 
 To accomplish this, include phrases like:
 - Route reports over $5,000 to the finance manager
 - Forward reports with international expenses to compliance@example.com
 - Send reports from the engineering team to their designated approver
 - Reroute reports that exceed the department budget to the CFO
+- Send reports with a high-risk expense to ap@example.com, and tell them which expenses are high risk without showing the submitter
 
 ---
 
@@ -142,7 +153,7 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that release a hold once the problem is fixed
 
-**Goal:** Releases the hold on previously held expenses so the report can continue through the approval flow. Used when the agent re-evaluates a report and the issue named in the hold reason has been fixed.
+**Goal:** Releases the hold on previously held expenses so the report can continue through the approval flow, and posts a note on each expense that says why the hold no longer applies. Used when the agent re-evaluates a report and the issue named in the hold reason has been fixed.
 
 To accomplish this, include phrases like:
 - When the submitter adds the missing tag, release the hold and approve the report
@@ -166,13 +177,15 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that create new expense reports
 
-**Goal:** Creates a new expense report with a specified name, independent of any currently open report.
+**Goal:** Creates a new, empty expense report with a specified name, independent of any currently open report. When the person who asked is a workspace admin, it can create the report for another member of the workspace, who owns it.
 
 To accomplish this, include phrases like:
 - Create a new expense report for my Q2 travel
 - Start a new report called Monthly Subscriptions
 - Open a new report for the offsite trip
 - Create a report named after the project
+- Create a report called March Travel for alice@example.com
+- Start a report for Alice on the Sales workspace
 
 ---
 
@@ -231,7 +244,7 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that edit expenses
 
-**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, reimbursable status, tags, or tax — on the current report, or on the reports of a user who added the agent as their Copilot.
+**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, reimbursable status, tags, tax, or attendees — on the current report, or on the reports of a user who added the agent as their Copilot.
 
 To accomplish this, include phrases like:
 - Set the category to Travel for all flight expenses
@@ -240,6 +253,7 @@ To accomplish this, include phrases like:
 - Change the merchant name to match the receipt
 - Delete expenses that have no receipt attached
 - Tag all meals expenses with the client project code
+- Add Jane Doe as an attendee on this expense
 
 ---
 
@@ -254,6 +268,16 @@ To accomplish this, include phrases like:
 - Acknowledge receipt of the report with a message
 - Post a summary of the analysis performed before approving
 - Leave a reminder for the submitter about next steps
+
+---
+
+## How to write instructions that post comments on individual expenses
+
+**Goal:** Posts findings in the chats of individual expenses when the agent automatically reviews an expense report.
+
+To accomplish this, include phrases like:
+- When an expense changes, check each Meals expense for a missing attendee list and note the finding in that expense chat.
+- Review each expense against the rules for its category and post each finding on the corresponding expense.
 
 ---
 
@@ -329,7 +353,7 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that manage Expensify Card limits
 
-**Goal:** Lists the Expensify Cards on a workspace by cardholder, including whether each card is physical or virtual, and sets the limit on individual cards, where a limit of $0 suspends a card.
+**Goal:** Lists the Expensify Cards on a workspace by cardholder, including whether each card is physical or virtual and its current limit, and sets the limit on individual cards, where a limit of $0 suspends a card.
 
 To accomplish this, include phrases like:
 - Set the virtual card limit to $0 for anyone who also has a physical card
@@ -355,10 +379,11 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that create and track tasks
 
-**Goal:** Creates, completes, cancels, reopens, edits, reassigns, and lists tasks so the agent can track assignable to-dos in a conversation.
+**Goal:** Creates, completes, cancels, reopens, edits, reassigns, and lists tasks so the agent can track assignable to-dos in a conversation or in the workspace #admins room.
 
 To accomplish this, include phrases like:
 - Create a task for alice@example.com to review the Q3 budget
+- Create a task in the #admins room for alice@example.com to review the Q3 budget
 - Mark the onboarding task as done
 - Cancel the vendor follow-up task
 - Reassign the audit task to bob@example.com
@@ -366,4 +391,4 @@ To accomplish this, include phrases like:
 
 ---
 
-*This reference covers all 27 AI agent capabilities.*
+*This reference covers all 29 AI agent capabilities.*
