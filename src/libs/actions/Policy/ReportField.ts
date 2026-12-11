@@ -72,7 +72,7 @@ type CreateReportFieldParams = Pick<WorkspaceReportFieldForm, 'name' | 'type' | 
 type DeleteReportFieldsParams = {
     reportFieldsToUpdate: string[];
     policy: OnyxEntry<Policy>;
-    reports?: OnyxCollection<Report>;
+    reports: OnyxCollection<Report>;
     reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
@@ -358,48 +358,46 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
     const failureReportUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
     const listFieldsToDelete = resolvedReportFieldKeys
         .map((key) => allReportFields[key])
-        .filter((field) => field.type === CONST.REPORT_FIELD_TYPES.LIST && WorkspaceReportFieldUtils.isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE));
+        .filter((field) => field.type === CONST.REPORT_FIELD_TYPES.LIST && WorkspaceReportFieldUtils.isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE))
+        .map((field) => ({field, prefixedKey: ReportUtils.getReportFieldKey(field.fieldID)}));
 
     // Once the policy field disappears, open and processing reports fall back to their own list options.
     // Auth recomputes only reports below the approved state, so match that cutoff to keep the cache in sync.
-    for (const report of Object.values(reports ?? {})) {
-        if (
-            !report ||
-            !report.reportID ||
-            report.policyID !== policy.id ||
-            !ReportUtils.isExpenseReport(report) ||
-            (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.APPROVED
-        ) {
-            continue;
-        }
-
-        for (const field of listFieldsToDelete) {
-            const prefixedKey = ReportUtils.getReportFieldKey(field.fieldID);
-            const fieldKey = report.fieldList?.[prefixedKey] ? prefixedKey : field.fieldID;
-            const reportField = report.fieldList?.[fieldKey];
-            if (!reportField) {
+    if (listFieldsToDelete.length) {
+        for (const report of Object.values(reports ?? {})) {
+            if (
+                !report ||
+                !report.reportID ||
+                report.policyID !== policy.id ||
+                !ReportUtils.isExpenseReport(report) ||
+                (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.APPROVED
+            ) {
                 continue;
             }
 
-            optimisticReportUpdates.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`,
-                value: {fieldList: {[fieldKey]: {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []}}},
-            });
-            failureReportUpdates.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`,
-                value: {
-                    fieldList: {
-                        [fieldKey]: {
-                            values: reportField.values,
-                            keys: reportField.keys ?? null,
-                            disabledOptions: reportField.disabledOptions ?? null,
-                            externalIDs: reportField.externalIDs ?? null,
-                        },
-                    },
-                },
-            });
+            const optimisticFieldList: Record<string, Partial<PolicyReportField>> = {};
+            const failureFieldList: Record<string, {values: string[]; keys: string[] | null; disabledOptions: boolean[] | null; externalIDs: string[] | null}> = {};
+            for (const {field, prefixedKey} of listFieldsToDelete) {
+                const fieldKey = report.fieldList?.[prefixedKey] ? prefixedKey : field.fieldID;
+                const reportField = report.fieldList?.[fieldKey];
+                if (!reportField) {
+                    continue;
+                }
+
+                optimisticFieldList[fieldKey] = {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []};
+                failureFieldList[fieldKey] = {
+                    values: reportField.values,
+                    keys: reportField.keys ?? null,
+                    disabledOptions: reportField.disabledOptions ?? null,
+                    externalIDs: reportField.externalIDs ?? null,
+                };
+            }
+
+            if (Object.keys(optimisticFieldList).length) {
+                const key = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+                optimisticReportUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {fieldList: optimisticFieldList}});
+                failureReportUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {fieldList: failureFieldList}});
+            }
         }
     }
 

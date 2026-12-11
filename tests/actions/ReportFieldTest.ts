@@ -313,6 +313,8 @@ describe('actions/ReportField', () => {
                 fieldList: {[fieldKey]: snapshot},
             };
             const legacyReport = {...report, reportID: '2', fieldList: {[field.fieldID]: snapshot}};
+            // Submitted is below the approved cutoff, so its snapshot must be preserved too
+            const submittedReport: Report = {...report, reportID: '8', stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
             const excludedReports: Report[] = [
                 {...report, reportID: '3', policyID: 'other'},
                 {...report, reportID: '4', type: CONST.REPORT.TYPE.CHAT},
@@ -320,7 +322,7 @@ describe('actions/ReportField', () => {
                 {...report, reportID: '6', fieldList: {}},
                 {...report, reportID: '7', type: CONST.REPORT.TYPE.INVOICE},
             ];
-            const reports = Object.fromEntries([report, legacyReport, ...excludedReports].map((entry) => [`${ONYXKEYS.COLLECTION.REPORT}${entry.reportID}`, entry]));
+            const reports = Object.fromEntries([report, legacyReport, submittedReport, ...excludedReports].map((entry) => [`${ONYXKEYS.COLLECTION.REPORT}${entry.reportID}`, entry]));
             // A report whose ID was cleared (e.g. last expense deleted offline) must not produce a report_undefined key
             // @ts-expect-error reportID is intentionally missing to cover the cleared-ID guard
             const reportWithoutID: Report = {...report, reportID: undefined};
@@ -346,6 +348,7 @@ describe('actions/ReportField', () => {
             for (const [reportID, key] of [
                 ['1', fieldKey],
                 ['2', field.fieldID],
+                ['8', fieldKey],
             ]) {
                 const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
                 const reportField = updatedReport?.fieldList?.[key];
