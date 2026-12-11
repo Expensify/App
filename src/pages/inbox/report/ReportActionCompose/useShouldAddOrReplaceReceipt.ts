@@ -7,7 +7,7 @@ import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {canUseSingleExpenseTableView, getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getIOUActionForTransactionID, getLinkedTransactionID, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {canEditFieldOfMoneyRequest, canUserPerformWriteAction as canUserPerformWriteActionReportUtils, isReportTransactionThread} from '@libs/ReportUtils';
+import {canEditFieldOfMoneyRequest, canUserPerformWriteAction as canUserPerformWriteActionReportUtils, getReportNameValuePairsCollection, isReportTransactionThread} from '@libs/ReportUtils';
 import {getTransactionID} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -56,6 +56,9 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
     const isSingleTransactionView = !!transaction && hasSingleTransaction;
     const parentReportAction = getParentReportActionSelector(parentReportActions, report?.parentReportActionID);
     const effectiveParentReportAction = isSingleTransactionView ? iouAction : parentReportAction;
+    const moneyRequestReportID = effectiveParentReportAction?.reportID;
+    const [moneyRequestReportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReportID)}`);
+    const reportNameValuePairs = getReportNameValuePairsCollection(moneyRequestReportID, moneyRequestReportNameValuePairs);
     const canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(report, isReportArchived);
     const canEditReceipt =
         canUserPerformWriteAction &&
@@ -64,7 +67,7 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
             transaction,
             rules,
-            reportNameValuePairs: undefined,
+            reportNameValuePairs,
             reportActions: isSingleTransactionView ? rawReportActions : parentReportActions,
         }) &&
         !transaction?.receipt?.isTestDriveReceipt;
