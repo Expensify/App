@@ -8,47 +8,54 @@ import {lineHeightScale} from '@styles/typography';
 import React from 'react';
 import {View} from 'react-native';
 
-const LABEL_WIDTH = 80;
-const COMPARISON_WIDTH = 200;
-const VALUE_WIDTH = 96;
+const SHORT_WIDTH = 64;
+const MEDIUM_WIDTH = 96;
+const LONG_WIDTH = 128;
 
-function InsightsSummarySkeleton() {
+type InsightsSummarySkeletonProps = {
+    shouldShowPeriod: boolean;
+};
+
+function InsightsSummarySkeleton({shouldShowPeriod}: InsightsSummarySkeletonProps) {
     const styles = useThemeStyles();
 
-    const renderTile = () => (
-        <View style={[styles.flex1, styles.gap1]}>
-            <SkeletonTextLine
-                lineHeight={lineHeightScale.label}
-                barWidth={LABEL_WIDTH}
-            />
-            <SkeletonTextLine
-                lineHeight={lineHeightScale.text}
-                barWidth={VALUE_WIDTH}
-            />
-        </View>
-    );
-
     return (
-        <>
-            <View style={[styles.p4, styles.gap1, styles.borderBottom]}>
+        <View style={[styles.p4, styles.gap5]}>
+            {shouldShowPeriod && (
                 <SkeletonTextLine
                     lineHeight={lineHeightScale.label}
-                    barWidth={LABEL_WIDTH}
+                    barWidth={LONG_WIDTH}
+                />
+            )}
+            <View style={styles.gap1}>
+                <SkeletonTextLine
+                    lineHeight={lineHeightScale.label}
+                    barWidth={SHORT_WIDTH}
+                />
+                <SkeletonTextLine
+                    lineHeight={lineHeightScale.h1}
+                    barWidth={LONG_WIDTH}
+                />
+                <SkeletonTextLine
+                    lineHeight={lineHeightScale.label}
+                    barWidth={LONG_WIDTH}
+                />
+            </View>
+            <View style={styles.gap1}>
+                <SkeletonTextLine
+                    lineHeight={lineHeightScale.label}
+                    barWidth={MEDIUM_WIDTH}
                 />
                 <SkeletonTextLine
                     lineHeight={lineHeightScale.text}
-                    barWidth={COMPARISON_WIDTH}
+                    barWidth={SHORT_WIDTH}
+                />
+                <SkeletonTextLine
+                    lineHeight={styles.defaultBadge.minHeight}
+                    barWidth={LONG_WIDTH}
                 />
             </View>
-            <View style={[styles.flexRow, styles.gap5, styles.p4, styles.borderBottom]}>
-                {renderTile()}
-                {renderTile()}
-            </View>
-            <View style={[styles.flexRow, styles.gap5, styles.p4]}>
-                {renderTile()}
-                {renderTile()}
-            </View>
-        </>
+        </View>
     );
 }
 
