@@ -10,7 +10,6 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-import Header from './Header';
 import HeaderWithBackButtonAndTitle from './Header/composed/HeaderWithBackButtonAndTitle';
 import Modal from './Modal';
 import ScreenWrapper from './ScreenWrapper';
