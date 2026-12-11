@@ -2594,8 +2594,11 @@ function rejectExpenseReportsOnSearch({
     rules,
 }: RejectExpenseReportsOnSearchParams) {
     for (const reportID of reportIDs) {
-        // The live report comes first because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
-        const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const liveReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        // The live report wins because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
+        // It is layered over the snapshot because rejecting a report the user never opened leaves a partial live report without the submitter.
+        const report = liveReport && snapshotReport ? {...snapshotReport, ...liveReport} : (liveReport ?? snapshotReport);
         if (!report?.ownerAccountID) {
             Log.info('[BulkRejectReports] Skipping report: report or its submitter not found in Onyx or the search snapshot', false, {reportID});
             continue;
