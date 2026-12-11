@@ -81,19 +81,18 @@ function DynamicReceiptView({route}: DynamicReceiptViewProps) {
         Navigation.goBack(backPath);
     };
 
-    const handleDeleteReceiptPress = () => {
-        showConfirmModal({
+    const handleDeleteReceiptPress = async () => {
+        const result = await showConfirmModal({
             title: translate('receipt.deleteReceipt'),
             prompt: translate('receipt.deleteConfirmation'),
             confirmText: translate('common.delete'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-        }).then((result) => {
-            if (result.action !== ModalActions.CONFIRM) {
-                return;
-            }
-            deleteReceipt();
         });
+        if (result.action !== ModalActions.CONFIRM) {
+            return;
+        }
+        deleteReceipt();
     };
 
     return (
@@ -106,7 +105,9 @@ function DynamicReceiptView({route}: DynamicReceiptViewProps) {
                 onBackButtonPress={handleGoBack}
             >
                 <HeaderIconButton
-                    onPress={handleDeleteReceiptPress}
+                    onPress={() => {
+                        handleDeleteReceiptPress();
+                    }}
                     iconSrc={expensifyIcons.Trashcan}
                     tooltipText={translate('common.delete')}
                     sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.RECEIPT_DELETE_BUTTON}
