@@ -2501,6 +2501,9 @@ type CampfireExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether missing submitter vendors are automatically created in Campfire during export. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -4747,6 +4750,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether receipts are publicly viewable via URL without report access */
         isReceiptVisibilityPublic?: boolean;
 
+        /** Validated users at the owner's email domain can join without admin approval. Undefined until loaded from the server. */
+        automaticJoiningEnabled?: boolean;
+
         /** Whether the policy requires purchases to be on a company card */
         requireCompanyCardsEnabled?: boolean;
 
@@ -4927,6 +4933,7 @@ export type {
     BusinessCentralCodingOfflineFeedbackKeys,
     CountConnectionsConfig,
     CountMappingValue,
+    CountTagGroup,
 };
 
 /**

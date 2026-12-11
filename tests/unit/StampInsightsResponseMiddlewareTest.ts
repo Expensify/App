@@ -59,4 +59,17 @@ describe('StampInsightsResponse', () => {
         // Then it is not stamped as an Insights response
         expect(result).toBe(original);
     });
+
+    it('leaves the snapshots of a Home response unstamped', async () => {
+        // Given GetInsights answered the Home widget, filling chart snapshots the Insights page also reads
+        const original = buildResponse();
+
+        // When its response passes through the middleware
+        const result = await stampInsightsResponse(Promise.resolve(original), {command: READ_COMMANDS.GET_INSIGHTS, isHomeInsightsRequest: true}, false);
+
+        // Then only Home's dashboard entry is stamped, so the Insights page sees its rows lost their ID and requests them again
+        // instead of pairing them with a headline summary from another response
+        expect(result?.onyxData?.at(0)?.value).toHaveProperty('insightsResponseID');
+        expect(result?.onyxData?.slice(1)).toEqual(original.onyxData?.slice(1));
+    });
 });
