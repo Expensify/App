@@ -1333,6 +1333,323 @@ describe('actions/Report', () => {
         });
     });
 
+    it('sends the last visible action id when a newer other-user action is past lastVisibleActionCreated', async () => {
+        // Given a read chat whose newest action from another user (an IOU or system message) sits past
+        // lastVisibleActionCreated. The server stores the sent action's created minus 1ms, so sending that
+        // newer action's id would leave the chat read on other devices
+        const reportID = 'admins-mark-unread';
+        const currentUserAccountID = 1;
+        const lastVisibleActionCreated = '2026-09-10 11:12:08.345';
+        const visibleAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'visible-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: currentUserAccountID,
+            created: lastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Visible', html: 'Visible'}],
+        });
+        const newerOtherUserAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'newer-other-user-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: '2026-10-13 14:37:29.743',
+            message: [{type: 'COMMENT', text: 'Newer', html: 'Newer'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user marks the chat unread from the inbox without choosing a specific message
+        Report.markCommentAsUnread(reportID, {visibleAction, newerOtherUserAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the request sends the action exactly at lastVisibleActionCreated, so the server's derived read time
+        // matches the boundary the optimistic data writes
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID,
+                reportActionID: visibleAction.reportActionID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(lastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+    });
+
+    it('sends no action id when the action at lastVisibleActionCreated is not loaded', async () => {
+        // Given a read chat where the current user wrote every message and the action at lastVisibleActionCreated
+        // is not among the loaded ones. Sending a different action's id would move the server's boundary away from
+        // the one the optimistic data writes
+        const reportID = 'unloaded-boundary-mark-unread';
+        const currentUserAccountID = 1;
+        const lastVisibleActionCreated = '2026-09-10 11:12:08.345';
+        const olderOwnAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'older-own-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-01 08:00:00.000',
+            message: [{type: 'COMMENT', text: 'Older', html: 'Older'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: currentUserAccountID,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user marks the chat unread from the inbox
+        Report.markCommentAsUnread(reportID, {olderOwnAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the request goes without an action id, so the server keeps the matching lastReadTime parameter
+        // instead of deriving an earlier boundary from the older action
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID,
+                reportActionID: undefined,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(lastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+    });
+
+    it('marks the transaction thread unread too when its newest action is the row newest line and the thread is read', async () => {
+        // Given a read single-expense report whose transaction thread has a newer comment than the parent, and the
+        // thread already read it. isUnread() follows the newer of the parent and thread cursors, so the parent mark
+        // alone stays hidden behind the thread cursor on every device
+        const reportID = 'expense-mark-unread';
+        const threadReportID = 'expense-thread-mark-unread';
+        const currentUserAccountID = 1;
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+        const threadComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'thread-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: threadLastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Thread comment', html: 'Thread comment'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: iouAction.created,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: threadLastVisibleActionCreated,
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {'thread-comment': threadComment});
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the parent request omits the thread action id. That id belongs to another report, and the server
+        // rejects it, which rolls the optimistic mark back. With no id, the server keeps lastReadTime.
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID,
+                reportActionID: undefined,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+
+        // Then the thread gets its own MarkAsUnread with the thread id, because the server stores the read time
+        // on the report in the request, derived from the thread action at the boundary
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID: threadReportID,
+                reportActionID: threadComment.reportActionID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1),
+            }),
+            expect.objectContaining({
+                // And the thread's optimistic data rewinds its cursor, so the row stays unread on the marking device too
+                optimisticData: expect.arrayContaining([
+                    expect.objectContaining({
+                        key: `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`,
+                        value: expect.objectContaining({lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1)}),
+                    }),
+                ]),
+            }),
+        );
+    });
+
+    it('marks the transaction thread unread when the parent line is newer and the thread was read after it', async () => {
+        // Given a single-expense report whose own newest line is newer than the thread, but the thread was read
+        // after that line. isUnread() takes the newer cursor, so the thread cursor still hides the parent mark
+        const reportID = 'expense-parent-newer';
+        const threadReportID = 'expense-thread-read-later';
+        const currentUserAccountID = 1;
+        const parentLastVisibleActionCreated = '2026-10-26 12:00:00.000';
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+        const threadComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'thread-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: threadLastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Thread comment', html: 'Thread comment'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: parentLastVisibleActionCreated,
+            lastReadTime: '2026-10-27 08:00:00.000',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: '2026-10-27 08:00:00.000',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {'thread-comment': threadComment});
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the thread is rewound to its own newest action, the latest thread id that still sits behind the parent line
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID: threadReportID,
+                reportActionID: threadComment.reportActionID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+    });
+
+    it('skips the thread write when the thread boundary action is not loaded', async () => {
+        // Given the same single-expense report, but the thread's actions were never loaded on this device. Without
+        // the boundary action's id the server cannot anchor the mark, and a thread the user read elsewhere is
+        // exactly one this device never opened
+        const reportID = 'expense-no-thread-actions';
+        const threadReportID = 'expense-thread-no-actions';
+        const currentUserAccountID = 1;
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: iouAction.created,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: threadLastVisibleActionCreated,
+            lastActorAccountID: 2,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then only the parent write is sent
+        expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
+    });
+
+    it('skips the thread write when the thread is already unread', async () => {
+        // Given a single-expense report whose thread already shows the newest comment as unread. The parent write
+        // keeps the row unread because isUnread() follows the newer cursor, so a second write would only churn
+        const reportID = 'expense-thread-unread';
+        const threadReportID = 'expense-thread-already-unread';
+        const currentUserAccountID = 1;
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+        const threadComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'thread-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: threadLastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Thread comment', html: 'Thread comment'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: iouAction.created,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: '2026-09-01 08:00:00.000',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {'thread-comment': threadComment});
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then only the parent write is sent
+        expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
+    });
+
     it('Should properly update comment with links', async () => {
         /* This tests a variety of scenarios when a user edits a comment.
          * We should generate a link when editing a message unless the link was
@@ -15778,6 +16095,101 @@ describe('actions/Report', () => {
             expect(result.lastVisibleActionCreated).toBe(comment.created);
             expect(result.lastActorAccountID).toBe(COMMENT_ACTOR_ACCOUNT_ID);
             expect(result.lastMessageText).toBe('Older comment');
+        });
+    });
+
+    describe('markAsManuallyExported', () => {
+        const FIRST_REPORT_ID = '97101';
+        const SECOND_REPORT_ID = '97102';
+
+        const buildExpenseReport = (reportID: string, isExportedToIntegration: boolean | undefined): OnyxTypes.Report => ({
+            ...createRandomReport(Number(reportID), undefined),
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            isExportedToIntegration,
+        });
+
+        it('marks every report as exported optimistically and adds an export action to each', async () => {
+            // Given two expense reports that were never exported
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            const firstReport = buildExpenseReport(FIRST_REPORT_ID, false);
+            const secondReport = buildExpenseReport(SECOND_REPORT_ID, false);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`, firstReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, secondReport);
+            await waitForBatchedUpdates();
+
+            // When both are marked as exported to QuickBooks Online, while the server hasn't answered yet
+            mockFetch.pause?.();
+            Report.markAsManuallyExported([firstReport, secondReport], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+            await waitForBatchedUpdates();
+
+            // Then one MarkAsExported request covers both reports, so the server logs an export for each
+            const markAsExportedCalls = apiWriteSpy.mock.calls.filter((call) => call.at(0) === WRITE_COMMANDS.MARK_AS_EXPORTED);
+            expect(markAsExportedCalls).toHaveLength(1);
+            expect(markAsExportedCalls.at(0)?.at(1)).toEqual(
+                expect.objectContaining({
+                    markedManually: true,
+                    data: expect.stringMatching(new RegExp(`"reportID":"${FIRST_REPORT_ID}".*"reportID":"${SECOND_REPORT_ID}"`)),
+                }),
+            );
+
+            // And each report shows as exported with an export action right away, before the server answers
+            for (const reportID of [FIRST_REPORT_ID, SECOND_REPORT_ID]) {
+                const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                expect(report?.isExportedToIntegration).toBe(true);
+                const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+                expect(Object.values(reportActions ?? {}).some((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)).toBe(true);
+            }
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+        });
+
+        it('restores each report to its own previous export state when the request fails', async () => {
+            // Given a report that was never exported and one that was already exported
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            const neverExportedReport = buildExpenseReport(FIRST_REPORT_ID, false);
+            const alreadyExportedReport = buildExpenseReport(SECOND_REPORT_ID, true);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`, neverExportedReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, alreadyExportedReport);
+            await waitForBatchedUpdates();
+
+            // When both are marked as exported and the request fails
+            mockFetch.pause?.();
+            Report.markAsManuallyExported([neverExportedReport, alreadyExportedReport], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+            await waitForBatchedUpdates();
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then each report goes back to the state it had, so a failed mark doesn't hide that a report was never exported
+            const firstReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`);
+            const secondReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`);
+            expect(firstReport?.isExportedToIntegration).toBe(false);
+            expect(secondReport?.isExportedToIntegration).toBe(true);
+            expect(firstReport?.pendingFields?.export).toBeFalsy();
+            expect(secondReport?.pendingFields?.export).toBeFalsy();
+            mockFetch.succeed?.();
+        });
+
+        it('rolls back to the export state the caller passed, even when the report is not in Onyx', async () => {
+            // Given a report the caller knows was never exported, but which isn't loaded in Onyx
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+
+            // When it is marked as exported and the request fails
+            mockFetch.pause?.();
+            Report.markAsManuallyExported([{reportID: FIRST_REPORT_ID, isExportedToIntegration: false}], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, undefined);
+            await waitForBatchedUpdates();
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then the report goes back to the value the caller passed, because the action no longer looks the report up in a module-level Onyx subscription
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`);
+            expect(report?.isExportedToIntegration).toBe(false);
+            mockFetch.succeed?.();
         });
     });
 
