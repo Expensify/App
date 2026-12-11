@@ -1,4 +1,5 @@
 import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -15,20 +16,38 @@ type HeaderTitleTextProps = {
 
     /** Maximum number of lines before the title truncates */
     numberOfLines?: number;
+
+    /** Opt in to truncation measurements and tooltips; disabled by default */
+    shouldShowTooltip?: boolean;
 };
 
-function HeaderTitleText({children, style, numberOfLines = 2}: HeaderTitleTextProps) {
+function HeaderTitleText({children, style, numberOfLines = 2, shouldShowTooltip = false}: HeaderTitleTextProps) {
     const styles = useThemeStyles();
 
+    if (!shouldShowTooltip) {
+        return (
+            <Text
+                numberOfLines={numberOfLines}
+                style={[styles.headerText, styles.textLarge, styles.lineHeightXLarge, style]}
+                accessibilityRole={CONST.ROLE.HEADER}
+                accessibilityLabel={children}
+            >
+                {children}
+            </Text>
+        );
+    }
+
     return (
-        <Text
+        <TextWithTooltip
+            key={children}
+            shouldShowTooltip
+            isSelectable
+            text={children}
             numberOfLines={numberOfLines}
             style={[styles.headerText, styles.textLarge, styles.lineHeightXLarge, style]}
             accessibilityRole={CONST.ROLE.HEADER}
             accessibilityLabel={children}
-        >
-            {children}
-        </Text>
+        />
     );
 }
 
