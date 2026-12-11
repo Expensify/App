@@ -38,18 +38,19 @@ Different platforms come with varying storage capacities and Onyx has a way to g
 - Add the key to the `evictableKeys` option in `Onyx.init(options)`
 - A least recently accessed key will only be deleted when an Onyx operation retries after failing.
 
-## Reading Onyx data: `useOnyx`, `Onyx.connectWithoutView`, `Onyx.get()` and `Onyx.multiGet()`
-There are four ways to read Onyx data, and `Onyx.connect` is deprecated:
+## Reading Onyx data: `useOnyx`, `useOnyxState`, `Onyx.connectWithoutView`, `Onyx.get()` and `Onyx.multiGet()`
+There are five ways to read Onyx data, and `Onyx.connect` is deprecated:
 1. **`useOnyx`** (from `@hooks/useOnyx`) — the default for anything a React component renders.
-2. **`Onyx.connectWithoutView`** — an imperative subscription for non-render logic, used only when `useOnyx` genuinely does not fit.
-3. **`Onyx.get()`**: an asynchronous, one-shot read of the cache that never subscribes, for event handlers in components, pages and hooks.
-4. **`Onyx.multiGet()`**: takes an array of keys and resolves each one the way `Onyx.get()` does, in the order given. Every `Onyx.get()` rule below applies to it and to each key it reads.
+2. **`useOnyxState`** (from `@hooks/useOnyxState`) — for a value a React component renders that is derived from multiple keys. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate).
+3. **`Onyx.connectWithoutView`** — an imperative subscription for non-render logic, used only when `useOnyx` genuinely does not fit.
+4. **`Onyx.get()`**: an asynchronous, one-shot read of the cache that never subscribes, for event handlers in components, pages and hooks.
+5. **`Onyx.multiGet()`**: takes an array of keys and resolves each one the way `Onyx.get()` does, in the order given. Every `Onyx.get()` rule below applies to it and to each key it reads.
 
 ### - Prefer a pure function over reading Onyx at all
 A pure function does not read Onyx itself. It receives the data it needs as parameters, and its caller does the reading (with `useOnyx`, `Onyx.connectWithoutView` or, in an event handler, `Onyx.get()`) and passes it in. Before adding either subscription, check whether the code can be a pure function instead: it needs no connection, is trivial to test, and cannot cause extra rerenders. Prefer this even when it means passing more arguments. This takes precedence over everything below.
 
-### - Components MUST read Onyx with `useOnyx`, never `Onyx.connectWithoutView`
-Any value used during render belongs in `useOnyx` so the UI updates when the value changes.
+### - Components MUST read Onyx with `useOnyx` or `useOnyxState`, never `Onyx.connectWithoutView`
+Any value used during render belongs in `useOnyx`, or in `useOnyxState` when it is derived from multiple keys, so the UI updates when the value changes.
 
 ### - `Onyx.connectWithoutView` is ONLY for data that is never used during render
 It is appropriate for module-level state in actions/libraries that is read by non-React logic (e.g. network layer, pusher subscriptions, test files, etc.), where `useOnyx` is not possible. 
@@ -87,37 +88,59 @@ If the value re-runs an effect, directly or through a callback in a dependency a
 
 `rulesdir/no-unsafe-onyx-read` enforces where a read may run, that it sits inside a component or hook in those directories, and that `Onyx.get` and `Onyx.multiGet` are called directly. It cannot be disabled inline in any linted file outside `tests/`. `rulesdir/no-onyx-get-snapshot-key` enforces which keys `Onyx.get()` may read. It can be disabled only with a reason after `--`. Reviewers check the rest with [ONYX-1](../../.claude/skills/app-coding-standards/rules/onyx-1-no-render-reachable-onyx-read.md), which has examples.
 
+## Choosing between `useOnyx` and `useOnyxState`
+Use `useOnyx` (from `@hooks/useOnyx`) to read a single key. Use `useOnyxState` (from `@hooks/useOnyxState`) when a component needs a result derived from multiple keys. Reviewers check this with [ONYX-2](../../.claude/skills/app-coding-standards/rules/onyx-2-use-onyx-vs-use-onyx-state.md).
+
+`useOnyxState` runs one selector over a read-only view of the store, records which keys it read, and re-renders only when the output changes. An output the selector returns exactly as it read it from `state`, such as a record or a collection, is compared by reference only. An object the selector builds is compared by reference first and then with deep equality. Pass `selectorEquality` to compare it another way. Reading `report_1` subscribes to that member only, while reading the `report_` root subscribes to every member.
+
+Inside a `SearchScopeProvider`, the selector depends on the whole Search snapshot and re-runs on every write to it, whichever member it read. See [`useOnyxState` MUST be imported from `@hooks/useOnyxState`](#--useonyxstate-must-be-imported-from-hooksuseonyxstate) for snapshot reads and `shouldUseLiveData`.
+
+### - Single-key reads MUST use `useOnyx`
+A selector over one key is what `useOnyx` already does, and its `selector` option narrows the value the same way. `useOnyxState` adds a dependency recorder and a store proxy for no gain. The exception is a read that passes `shouldUseLiveData: true` to stay live inside Search, since `useOnyx` has no per-call equivalent.
+
+```typescript
+const [policyName] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.name});
+```
+
+### - Results derived from multiple keys SHOULD use `useOnyxState`
+Reading each key with its own `useOnyx` and combining them during render re-renders the component when any field of any of those records changes, even if the derived value does not. One `useOnyxState` selector reads all of them and re-renders only when the result changes.
+
+```typescript
+import {isPolicyAdmin} from '@libs/ReportUtils';
+
+// BAD: re-renders on every change to the report or the policy, even though only one boolean is used.
+const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
+const isReportPolicyAdmin = isPolicyAdmin(policy);
+
+// GOOD: one listener on the report and its policy, re-renders only when the boolean flips.
+const isReportPolicyAdmin = useOnyxState((state) => {
+    const report = state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+    return isPolicyAdmin(state[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]);
+});
+```
+
+### - Every Onyx value a selector uses MUST come from `state`
+`useOnyxState` subscribes only to the keys read through `state`. A helper that reads Onyx on its own, through a module-level `Onyx.connectWithoutView` variable such as `allPolicies`, is invisible to it, so the result stays cached after that data changes. Pass the values in from `state`, or use a helper that takes them as parameters.
+
+### - `useOnyxState` selectors SHOULD return derived values and read member keys
+Return the value the component needs, not the records it was computed from: a boolean, an ID, a flat object of primitives, or a sorted or filtered list. Returning whole records re-renders the component whenever any field of them changes, the same as subscribing to them with `useOnyx`. Read the records the component renders with `useOnyx`, and keep `useOnyxState` for the value that decides which ones.
+
+Build member keys from IDs you already have instead of reading a collection root and filtering it. Reading `state[ONYXKEYS.COLLECTION.TRANSACTION]` subscribes to every transaction and re-runs the scan on every transaction write, in every mounted instance.
+
 ## Onyx Derived Values
 
-Derived values are special Onyx keys which contain values derived from other Onyx values. These are available as a performance optimization, so that if the result of a common computation of Onyx values is needed in many places across the app, the computation can be done only as needed in a centralized location, and then shared across the app. Once created, Onyx derived values are stored and consumed just like any other Onyx value.
+Derived values are special Onyx keys (`ONYXKEYS.DERIVED.*`) whose values are computed from other Onyx keys and stored like any other Onyx value. They are being replaced by `useOnyxState` ([#107492](https://github.com/Expensify/App/issues/107492)).
 
-### - Derived values SHOULD be used for complex computations across multiple components
-When multiple components need the same computed value from one or more Onyx keys, and:
-- The computation is expensive (e.g., filtering large arrays, complex object transformations)
-- The result needs to be cached and shared to avoid redundant calculations
-- The computation appears in frequently rendered components
-- Profiling shows the same calculation being done repeatedly
+### - New derived values SHOULD NOT be added
+In a component, a value built from several keys belongs in a `useOnyxState` selector. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate). When the value must be the same on every screen, as a derived value is, pass `shouldUseLiveData: true`. Don't extend an existing derived value to serve a new caller either.
 
-### - Derived values SHOULD be used for data aggregation and transformation
-When you need to:
-- Combine data from multiple Onyx keys into a single, normalized structure
-- The transformation logic is complex and reusable
-- The derived data structure is used in multiple places
-- The value depends on multiple pieces of state that can change independently
+Two cases don't fit `useOnyxState`: a value needed outside React, where the hook can't run, and an expensive computation used by many mounted components, since `useOnyxState` runs its selector once per mounted component while a derived value is computed once. Raise those in [#107492](https://github.com/Expensify/App/issues/107492) before adding a derived value.
 
-### - Derived values SHOULD NOT be used for simple or component-specific logic
-Avoid derived values when:
-- The computation is trivial (e.g., simple string manipulation, basic math)
-- The value is only used in one component
-- The computation is specific to a single component's UI state
-- The logic involves component-local state
-- The computed value is only needed temporarily
-- The computation depends on non-Onyx values
+The rules below apply to the derived values that still exist, until they are migrated.
 
-### - New derived values MUST follow the proper creation process
-1. Add the new Onyx key to `ONYXKEYS.ts` in the `ONYXKEYS.DERIVED` object
-2. Declare the type for the derived value in `ONYXKEYS.ts` in the `OnyxDerivedValuesMapping` type
-3. Add the derived value config to `ONYX_DERIVED_VALUES` in `src/libs/OnyxDerived.ts`
+### - Derived value configs MUST follow this structure
+Each derived value has a key in the `ONYXKEYS.DERIVED` object and a type in the `OnyxDerivedValuesMapping` type in `ONYXKEYS.ts`, and a config in `ONYX_DERIVED_VALUES` in `src/libs/actions/OnyxDerived/ONYX_DERIVED_VALUES.ts`.
 
 A derived value config MUST include:
 1. The Onyx key for the derived value

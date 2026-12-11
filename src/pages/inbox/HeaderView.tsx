@@ -396,6 +396,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const brickRoadIndicator = hasReportNameError(report) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : '';
     const isParticipantOptimistic = isPersonalDetailOptimistic(personalDetails?.[firstParticipantAccountID]);
     const shouldDisableDetailPage = shouldDisableDetailPageReportUtils(report, isParticipantOptimistic);
+    const openReportDetails = () => navigateToDetailsPage(report, isInSidePanel);
     const shouldUseGroupTitle = isGroupChat && (!!report?.reportName || !isMultipleParticipant);
     const isLoading = !report?.reportID || !title;
     const isParentReportLoading = !!report?.parentReportID && !parentReport;
@@ -479,79 +480,100 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                 </PressableWithoutFeedback>
                             )}
                             <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
-                                <PressableWithoutFeedback
-                                    onPress={() => navigateToDetailsPage(report, isInSidePanel)}
-                                    style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}
-                                    disabled={shouldDisableDetailPage}
-                                    accessibilityLabel={title}
-                                    role={CONST.ROLE.BUTTON}
-                                    sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
-                                >
-                                    {shouldShowSubscript ? multipleAvatars : <OfflineWithFeedback pendingAction={report?.pendingFields?.avatar}>{multipleAvatars}</OfflineWithFeedback>}
+                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
+                                    <PressableWithoutFeedback
+                                        onPress={openReportDetails}
+                                        disabled={shouldDisableDetailPage}
+                                        // Hidden from screen readers because the title button below already opens the details page.
+                                        accessible={false}
+                                        aria-hidden
+                                        accessibilityElementsHidden
+                                        importantForAccessibility="no-hide-descendants"
+                                        sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
+                                    >
+                                        {shouldShowSubscript ? multipleAvatars : <OfflineWithFeedback pendingAction={report?.pendingFields?.avatar}>{multipleAvatars}</OfflineWithFeedback>}
+                                    </PressableWithoutFeedback>
                                     <View
                                         fsClass={CONST.FULLSTORY.CLASS.UNMASK}
                                         style={[styles.flex1, styles.flexColumn]}
                                     >
-                                        <CaretWrapper>
-                                            <DisplayNames
-                                                fullTitle={title}
-                                                displayNamesWithTooltips={displayNamesWithTooltips}
-                                                shouldParseFullTitle={shouldParseFullTitle && !isGroupChat}
-                                                accountIDToName={titleAccountIDToName}
-                                                tooltipEnabled
-                                                numberOfLines={1}
-                                                textStyles={[styles.headerText, styles.pre]}
-                                                shouldUseFullTitle={
-                                                    isChatRoom || isPolicyExpenseChat || isChatThread || isTaskReport || isSupportTicketReport || shouldUseGroupTitle || isReportArchived
-                                                }
-                                                renderAdditionalText={renderAdditionalText}
-                                                shouldAddEllipsis={shouldAddEllipsis}
-                                            />
-                                        </CaretWrapper>
-                                        {!isEmptyObject(parentNavigationSubtitleData) && (
-                                            <ParentNavigationSubtitle
-                                                statusText={statusTextForInvoiceReport}
-                                                statusTooltipText={statusTooltipForInvoiceReport}
-                                                statusTextColor={statusColorForInvoiceReport?.textColor}
-                                                statusTextBackgroundColor={statusColorForInvoiceReport?.backgroundColor}
-                                                parentNavigationSubtitleData={parentNavigationSubtitleData}
-                                                reportID={parentNavigationReport?.reportID}
-                                                parentReportID={parentNavigationReport?.parentReportID}
-                                                parentReportActionID={isParentOneTransactionThread ? undefined : parentNavigationReport?.parentReportActionID}
-                                                pressableStyles={[styles.alignSelfStart, styles.mw100]}
-                                                openParentReportInCurrentTab={openParentReportInCurrentTab}
-                                                humanAgentAccountID={humanAgentAccountID}
-                                                humanAgentName={humanAgentName}
-                                            />
-                                        )}
-                                        {shouldShowSubtitle() && (
-                                            <Text
-                                                style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
-                                                numberOfLines={1}
-                                            >
-                                                {subtitle}
-                                            </Text>
-                                        )}
-                                        {isChatRoom && !isInvoiceRoom(reportHeaderData) && !!reportDescription && isEmptyObject(parentNavigationSubtitleData) && (
-                                            <View style={[styles.alignSelfStart, styles.mw100]}>
+                                        <PressableWithoutFeedback
+                                            onPress={openReportDetails}
+                                            style={[styles.flexRow, styles.alignItemsCenter]}
+                                            disabled={shouldDisableDetailPage}
+                                            accessibilityLabel={title}
+                                            role={CONST.ROLE.BUTTON}
+                                            sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
+                                        >
+                                            <CaretWrapper style={styles.flex1}>
+                                                <DisplayNames
+                                                    fullTitle={title}
+                                                    displayNamesWithTooltips={displayNamesWithTooltips}
+                                                    shouldParseFullTitle={shouldParseFullTitle && !isGroupChat}
+                                                    accountIDToName={titleAccountIDToName}
+                                                    tooltipEnabled
+                                                    numberOfLines={1}
+                                                    textStyles={[styles.headerText, styles.pre]}
+                                                    shouldUseFullTitle={
+                                                        isChatRoom || isPolicyExpenseChat || isChatThread || isTaskReport || isSupportTicketReport || shouldUseGroupTitle || isReportArchived
+                                                    }
+                                                    renderAdditionalText={renderAdditionalText}
+                                                    shouldAddEllipsis={shouldAddEllipsis}
+                                                />
+                                            </CaretWrapper>
+                                        </PressableWithoutFeedback>
+                                        {/* Keeps the subtitle tappable to open details, while the "From {user}" link stays its own accessible element. */}
+                                        <PressableWithoutFeedback
+                                            onPress={openReportDetails}
+                                            disabled={shouldDisableDetailPage}
+                                            accessible={false}
+                                            sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
+                                        >
+                                            {!isEmptyObject(parentNavigationSubtitleData) && (
+                                                <ParentNavigationSubtitle
+                                                    statusText={statusTextForInvoiceReport}
+                                                    statusTooltipText={statusTooltipForInvoiceReport}
+                                                    statusTextColor={statusColorForInvoiceReport?.textColor}
+                                                    statusTextBackgroundColor={statusColorForInvoiceReport?.backgroundColor}
+                                                    parentNavigationSubtitleData={parentNavigationSubtitleData}
+                                                    reportID={parentNavigationReport?.reportID}
+                                                    parentReportID={parentNavigationReport?.parentReportID}
+                                                    parentReportActionID={isParentOneTransactionThread ? undefined : parentNavigationReport?.parentReportActionID}
+                                                    pressableStyles={[styles.alignSelfStart, styles.mw100]}
+                                                    openParentReportInCurrentTab={openParentReportInCurrentTab}
+                                                    humanAgentAccountID={humanAgentAccountID}
+                                                    humanAgentName={humanAgentName}
+                                                />
+                                            )}
+                                            {shouldShowSubtitle() && (
                                                 <Text
                                                     style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
                                                     numberOfLines={1}
                                                 >
-                                                    {reportDescription}
+                                                    {subtitle}
                                                 </Text>
-                                            </View>
-                                        )}
-                                        {isPolicyExpenseChat && !!policyDescription && isEmptyObject(parentNavigationSubtitleData) && (
-                                            <View style={[styles.alignSelfStart, styles.mw100]}>
-                                                <Text
-                                                    style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
-                                                    numberOfLines={1}
-                                                >
-                                                    {policyDescription}
-                                                </Text>
-                                            </View>
-                                        )}
+                                            )}
+                                            {isChatRoom && !isInvoiceRoom(reportHeaderData) && !!reportDescription && isEmptyObject(parentNavigationSubtitleData) && (
+                                                <View style={[styles.alignSelfStart, styles.mw100]}>
+                                                    <Text
+                                                        style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {reportDescription}
+                                                    </Text>
+                                                </View>
+                                            )}
+                                            {isPolicyExpenseChat && !!policyDescription && isEmptyObject(parentNavigationSubtitleData) && (
+                                                <View style={[styles.alignSelfStart, styles.mw100]}>
+                                                    <Text
+                                                        style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {policyDescription}
+                                                    </Text>
+                                                </View>
+                                            )}
+                                        </PressableWithoutFeedback>
                                     </View>
                                     {brickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR && (
                                         <View style={[styles.alignItemsCenter, styles.justifyContentCenter]}>
@@ -561,7 +583,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                             />
                                         </View>
                                     )}
-                                </PressableWithoutFeedback>
+                                </View>
                                 <View style={[styles.reportOptions, styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                                     {isConciergeThread && (isInSidePanel || !shouldUseNarrowLayout) && newConciergeChatButton}
                                     {shouldShowCallAction && !shouldStackCallAction && callActionButton}

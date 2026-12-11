@@ -150,6 +150,7 @@ import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportN
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
+    getInvoiceReceiverPolicyID,
     getMovedActionMessage,
     getMovedTransactionMessage,
     getPolicyChangeLogCopyMessage,
@@ -1087,11 +1088,7 @@ function computeReportName({
 
     if (isInvoiceReport(report)) {
         const chatReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
-        let chatReceiverPolicyID: string | undefined;
-        const chatReceiver = chatReport?.invoiceReceiver as unknown;
-        if (chatReceiver && typeof chatReceiver === 'object' && 'policyID' in chatReceiver) {
-            chatReceiverPolicyID = (chatReceiver as {policyID: string}).policyID;
-        }
+        const chatReceiverPolicyID: string | undefined = getInvoiceReceiverPolicyID(chatReport);
         const invoiceReceiverPolicy = chatReceiverPolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${chatReceiverPolicyID}`] : undefined;
         formattedName = getInvoiceReportName(
             report,
@@ -1106,11 +1103,7 @@ function computeReportName({
     }
 
     if (isInvoiceRoom(report)) {
-        let receiverPolicyID: string | undefined;
-        const receiver = report?.invoiceReceiver as unknown;
-        if (receiver && typeof receiver === 'object' && 'policyID' in receiver) {
-            receiverPolicyID = (receiver as {policyID: string}).policyID;
-        }
+        const receiverPolicyID: string | undefined = getInvoiceReceiverPolicyID(report);
         const invoiceReceiverPolicy = receiverPolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${receiverPolicyID}`] : undefined;
         formattedName = getInvoicesChatName({
             report,

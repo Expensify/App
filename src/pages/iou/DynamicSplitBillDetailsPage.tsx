@@ -91,6 +91,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   },
                   personalDetails,
                   translate,
+                  formatPhoneNumber,
               ),
               getPolicyExpenseReportOption(
                   {
@@ -122,6 +123,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   },
                   personalDetails,
                   translate,
+                  formatPhoneNumber,
               ),
           );
     const actorAccountID = reportAction?.actorAccountID ?? CONST.DEFAULT_NUMBER_ID;
