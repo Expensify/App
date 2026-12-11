@@ -7497,7 +7497,6 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             currentBalanceDescription: 'Bieżące saldo to suma wszystkich zaksięgowanych transakcji Kartą Expensify, które miały miejsce od ostatniej daty rozliczenia.',
             balanceWillBeSettledOn: (settlementDate: string) => `Saldo zostanie rozliczone w dniu ${settlementDate}`,
             settleBalance: 'Ureguluj saldo',
-            settleBalanceConfirmationTitle: 'Uregulować saldo?',
             settleBalanceConfirmationPrompt:
                 'Spowoduje to uregulowanie bieżącego salda w następnym dniu roboczym. Po pomyślnym zakończeniu kwota zostanie ponownie dodana do pozostałego limitu.',
             cardLimit: 'Limit karty',
@@ -7570,6 +7569,29 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Brak dostępnych kanałów kart',
             noCardFeedsAvailableDescription: 'Dla tego obszaru roboczego nie ma dostępnych żadnych kanałów kart.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} zostanie rozliczona ${settlementDate}`,
+            settleBalanceDescription: 'Wybierz, w jaki sposób chcesz spłacić saldo swojej Karty Expensify.',
+            settleCurrentBalance: 'Spłać bieżące saldo',
+            settlePartialBalance: 'Spłać część salda',
+            settlePartialBalanceAmount: 'Kwota',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Wpisz kwotę do ${maximum}`,
+            settlePartialBalanceConfirmation: (amount: string) =>
+                `Ta operacja rozliczy ${amount} w następnym dniu roboczym. Po pomyślnym zakończeniu kwota zostanie dodana z powrotem do twojego pozostałego limitu.`,
+            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
+                `Zaokrągliliśmy ${requestedAmount} w górę do ${roundedAmount}, żeby rozliczenie pasowało do pełnych transakcji.`,
+            settlePartialBalanceExact: 'Zaokrąglenie nie było potrzebne. Ta kwota odpowiada pełnym transakcjom.',
+            settlePartialBalanceEverything: 'To obejmuje wszystko, co można teraz rozliczyć.',
+            settleBalanceError: 'Nie udało się dodać rozliczenia do kolejki. Spróbuj ponownie.',
+            settleBalanceFailedSettlementError: 'Nie możesz rozliczyć częściowego salda, dopóki poprzednie rozliczenie nie powiedzie się.',
+            settleBalanceAlreadyQueuedError: 'Rozliczenie jest już w kolejce dla tego obszaru roboczego.',
+            settlementFrequencyPartialWarningTitle: 'Uregulować bieżące saldo?',
+            settlementFrequencyPartialWarningPrompt:
+                'Zmiana częstotliwości rozliczania spowoduje rozliczenie całego twojego bieżącego salda w najbliższy dzień roboczy. Wszelkie oczekujące częściowe rozliczenia zostaną pominięte.',
+            settlePartialBalanceAmountHint: 'Kwota częściowa zostanie zaokrąglona w górę do najbliższej kwoty odpowiadającej całkowitej liczbie rozliczonych transakcji.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Częściowa kwota musi być większa niż ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Kwota częściowa nie może przekraczać bieżącego salda',
+            settlePartialBalanceExplanation:
+                'To spłaci część twojego bieżącego salda w następny dzień roboczy. Gdy operacja się powiedzie, kwota zostanie dodana z powrotem do twojego pozostałego limitu.',
         },
         categories: {
             deleteCategories: 'Usuń kategorie',
