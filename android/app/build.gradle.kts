@@ -43,11 +43,6 @@ extra["envConfigFiles"] = mapOf(
 )
 
 /**
- * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
- */
-val enableProguardInReleaseBuilds = true
-
-/**
  * The preferred build flavor of JavaScriptCore (JSC)
  *
  * For example, to use the international variant, you can use:
@@ -71,33 +66,34 @@ android {
     ndkVersion = rootProject.extra["ndkVersion"] as String
 
     buildToolsVersion = rootProject.extra["buildToolsVersion"] as String
-    compileSdkVersion(rootProject.extra["compileSdkVersion"] as Int)
+    compileSdk = rootProject.extra["compileSdkVersion"] as Int
 
     namespace = "com.expensify.chat"
     defaultConfig {
         applicationId = "com.expensify.chat"
-        minSdkVersion(rootProject.extra["minSdkVersion"] as Int)
-        targetSdkVersion(rootProject.extra["targetSdkVersion"] as Int)
+        minSdk = rootProject.extra["minSdkVersion"] as Int
+        targetSdk = rootProject.extra["targetSdkVersion"] as Int
         multiDexEnabled = rootProject.extra["multiDexEnabled"] as Boolean
         versionCode = 1009056301
         versionName = "9.5.63-1"
-        // Supported language variants must be declared here to avoid from being removed during the compilation.
-        // This also helps us to not include unnecessary language variants in the APK.
-        resConfigs("en", "es")
     }
 
-    flavorDimensions("default")
+    androidResources {
+        // Supported language variants must be declared here to avoid from being removed during the compilation.
+        // This also helps us to not include unnecessary language variants in the APK.
+        localeFilters += setOf("en", "es")
+    }
+
+    flavorDimensions += "default"
     productFlavors {
         // we need to define a production flavor but since it has default config, we can leave it empty
         create("production")
         create("adhoc") {
             applicationIdSuffix = ".adhoc"
-            signingConfig = signingConfigs.getByName("debug")
             resValue("string", "build_config_package", "com.expensify.chat")
         }
         create("development") {
             applicationIdSuffix = ".dev"
-            signingConfig = signingConfigs.getByName("debug")
             resValue("string", "build_config_package", "com.expensify.chat")
         }
     }
@@ -121,25 +117,19 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         getByName("release") {
-            productFlavors.getByName("production").signingConfig = signingConfigs.getByName("release")
-            isShrinkResources = enableProguardInReleaseBuilds
-            isMinifyEnabled = enableProguardInReleaseBuilds
+            // Every flavor, adhoc and development included, is signed with the release key in release builds.
+            signingConfig = signingConfigs.getByName("release")
+            isShrinkResources = true
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-
-            // buildTypes take precedence over productFlavors when it comes to the signing configuration,
-            // so we need to manually set the signing config per flavor in release mode.
-            signingConfig = null
-            productFlavors.all {
-                signingConfig = signingConfigs.getByName("release")
-            }
         }
     }
+}
 
+androidComponents {
     // Filter out unnecessary build variants
-    variantFilter {
-        if (name == "adhocDebug") {
-            ignore = true
-        }
+    beforeVariants(selector().withName("adhocDebug")) { variantBuilder ->
+        variantBuilder.enable = false
     }
 }
 
@@ -150,11 +140,9 @@ afterEvaluate {
     if (reactNativeIncludedBuild != null) {
         val hermesCTask = reactNativeIncludedBuild.task(":packages:react-native:ReactAndroid:hermes-engine:buildHermesC")
         android.applicationVariants.configureEach {
-            if (buildType.name == "release" || buildType.name == "adhoc") {
+            if (buildType.name == "release") {
                 val variantName = name.replaceFirstChar { it.uppercaseChar() }
-                val bundleTask = tasks.named("createBundle${variantName}JsAndAssets").orNull
-
-                bundleTask?.dependsOn(hermesCTask)
+                tasks.named("createBundle${variantName}JsAndAssets") { dependsOn(hermesCTask) }
             }
         }
     }
