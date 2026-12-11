@@ -72,8 +72,7 @@ type EmptySearchViewContentProps = EmptySearchViewProps & {
     allPolicies: OnyxCollection<Policy>;
     activePolicy: OnyxEntry<Policy>;
     hasSeenTour: boolean;
-    createReport: ReturnType<typeof useCreateReport>['createReport'];
-    isCreateReportVisible: boolean;
+    createReport: ReturnType<typeof useCreateReport>;
 };
 
 type EmptySearchViewItem = {
@@ -136,7 +135,7 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
     };
 
     // Keep this above SearchScopeProvider. The lint disable in useCreateReport is only valid while none of its callers are inside a Search scope.
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
     });
 
@@ -152,7 +151,6 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
                 activePolicy={activePolicy}
                 hasSeenTour={hasSeenTour}
                 createReport={createReport}
-                isCreateReportVisible={isCreateReportVisible}
                 queryJSON={queryJSON}
                 violationSnapshotStartedAt={violationSnapshotStartedAt}
                 onScroll={onScroll}
@@ -163,10 +161,10 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
 }
 
 const hasTransactionsSelector = (transactions: OnyxCollection<Transaction>) =>
-    Object.values(transactions ?? {}).filter((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
+    Object.values(transactions ?? {}).some((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
 const hasExpenseReportsSelector = (reports: OnyxCollection<Report>) =>
-    Object.values(reports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
+    Object.values(reports ?? {}).some((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
 function EmptySearchViewContent({
     similarSearchHash,
@@ -178,7 +176,6 @@ function EmptySearchViewContent({
     activePolicy,
     hasSeenTour,
     createReport,
-    isCreateReportVisible,
     queryJSON,
     violationSnapshotStartedAt,
     onScroll,
@@ -225,7 +222,7 @@ function EmptySearchViewContent({
         }, session);
     };
 
-    const typeMenuItems = typeMenuSections.map((section) => section.menuItems).flat();
+    const typeMenuItems = typeMenuSections.flatMap((section) => section.menuItems);
 
     // Default 'Folder' illustration styles
     const defaultViewItemHeader = useSearchEmptyStateIllustration();
@@ -330,16 +327,12 @@ function EmptySearchViewContent({
                                       },
                                   ]
                                 : []),
-                            ...(isCreateReportVisible
-                                ? [
-                                      {
-                                          buttonText: translate('quickAction.createReport'),
-                                          sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
-                                          buttonAction: createReport,
-                                          buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
-                                      },
-                                  ]
-                                : []),
+                            {
+                                buttonText: translate('quickAction.createReport'),
+                                sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
+                                buttonAction: createReport,
+                                buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
+                            },
                         ],
                     };
                 }

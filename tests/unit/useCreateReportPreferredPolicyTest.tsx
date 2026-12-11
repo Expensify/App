@@ -1,4 +1,4 @@
-import {act, renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
@@ -113,10 +113,10 @@ function SearchScopeWrapper({children}: PropsWithChildren) {
 async function renderAndPress(wrapper?: (props: PropsWithChildren) => ReactNode) {
     const onCreateReport = jest.fn();
     const {result} = renderHook(() => useCreateReport({onCreateReport}), {wrapper});
-    await waitFor(() => expect(result.current.isVisible).toBe(true));
+    await waitForBatchedUpdates();
 
     await act(async () => {
-        await result.current.createReport();
+        await result.current();
     });
     return onCreateReport;
 }
@@ -167,6 +167,19 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the lock cannot be honoured and the normal rules apply: the eligible active workspace is used
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the active workspace when the preferred workspace is archived', async () => {
+        // Given the restriction points at a workspace that has since been archived, so nothing can be created there
+        await setSecurityGroup(true);
+        await setWorkspaces({...makeTeamPolicy(PREFERRED_POLICY_ID), archivedDate: '2024-01-01'});
+
+        // When they press "Create report"
+        const onCreateReport = await renderAndPress();
+
+        // Then the lock cannot be honoured and the normal rules apply, the same as useDefaultExpensePolicy does
         expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });

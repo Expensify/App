@@ -81,7 +81,7 @@ function SearchActionsBarCreateButton() {
         });
     };
 
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
     });
 
@@ -118,16 +118,12 @@ function SearchActionsBarCreateButton() {
                     startDistanceRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
                 }, session),
         },
-        ...(isCreateReportVisible
-            ? [
-                  {
-                      icon: expensifyIcons.Document,
-                      text: translate('report.newReport.createReport'),
-                      sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_REPORT,
-                      onSelected: createReport,
-                  },
-              ]
-            : []),
+        {
+            icon: expensifyIcons.Document,
+            text: translate('report.newReport.createReport'),
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_REPORT,
+            onSelected: createReport,
+        },
     ];
 
     return (

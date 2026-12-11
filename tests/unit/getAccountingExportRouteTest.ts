@@ -20,6 +20,7 @@ describe('getAccountingExportRoute', () => {
         [CONST.POLICY.CONNECTIONS.NAME.DIGITS, ROUTES.POLICY_ACCOUNTING_DIGITS_EXPORT.getRoute(POLICY_ID)],
         [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS, ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_EXPORT.getRoute(POLICY_ID)],
         [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL, ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.getRoute(POLICY_ID)],
+        [CONST.POLICY.CONNECTIONS.NAME.ODOO, ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.getRoute(POLICY_ID)],
     ])('resolves the export settings route for %s', (connectionName, expectedRoute) => {
         // Given a workspace with a specific accounting connection
         // When resolving the accounting export settings route

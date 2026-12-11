@@ -36,11 +36,7 @@ const APPROVER_EMAIL = 'approver@test.com';
 
 const mockCreateReport = jest.fn();
 const mockBlockIfDefaultWorkspaceLacksTravel = jest.fn(() => false);
-let mockCreateReportIsVisible = true;
-const mockUseCreateReport = jest.fn<{createReport: typeof mockCreateReport; isVisible: boolean}, [MockUseCreateReportParams]>(() => ({
-    createReport: mockCreateReport,
-    isVisible: mockCreateReportIsVisible,
-}));
+const mockUseCreateReport = jest.fn<typeof mockCreateReport, [MockUseCreateReportParams]>(() => mockCreateReport);
 const mockUseOnyx = jest.fn<unknown[], [key: string, options?: MockOnyxOptions]>();
 // Enabling preventSpotnanaTravel blocks travel, so keep it off by default and let the cases that need it opt in
 const isBetaEnabledByDefault = (beta: string) => beta !== CONST.BETAS.PREVENT_SPOTNANA_TRAVEL;
@@ -257,20 +253,17 @@ describe('useCreateNavigationSuggestions', () => {
         mockIsBetaEnabled.mockImplementation(isBetaEnabledByDefault);
         mockIsOnSearchMoneyRequestReportPage.mockReturnValue(false);
         mockIsRestrictedPolicyCreation = false;
-        mockCreateReportIsVisible = true;
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(false);
     });
 
     it('renders only available Create actions', () => {
-        // Given useCreateReport reports "Create report" as not visible (e.g. policies or the domain lock still loading)
-        mockCreateReportIsVisible = false;
-
+        // Given a user who can't send invoices or book travel and already has a workspace
         // When the Search router builds its Create suggestions
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        // Then "Create report" is left out and the remaining actions keep their order
+        // Then the unavailable actions are left out and the remaining ones keep their order
         expect(mockUseCreateReport).toHaveBeenCalledWith(expect.objectContaining({shouldHandleNavigationBack: false}));
-        expect(result.current.map((item) => item.keyForList)).toEqual(['create_expense', 'create_trackDistance', 'create_chat']);
+        expect(result.current.map((item) => item.keyForList)).toEqual(['create_expense', 'create_report', 'create_trackDistance', 'create_chat']);
     });
 
     it('returns the same items when re-rendered with unchanged inputs', () => {
