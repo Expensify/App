@@ -81,14 +81,14 @@ function renderPage() {
     );
 }
 
-function getCloseAccountButtons() {
-    return screen.getAllByRole(CONST.ROLE.BUTTON, {name: translateLocal('closeAccountPage.closeAccount')});
+function getCloseAccountButton() {
+    return screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('closeAccountPage.closeAccount')});
 }
 
 async function submitForm() {
     fireEvent.changeText(screen.getByLabelText(translateLocal('closeAccountPage.enterMessageHere')), 'Leaving');
     fireEvent.changeText(screen.getByLabelText(translateLocal('closeAccountPage.enterDefaultContact')), EMAIL);
-    fireEvent.press(getCloseAccountButtons().at(-1));
+    fireEvent.press(getCloseAccountButton());
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -155,6 +155,6 @@ describe('CloseAccountPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the button can still be pressed, since this page never asked for that bill
-        expect(getCloseAccountButtons().at(-1)).not.toBeDisabled();
+        expect(getCloseAccountButton()).not.toBeDisabled();
     });
 });
