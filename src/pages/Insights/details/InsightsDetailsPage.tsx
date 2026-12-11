@@ -31,6 +31,7 @@ import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
 import InsightsRecentHistory from './InsightsRecentHistory';
 import InsightsSummary from './InsightsSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
+import InsightsViolationRule from './InsightsViolationRule';
 import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
 import useInsightsDetailsItem from './useInsightsDetailsItem';
 import useInsightsDetailsQueries from './useInsightsDetailsQueries';
@@ -157,6 +158,12 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     itemTitle={item.title}
                                     viewAllQuery={!item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined}
                                     currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
+                                />
+                            )}
+                            {graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS && (
+                                <InsightsViolationRule
+                                    policyIDs={filters.policyIDs}
+                                    violation={itemKey}
                                 />
                             )}
                             {shouldShowBiggestChanges && (

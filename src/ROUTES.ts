@@ -1672,6 +1672,31 @@ const DYNAMIC_ROUTES = {
         path: 'add-payment-card',
         entryScreens: ['*'],
     },
+    INSIGHTS_RULES_RECEIPT_REQUIRED_AMOUNT: {
+        path: 'rules/receipt-required-amount/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/receipt-required-amount/${policyID}` as const,
+    },
+    INSIGHTS_RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT: {
+        path: 'rules/itemized-receipt-required-amount/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/itemized-receipt-required-amount/${policyID}` as const,
+    },
+    INSIGHTS_RULES_MAX_EXPENSE_AMOUNT: {
+        path: 'rules/max-expense-amount/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/max-expense-amount/${policyID}` as const,
+    },
+    INSIGHTS_RULES_MAX_EXPENSE_AGE: {
+        path: 'rules/max-expense-age/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/max-expense-age/${policyID}` as const,
+    },
+    INSIGHTS_RULES_REQUIRE_FIELDS: {
+        path: 'rules/require-fields/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/require-fields/${policyID}` as const,
+    },
     PERSONAL_CARD_DETAILS: {
         path: 'personal-card/:cardID',
         entryScreens: ['*'],

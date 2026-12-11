@@ -37,7 +37,10 @@ import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useRef, useState} from 'react';
 
-type RulesRequireFieldsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS>;
+type RulesRequireFieldsPageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_FIELDS
+>;
 
 function RulesRequireFieldsPage({
     route: {
