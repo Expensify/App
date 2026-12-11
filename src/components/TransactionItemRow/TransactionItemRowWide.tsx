@@ -9,6 +9,7 @@ import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContex
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell';
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
+import EditableDateCell from '@components/Search/SearchList/ListItem/EditableDateCell';
 import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIconCell';
 import StatusCell from '@components/Search/SearchList/ListItem/StatusCell';
 import TextCell from '@components/Search/SearchList/ListItem/TextCell';
@@ -307,7 +308,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle, styles.editableCellColumn]}
                     >
-                        <DateCell
+                        <EditableDateCell
                             canEdit={canEditDate}
                             date={createdAt}
                             onSave={onEditDate}
