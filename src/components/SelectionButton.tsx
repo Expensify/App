@@ -200,6 +200,8 @@ function SelectionButton({
             onKeyDown={handleSpaceOrEnterKey}
             tabIndex={tabIndex}
             role={role}
+            // Paint above the opaque indicator without applying the foreground ring's overflow clipping to custom children.
+            dataSet={role === CONST.ROLE.CHECKBOX && children == null ? {[CONST.INNER_BOX_SHADOW_ELEMENT]: true} : undefined}
             accessibilityState={{
                 checked: isIndeterminate ? 'mixed' : isChecked,
             }}

@@ -241,6 +241,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
 
         const renderPDFPreviewer = (shouldDisablePDFScroll = false) => {
             const contentContainerStyle = {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-fast-pdf takes a DOM CSSProperties object; the React Native style passed here has no typed conversion to it
                 ...(style as CSSProperties),
                 // While zoomed we hand vertical scrolling back to the browser (`pan-y`) instead of blocking all
                 // native scroll (`none`), so a multi-page PDF can still be scrolled to its other pages. The gesture

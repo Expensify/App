@@ -2478,6 +2478,191 @@ describe('actions/IOU/PayMoneyRequest', () => {
             mockFetch?.resume?.();
         });
 
+        it('sends a cancellation request for a bill without a chat report', async () => {
+            // Given a paid bill, which has no parent chat
+            const policy: Policy = {
+                ...createRandomPolicy(100),
+                role: CONST.POLICY.ROLE.ADMIN,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+            };
+            const billReport: Report = {
+                ...createRandomReport(100, undefined),
+                type: CONST.REPORT.TYPE.BILL,
+                policyID: policy.id,
+                managerID: CARLOS_ACCOUNT_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -amount,
+                nonReimbursableTotal: 0,
+                canCancelReimbursement: true,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await waitForBatchedUpdates();
+
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer confirms the cancellation
+                cancelPayment(billReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then the app sends CancelPayment for the bill without a chat report
+                const [command, parameters] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                expect(command).toBe(WRITE_COMMANDS.CANCEL_PAYMENT);
+                expect(parameters).toMatchObject({iouReportID: billReport.reportID});
+                expect(parameters).not.toHaveProperty('chatReportID');
+
+                // And pendingFields.reimbursed stays set until the cancellation succeeds or fails
+                const onyxData = getRequiredWriteCall(writeSpy.mock.calls, 0)[2];
+                const optimisticReport = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, Onyx.METHOD.MERGE, true).value;
+                const successReport = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, Onyx.METHOD.MERGE, true).value;
+                const reportRollback = getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, Onyx.METHOD.MERGE, true).value;
+                expect(optimisticReport).toMatchObject({pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+                expect(successReport).toMatchObject({pendingFields: {reimbursed: null}});
+                expect(reportRollback).toMatchObject({
+                    stateNum: billReport.stateNum,
+                    statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                    pendingFields: {reimbursed: null},
+                });
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
+        it('restores the status and next step of a bill whose payment waits on the vendor when canceling fails', () => {
+            // Given a bill whose ACH payment waits on the vendor's bank account, so it isn't reimbursed yet
+            const policy: Policy = {...createRandomPolicy(102), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC};
+            const nextStep = {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY, icon: CONST.NEXT_STEP.ICONS.HOURGLASS, actorAccountID: CARLOS_ACCOUNT_ID};
+            const waitingBill = createMock<Report>({
+                ...createRandomReport(102, undefined),
+                type: CONST.REPORT.TYPE.BILL,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                isWaitingOnBankAccount: true,
+                canCancelReimbursement: true,
+                total: -amount,
+                nonReimbursableTotal: 0,
+                nextStep,
+            });
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer cancels the payment
+                cancelPayment(waitingBill, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then a failed cancellation puts back the bill's status and next step instead of showing it as paid
+                const reportRollback = getRequiredOnyxUpdate(
+                    getRequiredWriteCall(writeSpy.mock.calls, 0)[2],
+                    'failureData',
+                    `${ONYXKEYS.COLLECTION.REPORT}${waitingBill.reportID}`,
+                    Onyx.METHOD.MERGE,
+                    true,
+                ).value;
+                expect(reportRollback).toMatchObject({statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: true, nextStep});
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
+        it('leaves the workspace chat of an older bill alone when canceling its payment', () => {
+            // Given a paid bill that still has a workspace chat showing another expense report
+            const policy: Policy = {...createRandomPolicy(103), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC};
+            const chatReport: Report = {...createRandomReport(104, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), policyID: policy.id, iouReportID: 'currentExpenseReport'};
+            const paidBill = createMock<Report>({
+                ...createRandomReport(103, undefined),
+                type: CONST.REPORT.TYPE.BILL,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -amount,
+                nonReimbursableTotal: 0,
+            });
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer cancels the payment
+                cancelPayment(paidBill, chatReport, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then the request and its Onyx data skip the chat, so the chat keeps its current expense report
+                const [, parameters, onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                expect(parameters).not.toHaveProperty('chatReportID');
+                const chatKey = `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`;
+                expect(() => getRequiredOnyxUpdate(onyxData, 'optimisticData', chatKey, Onyx.METHOD.MERGE)).toThrow();
+                expect(() => getRequiredOnyxUpdate(onyxData, 'failureData', chatKey, Onyx.METHOD.MERGE)).toThrow();
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
+        it.each([
+            ['a bill with a payment in flight', CONST.REPORT.TYPE.BILL, CONST.REPORT.STATE_NUM.BILLING, true],
+            ['a bill marked as paid', CONST.REPORT.TYPE.BILL, CONST.REPORT.STATE_NUM.APPROVED, false],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.STATE_NUM.APPROVED, false],
+        ] as const)('replaces the optimistic cancellation action of %s only when Auth saves its own', (_, type, stateNum, shouldRemoveAction) => {
+            // Given a paid report. Auth saves a payment in flight on the vendor's invoice, and adds a separate cancellation action to the bill.
+            const policy: Policy = {...createRandomPolicy(105), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC};
+            const paidReport = createMock<Report>({
+                ...createRandomReport(105, undefined),
+                type,
+                policyID: policy.id,
+                stateNum,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -amount,
+                nonReimbursableTotal: 0,
+            });
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer cancels the payment
+                cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then the optimistic action is removed once the request succeeds, so the bill doesn't show the cancellation twice
+                const [, parameters, onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${paidReport.reportID}`;
+                const successActions = getRequiredOnyxUpdate(onyxData, 'successData', actionsKey, Onyx.METHOD.MERGE, true).value;
+                const optimisticActionID = String(parameters.reportActionID);
+                expect(successActions[optimisticActionID]).toEqual(shouldRemoveAction ? null : {pendingAction: null});
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
+        it.each([
+            ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+        ] as const)('moves %s with approval mode %s to the state Auth gives it when canceling a payment', (_, type, approvalMode, expectedStateNum, expectedStatusNum) => {
+            // Given a paid report on a policy with the given approval mode
+            const policy: Policy = {...createRandomPolicy(101), approvalMode};
+            const paidReport: Report = {
+                ...createRandomReport(101, undefined),
+                type,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -amount,
+                nonReimbursableTotal: 0,
+            };
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer cancels the payment
+                cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then the report shows the state that Auth's CancelReimbursement sets right away. Only a bill on a policy with
+                // approvals turned off goes back to submitted.
+                const optimisticReport = getRequiredOnyxUpdate(
+                    getRequiredWriteCall(writeSpy.mock.calls, 0)[2],
+                    'optimisticData',
+                    `${ONYXKEYS.COLLECTION.REPORT}${paidReport.reportID}`,
+                    Onyx.METHOD.MERGE,
+                    true,
+                ).value;
+                expect(optimisticReport).toMatchObject({stateNum: expectedStateNum, statusNum: expectedStatusNum});
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
         it('pendingAction is not null after canceling the payment failed', async () => {
             let expenseReport: OnyxEntry<Report>;
             let chatReport: OnyxEntry<Report>;

@@ -134,6 +134,14 @@ function getOnboardingInitialPath(getOnboardingInitialPathParams: GetOnboardingI
     // Preserve onboarding progress after a direct add while the public domain flag is stale.
     const shouldResumeOnboardingAfterDirectAdd = currentOnboardingValues?.shouldValidate === false && state?.routes?.at(-1)?.name === NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR;
 
+    // A reopened app no longer restores the saved onboarding screen. The work email form waits for a new submit in Join a workspace,
+    // so a user who still has a code to enter goes back to the code step directly. shouldValidate can be stale once the account
+    // is validated or merged, and then there is no code left to enter, so the checks below decide.
+    const isWorkEmailCodePending = !!currentOnboardingValues?.shouldValidate && !isAccountValidated && !currentOnboardingValues?.isMergeAccountStepCompleted;
+    if (isWorkEmailCodePending && initialPath.includes(ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route)) {
+        return initialPath;
+    }
+
     // A validated account has no reason to be on the onboarding "add work email" screen.
     if (isUserFromPublicDomain && !onboardingValuesParam?.isMergeAccountStepCompleted && !isAccountValidated && !shouldResumeOnboardingAfterDirectAdd) {
         return `/${ROUTES.ONBOARDING_WORK_EMAIL.route}`;
@@ -156,6 +164,11 @@ function getOnboardingInitialPath(getOnboardingInitialPathParams: GetOnboardingI
     }
 
     if (isVsbOrSmb) {
+        // A reopened app no longer restores the saved onboarding screen, so resume the later team steps here once a company size is picked
+        const isLaterTeamStep = initialPath.includes(ROUTES.ONBOARDING_INTERESTED_FEATURES.route) || initialPath.includes(ROUTES.ONBOARDING_ACCOUNTING.route);
+        if (isLaterTeamStep && !!currentOnboardingCompanySize) {
+            return initialPath;
+        }
         return `/${ROUTES.ONBOARDING_EMPLOYEES.route}`;
     }
 

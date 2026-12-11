@@ -84,6 +84,8 @@ const renderPage = (initialRouteName: typeof SCREENS.SETTINGS.WALLET.DYNAMIC_DOM
     );
 };
 
+const anyBoolean: unknown = expect.any(Boolean);
+
 describe('ExpensifyCardPage', () => {
     beforeEach(async () => {
         // Initialize Onyx with required keys before running any test.
@@ -307,7 +309,9 @@ describe('ExpensifyCardPage', () => {
 
         // Then the card selected for wallet provisioning is the physical card.
         expect(isCardInWallet).toHaveBeenCalledWith(expect.objectContaining({cardID: 1234}));
-        expect(handleAddCardToWallet).toHaveBeenCalledWith(expect.objectContaining({cardID: 1234}), expect.any(String), expect.any(String));
+        expect(handleAddCardToWallet).toHaveBeenCalledWith(expect.objectContaining({cardID: 1234}), expect.any(String), expect.any(String), {
+            isUnifiedPushProvisioningEnabled: anyBoolean,
+        });
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -376,7 +380,9 @@ describe('ExpensifyCardPage', () => {
         // Then wallet provisioning uses the virtual card rather than the physical card.
         expect(isCardInWallet).toHaveBeenCalledWith(expect.objectContaining({cardID: 5678}));
         expect(isCardInWallet).not.toHaveBeenCalledWith(expect.objectContaining({cardID: 1234}));
-        expect(handleAddCardToWallet).toHaveBeenCalledWith(expect.objectContaining({cardID: 5678}), expect.any(String), expect.any(String));
+        expect(handleAddCardToWallet).toHaveBeenCalledWith(expect.objectContaining({cardID: 5678}), expect.any(String), expect.any(String), {
+            isUnifiedPushProvisioningEnabled: anyBoolean,
+        });
 
         unmount();
         await waitForBatchedUpdatesWithAct();
