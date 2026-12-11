@@ -20,7 +20,7 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
-import {getLatestErrorMessageField} from '@libs/ErrorUtils';
+import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
 import {
     EMPTY_CARDS,
     getReportRowCards,
@@ -96,7 +96,9 @@ type MoneyRequestReportTransactionItemProps = {
     shouldBeHighlighted: boolean;
 
     isLastItem?: boolean;
-    shouldScrollHorizontally?: boolean;
+
+    /** True when the row renders as a table row rather than as a card at medium width */
+    shouldShowTableAtMediumWidth?: boolean;
 
     /** Precomputed transaction-thread report ID for this transaction. Lets the RBR row early-return for clean rows
      * instead of mounting the heavy RBR inner; the parent computes it once so rows don't scan report actions individually. */
@@ -146,7 +148,7 @@ function MoneyRequestReportTransactionItemBody({
     onArrowRightPress,
     nonPersonalAndWorkspaceCards,
     isLastItem = false,
-    shouldScrollHorizontally = false,
+    shouldShowTableAtMediumWidth = false,
     transactionThreadReportID,
     inlineEdit,
     animatedHighlightStyle,
@@ -167,7 +169,7 @@ function MoneyRequestReportTransactionItemBody({
     const wasEditingOnPressInRef = useRef(false);
     const wasTouchStartOnCopyableTextRef = useRef(false);
 
-    const shouldUseMediumNarrowLayout = isMediumScreenWidth && !shouldScrollHorizontally;
+    const shouldUseMediumNarrowLayout = isMediumScreenWidth && !shouldShowTableAtMediumWidth;
     const shouldUseNarrowTransactionRow = shouldUseNarrowLayout || shouldUseMediumNarrowLayout;
     let transactionRowStyle: StyleProp<ViewStyle> = [styles.ph3, styles.noBorderRadius];
     // The error message sits inside the row, so it carries the same horizontal padding as the row content.
@@ -182,9 +184,8 @@ function MoneyRequestReportTransactionItemBody({
 
     // `Transaction.errors` also carries receipt errors, which are objects rendered by their own save/delete UI, so
     // keep only the plain message errors here.
-    const messageErrors: Errors = Object.fromEntries(
-        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null),
-    );
+    const messageErrorEntries = Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null);
+    const messageErrors: Errors = Object.fromEntries(messageErrorEntries);
 
     const rejectErrorKey = getTransactionRejectErrorKey(transaction);
     const rejectError: TranslationKeyErrors = rejectErrorKey ? {[rejectErrorKey]: {translationKey: 'iou.rejectReport.couldNotRejectExpense'}} : {};
@@ -192,12 +193,27 @@ function MoneyRequestReportTransactionItemBody({
     const isSelectable = isSelectableReportTransaction(transaction);
 
     // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
-    const transactionErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : getLatestErrorMessageField({errors: messageErrors});
+    const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
+    const transactionErrors: Errors | TranslationKeyErrors = latestMessageErrors ?? rejectError;
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+    const coveredErrorMessages = new Set(
+        [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
+            .filter((error): error is string => typeof error === 'string')
+            .map((error) => error.trim())
+            .filter(Boolean),
+    );
 
-    // The error row below already shows the message errors, so the row's own red line keeps only the receipt errors
+    // The error row below owns transaction.errors messages, so the row's own red line keeps only receipt errors
+    // whose message isn't already represented in messageErrors.
     const receiptErrors: ReceiptErrors = Object.fromEntries(
-        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => typeof entry[1] === 'object' && entry[1] !== null),
+        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => {
+            const errorValue: unknown = entry[1];
+            if (!isReceiptError(errorValue)) {
+                return false;
+            }
+            const receiptMessage = errorValue.message?.trim();
+            return !receiptMessage || !coveredErrorMessages.has(receiptMessage);
+        }),
     );
     const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
 
@@ -414,7 +430,7 @@ function MoneyRequestReportTransactionItem({
     columns,
     onArrowRightPress,
     isLastItem,
-    shouldScrollHorizontally,
+    shouldShowTableAtMediumWidth,
     transactionThreadReportID,
 }: MoneyRequestReportTransactionItemProps) {
     const {translate} = useLocalize();
@@ -445,7 +461,7 @@ function MoneyRequestReportTransactionItem({
     }
 
     // Mirrors the layout check inside TransactionItemRow so the narrow body never pays for useTransactionInlineEdit.
-    const isNarrowLayout = shouldUseNarrowLayout || (isMediumScreenWidth && !shouldScrollHorizontally);
+    const isNarrowLayout = shouldUseNarrowLayout || (isMediumScreenWidth && !shouldShowTableAtMediumWidth);
 
     // The search API pre-resolves the card name, local Onyx transactions carry the raw one
     const resolvedCardName = card ? getCardDescription(card, translate) : undefined;
@@ -475,7 +491,7 @@ function MoneyRequestReportTransactionItem({
             onArrowRightPress={onArrowRightPress}
             nonPersonalAndWorkspaceCards={cards}
             isLastItem={isLastItem}
-            shouldScrollHorizontally={shouldScrollHorizontally}
+            shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
             transactionThreadReportID={transactionThreadReportID}
             animatedHighlightStyle={animatedHighlightStyle}
             shouldSkipDeferRBR

@@ -14,7 +14,7 @@
         "canvaskit-wasm": "0.41.1",
         "react-native-skia": "2.15.5",
         "react": "19.2.0",
-        "react-native-render-html": "6.3.1"
+        "@native-html/render": "1.0.4"
     },
     "devDependencies": {
         "@types/pngjs": "^6.0.5",

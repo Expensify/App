@@ -18,12 +18,31 @@ import {isLiquidGlassAvailable} from 'expo-glass-effect';
 import {Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
+import type {GetTabBarHorizontalInset} from './types';
 
 /** First iOS version with the liquid glass tab bar. */
 const LIQUID_GLASS_IOS_VERSION = 26;
 
 /** UITabBar sits above the home indicator inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTabBarFloatingButtonsBottom + bottomInset;
+
+/** Distance from the bottom of the window to the top edge of the bar, which the floating buttons rest on. */
+const getTabBarTop = getFloatingButtonsBottom;
+
+/**
+ * The liquid glass bar of a phone in landscape is only as wide as its items and sits in the middle of the window. UIKit
+ * sizes each of those items to its icon, which carries the label. Every other bar spans the window.
+ */
+const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLandscapeMode, isTabBarVertical, itemIconWidths}) => {
+    const itemCount = itemIconWidths.length;
+    if (!isLiquidGlassAvailable() || !isInLandscapeMode || isTabBarVertical || itemCount === 0) {
+        return variables.iosNativeTabBarEdgeInset;
+    }
+    const itemsWidth = itemIconWidths.reduce((width, iconWidth) => width + iconWidth + variables.iosNativeTabBarLandscapeItemPadding, 0);
+    const barWidth = 2 * variables.iosNativeTabBarLandscapePadding + itemsWidth + (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
+    // Items too wide for the window leave the bar the room it has in portrait.
+    return Math.max(variables.iosNativeTabBarEdgeInset, (windowWidth - barWidth) / 2);
+};
 
 const TAB_ICON_LAYOUT: TabIconLayout = {
     glyphSize: variables.iconNativeTabBarIOS,
@@ -118,4 +137,4 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};

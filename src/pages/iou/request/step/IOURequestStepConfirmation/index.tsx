@@ -1,7 +1,7 @@
 import DragAndDropConsumer from '@components/DragAndDrop/Consumer';
 import DragAndDropProvider from '@components/DragAndDrop/Provider';
 import DropZoneUI from '@components/DropZone/DropZoneUI';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import LoadingIndicator from '@components/LoadingIndicator';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
@@ -132,7 +132,7 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
                 (participant.policyID === reportOptions.policy?.id ? reportOptions.policy : undefined);
             // Phone contacts have an optimistic accountID but no reportID, so keep their participant text.
             return participant.accountID || !participant.reportID
-                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate)
+                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate, reportOptions.localize.formatPhoneNumber)
                 : getReportOption({
                       ...reportOptions,
                       participant,
@@ -214,9 +214,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         reportPolicyID: realPolicyID ?? draftPolicyID,
         action,
         iouType,
-        // Forward the draft policy so a freshly created draft workspace (e.g. "Submit to my employer" with no existing
-        // workspace) resolves here. Without it `policy` is undefined for drafts, `isDraftPolicy` is false, and the submit
-        // is routed to ConvertTrackedExpenseToRequest (which needs a real payer) instead of AddTrackedExpenseToPolicy.
+        // Categorizing can still create a draft workspace, so policy resolution needs the draft fallback.
         policyDraft,
         isPerDiemRequest,
     });
@@ -417,12 +415,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
             formHasBeenSubmitted,
         });
 
-    // "Submit to my employer" with no existing workspace creates a draft Submit (submit2026) workspace. Route it
-    // through trackExpense (AddTrackedExpenseToPolicy) so the workspace is created and the expense submitted
-    // atomically, instead of requestMoney/ConvertTrackedExpenseToRequest which can't create a workspace.
-    // Scoped to submit2026 drafts only so other (team/corporate) draft flows keep their existing behavior.
-    const isSubmittingExpenseToDraftWorkspace = action === CONST.IOU.ACTION.SUBMIT && isDraftPolicy && policy?.type === CONST.POLICY.TYPE.SUBMIT;
-
     const submissionParams: ConfirmationSubmissionParams = {
         reportDrafts,
         transaction,
@@ -448,7 +440,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isSharingTrackExpense,
         isPolicyExpenseChat,
         isSelfDMDestination,
-        isSubmittingExpenseToDraftWorkspace,
         draftTransactionIDs,
         privateIsArchivedMap,
         backToReport,
@@ -466,7 +457,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isSelfDMDestination,
         isMovingTransactionFromTrackExpense,
         isUnreported,
-        isSubmittingExpenseToDraftWorkspace,
     });
 
     // handleSearchDismiss doesn't pre-insert - it just dismisses the modal when search is
@@ -741,24 +731,26 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                      * so this inner header must be hidden to prevent duplicate back buttons and title layout issues.
                      */}
                     {!shouldHideHeader && (
-                        <HeaderWithBackButton
-                            title={headerTitle}
-                            subtitle={hasMultipleTransactions ? `${currentTransactionIndex + 1} ${translate('common.of')} ${transactions.length}` : undefined}
-                            onBackButtonPress={navigateBack}
-                            /** Skip focus of the first interactive element in the header to make sure that Enter key submits the expense on the confirmation page instead of navigating back.  */
-                            shouldSkipFocusAfterTransition
-                        >
-                            {hasMultipleTransactions ? (
-                                <PrevNextButtons
-                                    isPrevButtonDisabled={currentTransactionIndex === 0}
-                                    isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
-                                    onNext={() => startTransition(showNextTransaction)}
-                                    onPrevious={() => startTransition(showPreviousTransaction)}
-                                    previousAccessibilityLabel={translate('common.previousExpense')}
-                                    nextAccessibilityLabel={translate('common.nextExpense')}
-                                />
-                            ) : null}
-                        </HeaderWithBackButton>
+                        // Skip focus of the first interactive element in the header to make sure that Enter key submits the expense on the confirmation page instead of navigating back.
+                        <Header shouldSkipFocusAfterTransition>
+                            <Header.BackButton onPress={navigateBack} />
+                            <Header.Title
+                                title={headerTitle}
+                                subtitle={hasMultipleTransactions ? `${currentTransactionIndex + 1} ${translate('common.of')} ${transactions.length}` : undefined}
+                            />
+                            {hasMultipleTransactions && (
+                                <View style={styles.pr2}>
+                                    <PrevNextButtons
+                                        isPrevButtonDisabled={currentTransactionIndex === 0}
+                                        isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
+                                        onNext={() => startTransition(showNextTransaction)}
+                                        onPrevious={() => startTransition(showPreviousTransaction)}
+                                        previousAccessibilityLabel={translate('common.previousExpense')}
+                                        nextAccessibilityLabel={translate('common.nextExpense')}
+                                    />
+                                </View>
+                            )}
+                        </Header>
                     )}
                     <View style={styles.flex1}>
                         {(isLoading || (isScanRequest(transaction) && !Object.values(receiptFiles).length)) && <LoadingIndicator />}

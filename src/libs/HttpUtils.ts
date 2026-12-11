@@ -11,6 +11,7 @@ import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
+import {createUnsolvedChallengeError, getRequestCredentials, requestCloudflareChallengeResolution} from './actions/CloudflareChallenge';
 import {setTimeSkew} from './actions/Network';
 import {alertUser} from './actions/UpdateRequired';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from './API/types';
@@ -90,14 +91,23 @@ type AttemptOptions = {
 
     /** The JWT Authorization header, sent alongside the prefetch headers */
     authorizationHeaders?: Record<string, string>;
+
+    /** Credentials mode for fetch, switched to 'include' on BeginSignIn after clearing a Cloudflare challenge */
+    credentials: NonNullable<Parameters<typeof nitroFetch>[1]>['credentials'];
 };
 
-type AttemptResult<TKey extends OnyxKey> = {
-    response: Response<TKey>;
+type AttemptResult<TKey extends OnyxKey> =
+    | {
+          response: Response<TKey>;
 
-    /** Whether nitro-fetch served this attempt from a prefetch instead of sending it */
-    isPrefetchedResponse: boolean;
-};
+          /** Whether nitro-fetch served this attempt from a prefetch instead of sending it */
+          isPrefetchedResponse: boolean;
+          isCloudflareChallenged?: false;
+      }
+    | {
+          isCloudflareChallenged: true;
+          status: number;
+      };
 
 /**
  * Send an HTTP request, and attempt to resolve the json response.
@@ -110,19 +120,32 @@ function processHTTPRequest<TKey extends OnyxKey>(
     abortSignal: AbortSignal | undefined = undefined,
     shouldSkipPrefetch = false,
     authorizationHeaders: Record<string, string> | undefined = undefined,
+    shouldSkipChallengeRetry = false,
 ): Promise<Response<TKey>> {
     const command = url.match(APICommandRegex)?.[1];
     const {prefetchKey, prefetchHeaders} = shouldSkipPrefetch ? {prefetchKey: undefined, prefetchHeaders: undefined} : preparePrefetchRequest(command);
+    const credentials = getRequestCredentials(command);
 
-    return attemptRequest<TKey>(url, {method, body, abortSignal, command, prefetchKey, prefetchHeaders, authorizationHeaders})
-        .then(({response, isPrefetchedResponse}) => {
+    return attemptRequest<TKey>(url, {method, body, abortSignal, command, prefetchKey, prefetchHeaders, authorizationHeaders, credentials})
+        .then((result) => {
+            // Checked here because retrying needs the request url and body.
+            // A retried request that is challenged again fails so the user is not asked twice.
+            if (result.isCloudflareChallenged) {
+                if (shouldSkipChallengeRetry) {
+                    throw createUnsolvedChallengeError(result.status);
+                }
+                return requestCloudflareChallengeResolution().then(() => processHTTPRequest<TKey>(url, method, body, abortSignal, true, authorizationHeaders, true));
+            }
+
+            const {response, isPrefetchedResponse} = result;
+
             // Checked here rather than in processJSONResponse because retrying needs the request's url and body
             if (response.jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED) {
                 // A prefetched response can come from a body saved by the previous build, so it carries that build's appversion.
                 // https://github.com/Expensify/App/pull/103842 leaves appversion out of saved bodies, but bodies saved by older builds still have it.
                 // Retry without the prefetchKey, because nitro-fetch can serve the same cached response again for a few seconds.
                 if (isPrefetchedResponse) {
-                    return processHTTPRequest<TKey>(url, method, body, abortSignal, true, authorizationHeaders);
+                    return processHTTPRequest<TKey>(url, method, body, abortSignal, true, authorizationHeaders, shouldSkipChallengeRetry);
                 }
 
                 // Trigger a modal and disable the app as the user needs to upgrade to the latest minimum version to continue
@@ -138,7 +161,7 @@ function processHTTPRequest<TKey extends OnyxKey>(
  */
 function attemptRequest<TKey extends OnyxKey>(
     url: string,
-    {method, body, abortSignal, command, prefetchKey, prefetchHeaders, authorizationHeaders}: AttemptOptions,
+    {method, body, abortSignal, command, prefetchKey, prefetchHeaders, authorizationHeaders, credentials}: AttemptOptions,
 ): Promise<AttemptResult<TKey>> {
     const startTime = new Date().valueOf();
 
@@ -152,11 +175,10 @@ function attemptRequest<TKey extends OnyxKey>(
         method,
         body,
         headers,
-        // On Web fetch already defaults to 'omit' for credentials, but it seems that this is not the case for the ReactNative implementation
-        // so to avoid sending cookies with the request we set it to 'omit' explicitly
-        // this avoids us sending specially the expensifyWeb cookie, which makes a CSRF token required
-        // more on that here: https://stackoverflowteams.com/c/expensify/questions/93
-        credentials: 'omit',
+        // Requests use 'omit' so the expensifyWeb cookie is never sent, because the API requires a CSRF token
+        // when it is (https://stackoverflowteams.com/c/expensify/questions/93). BeginSignIn switches to 'include'
+        // after a Cloudflare challenge passes so the cf_clearance cookie is sent on cross-origin requests.
+        credentials,
     };
 
     registerPrefetchOnAppStart({prefetchKey, fetchParams, command, url});
@@ -195,12 +217,19 @@ function attemptRequest<TKey extends OnyxKey>(
             }
             return response;
         })
-        .then((response) => {
+        .then<AttemptResult<TKey>>((response) => {
             // Test mode where all requests will succeed in the server, but fail to return a response
             if (shouldFailAllRequests || shouldForceOffline) {
                 throw new HttpsError({
                     message: CONST.ERROR.FAILED_TO_FETCH,
                 });
+            }
+
+            // Cloudflare answers challenged BeginSignIn requests with 403 and this header, so detect it before
+            // the !response.ok check turns the response into a generic HTTP error.
+            if (command === READ_COMMANDS.BEGIN_SIGNIN && response.headers?.get(CONST.CLOUDFLARE_CHALLENGE.MITIGATED_HEADER) === CONST.CLOUDFLARE_CHALLENGE.MITIGATED.CHALLENGE) {
+                endSpan(downloadSpanId);
+                return {isCloudflareChallenged: true, status: response.status};
             }
 
             if (!response.ok) {
@@ -234,13 +263,13 @@ function attemptRequest<TKey extends OnyxKey>(
 
             const parsedResponse = response.json() as Promise<Response<TKey>>;
             if (!phaseSpanNames) {
-                return parsedResponse;
+                return parsedResponse.then((parsedBody) => ({response: parsedBody, isPrefetchedResponse}));
             }
             // The server's requestID only exists once the body is parsed, which is exactly when this phase ends. It ties every phase of one attempt together in Sentry.
             return parsedResponse.then(
                 (parsedBody) => {
                     endSpanWithAttributes(downloadSpanId, {[CONST.TELEMETRY.ATTRIBUTE_REQUEST_ID]: parsedBody?.requestID});
-                    return parsedBody;
+                    return {response: parsedBody, isPrefetchedResponse};
                 },
                 (error: unknown) => {
                     endSpan(downloadSpanId);
@@ -248,7 +277,6 @@ function attemptRequest<TKey extends OnyxKey>(
                 },
             );
         })
-        .then((response) => ({response, isPrefetchedResponse}))
         .catch((error: unknown) => {
             // A rejected fetch skips the success path above, leaving these spans open to record everything until something else tears them down.
             cancelSpan(waitSpanId);
