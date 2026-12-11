@@ -40,8 +40,6 @@ import type {SearchFilter} from '@libs/SearchUIUtils';
 import StringUtils from '@libs/StringUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
-import variables from '@styles/variables';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
@@ -261,8 +259,7 @@ function SearchSavePage() {
                     placeholder={translate('common.name')}
                     accessibilityLabel={translate('common.name')}
                     role={CONST.ROLE.PRESENTATION}
-                    // The applied filters and display settings are listed under the name, so the name wraps up to the standard height instead of filling the panel.
-                    maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
+                    // The applied filters and display settings are listed under the name, so the name keeps the default growth limit instead of filling the panel.
                     autoGrowSingleLine
                 />
                 {!!queryError && (

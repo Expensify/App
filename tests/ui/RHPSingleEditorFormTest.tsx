@@ -46,7 +46,7 @@ type AutoGrowProps = {
 };
 
 const MockView = View;
-const mockSavedSearch = jest.fn<unknown, []>();
+const mockOnyxValue = jest.fn<unknown, []>();
 const mockForm = jest.fn<void, [FormProps]>();
 const mockInput = jest.fn<void, [InputProps]>();
 const mockAutoGrow = jest.fn<void, [AutoGrowProps]>();
@@ -90,7 +90,7 @@ jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => ({
 }));
 jest.mock('@pages/workspace/withPolicy', () => ({__esModule: true, default: (component: ComponentType) => component}));
 jest.mock('@hooks/useAutoFocusInput', () => () => ({inputCallbackRef: jest.fn()}));
-jest.mock('@hooks/useOnyx', () => () => [mockSavedSearch()]);
+jest.mock('@hooks/useOnyx', () => () => [mockOnyxValue()]);
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => ({
     __esModule: true,
     default: ({children, shouldShow}: {children: ReactNode; shouldShow: boolean}) => (shouldShow ? null : children),
@@ -118,7 +118,7 @@ function getForm() {
 describe('Single-editor RHP form boundaries', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockSavedSearch.mockReturnValue(undefined);
+        mockOnyxValue.mockReturnValue(undefined);
     });
 
     it('saves a wrapping workspace name as one line without changing other settings', () => {
@@ -136,7 +136,7 @@ describe('Single-editor RHP form boundaries', () => {
     });
 
     it('renames the existing saved search by ID with a normalized growing input', async () => {
-        mockSavedSearch.mockReturnValue({name: 'Old search', query: 'type:expense'});
+        mockOnyxValue.mockReturnValue({name: 'Old search', query: 'type:expense'});
         const props = createMock<React.ComponentProps<typeof SavedSearchRenamePage>>({route: {params: {id: 'saved-search-1'}}});
         render(<SavedSearchRenamePage {...props} />);
 
@@ -262,8 +262,9 @@ describe('Single-editor RHP form boundaries', () => {
 
     it('validates and saves a wrapping bank account nickname as one line', () => {
         // Given an open bank account whose nickname is edited in a growing input.
-        mockSavedSearch.mockReturnValue({1: {title: 'Old nickname', accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN}}});
-        const props = createMock<React.ComponentProps<typeof EditBankAccountNicknamePage>>({route: {params: {bankAccountID: '1'}}});
+        const bankAccountID = 1;
+        mockOnyxValue.mockReturnValue({[bankAccountID]: {title: 'Old nickname', accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN}}});
+        const props = createMock<React.ComponentProps<typeof EditBankAccountNicknamePage>>({route: {params: {bankAccountID: String(bankAccountID)}}});
         render(<EditBankAccountNicknamePage {...props} />);
 
         // When a nickname with pasted line breaks is validated and saved.
@@ -272,7 +273,7 @@ describe('Single-editor RHP form boundaries', () => {
         getForm().onSubmit(values);
 
         // Then the one-line nickname is saved, and the input wraps into the measured height.
-        expect(updateBankAccountName).toHaveBeenCalledWith(1, 'Joint Checking', 'Old nickname');
+        expect(updateBankAccountName).toHaveBeenCalledWith(bankAccountID, 'Joint Checking', 'Old nickname');
         expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowSingleLine: true, maxAutoGrowHeight: 396}));
     });
 });
