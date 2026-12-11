@@ -32,12 +32,9 @@ function OnboardingMergingAccountBlockedView({workEmail, isVsb, onConfirm}: Onbo
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['ToddBehindCloud']);
-    const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY);
-
-    // Every blocked response stores an explicit subtitle, including generic errors. Wait for that value on refresh.
-    if (onboardingErrorMessage === undefined) {
-        return null;
-    }
+    const [retainedOnboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY);
+    const [legacyOnboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
+    const onboardingErrorMessage = retainedOnboardingErrorMessage ?? legacyOnboardingErrorMessage;
 
     const getErrorSubtitle = () => {
         if (onboardingErrorMessage === 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle' || onboardingErrorMessage === 'onboarding.mergeBlockScreen.subtitle') {

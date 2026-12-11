@@ -14970,11 +14970,6 @@ function prepareOnboardingOnyxData({
     // Keep blocked guidance through navigation and failed/offline completion attempts, until onboarding actually succeeds.
     if (!wasInvited && !isIncremental) {
         successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.NVP_ONBOARDING,
-            value: {isMergingAccountBlocked: false},
-        });
-        successData.push({
             onyxMethod: Onyx.METHOD.SET,
             key: ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY,
             value: null,

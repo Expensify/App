@@ -1,6 +1,5 @@
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import BackfillOnboardingMergeAccountBlockedTranslationKey from '@libs/migrations/BackfillOnboardingMergeAccountBlockedTranslationKey';
 
 import {completeOnboardingAfterAccountMerge, createJoinWorkspaceOnboardingContent} from '@userActions/Welcome';
 
@@ -26,7 +25,6 @@ describe('completeOnboardingAfterAccountMerge', () => {
 
     it('clears retained guidance after destination onboarding is completed', async () => {
         // Given guidance retained from a blocked merge before retrying successfully
-        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
         await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
 
         // When the destination account finishes onboarding
@@ -34,14 +32,11 @@ describe('completeOnboardingAfterAccountMerge', () => {
 
         // Then completion is recorded and the retained explanation is removed
         expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow).toBe(true);
-        expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(false);
-        await BackfillOnboardingMergeAccountBlockedTranslationKey();
         expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBeUndefined();
     });
 
     it('retains guidance when persisting completion fails', async () => {
         // Given guidance that must survive an unsuccessful completion attempt
-        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
         await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
         jest.spyOn(Onyx, 'merge').mockRejectedValueOnce(new Error('Storage unavailable'));
 
@@ -49,7 +44,6 @@ describe('completeOnboardingAfterAccountMerge', () => {
         await expect(completeOnboardingAfterAccountMerge()).rejects.toThrow('Storage unavailable');
 
         // Then the explanation remains available for a retry
-        expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
         expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
     });
 });

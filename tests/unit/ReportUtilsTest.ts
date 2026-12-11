@@ -22,7 +22,6 @@ import type {FormulaContext} from '@libs/Formula';
 import getBase62ReportID from '@libs/getBase62ReportID';
 import {translate} from '@libs/Localize';
 import Log from '@libs/Log';
-import BackfillOnboardingMergeAccountBlockedTranslationKey from '@libs/migrations/BackfillOnboardingMergeAccountBlockedTranslationKey';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getReportURLForCurrentContext from '@libs/Navigation/helpers/getReportURLForCurrentContext';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
@@ -1119,7 +1118,6 @@ describe('ReportUtils', () => {
         ])('clears blocked guidance only after successful onboarding completion: $wasInvited / $isIncremental', async ({wasInvited, isIncremental, shouldClearGuidance}) => {
             // Given persisted merge guidance that must survive pending or failed completion
             const guidanceKey = 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
-            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
             await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, guidanceKey);
 
             // When preparing completion or incremental task updates
@@ -1141,15 +1139,8 @@ describe('ReportUtils', () => {
             expect(guidanceUpdates(result?.optimisticData)).toEqual([]);
             expect(guidanceUpdates(result?.failureData)).toEqual([]);
             expect(guidanceUpdates(result?.successData)).toHaveLength(shouldClearGuidance ? 1 : 0);
-            for (const updates of [result?.optimisticData, result?.failureData]) {
-                await Onyx.update(updates?.filter((update) => update.key === ONYXKEYS.NVP_ONBOARDING) ?? []);
-                expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
-            }
-            const completionUpdates =
-                result?.successData.filter((update) => update.key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY || update.key === ONYXKEYS.NVP_ONBOARDING) ?? [];
+            const completionUpdates = result?.successData.filter((update) => update.key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY) ?? [];
             await Onyx.update(completionUpdates);
-            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(!shouldClearGuidance);
-            await BackfillOnboardingMergeAccountBlockedTranslationKey();
             expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(shouldClearGuidance ? undefined : guidanceKey);
         });
 

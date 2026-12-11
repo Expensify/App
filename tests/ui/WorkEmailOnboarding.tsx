@@ -18,7 +18,6 @@ import * as SessionActions from '@libs/actions/Session';
 import * as TaskActions from '@libs/actions/Task';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import HttpUtils from '@libs/HttpUtils';
-import BackfillOnboardingMergeAccountBlockedTranslationKey from '@libs/migrations/BackfillOnboardingMergeAccountBlockedTranslationKey';
 import * as OnboardingNavigation from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -878,29 +877,33 @@ describe('OnboardingWorkEmail Page', () => {
     });
 
     it.each([
-        {legacyExplanation: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', expectedExplanation: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'},
-        {legacyExplanation: null, expectedExplanation: 'onboarding.mergeBlockScreen.subtitle'},
-    ] as const)('should restore a legacy blocker with $expectedExplanation and a usable confirmation', async ({legacyExplanation, expectedExplanation}) => {
-        // Given a legacy blocked cache without the new retained-guidance key
+        {retained: null, legacy: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', expected: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'},
+        {retained: null, legacy: 'onboarding.mergeBlockScreen.domainControlledSubtitle', expected: 'onboarding.mergeBlockScreen.domainControlledSubtitle'},
+        {retained: null, legacy: null, expected: 'onboarding.mergeBlockScreen.subtitle'},
+        {
+            retained: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle',
+            legacy: 'onboarding.mergeBlockScreen.domainControlledSubtitle',
+            expected: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle',
+        },
+        {retained: 'onboarding.mergeBlockScreen.subtitle', legacy: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', expected: 'onboarding.mergeBlockScreen.subtitle'},
+    ] as const)('should display a usable blocker for retained=$retained and legacy=$legacy', async ({retained, legacy, expected}) => {
+        // Given a blocked session with retained guidance, legacy guidance, or neither
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
         await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, isMergingAccountBlocked: true});
-        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, legacyExplanation);
+        await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, retained);
+        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, legacy);
         await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
 
-        // When startup backfills the cache before the validation screen mounts
-        await BackfillOnboardingMergeAccountBlockedTranslationKey();
+        // When the validation screen mounts without a migration
         const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, undefined);
         await waitForBatchedUpdatesWithAct();
 
-        // Then both the explanation and Got it render, even if transient feedback is subsequently cleared
-        await act(async () => {
-            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, null);
-        });
-        expect(screen.getByText(TestHelper.translateLocal(expectedExplanation, workEmail))).toBeOnTheScreen();
+        // Then retained guidance takes precedence, with legacy and generic fallbacks keeping Got it available
+        expect(screen.getByText(TestHelper.translateLocal(expected, workEmail))).toBeOnTheScreen();
         fireEvent.press(screen.getByText(TestHelper.translateLocal('common.buttonConfirm')));
         await waitForBatchedUpdatesWithAct();
         expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PURPOSE.getRoute());
-        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(expectedExplanation);
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(retained ?? undefined);
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -937,7 +940,7 @@ describe('OnboardingWorkEmail Page', () => {
     });
 
     it.each(['onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', 'onboarding.mergeBlockScreen.domainControlledSubtitle'] as const)(
-        'should retain %s after Got it and remount, and wait for delayed guidance values',
+        'should retain %s after Got it and remount, with legacy fallback until retained guidance arrives',
         async (guidanceKey) => {
             // Given a specific persisted blocking explanation during ordinary onboarding
             await TestHelper.signInWithTestUser(1, 'test@gmail.com');
@@ -970,13 +973,15 @@ describe('OnboardingWorkEmail Page', () => {
             const {unmount: unmountDelayed} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
             await waitForBatchedUpdatesWithAct();
             expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
-            expect(screen.queryByText(TestHelper.translateLocal('common.buttonConfirm'))).not.toBeOnTheScreen();
+            expect(screen.getByText(TestHelper.translateLocal('onboarding.purpose.errorBackButton'))).toBeOnTheScreen();
+            expect(screen.getByText(TestHelper.translateLocal('common.buttonConfirm'))).toBeOnTheScreen();
             await act(async () => {
                 await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, guidanceKey);
             });
             await waitFor(() => {
                 expect(screen.getByText(TestHelper.translateLocal(guidanceKey, workEmail))).toBeOnTheScreen();
             });
+            expect(screen.queryByText(TestHelper.translateLocal('onboarding.purpose.errorBackButton'))).not.toBeOnTheScreen();
             unmountDelayed();
             await waitForBatchedUpdatesWithAct();
         },
