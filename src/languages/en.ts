@@ -12054,6 +12054,7 @@ const translations = {
             violationsBySubmitter: 'Violations by submitter',
             travel: 'Travel',
             trips: 'Trips',
+            approveTrips: 'Needs approval',
             invoices: 'Invoices',
         },
         resultsAreLimited: 'Search results are limited.',
