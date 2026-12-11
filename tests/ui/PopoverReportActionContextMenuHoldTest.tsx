@@ -222,4 +222,20 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         expect(mockShowHoldSubmitterEducationalModal).toHaveBeenCalledWith({isDM: false});
         expect(performHold).toHaveBeenCalledTimes(1);
     });
+    it('should use the dismissed reject explanation flag read when Hold is pressed, even if it changes before the menu finishes hiding', async () => {
+        // Given an approver who has not dismissed the reject explanation when they press Hold
+        const contextMenu = renderContextMenu();
+        await waitForBatchedUpdatesWithAct();
+        const performHold = jest.fn();
+        const runHold = await contextMenu.handleHoldEducationalModal(performHold, approverWorkspaceChat);
+
+        // When the explanation gets dismissed after the press but before the menu finished hiding
+        await Onyx.set(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION, true);
+        act(() => runHold());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the outcome still follows the value read at the press, so the reject modal is shown
+        expect(mockShowHoldOrRejectEducationalModal).toHaveBeenCalledTimes(1);
+        expect(performHold).toHaveBeenCalledTimes(1);
+    });
 });
