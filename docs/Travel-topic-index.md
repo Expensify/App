@@ -115,24 +115,24 @@ Baseline captured 2026-12-10. **Modified on** is the exact text of the "Created 
 
 | Article ID | Title | Modified on | Snapshot |
 | --- | --- | --- | --- |
-| 72000623767 | Request agent assistance for a traveler | Mon, 22 Jan, 2024 at 5:00 PM | Stored copy, 2026-11-06 |
-| 72000614140 | Common Corporate Travel Terms | Thu, 12 Oct, 2023 at 4:05 PM | Stored copy, 2026-09-24 |
-| 72000607561 | Common Travel Management Abbreviations | Thu, 19 Sep, 2024 at 11:53 AM | Stored copy, 2026-11-06 |
-| 72000606607 | Edit my profile | Thu, 22 Oct at 3:46 PM | Stored copy, 2026-11-06 |
+| 72000623767 | Request agent assistance for a traveler | Mon, 22 Jan, 2024 at 5:00 PM | Live |
+| 72000614140 | Common Corporate Travel Terms | Thu, 12 Oct, 2023 at 4:05 PM | Live |
+| 72000607561 | Common Travel Management Abbreviations | Thu, 19 Sep, 2024 at 11:53 AM | Live |
+| 72000606607 | Edit my profile | Thu, 22 Oct at 3:46 PM | Live |
 | 72000614482 | Loyalty programs | Mon, 6 Oct, 2025 at 5:26 PM | Live |
 | 72000623434 | Add a payment method | Fri, 4 Sep at 2:46 PM | Live |
 | 72000621207 | Set personal preferences | Thu, 22 Oct at 3:47 PM | Live |
-| 72000623378 | Assign travel arrangers to your profile | Fri, 11 Sep at 5:47 PM | Stored copy, 2026-12-03 |
-| 72000633554 | Approvers | Tue, 4 Aug at 5:08 PM | Stored copy, 2026-09-27 |
+| 72000623378 | Assign travel arrangers to your profile | Fri, 11 Sep at 5:47 PM | Live |
+| 72000633554 | Approvers | Tue, 4 Aug at 5:08 PM | Live |
 | 72000607778 | Edit a user profile | Thu, 9 Jul at 10:41 AM | Stored copy, 2026-09-24 |
 | 72000659674 | Role, group, and permissions management and access controls (RBAC) | Thu, 28 May at 5:26 PM | Stored copy, 2026-09-27 |
 | 72000628852 | Restrict users from booking | Wed, 21 Oct at 3:55 PM | Live |
-| 72000604673 | Restrict travel bookings by location | Mon, 12 Oct at 4:18 PM | Stored copy, 2026-11-06 |
-| 72000642102 | Set company notifications (renamed from Set email preferences) | Fri, 9 Oct at 2:25 PM | Stored copy, 2026-11-06 |
-| 72000643120 | Configure traveler messaging | Fri, 20 Nov at 2:55 PM | Stored copy, 2026-12-02 |
-| 72000628498 | UATP cards | Fri, 26 Apr, 2024 at 11:39 AM | Stored copy, 2026-11-30 |
-| 72000628501 | United PassPlus credit cards | Mon, 10 Jun, 2024 at 5:52 PM | Stored copy, 2026-11-06 |
-| 72000621033 | Direct billing for rental cars | Mon, 12 Oct at 5:54 PM | Stored copy, 2026-12-03 |
+| 72000604673 | Restrict travel bookings by location | Mon, 12 Oct at 4:18 PM | Live |
+| 72000642102 | Set company notifications (renamed from Set email preferences) | Fri, 9 Oct at 2:25 PM | Live |
+| 72000643120 | Configure traveler messaging | Fri, 20 Nov at 2:55 PM | Live |
+| 72000628498 | UATP cards | Fri, 26 Apr, 2024 at 11:39 AM | Live |
+| 72000628501 | United PassPlus credit cards | Mon, 10 Jun, 2024 at 5:52 PM | Live |
+| 72000621033 | Direct billing for rental cars | Mon, 12 Oct at 5:54 PM | Live |
 | 72000607812 | Create a custom field | Tue, 28 Apr at 3:07 PM | Stored copy, 2026-09-24 |
 | 72000607892 | Add a central card as a payment method | Mon, 12 Oct at 5:37 PM | Live |
 | 72000603924 | Book a flight | Fri, 20 Nov at 3:30 PM | Live |
@@ -141,35 +141,35 @@ Baseline captured 2026-12-10. **Modified on** is the exact text of the "Created 
 | 72000606512 | Book a rail trip (U.S./UK/EU) | Tue, 10 Nov at 9:18 AM | Live |
 | 72000623466 | Arrange travel for others | Fri, 7 Aug at 4:34 PM | Stored copy, 2026-11-06 |
 | 72000604588 | Book travel for a guest | Thu, 6 Aug at 1:59 PM | Live |
-| 72000647277 | Create trips from a template | Wed, 23 Sep at 2:10 PM | Stored copy, 2026-10-08 |
+| 72000647277 | Create trips from a template | Wed, 23 Sep at 2:10 PM | Live |
 | 72000606528 | View trips | Fri, 11 Sep at 1:55 PM | Live |
-| 72000604123 | Modify a flight booking | Tue, 4 Aug at 4:06 PM | Stored copy, 2026-11-19 |
+| 72000604123 | Modify a flight booking | Tue, 4 Aug at 4:06 PM | Live |
 | 72000606594 | Modify a hotel booking | Fri, 20 Nov at 3:25 PM | Live |
 | 72000629177 | Modify a car rental booking | Fri, 4 Sep at 3:04 PM | Live |
 | 72000623031 | Modify a rail trip (U.S./UK/EU) | Fri, 20 Nov at 3:25 PM | Live |
 | 72000644362 | Cancel an entire trip (all bookings) | Fri, 23 Jan at 3:38 PM | Live |
-| 72000604074 | Cancel a flight | Thu, 6 Aug at 11:01 AM | Stored copy, 2026-11-06 |
+| 72000604074 | Cancel a flight | Thu, 6 Aug at 11:01 AM | Live |
 | 72000604454 | Cancel a hotel booking | Thu, 19 Nov at 2:04 PM | Live |
 | 72000604465 | Cancel a rental car booking | Fri, 20 Nov at 3:25 PM | Live |
 | 72000621618 | Cancel a rail trip (U.S./UK/EU) | Tue, 12 May at 2:22 PM | Live |
 | 72000625034 | Setting approval policies | Tue, 4 Aug at 4:56 PM | Stored copy, 2026-09-24 |
-| 72000626901 | Approve or decline a booking | Mon, 31 Aug at 4:46 PM | Stored copy, 2026-12-07 |
-| 72000624924 | Approval dashboard | Mon, 10 Aug at 2:50 PM | Stored copy, 2026-11-06 |
-| 72000634288 | Set company policy | Wed, 16 Sep at 3:35 PM | Stored copy, 2026-11-06 |
+| 72000626901 | Approve or decline a booking | Mon, 31 Aug at 4:46 PM | Live |
+| 72000624924 | Approval dashboard | Mon, 10 Aug at 2:50 PM | Live |
+| 72000634288 | Set company policy | Wed, 16 Sep at 3:35 PM | Live |
 | 72000638657 | Set flight policies | Thu, 15 Oct at 11:50 AM | Live |
-| 72000604676 | Configure your lowest logical fare settings | Wed, 14 Oct at 3:05 PM | Stored copy, 2026-10-26 |
+| 72000604676 | Configure your lowest logical fare settings | Wed, 14 Oct at 3:05 PM | Live |
 | 72000635583 | Set ticket types allowed for air travel | Mon, 21 Oct, 2024 at 11:36 AM | Stored copy, 2026-09-24 |
 | 72000645927 | Set a maximum price for hotel bookings | Thu, 17 Sep at 2:42 PM | Stored copy, 2026-09-24 |
 | 72000616364 | Maximum recommended hotel rate | Thu, 17 Sep at 2:39 PM | Stored copy, 2026-09-27 |
-| 72000652127 | Set hotel star rating minimum and maximum | Thu, 15 Oct at 6:10 PM | Stored copy, 2026-11-06 |
-| 72000652117 | Set hotel property exclusions | Thu, 15 Oct at 6:12 PM | Stored copy, 2026-11-06 |
+| 72000652127 | Set hotel star rating minimum and maximum | Thu, 15 Oct at 6:10 PM | Live |
+| 72000652117 | Set hotel property exclusions | Thu, 15 Oct at 6:12 PM | Live |
 | 72000658058 | Set hotel policy rule exceptions by preferred tier | Thu, 17 Sep at 2:46 PM | Stored copy, 2026-09-24 |
-| 72000660861 | Set vehicle types that are allowed for black car bookings | Thu, 15 Oct at 6:27 PM | Stored copy, 2026-11-06 |
-| 72000647274 | Create, publish, and manage an event | Mon, 16 Nov at 4:16 PM | Stored copy, 2026-11-25 |
-| 72000626245 | Events (Overview) | Tue, 13 Oct at 4:50 PM | Stored copy, 2026-10-23 |
+| 72000660861 | Set vehicle types that are allowed for black car bookings | Thu, 15 Oct at 6:27 PM | Live |
+| 72000647274 | Create, publish, and manage an event | Mon, 16 Nov at 4:16 PM | Live |
+| 72000626245 | Events (Overview) | Tue, 13 Oct at 4:50 PM | Live |
 | 72000626247 | Book travel for an event (employee/arranger) | Mon, 10 Aug at 3:03 PM | Live |
 | 72000626248 | Book travel for an event (non-employee/guest) | Mon, 18 Aug, 2025 at 10:49 AM | Live |
-| 72000604712 | Insights and analytic reports | Mon, 24 Aug at 2:43 PM | Stored copy, 2026-11-06 |
-| 72000618383 | Carbon emission calculations | Tue, 19 May at 10:25 AM | Stored copy, 2026-12-06 |
+| 72000604712 | Insights and analytic reports | Mon, 24 Aug at 2:43 PM | Live |
+| 72000618383 | Carbon emission calculations | Tue, 19 May at 10:25 AM | Live |
 | 72000633457 | Configure carbon cost | Tue, 24 Nov at 2:40 PM | Live |
 | 72000612364 | Locate travelers - Duty of Care | Thu, 22 Aug, 2024 at 2:53 PM | Stored copy, 2026-09-27 |
