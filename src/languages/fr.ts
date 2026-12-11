@@ -11729,6 +11729,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 subtitle: 'Zéro dépense. Détente maximale. Bien joué !',
             },
             staleResults: {title: 'Actualisation requise', subtitle: 'Cette page n’est plus à jour, actualisez-la pour voir les dernières informations', buttonText: 'Actualiser'},
+            emptyApproveTripsResults: {title: 'Aucun voyage à approuver', subtitle: 'Zéro déplacement. Détente maximale. Bien joué !'},
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',

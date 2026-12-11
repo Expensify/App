@@ -12102,6 +12102,10 @@ const translations = {
                 title: 'No expenses to approve',
                 subtitle: 'Zero expenses. Maximum chill. Well done!',
             },
+            emptyApproveTripsResults: {
+                title: 'No trips to approve',
+                subtitle: 'Zero trips. Maximum chill. Well done!',
+            },
             emptyPayResults: {
                 title: 'No expenses to pay',
                 subtitle: 'Congrats! You crossed the finish line.',

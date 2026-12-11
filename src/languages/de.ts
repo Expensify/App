@@ -11702,6 +11702,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 subtitle: 'Null Ausgaben. Maximale Entspannung. Gut gemacht!',
             },
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
+            emptyApproveTripsResults: {title: 'Keine Reisen zu genehmigen', subtitle: 'Null Reisen. Maximale Entspannung. Gut gemacht!'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
