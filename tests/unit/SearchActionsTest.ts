@@ -405,6 +405,63 @@ describe('SearchActions', () => {
             appendSpy.mockRestore();
         });
 
+        it('forwards the settlement export mode, entry IDs and feed scope in the direct CSV form payload', () => {
+            // Given a settlement export scoped to a single feed
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: [],
+                    isBasicExport: false,
+                    exportColumnLabels: '{}',
+                    exportName: 'Expensify Card Settlements',
+                    exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                    entryIDs: [123, 456],
+                    feedCountry: 'US',
+                    policyID: 'policy1',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then the form payload carries the settlement mode, entry IDs and feed scope
+            expect(appendSpy).toHaveBeenCalledWith('exportMode', CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS);
+            expect(appendSpy).toHaveBeenCalledWith('entryIDs', '123,456');
+            expect(appendSpy).toHaveBeenCalledWith('feedCountry', 'US');
+            expect(appendSpy).toHaveBeenCalledWith('policyID', 'policy1');
+            appendSpy.mockRestore();
+        });
+
+        it('does not add the settlement fields to a normal direct CSV export', () => {
+            // Given a normal basic export with no settlement fields
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When it is exported directly to CSV
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: ['tx1'],
+                    isBasicExport: true,
+                    exportColumnLabels: '{}',
+                    exportName: 'Basic export',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then no settlement-only fields are appended to the form payload
+            const appendedKeys = appendSpy.mock.calls.map((call) => call.at(0));
+            expect(appendedKeys).not.toContain('exportMode');
+            expect(appendedKeys).not.toContain('entryIDs');
+            appendSpy.mockRestore();
+        });
+
         it('includes the report in reportIDList when all of its transactions are selected', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
