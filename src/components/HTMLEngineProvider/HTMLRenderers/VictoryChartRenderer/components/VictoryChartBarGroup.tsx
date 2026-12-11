@@ -28,7 +28,7 @@ function VictoryChartBarGroup({tnode, isHorizontal}: VictoryChartBarGroupProps) 
     }
 
     const BarGroupComponent = isHorizontal ? HorizontalBarGroup : BarGroup;
-    const roundedCorners = parseCornerRadius(firstBarChild?.attributes?.cornerradius ?? '', pixelScale);
+    const roundedCorners = parseCornerRadius(firstBarChild?.attributes?.cornerradius ?? '', isHorizontal ?? false, pixelScale);
     const rawBarWidth = parseAttributeAsNumber(firstBarChild.attributes.barwidth);
     const barWidth = scalePixels(rawBarWidth, pixelScale);
     const betweenGroupPadding = barWidth
