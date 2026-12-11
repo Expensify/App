@@ -77,6 +77,7 @@ describe('TransferBalancePage payment method row', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then a single account is selected directly, while multiple accounts open the chooser.
+        expect(screen.queryByText(translateLocal('transferAmountPage.instant'))).not.toBeOnTheScreen();
         const transfer = await Onyx.get(ONYXKEYS.WALLET_TRANSFER);
         expect(transfer?.filterPaymentMethodType).toBe(CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT);
         expect(transfer?.selectedAccountID).toBe('1');

@@ -5,7 +5,7 @@ import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
-import {useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
+import {MenuItemInteractionContext} from '@components/MenuItem/MenuItemContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -48,30 +48,14 @@ import {View} from 'react-native';
 
 const TRANSFER_TIER_NAMES = new Set<string>([CONST.WALLET.TIER_NAME.GOLD, CONST.WALLET.TIER_NAME.PLATINUM]);
 
-function TransferMethodIcon({isSelected}: {isSelected: boolean}) {
-    const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
-    const {isHovered, isPressed} = useMenuItemInteraction();
-    const icons = useMemoizedLazyExpensifyIcons(['Bank']);
-
-    return (
-        <View style={styles.popoverMenuIcon}>
-            <Icon
-                src={icons.Bank}
-                width={variables.iconSizeXLarge}
-                height={variables.iconSizeXLarge}
-                fill={StyleUtils.getIconFillColor({buttonState: getButtonState({isComplete: isSelected, isActive: isHovered, isPressed}), isMenuIcon: true})}
-            />
-        </View>
-    );
-}
-
 function TransferBalancePage() {
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {paddingBottom} = useSafeAreaPaddings();
+    const StyleUtils = useStyleUtils();
+    const icons = useMemoizedLazyExpensifyIcons(['Bank']);
 
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -79,6 +63,27 @@ function TransferBalancePage() {
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [fundList] = useOnyx(ONYXKEYS.FUND_LIST);
     const paymentCardList = fundList ?? {};
+
+    const paymentTypes = [
+        // Temporarily disable P2P debit card, see https://github.com/Expensify/App/pull/46323
+        // {
+        //     key: CONST.WALLET.TRANSFER_METHOD_TYPE.INSTANT,
+        //     title: translate('transferAmountPage.instant'),
+        //     description: translate('transferAmountPage.instantSummary',
+        //         numberFormat(CONST.WALLET.TRANSFER_METHOD_TYPE_FEE.INSTANT.RATE),
+        //         convertToDisplayString(CONST.WALLET.TRANSFER_METHOD_TYPE_FEE.INSTANT.MINIMUM_FEE, CONST.CURRENCY.USD)
+        //     ),
+        //     icon: Expensicons.Bolt,
+        //     type: CONST.PAYMENT_METHODS.DEBIT_CARD,
+        // },
+        {
+            key: CONST.WALLET.TRANSFER_METHOD_TYPE.ACH,
+            title: translate('transferAmountPage.ach'),
+            description: translate('transferAmountPage.achSummary'),
+            icon: icons.Bank,
+            type: CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT,
+        },
+    ];
 
     /**
      * Get the selected/default payment method account for wallet transfer
@@ -148,7 +153,6 @@ function TransferBalancePage() {
     const selectedAccount = getSelectedPaymentMethodAccount();
     const selectedPaymentType =
         selectedAccount?.accountType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT ? CONST.WALLET.TRANSFER_METHOD_TYPE.ACH : CONST.WALLET.TRANSFER_METHOD_TYPE.INSTANT;
-    const isACHSelected = selectedPaymentType === CONST.WALLET.TRANSFER_METHOD_TYPE.ACH;
 
     const calculatedFee = calculateWalletTransferBalanceFee(userWallet?.currentBalance ?? 0, selectedPaymentType);
     const transferAmount = userWallet?.currentBalance ?? 0 - calculatedFee;
@@ -179,22 +183,42 @@ function TransferBalancePage() {
                     contentContainerStyle={styles.pv5}
                 >
                     <View style={styles.ph5}>
-                        {/* P2P debit card transfers remain disabled: https://github.com/Expensify/App/pull/46323 */}
-                        <MenuItem.Root
-                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.TRANSFER_PAYMENT_TYPE}
-                            style={[styles.mt3, styles.pv4, styles.transferBalancePayment, isACHSelected && styles.transferBalanceSelectedPayment]}
-                            onPress={callIfAuthenticated(() => navigateToChooseTransferAccount(CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT), session)}
-                        >
-                            <MenuItem.Row>
-                                <MenuItem.Leading>
-                                    <TransferMethodIcon isSelected={isACHSelected} />
-                                </MenuItem.Leading>
-                                <MenuItem.Content>
-                                    <MenuItem.Title>{translate('transferAmountPage.ach')}</MenuItem.Title>
-                                    <MenuItem.Description>{translate('transferAmountPage.achSummary')}</MenuItem.Description>
-                                </MenuItem.Content>
-                            </MenuItem.Row>
-                        </MenuItem.Root>
+                        {paymentTypes.map((paymentType) => (
+                            <MenuItem.Root
+                                key={paymentType.key}
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.TRANSFER_PAYMENT_TYPE}
+                                style={[styles.mt3, styles.pv4, styles.transferBalancePayment, selectedPaymentType === paymentType.key && styles.transferBalanceSelectedPayment]}
+                                onPress={callIfAuthenticated(() => navigateToChooseTransferAccount(paymentType.type), session)}
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Leading>
+                                        <MenuItemInteractionContext.Consumer>
+                                            {(interaction) => (
+                                                <View style={styles.popoverMenuIcon}>
+                                                    <Icon
+                                                        src={paymentType.icon}
+                                                        width={variables.iconSizeXLarge}
+                                                        height={variables.iconSizeXLarge}
+                                                        fill={StyleUtils.getIconFillColor({
+                                                            buttonState: getButtonState({
+                                                                isComplete: selectedPaymentType === paymentType.key,
+                                                                isActive: interaction?.isHovered,
+                                                                isPressed: interaction?.isPressed,
+                                                            }),
+                                                            isMenuIcon: true,
+                                                        })}
+                                                    />
+                                                </View>
+                                            )}
+                                        </MenuItemInteractionContext.Consumer>
+                                    </MenuItem.Leading>
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{paymentType.title}</MenuItem.Title>
+                                        <MenuItem.Description>{paymentType.description}</MenuItem.Description>
+                                    </MenuItem.Content>
+                                </MenuItem.Row>
+                            </MenuItem.Root>
+                        ))}
                     </View>
                     <Text style={[styles.pt8, styles.ph5, styles.pb1, styles.textLabelSupporting, styles.justifyContentStart]}>{translate('transferAmountPage.whichAccount')}</Text>
                     {!!selectedAccount && (
