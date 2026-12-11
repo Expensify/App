@@ -1857,6 +1857,11 @@ const translations = {
         createExpenses: (expensesNumber: number) => `Create ${expensesNumber} expenses`,
         removeExpense: 'Remove expense',
         removeThisExpense: 'Remove this expense',
+        editMultipleDescription: 'Changes will be set for all expenses and will override any previously set values.',
+        updatedExpenses: () => ({
+            one: 'Updated 1 expense',
+            other: (count: number) => `Updated ${count} expenses`,
+        }),
         removeExpenseConfirmation: 'Are you sure you want to remove this receipt? This action cannot be undone.',
         addExpense: 'Add expense',
         createAnExpense: 'Create an expense',

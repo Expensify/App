@@ -2301,6 +2301,11 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'ABA ファイルが生成されました！自動的にダウンロードされない場合は、下のボタンを使用してください。',
         reportsWithNothingToPayViaABA: '1 つ以上のレポートに支払う金額がないため、ABA ファイルには含まれていません。',
         reportsLeftOutOfABAFile: '1 つ以上のレポートが ABA ファイルに含まれていませんでした。時間をおいて、もう一度お試しください。',
+        editMultipleDescription: '変更はすべての経費に適用され、これまでに設定されている値を上書きします。',
+        updatedExpenses: () => ({
+            one: '1件の経費を更新しました',
+            other: (count: number) => `${count}件の経費を更新しました`,
+        }),
     },
     transactionMerge: {
         listPage: {

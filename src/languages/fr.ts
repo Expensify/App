@@ -2340,6 +2340,11 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: "Votre fichier ABA a été généré ! S'il ne s'est pas téléchargé automatiquement, utilisez le bouton ci-dessous.",
         reportsWithNothingToPayViaABA: 'Une ou plusieurs notes de frais n’ont rien à payer et n’ont donc pas été incluses dans le fichier ABA.',
         reportsLeftOutOfABAFile: 'Une ou plusieurs notes de frais n’ont pas été incluses dans le fichier ABA. Veuillez réessayer plus tard.',
+        editMultipleDescription: 'Les modifications seront définies pour toutes les dépenses et remplaceront toutes les valeurs précédemment définies.',
+        updatedExpenses: () => ({
+            one: '1 dépense mise à jour',
+            other: (count: number) => `${count} dépenses mises à jour`,
+        }),
     },
     transactionMerge: {
         listPage: {

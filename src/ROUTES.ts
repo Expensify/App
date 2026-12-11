@@ -2320,6 +2320,29 @@ const DYNAMIC_ROUTES = {
         getRoute: (action: IOUAction, iouType: IOUType, transactionID: string, reportID: string | undefined) => getUrlWithParams('taxRate', {action, iouType, transactionID, reportID}),
         queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
     },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE: {
+        path: 'edit-multiple',
+        entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_CATEGORY: {
+        path: 'edit-multiple-category',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAG: {
+        path: 'edit-multiple-tag',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+        // `tagListIndex` is stringified explicitly because the first tag list has index 0, which `getUrlWithParams` would drop as falsy.
+        getRoute: (tagListIndex: number) => getUrlWithParams('edit-multiple-tag', {tagListIndex: String(tagListIndex)}),
+        queryParams: ['tagListIndex'],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAX: {
+        path: 'edit-multiple-tax',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_ATTENDEES: {
+        path: 'edit-multiple-attendees',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+    },
     MONEY_REQUEST_STEP_TAX_AMOUNT: {
         path: 'taxAmount',
         entryScreens: [

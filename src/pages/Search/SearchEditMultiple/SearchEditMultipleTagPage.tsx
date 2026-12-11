@@ -14,17 +14,24 @@ import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 
 import {useRoute} from '@react-navigation/native';
 import React from 'react';
 
 import {getBulkEditTagChange, getCommonDependentTag} from './SearchEditMultipleUtils';
 
-function SearchEditMultipleTagPage() {
+type SearchEditMultipleTagPageProps = {
+    /** Where to return when the page opens from a flow other than Search, whose screen underneath isn't on the stack after a refresh */
+    backPath?: Route;
+};
+
+function SearchEditMultipleTagPage({backPath}: SearchEditMultipleTagPageProps) {
     const {translate} = useLocalize();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const [allDraftTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT);
     const route = useRoute();
 
     const selectedTransactionIDs = draftTransaction?.selectedTransactionIDs ?? [];
@@ -35,7 +42,10 @@ function SearchEditMultipleTagPage() {
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
 
     const tagListIndex = Number((route.params as {tagListIndex?: string})?.tagListIndex ?? 0);
-    const selectedTransactions = selectedTransactionIDs.map((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]);
+    // Expenses still being created on the confirmation page only exist as drafts
+    const selectedTransactions = selectedTransactionIDs.map(
+        (transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? allDraftTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`],
+    );
     const commonDependentTag = getCommonDependentTag(selectedTransactions);
     const draftTag = draftTransaction?.tag;
     const hasDependentTags = hasDependentTagsPolicyUtils(policy, policyTags);
@@ -62,7 +72,7 @@ function SearchEditMultipleTagPage() {
                 hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
             }),
         );
-        Navigation.goBack();
+        Navigation.goBack(backPath);
     };
 
     return (
@@ -73,7 +83,7 @@ function SearchEditMultipleTagPage() {
         >
             <HeaderWithBackButton
                 title={headerTitle}
-                onBackButtonPress={Navigation.goBack}
+                onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <TagPicker
                 policyID={policyID}

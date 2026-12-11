@@ -6,6 +6,7 @@ import LoadingIndicator from '@components/LoadingIndicator';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
 import ScreenWrapper from '@components/ScreenWrapper';
+import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -25,6 +26,8 @@ import useStableArrayReference from '@hooks/useStableArrayReference';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+import {initBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import {setMoneyRequestBillable, setDraftHasUserEdits, setMoneyRequestReimbursable} from '@libs/actions/IOU/MoneyRequest';
 import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
@@ -83,6 +86,7 @@ import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -145,6 +149,17 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
     );
 }
 
+/** Bulk edit shows the fields of the report these expenses will be created on. A tracked expense isn't on one. */
+function getBulkEditReportType(iouType: IOUType, isPolicyExpenseChat: boolean) {
+    if (iouType === CONST.IOU.TYPE.TRACK) {
+        return undefined;
+    }
+    if (iouType === CONST.IOU.TYPE.INVOICE) {
+        return CONST.REPORT.TYPE.INVOICE;
+    }
+    return isPolicyExpenseChat ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.IOU;
+}
+
 function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
@@ -189,7 +204,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const [reportNameValuePair] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ReplaceReceipt', 'SmartScan']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ReplaceReceipt', 'SmartScan', 'Pencil', 'Trashcan']);
 
     /*
      * We want to use a report from the transaction if it exists
@@ -356,6 +371,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
             isPolicyExpenseChat = hasPolicyExpenseChat(defaultParticipants);
         }
     }
+
+    const bulkEditReportType = getBulkEditReportType(iouType, isPolicyExpenseChat);
 
     // While the next receipt loads the pager still shows the previous one, so filter by the one shown.
     const siblingTransactions = transactions.filter((item) => item.transactionID !== transaction?.transactionID);
@@ -604,9 +621,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         selectedParticipants: participants,
         onOpenParticipantPicker: openParticipantPicker,
         onToggleBillable: setBillable,
-        showRemoveExpenseConfirmModal: () => {
-            confirmRemoveCurrentTransaction();
-        },
         receiptOptions: {
             receiptPath,
             receiptFilename,
@@ -739,14 +753,50 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                             shouldSkipFocusAfterTransition
                         >
                             {hasMultipleTransactions ? (
-                                <PrevNextButtons
-                                    isPrevButtonDisabled={currentTransactionIndex === 0}
-                                    isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
-                                    onNext={() => startTransition(showNextTransaction)}
-                                    onPrevious={() => startTransition(showPreviousTransaction)}
-                                    previousAccessibilityLabel={translate('common.previousExpense')}
-                                    nextAccessibilityLabel={translate('common.nextExpense')}
-                                />
+                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
+                                    <ThreeDotsMenu
+                                        shouldSelfPosition
+                                        anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
+                                        sentryLabel={CONST.SENTRY_LABEL.HEADER.MORE_BUTTON}
+                                        onIconPress={() => {
+                                            // The merchant and description inputs stay focused otherwise, which keeps the keyboard over the menu
+                                            blurActiveElement();
+                                            KeyboardUtils.dismiss();
+                                        }}
+                                        menuItems={[
+                                            {
+                                                icon: expensifyIcons.Pencil,
+                                                text: translate('search.bulkActions.editMultiple'),
+                                                sentryLabel: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_MORE_MENU_EDIT_MULTIPLE,
+                                                onSelected: () => {
+                                                    initBulkEditDraftTransaction(
+                                                        transactions.map((item) => item.transactionID),
+                                                        policyID,
+                                                        bulkEditReportType,
+                                                    );
+                                                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE.path));
+                                                },
+                                            },
+                                            {
+                                                icon: expensifyIcons.Trashcan,
+                                                text: translate('iou.removeThisExpense'),
+                                                sentryLabel: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_REMOVE_EXPENSE_BUTTON,
+                                                onSelected: () => {
+                                                    confirmRemoveCurrentTransaction();
+                                                },
+                                                shouldCallAfterModalHide: true,
+                                            },
+                                        ]}
+                                    />
+                                    <PrevNextButtons
+                                        isPrevButtonDisabled={currentTransactionIndex === 0}
+                                        isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
+                                        onNext={() => startTransition(showNextTransaction)}
+                                        onPrevious={() => startTransition(showPreviousTransaction)}
+                                        previousAccessibilityLabel={translate('common.previousExpense')}
+                                        nextAccessibilityLabel={translate('common.nextExpense')}
+                                    />
+                                </View>
                             ) : null}
                         </HeaderWithBackButton>
                     )}

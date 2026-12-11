@@ -1736,6 +1736,7 @@ const SENTRY_LABEL = {
         CONFIRMATION_TRACK_BUTTON: 'MoneyRequest-ConfirmationTrackButton',
         CONFIRMATION_INVOICE_BUTTON: 'MoneyRequest-ConfirmationInvoiceButton',
         CONFIRMATION_REMOVE_EXPENSE_BUTTON: 'MoneyRequest-ConfirmationRemoveExpenseButton',
+        CONFIRMATION_MORE_MENU_EDIT_MULTIPLE: 'MoneyRequest-ConfirmationMoreMenuEditMultiple',
         CONFIRMATION_PAY_BUTTON: 'MoneyRequest-ConfirmationPayButton',
         GOOGLE_MERCHANT_SEARCH_BUTTON: 'MoneyRequest-GoogleMerchantSearchButton',
         REIMBURSABLE_SWITCH: 'MoneyRequest-ReimbursableSwitch',
