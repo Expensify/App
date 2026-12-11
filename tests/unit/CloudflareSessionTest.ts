@@ -273,16 +273,33 @@ describe('refreshCloudflareSession', () => {
         const refreshDeferred = Promise.withResolvers<CloudflareSession>();
         jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
 
-        // When sign-out runs its cleanup and the stored session is removed, before the server rejects the token
+        // When sign-out runs its cleanup, which removes the stored session, before the server rejects the token
         const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
         sessionCleanup.runSessionCleanupCallbacks();
-        seedSession(null);
         refreshDeferred.reject(new oAuthClient.OAuthError('invalid_grant'));
 
         // Then the caller learns it must sign in again. The cleared session also no longer holds the submitted
         // token, which reads like another tab's rotation, so without the sign-out bump the caller would be told
         // to retry with a newer token that does not exist
         await expect(refresh).resolves.toBe('reauth-required');
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
+    });
+
+    it('removes a session this tab renewed after another tab signed out', async () => {
+        // Given a stored session and a refresh in flight in this tab
+        seedSession(SESSION_A);
+        const refreshDeferred = Promise.withResolvers<CloudflareSession>();
+        jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
+        const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
+
+        // When another tab signs out and removes the session, and this tab's refresh saves the renewed pair
+        // before this tab learns of the sign-out and runs its cleanup
+        seedSession(null);
+        refreshDeferred.resolve(SESSION_B);
+        await expect(refresh).resolves.toBe('refreshed');
+        sessionCleanup.runSessionCleanupCallbacks();
+
+        // Then the renewed session is gone too, so it does not outlive the sign-out
         expect(sessionStorage.readCloudflareSession()).toBeNull();
     });
 });
@@ -574,23 +591,6 @@ describe('isSessionNearExpiry', () => {
         // When the caller checks whether to renew before sending
         // Then a session inside the last minute counts as near expiry, so it is renewed before a request can carry a dead token
         expect(SessionActions.isSessionNearExpiry(session)).toBe(isNearExpiry);
-    });
-});
-
-describe('web session storage', () => {
-    it('never subscribes to the Onyx session key on web', () => {
-        // Given a build with QA auth configured
-        jest.resetModules();
-        const onyx = require<{default: typeof OnyxDefault}>('react-native-onyx').default;
-        const connectSpy = jest.spyOn(onyx, 'connectWithoutView');
-
-        // When the actions module is imported
-        require<typeof SessionActionsModule>('@userActions/CloudflareSession');
-
-        // Then nothing subscribes: an Onyx copy is what went stale
-        const connectedKeys = connectSpy.mock.calls.map(([connection]) => connection.key);
-        expect(connectedKeys).not.toContain(ONYXKEYS.CLOUDFLARE_SESSION);
-        connectSpy.mockRestore();
     });
 });
 

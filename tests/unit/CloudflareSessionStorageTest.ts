@@ -1,22 +1,12 @@
 import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.ts';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
-
-import Onyx from 'react-native-onyx';
-
-import getOnyxValue from '../utils/getOnyxValue';
-import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const mockLogAlert = jest.fn();
 jest.mock('@libs/Log', () => ({__esModule: true, default: {alert: mockLogAlert}}));
 
-// The native module only loads the session from Onyx when QA auth is configured, and it never is on native yet
-jest.mock('@libs/CloudflareAccess/Config', () => ({__esModule: true, isQAAuthConfigured: () => true}));
-
 const {readCloudflareSession, removeCloudflareSession, saveCloudflareSession} = jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts');
-const nativeStorage = jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.native.ts');
 
 const STORAGE_KEY = CONST.LOCAL_STORAGE_KEYS.QA_AUTH_SESSION;
 const SESSION: CloudflareSession = {accessToken: 'oauth:access', refreshToken: 'oauth:refresh', expiresAt: 1_700_000_000_000};
@@ -163,68 +153,5 @@ describe('CloudflareSessionStorage on web', () => {
         // Then nothing is left to read
         expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
         expect(readCloudflareSession()).toBeNull();
-    });
-});
-
-describe('CloudflareSessionStorage on native', () => {
-    beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS});
-    });
-
-    beforeEach(() => {
-        mockLogAlert.mockClear();
-        nativeStorage.removeCloudflareSession();
-        return waitForBatchedUpdates();
-    });
-
-    it('reads a saved session back at once and keeps it in Onyx', async () => {
-        // Given a saved session
-        nativeStorage.saveCloudflareSession(SESSION);
-
-        // When it is read right away, before Onyx has written it
-        // Then it is already there, because the request that renewed is about to send it
-        expect(nativeStorage.readCloudflareSession()).toEqual(SESSION);
-
-        // Then it also reaches Onyx, so the session survives an app restart
-        await waitForBatchedUpdates();
-        await expect(getOnyxValue(ONYXKEYS.CLOUDFLARE_SESSION)).resolves.toEqual(SESSION);
-    });
-
-    it('reads a session Onyx loads at startup', async () => {
-        // Given a session already in Onyx, e.g. from before an app restart
-        await Onyx.set(ONYXKEYS.CLOUDFLARE_SESSION, SESSION);
-        await waitForBatchedUpdates();
-
-        // When it is read
-        // Then it is the stored session
-        expect(nativeStorage.readCloudflareSession()).toEqual(SESSION);
-    });
-
-    it('alerts without the tokens when Onyx fails to save the session', async () => {
-        // Given an Onyx write that fails
-        const setSpy = jest.spyOn(Onyx, 'set').mockRejectedValueOnce(new Error('Storage is full'));
-
-        // When a session is saved
-        nativeStorage.saveCloudflareSession(SESSION);
-        await waitForBatchedUpdates();
-
-        // Then the alert carries the error, never the tokens
-        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'Storage is full'});
-        expect(JSON.stringify(mockLogAlert.mock.calls)).not.toContain('oauth:');
-        setSpy.mockRestore();
-    });
-
-    it('removes the session', async () => {
-        // Given a session in Onyx
-        await Onyx.set(ONYXKEYS.CLOUDFLARE_SESSION, SESSION);
-        await waitForBatchedUpdates();
-
-        // When it is removed
-        nativeStorage.removeCloudflareSession();
-
-        // Then nothing is left to read, and Onyx no longer has it, so it doesn't come back on the next app start
-        expect(nativeStorage.readCloudflareSession()).toBeNull();
-        await waitForBatchedUpdates();
-        await expect(getOnyxValue(ONYXKEYS.CLOUDFLARE_SESSION)).resolves.toBeUndefined();
     });
 });

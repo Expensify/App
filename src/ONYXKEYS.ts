@@ -713,9 +713,6 @@ const ONYXKEYS = {
     /** Which server environment the app talks to */
     ACTIVE_SERVER: 'activeServer',
 
-    /** OAuth session used to reach the Cloudflare Access-protected QA server */
-    CLOUDFLARE_SESSION: 'cloudflareSession',
-
     /** Indicates whether the debug mode is currently enabled */
     IS_DEBUG_MODE_ENABLED: 'isDebugModeEnabled',
 
@@ -2126,7 +2123,6 @@ type OnyxValuesMapping = {
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed while it is still read
     [ONYXKEYS.SHOULD_USE_STAGING_SERVER]: boolean;
     [ONYXKEYS.ACTIVE_SERVER]: ValueOf<typeof CONST.SERVER>;
-    [ONYXKEYS.CLOUDFLARE_SESSION]: OnyxTypes.CloudflareSession;
     [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: boolean;
     [ONYXKEYS.BETA_OVERRIDES]: OnyxTypes.BetaOverrides;
     [ONYXKEYS.SHOULD_SHOW_BRANCH_NAME_IN_TITLE]: boolean;

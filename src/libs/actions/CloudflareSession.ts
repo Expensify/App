@@ -28,8 +28,8 @@ function resetSessionState() {
 }
 
 if (isQAAuthConfigured()) {
-    // A sign-out must also stop an exchange or renewal still in flight from saving its session afterwards
-    registerSessionCleanupCallback(resetSessionState);
+    // Every tab runs this on sign-out, so a session one of them renewed after the signing-out tab removed it is removed too
+    registerSessionCleanupCallback(clearCloudflareSession);
 }
 
 function isSessionNearExpiry(session: CloudflareSession): boolean {
@@ -159,7 +159,7 @@ function refreshCloudflareSession(staleAccessToken: string): Promise<CloudflareR
 
 /**
  * Ends the Cloudflare session in every tab and stops an in-flight renewal or exchange in this tab from saving it back.
- * On web no `Onyx.clear` reaches it, so every sign-out calls this next to its clear.
+ * It lives outside Onyx, so no `Onyx.clear` reaches it, and every sign-out calls this next to its clear.
  */
 function clearCloudflareSession() {
     resetSessionState();
