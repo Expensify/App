@@ -601,6 +601,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
         nextReport: 'Volgend rapport',
+        showCalendar: (fieldName: string) => `Toon kalender voor ${fieldName}`,
     },
     socials: {
         podcast: 'Volg ons op Podcast',

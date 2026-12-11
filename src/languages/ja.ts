@@ -600,6 +600,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '次の経費',
         previousReport: '前のレポート',
         nextReport: '次のレポート',
+        showCalendar: (fieldName: string) => `${fieldName} のカレンダーを表示します`,
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',

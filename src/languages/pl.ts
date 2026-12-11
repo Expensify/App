@@ -612,6 +612,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
         nextReport: 'Następny raport',
+        showCalendar: (fieldName: string) => `Pokaż kalendarz dla pola ${fieldName}`,
     },
     socials: {
         podcast: 'Śledź nas na Podcast',

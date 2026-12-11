@@ -43,7 +43,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
     },
     common: {
-        dateSegments: {year: '年份', month: '月', day: '日'},
+        dateSegments: {year: '年份', month: '月份', day: '天'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -596,6 +596,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '下一笔报销',
         previousReport: '上一份报表',
         nextReport: '下一份报告',
+        showCalendar: (fieldName: string) => `显示${fieldName}的日历`,
     },
     socials: {
         podcast: '在播客上关注我们',
