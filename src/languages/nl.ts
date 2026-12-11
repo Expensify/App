@@ -13676,6 +13676,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         domainMembers: 'Domeinleden',
         members: {
             title: 'Leden',
+            accountMergeRequestDenied: 'Verzoek om accounts samen te voegen afgewezen',
             findMember: 'Lid zoeken',
             addMember: 'Lid toevoegen',
             allMembers: 'Alle leden',

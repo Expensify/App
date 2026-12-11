@@ -13776,6 +13776,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         domainMembers: 'Członkowie domeny',
         members: {
             title: 'Członkowie',
+            accountMergeRequestDenied: 'Prośba o scalenie kont została odrzucona',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',

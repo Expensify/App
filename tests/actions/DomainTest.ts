@@ -18,6 +18,7 @@ import {
     declineDomainAdminshipRequest,
     deleteDomainSecurityGroup,
     deleteDomainVacationDelegate,
+    denyDomainAccountMergeRequest,
     getScimToken,
     requestDomainAdminship,
     resetCreateDomainForm,
@@ -456,6 +457,42 @@ describe('actions/Domain', () => {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
             expect(errorsUpdate.value).toEqual({adminshipRequesterErrors: {[accountID]: {errors: expect.any(Object)}}});
             expect(highlightUpdate.value).toEqual({type: null, id: null});
+
+            apiWriteSpy.mockRestore();
+        });
+    });
+
+    describe('denyDomainAccountMergeRequest', () => {
+        it('marks the request pending optimistically, restores retry on failure and clears pending on success', () => {
+            // Given a queued denial for one reviewable request
+            const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
+            const domainAccountID = 123;
+            const mergeRequestID = 'merge-1';
+            const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
+            const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
+
+            // When the denial is queued
+            denyDomainAccountMergeRequest(domainAccountID, mergeRequestID);
+
+            // Then it writes the denial command and we can inspect the Onyx updates it queued
+            expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, {domainAccountID, mergeRequestID}, expect.anything());
+            const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
+
+            // Then the optimistic update keeps the request in the review list with a DELETE pending action and cleared errors so the row keeps rendering
+            const optimistic = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', reviewKey, Onyx.METHOD.MERGE, true);
+            expect(optimistic.value[mergeRequestID]).toEqual({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null});
+
+            // Then the failure update clears the pending action and surfaces an error on the same entry, keeping it retryable
+            const failure = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', reviewKey, Onyx.METHOD.MERGE, true);
+            expect(failure.value[mergeRequestID]).toEqual({pendingAction: null, errors: expect.any(Object) as unknown});
+
+            // Then the success update merges null to drop the entry outright, so a prior backend removal is not re-created as an empty entry the pending-approval count would still see
+            const successReview = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', reviewKey, Onyx.METHOD.MERGE, true);
+            expect(successReview.value[mergeRequestID]).toBeNull();
+
+            // Then the success update also records a denial marker on the pending-actions key the backend never touches, so the growl can fire after the row is gone
+            const successMarker = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(successMarker.value.accountMergeRequestDenied).toEqual({[mergeRequestID]: true});
 
             apiWriteSpy.mockRestore();
         });

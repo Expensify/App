@@ -1,6 +1,8 @@
 import {setIsReady} from '@libs/Growl';
 import type {GrowlAction, GrowlPosition, GrowlRef, GrowlType} from '@libs/Growl';
 
+import type IconAsset from '@src/types/utils/IconAsset';
+
 import type {ForwardedRef} from 'react';
 
 import React, {useEffect, useImperativeHandle, useState} from 'react';
@@ -15,6 +17,9 @@ type GrowlContent = {
 
     /** Position where the growl is anchored */
     position?: GrowlPosition;
+
+    /** Overrides the default icon of the growl type */
+    icon?: IconAsset;
 
     /** Heading shown above the body text, used by the celebration growl */
     title?: string;
@@ -44,7 +49,7 @@ type GrowlNotificationProps = {
 function GrowlNotification({ref}: GrowlNotificationProps) {
     const [content, setContent] = useState<GrowlContent | null>(null);
 
-    const show: NonNullable<GrowlRef['show']> = ({bodyText, type, duration, action, position, shouldShowSpinner, title}) => {
+    const show: NonNullable<GrowlRef['show']> = ({bodyText, type, duration, action, position, icon, shouldShowSpinner, title}) => {
         lastNonce += 1;
         setContent({
             bodyText,
@@ -52,6 +57,7 @@ function GrowlNotification({ref}: GrowlNotificationProps) {
             duration,
             action,
             position,
+            icon,
             shouldShowSpinner,
             title,
             nonce: lastNonce,
@@ -88,6 +94,7 @@ function GrowlNotification({ref}: GrowlNotificationProps) {
             duration={content.duration}
             action={content.action}
             position={content.position}
+            icon={content.icon}
             title={content.title}
             nonce={content.nonce}
             shouldDismiss={content.shouldDismiss}

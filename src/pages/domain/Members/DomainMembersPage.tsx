@@ -28,10 +28,19 @@ import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButton
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearDomainMemberError, closeUserAccount, exportMembersToCSV, setDomainMembersSelectedForMove} from '@libs/actions/Domain';
+import {
+    clearDomainAccountMergeRequestDenied,
+    clearDomainAccountMergeRequestError,
+    clearDomainMemberError,
+    closeUserAccount,
+    denyDomainAccountMergeRequest,
+    exportMembersToCSV,
+    setDomainMembersSelectedForMove,
+} from '@libs/actions/Domain';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {getMemberCustomRowProps, hasDomainMembersSettingsErrors} from '@libs/DomainUtils';
 import {getLatestError} from '@libs/ErrorUtils';
+import Growl from '@libs/Growl';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -50,6 +59,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {
+    accountMergeRequestDeniedSelector,
     domainIsLoadingMembersSelector,
     domainNameSelector,
     domainValidatedSelector,
@@ -57,11 +67,14 @@ import {
     memberPendingActionSelector,
     selectSecurityGroupForAccount,
 } from '@selectors/Domain';
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 type DomainMembersPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS>;
+
+// Denials in flight, keyed by `${domainAccountID}-${requestID}`. The optimistic pendingAction that normally blocks a re-tap only lands on the next render, so this guards two presses in the same tick. Kept at module scope so reading it inside the row handlers does not opt the page out of React Compiler memoization.
+const submittingDenials = new Set<string>();
 
 function DomainMembersPage({route}: DomainMembersPageProps) {
     const {domainAccountID} = route.params;
@@ -69,7 +82,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const illustrations = useMemoizedLazyIllustrations(['LaptopWithMembers', 'LockClosed', 'BuildingCross', 'Encryption']);
-    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer', 'Exclamation']);
+    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer', 'Exclamation', 'Close']);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
     const clearSelectedMembers = () => {
@@ -99,6 +112,22 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
+    const [deniedMergeRequests] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestDeniedSelector});
+    const handledDenialsRef = useRef(new Set<string>());
+
+    // The marker is set only by a confirmed denial, so the danger growl fires once per request even after the row is gone.
+    useEffect(() => {
+        for (const [requestID, isDenied] of Object.entries(deniedMergeRequests ?? {})) {
+            if (!isDenied || handledDenialsRef.current.has(requestID)) {
+                continue;
+            }
+            handledDenialsRef.current.add(requestID);
+            clearDomainAccountMergeRequestDenied(domainAccountID, requestID);
+            if (canUseMergeDomainAccounts) {
+                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
+            }
+        }
+    }, [deniedMergeRequests, domainAccountID, canUseMergeDomainAccounts, translate, icons.Close]);
 
     // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
     const personalDetailsAccountIDs = [
@@ -130,8 +159,18 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
 
+    const denyMergeRequest = (requestID: string) => {
+        const submissionKey = `${domainAccountID}-${requestID}`;
+        if (!canUseMergeDomainAccounts || submittingDenials.has(submissionKey) || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
+            return;
+        }
+        submittingDenials.add(submissionKey);
+        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
+    };
+
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
-        .filter((request): request is NonNullable<typeof request> => !!request)
+        // A failed denial merges feedback back onto the entry, so a concurrently removed request can leave a partial object without requestID. Drop it.
+        .filter((request): request is NonNullable<typeof request> => !!request?.requestID)
         .map((request) => {
             const sourceDetails = personalDetails?.[request.sourceAccountID];
             const sourceEmail = formatPhoneNumber(sourceDetails?.login ?? '');
@@ -145,8 +184,10 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 name: temporaryGetDisplayNameOrDefault({passedPersonalDetails: sourceDetails, translate, formatPhoneNumber}),
                 email: `${sourceEmail} → ${targetEmail}`,
                 approve: () => {},
-                deny: () => {},
-                dismissError: () => {},
+                deny: () => denyMergeRequest(request.requestID),
+                pendingAction: request.pendingAction,
+                errors: getLatestError(request.errors),
+                dismissError: () => clearDomainAccountMergeRequestError(domainAccountID, request.requestID),
             };
         });
 

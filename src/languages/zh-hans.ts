@@ -13164,6 +13164,7 @@ ${reportName}`,
         domainMembers: '域成员',
         members: {
             title: '成员',
+            accountMergeRequestDenied: '账户合并请求已被拒绝',
             findMember: '查找成员',
             addMember: '添加成员',
             allMembers: '所有成员',

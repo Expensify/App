@@ -169,6 +169,7 @@ function selectSecurityGroupForAccount(accountID: number) {
 }
 
 const memberPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.member ?? {};
+
 /**
  * Get the vacation delegate for a specific member in a domain.
  *
@@ -266,6 +267,8 @@ function pendingAdminRequesterAccountIDsSelector(domain: OnyxEntry<Domain>): num
 }
 
 const adminshipRequesterPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.adminshipRequester ?? {};
+
+const accountMergeRequestDeniedSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenied;
 
 type PendingDomainAdminRequests = {
     /** Total pending domain adminship requests across every domain the current user administers */
@@ -404,6 +407,7 @@ export {
     hasPendingAdminshipRequestSelector,
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
+    accountMergeRequestDeniedSelector,
     getPendingDomainAdminRequests,
     getPendingAccountMergeApprovals,
     selectGroupByID,
