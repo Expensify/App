@@ -196,7 +196,7 @@ function MoneyRequestReportTransactionItemBody({
     const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
 
     // The server reports a SmartScan it could not start against the expense it just moved. It ranks below the
-    // other messages because the expense itself moved fine and only its receipt went unscanned.
+    // other messages because the expense itself moved fine and only its receipt was not scanned.
     const scanErrors = rejectErrorKey ? {} : getLatestErrorField(transaction, 'scan');
     const fallbackErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : scanErrors;
     const hasLatestMessageErrors = Object.keys(latestMessageErrors ?? {}).length > 0;
