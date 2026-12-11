@@ -44,11 +44,12 @@ import {useRoute} from '@react-navigation/native';
 import {isBlockedFromChatSelector} from '@selectors/BlockedFromChat';
 import React from 'react';
 import {Keyboard, View} from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import EnableNotificationsBanner, {BANNER_COMPOSER_OVERLAP_PX} from './EnableNotificationsBanner';
 import ReportActionCompose from './ReportActionCompose/ReportActionCompose';
 import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
-import useShouldHideComposerBehindKeyboard from './useShouldHideComposerBehindKeyboard';
+import useCollapseComposerBehindKeyboard from './useCollapseComposerBehindKeyboard';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 import useShouldShowEnableNotificationsBanner from './useShouldShowEnableNotificationsBanner';
 
@@ -74,7 +75,7 @@ function ReportFooter() {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
     const shouldUseCompactChrome = useIsMobileWebLandscape();
-    const shouldHideComposerBehindKeyboard = useShouldHideComposerBehindKeyboard();
+    const {collapseStyle, onFooterLayout, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -145,13 +146,10 @@ function ReportFooter() {
             />
         );
         return (
-            <View
-                style={[
-                    chatFooterStyles,
-                    shouldShowConciergeWelcome && styles.conciergeAskColumn,
-                    isComposerFullSize && styles.chatFooterFullCompose,
-                    shouldHideComposerBehindKeyboard && styles.dNone,
-                ]}
+            <Animated.View
+                style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose, collapseStyle]}
+                onLayout={onFooterLayout}
+                aria-hidden={isComposerCollapsed}
             >
                 {merchantRuleBanner}
                 {isConciergeHistoryExpanded && !isComposerFullSize && <Text style={[styles.textLabelSupporting, styles.mb5]}>{translate('common.concierge.askNewQuestion')}</Text>}
@@ -163,7 +161,7 @@ function ReportFooter() {
                 ) : (
                     composer
                 )}
-            </View>
+            </Animated.View>
         );
     }
 
