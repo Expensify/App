@@ -521,7 +521,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the report is created without the empty-report confirmation
@@ -539,7 +539,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then its count shows the expense, so the new report is created without the empty report warning
@@ -560,7 +560,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then we go by the loaded expenses, not the outdated count, so the empty report warning opens
