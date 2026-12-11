@@ -66,8 +66,8 @@ Contacts marked as Customers but not Suppliers aren't available for vendor match
 When Expensify exports a non-reimbursable company card expense to Xero, it uses the first applicable option below:
 
  - If the expense has a vendor in the **Vendor** field, Expensify exports it to that vendor.
- - If the **Vendor** field is blank and your workspace has a **Default vendor for all company cards** set, Expensify exports the expense to that vendor.
- - If the **Vendor** field is blank and your workspace has no **Default vendor for all company cards** set, Expensify exports the expense to **Credit card misc**.
+ - If the **Vendor** field is blank and your workspace has a **Default vendor** set, Expensify exports the expense to that vendor.
+ - If the **Vendor** field is blank and your workspace has no **Default vendor** set, Expensify exports the expense to **Credit Card Misc**.
 
 ---
 
