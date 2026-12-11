@@ -9,10 +9,10 @@ import {
     useSearchSubmitPopoverGuard,
 } from '@components/ReportSubmitToPopoverAnchor';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
+import useSearchListItemBackgroundColor from '@components/Search/hooks/useSearchListItemBackgroundColor';
 import {PinnedGroupBackgroundContext, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
@@ -95,17 +95,7 @@ type ExpenseReportPinnedGroupBackgroundProps = React.PropsWithChildren<{
 
 /** Gives the row's pinned group the row's own background. Reads the row's hover and focus state, which only the list item's children can. */
 function ExpenseReportPinnedGroupBackground({isSelected, isDisabled, children}: ExpenseReportPinnedGroupBackgroundProps) {
-    const theme = useTheme();
-    const StyleUtils = useStyleUtils();
-    const isPointerHovered = useListItemHovered();
-    const {isFocusVisible, isInteractive} = useListItemContext();
-    // The same states `ListItemPressable` paints its hover background for.
-    const isActive = !isDisabled && ((isPointerHovered && isInteractive) || isFocusVisible);
-    // As in `ListItemPressable`, a selected row with keyboard focus shows its hover background unless the pointer is on it.
-    const isSelectedShown = isSelected && (isPointerHovered || !isFocusVisible || isDisabled);
-    const backgroundColor =
-        StyleUtils.getItemBackgroundColorStyle(isSelectedShown, isActive, false, theme.activeComponentBG, theme.hoverComponentBG).backgroundColor ??
-        StyleUtils.getSearchRowBackgroundStyle(isSelected).backgroundColor;
+    const backgroundColor = useSearchListItemBackgroundColor(isSelected, isDisabled);
 
     return <PinnedGroupBackgroundContext.Provider value={backgroundColor}>{children}</PinnedGroupBackgroundContext.Provider>;
 }
