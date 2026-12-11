@@ -138,12 +138,13 @@ function shouldShowDiscountBanner(
     firstDayFreeTrial: string | undefined,
     lastDayFreeTrial: string | undefined,
     userBillingFundID: number | undefined,
+    currentTime = Date.now(),
 ): boolean {
     if (!hasOwnedPaidPolicy) {
         return false;
     }
 
-    if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial)) {
+    if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, currentTime)) {
         return false;
     }
 
@@ -155,7 +156,7 @@ function shouldShowDiscountBanner(
         return false;
     }
 
-    const dateNow = Math.floor(Date.now() / 1000);
+    const dateNow = Math.floor(currentTime / 1000);
     const firstDayTimestamp = fromZonedTime(`${firstDayFreeTrial}`, 'UTC').getTime() / 1000;
     const lastDayTimestamp = fromZonedTime(`${lastDayFreeTrial}`, 'UTC').getTime() / 1000;
     if (dateNow > lastDayTimestamp) {
@@ -165,11 +166,11 @@ function shouldShowDiscountBanner(
     return dateNow <= firstDayTimestamp + CONST.TRIAL_DURATION_DAYS * CONST.DATE.SECONDS_PER_DAY;
 }
 
-function getEarlyDiscountInfo(firstDayFreeTrial: string | undefined): DiscountInfo | null {
+function getEarlyDiscountInfo(firstDayFreeTrial: string | undefined, currentTime = Date.now()): DiscountInfo | null {
     if (!firstDayFreeTrial) {
         return null;
     }
-    const dateNow = Math.floor(Date.now() / 1000);
+    const dateNow = Math.floor(currentTime / 1000);
     const firstDayTimestamp = fromZonedTime(`${firstDayFreeTrial}`, 'UTC').getTime() / 1000;
 
     let timeLeftInSeconds;
@@ -391,12 +392,12 @@ function hasSubscriptionGreenDotInfo(
 /**
  * Calculates the remaining number of days of the workspace owner's free trial before it ends.
  */
-function calculateRemainingFreeTrialDays(lastDayFreeTrial: string | undefined): number {
+function calculateRemainingFreeTrialDays(lastDayFreeTrial: string | undefined, currentTime = Date.now()): number {
     if (!lastDayFreeTrial) {
         return 0;
     }
 
-    const currentDate = new Date();
+    const currentDate = new Date(currentTime);
     const lastDayFreeTrialDate = new Date(`${lastDayFreeTrial}Z`);
     const diffInSeconds = differenceInSeconds(lastDayFreeTrialDate, currentDate);
     const diffInDays = Math.ceil(diffInSeconds / 86400);
@@ -439,12 +440,12 @@ function getFreeTrialText(
 /**
  * Whether the workspace's owner is on its free trial period.
  */
-function isUserOnFreeTrial(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined): boolean {
+function isUserOnFreeTrial(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined, currentTime = Date.now()): boolean {
     if (!firstDayFreeTrial || !lastDayFreeTrial) {
         return false;
     }
 
-    const currentDate = new Date();
+    const currentDate = new Date(currentTime);
 
     // Free Trials are stored in UTC so the below code will convert the provided UTC datetime to local time
     const firstDayFreeTrialDate = new Date(`${firstDayFreeTrial}Z`);
