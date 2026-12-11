@@ -1,25 +1,37 @@
 import * as Browser from '@libs/Browser';
+import Log from '@libs/Log';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import canvasSize from 'canvas-size';
 import Onyx from 'react-native-onyx';
 
+let isRetrievingMaxCanvasArea = false;
+
 /**
  * Calculate the max area of canvas on this specific platform and save it in onyx
  */
-function retrieveMaxCanvasArea() {
+async function retrieveMaxCanvasArea() {
+    // Multiple PDF views can mount before the first worker saves its result in Onyx.
+    if (isRetrievingMaxCanvasArea) {
+        return;
+    }
+    isRetrievingMaxCanvasArea = true;
+
     // We're limiting the maximum value on mobile web to prevent a crash related to rendering large canvas elements.
     // More information at: https://github.com/jhildenbiddle/canvas-size/issues/13
-    canvasSize
-        .maxArea({
+    try {
+        const {width, height} = await canvasSize.maxArea({
             max: Browser.isMobile() ? 8192 : undefined,
             usePromise: true,
-            useWorker: false,
-        })
-        .then(({width, height}) => {
-            Onyx.merge(ONYXKEYS.MAX_CANVAS_AREA, width * height);
+            useWorker: true,
         });
+        await Onyx.merge(ONYXKEYS.MAX_CANVAS_AREA, width * height);
+    } catch {
+        Log.warn('Unable to determine the maximum canvas area');
+    } finally {
+        isRetrievingMaxCanvasArea = false;
+    }
 }
 
 /**
