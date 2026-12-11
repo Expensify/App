@@ -32,7 +32,6 @@ type FloatingActionButtonProps = WithRequiredSentryLabel & {
     /** Callback to fire on request to toggle the FloatingActionButton */
     onPress: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
 
-    /** Callback to fire on a long press of the FloatingActionButton */
     onLongPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => Promise<void>;
     isActive: boolean;
     accessibilityLabel: string;

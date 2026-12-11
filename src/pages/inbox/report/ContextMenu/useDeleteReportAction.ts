@@ -146,7 +146,6 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                 isChatReportArchived: isReportArchived,
             });
         } else if (reportAction) {
-            // Read before the modal hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
             const visibleReportActionsData = await Onyx.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
             deleteAfterModalHide(() => {
                 deleteReportComment({
