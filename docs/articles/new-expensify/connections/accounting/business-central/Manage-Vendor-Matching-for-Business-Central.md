@@ -1,5 +1,5 @@
 ---
-title: Manage Vendor Matching for Dynamics 365 Business Central
+title: Manage Vendor Matching for Microsoft Dynamics 365 Business Central
 description: Learn how Dynamics 365 Business Central vendor matching assigns vendors to non-reimbursable company card expenses, including automatic matching, manual selection, and blocked vendor behavior.
 keywords: [Dynamics 365 Business Central, Business Central, D365, vendor matching, vendor, blocked vendor, company card expenses]
 internalScope: Audience is members viewing or editing expenses in workspaces using the Dynamics 365 Business Central connection. Covers Vendor field visibility and edit access, imported Business Central vendors, automatic and manual vendor assignment, blocked vendor filtering, and vendors that are no longer valid. Does not cover Business Central connection setup, Business Central export configuration, or vendor matching for other accounting connections.
