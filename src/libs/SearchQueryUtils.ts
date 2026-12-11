@@ -225,14 +225,16 @@ const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
 ]);
-// Submitting, approving or forwarding a report changes which expenses these filters match without changing a transaction.
+// Report workflow changes can affect these filters without changing a transaction.
 const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED,
 ]);
+const SERVER_MATCHED_FILTER_KEYS = new Set<SearchFilterKey>([CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED, CONST.SEARCH.SYNTAX_FILTER_KEYS.HELD]);
 const VIOLATION_HAS_VALUES = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION] as const;
 
 function isFooterCount(value: string): value is SearchFooterCount {
@@ -1005,7 +1007,7 @@ function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): Has
 
 /**
  * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:` or `approved:` filter,
+ * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:` or `declinedUnresolved:` filter,
  * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
  * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
  * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
@@ -1017,6 +1019,11 @@ function shouldRefetchSearchOnReportActionChange(queryJSON: SearchQueryJSON): bo
         queryJSON.flatFilters.some((filter) => WORKFLOW_FILTER_KEYS.has(filter.key)) ||
         queryHasHasFilter(queryJSON, VIOLATION_HAS_VALUES, true)
     );
+}
+
+/** Server-matched filters can gain expenses outside the current snapshot, so any transaction write must refetch them. */
+function shouldRefetchSearchOnAnyTransactionWrite(queryJSON: SearchQueryJSON): boolean {
+    return queryJSON.flatFilters.some((filter) => SERVER_MATCHED_FILTER_KEYS.has(filter.key));
 }
 
 /**
@@ -1827,6 +1834,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.REIMBURSABLE ||
                     filterKey === FILTER_KEYS.BILLABLE ||
                     filterKey === FILTER_KEYS.DECLINED ||
+                    filterKey === FILTER_KEYS.DECLINED_UNRESOLVED ||
                     filterKey === FILTER_KEYS.HELD ||
                     filterKey === FILTER_KEYS.TITLE ||
                     filterKey === FILTER_KEYS.SUBMITTER_USER_ID ||
@@ -2539,6 +2547,7 @@ function buildFilterFormValuesFromQuery(
             filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.BILLABLE ||
             filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE ||
             filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED ||
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED ||
             filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.HELD
         ) {
             const validBooleanTypes = Object.values(CONST.SEARCH.BOOLEAN);
@@ -3781,6 +3790,16 @@ function doesQueryMatchDefaultFilterKeysAndType(queryJSON: SearchQueryJSON | und
     return [...defaultQueryFilterKeys].every((value) => queryFilterKeys.has(value)) && queryJSON.type === defaultQueryJSON.type;
 }
 
+/** Whether both queries filter by exactly the same people in From, ignoring order. A query without a From filter matches none. */
+function haveSameFromFilter(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined) {
+    const from = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    const otherFrom = getFilterFromQuery(otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    if (!from.value?.length || from.isNegated || otherFrom.isNegated || from.value.length !== otherFrom.value?.length) {
+        return false;
+    }
+    return from.value.every((value) => otherFrom.value?.includes(value));
+}
+
 function getActionFilters(searchQueryJSON: SearchQueryJSON) {
     return searchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION).flatMap((filter) => filter.filters);
 }
@@ -3793,6 +3812,11 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
  * Every other search keeps the stricter default-filter-keys check.
  */
 function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
+    // The From filter is what makes this search the user's own, so another person in it is a different search.
+    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES) {
+        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) && haveSameFromFilter(queryJSON, defaultQueryJSON);
+    }
+
     if (!searchKey || !TODO_SEARCH_KEYS.has(searchKey)) {
         return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
     }
@@ -3932,6 +3956,7 @@ export {
     getMerchantFilterFormValues,
     getFilterFromQuery,
     getValidLastQuery,
+    haveSameFromFilter,
     doesQueryMatchDefaultFilterKeysAndType,
     doesQueryMatchSearchContext,
     queryHasViolationFilter,
@@ -3940,6 +3965,7 @@ export {
     getEffectiveSortBy,
     VIOLATION_HAS_VALUES,
     shouldRefetchSearchOnReportActionChange,
+    shouldRefetchSearchOnAnyTransactionWrite,
     getViolationDisplayName,
     VIOLATION_FILTER_VALUES,
 };
