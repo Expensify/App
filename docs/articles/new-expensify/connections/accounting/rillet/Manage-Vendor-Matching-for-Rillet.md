@@ -79,7 +79,7 @@ Select an active vendor on the expense to clear the error.
 
 ## Do I have to set a vendor for a non-reimbursable expense?
 
-No. The **Vendor** field is optional. Expensify automatically attempts to match a vendor using your imported Rilletvendor list. If no match is found, the field can remain blank, and the expense exports using the **Default vendor for all company cards** configured in your Campfire export settings, or **Credit Card Misc** if no default is set.
+No. The **Vendor** field is optional. Expensify automatically attempts to match a vendor using your imported Rillet vendor list. If no match is found, the field can remain blank, and the expense exports using the **Default vendor for all company cards** configured in your Campfire export settings, or **Credit Card Misc** if no default is set.
 
 ## Who can see or edit the Vendor field on an expense?
 
