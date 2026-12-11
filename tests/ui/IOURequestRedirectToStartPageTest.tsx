@@ -3,6 +3,7 @@ import {act, render} from '@testing-library/react-native';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {isFlowDiscardPromptSuppressed, releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
 import Navigation from '@libs/Navigation/Navigation';
 
 import IOURequestRedirectToStartPage from '@pages/iou/request/IOURequestRedirectToStartPage';
@@ -131,9 +132,11 @@ describe('IOURequestRedirectToStartPage', () => {
         jest.mocked(Navigation.navigate).mockClear();
         jest.mocked(Navigation.dismissModal).mockClear();
         resetNavigationReady();
+        releaseFlowDiscardPromptSuppression();
     });
 
     afterEach(async () => {
+        releaseFlowDiscardPromptSuppression();
         await act(async () => {
             await Onyx.clear();
         });
@@ -279,5 +282,48 @@ describe('IOURequestRedirectToStartPage', () => {
         // Then the queued dismiss and redirect are both dropped
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('mutes the discard prompt of a flow open under this page before closing it', async () => {
+        // Given a link that starts a new expense while another create flow may be open under this page
+        const muteStatesWhenClosing: boolean[] = [];
+        jest.mocked(Navigation.dismissModal).mockImplementationOnce(() => {
+            muteStatesWhenClosing.push(isFlowDiscardPromptSuppressed());
+        });
+        renderRedirectPage({
+            iouType: CONST.IOU.TYPE.SUBMIT,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+            reportID: '',
+            transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When navigation is ready and the page closes the open flow
+        await markNavigationReady();
+
+        // Then the prompt is already muted when the flow closes, because its drafts were just cleared and there is nothing left to discard
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(muteStatesWhenClosing).toEqual([true]);
+    });
+
+    it('keeps the discard prompt on when the page unmounts before it closes anything', async () => {
+        // Given a cold load that unmounts before navigation is ready, so the page never closes the flow under it
+        const {unmount} = renderRedirectPage({
+            iouType: CONST.IOU.TYPE.SUBMIT,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+            reportID: '',
+            transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+        });
+        await waitForBatchedUpdatesWithAct();
+        act(() => {
+            unmount();
+        });
+
+        // When navigation becomes ready after the page is gone
+        await markNavigationReady();
+
+        // Then the prompt stays on, because a flow that is still open must keep asking before its changes are thrown away
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        expect(isFlowDiscardPromptSuppressed()).toBe(false);
     });
 });
