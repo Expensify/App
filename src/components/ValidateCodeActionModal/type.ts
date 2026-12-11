@@ -8,6 +8,9 @@ type ValidateCodeActionContentProps = {
     descriptionPrimary: string;
     descriptionSecondary?: string | null;
 
+    /** Whether the descriptions are masked in FullStory, for one that shows a phone number or another personal detail */
+    shouldMaskDescription?: boolean;
+
     /** Function to call when the user closes the modal */
     onClose?: () => void;
 
