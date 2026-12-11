@@ -3,13 +3,13 @@ import {render} from '@testing-library/react-native';
 import usePolicy from '@hooks/usePolicy';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {isControlPolicy} from '@libs/PolicyUtils';
+import {arePaymentsEnabled, isControlPolicy} from '@libs/PolicyUtils';
 import type * as PolicyUtilsApprovals from '@libs/PolicyUtils/approvals';
 
 import ExpenseReportRulesSection from '@pages/workspace/rules/ExpenseReportRulesSection';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
-import {enablePolicyAutoReimbursementLimit} from '@userActions/Policy/Policy';
+import {enablePolicyAutoReimbursementLimit, setPolicyPreventPayoutNonReimbursableReports} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -70,12 +70,14 @@ jest.mock('@userActions/Policy/Policy', () => ({
     enableAutoApprovalOptions: jest.fn(),
     enablePolicyAutoReimbursementLimit: jest.fn(),
     setPolicyPreventSelfApproval: jest.fn(),
+    setPolicyPreventPayoutNonReimbursableReports: jest.fn(),
 }));
 
 const mockedUsePolicy = jest.mocked(usePolicy);
 const mockedToggleSettingOptionRow = jest.mocked(ToggleSettingOptionRow);
 
 const POLICY_ID = 'POLICY_1';
+const mockOnPaymentsLinkPress = jest.fn();
 
 // optionItems order: 0=preventSelfApproval, 1=preventPayoutNonReimbursableReports, 2=autoApproveCompliantReports, 3=autoPayApprovedReports
 const AUTO_APPROVE_TOGGLE_INDEX = 2;
@@ -85,9 +87,14 @@ const AUTO_PAY_UPGRADE_ROUTE = ROUTES.WORKSPACE_UPGRADE.getRoute(POLICY_ID, CONS
 
 const PAYMENTS_ENABLED_POLICY = {
     id: POLICY_ID,
+    name: 'Test workspace',
+    role: CONST.POLICY.ROLE.ADMIN,
+    type: CONST.POLICY.TYPE.TEAM,
+    owner: 'admin@example.com',
+    outputCurrency: CONST.CURRENCY.USD,
     areWorkflowsEnabled: true,
     reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
-    achAccount: {bankAccountID: 1234},
+    achAccount: {bankAccountID: 1234, accountNumber: '', routingNumber: '', addressName: '', bankName: '', reimburser: 'admin@example.com'},
 };
 
 const mockedIsControlPolicy = jest.mocked(isControlPolicy);
@@ -106,6 +113,7 @@ function renderSection({canWritePayments = true}: {canWritePayments?: boolean} =
             canWritePayments={canWritePayments}
             withApprovalsReadOnlyFallback={jest.fn(() => undefined)}
             withPaymentsReadOnlyFallback={jest.fn(() => undefined)}
+            onPaymentsLinkPress={mockOnPaymentsLinkPress}
         />,
     );
 }
@@ -114,6 +122,7 @@ describe('ExpenseReportRulesSection', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockedIsControlPolicy.mockReturnValue(true);
+        jest.mocked(arePaymentsEnabled).mockReturnValue(true);
     });
 
     it('shows the auto-approve toggle as active when autoApproval.limit is set by Classic and shouldShowAutoApprovalOptions is absent', () => {
@@ -130,6 +139,83 @@ describe('ExpenseReportRulesSection', () => {
         const autoApproveProps = mockedToggleSettingOptionRow.mock.calls.at(AUTO_APPROVE_TOGGLE_INDEX)?.[0];
         expect(autoApproveProps).toBeDefined();
         expect(autoApproveProps?.isActive).toBe(true);
+    });
+
+    describe('prevent marking non-reimbursable reports as paid', () => {
+        it('explains the payments restriction and links to the workspace Payments tab without changing the saved setting', () => {
+            // Given payments are disabled but the saved prevention setting is on
+            jest.mocked(arePaymentsEnabled).mockReturnValue(false);
+            mockedUsePolicy.mockReturnValue({...PAYMENTS_ENABLED_POLICY, preventPayoutNonReimbursableReports: true});
+
+            // When the section renders
+            renderSection();
+
+            // Then the locked, inactive row parses the payments link and leaves the saved setting unchanged
+            const row = mockedToggleSettingOptionRow.mock.calls.find(
+                ([props]) => props.switchSentryLabel === CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
+            )?.[0];
+            expect(row?.subtitle).toBe(
+                `workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle|https://new.expensify.com/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(POLICY_ID, CONST.TAB.WORKFLOWS.PAYMENTS)}`,
+            );
+            expect(row?.shouldParseSubtitle).toBe(true);
+            expect(row?.isActive).toBe(false);
+            expect(row?.disabled).toBe(true);
+            expect(row?.showLockIcon).toBe(true);
+            expect(setPolicyPreventPayoutNonReimbursableReports).not.toHaveBeenCalled();
+        });
+
+        it('hands payments link presses to the page so it switches to the Payments tab in place', () => {
+            // Given payments are disabled for a member who can turn them on
+            jest.mocked(arePaymentsEnabled).mockReturnValue(false);
+            mockedUsePolicy.mockReturnValue({...PAYMENTS_ENABLED_POLICY, preventPayoutNonReimbursableReports: true});
+
+            // When the section renders
+            renderSection();
+            const row = mockedToggleSettingOptionRow.mock.calls.find(
+                ([props]) => props.switchSentryLabel === CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
+            )?.[0];
+
+            // Then the link press goes to the page's tab switch instead of the default link navigation, which would push a second Workflows page that fetches the policy again
+            expect(row?.onSubtitleLinkPress).toBe(mockOnPaymentsLinkPress);
+        });
+
+        it('keeps the regular subtitle without a payments link when payments are disabled and the member cannot edit payments', () => {
+            // Given payments are disabled and the member can't turn them on, so a link to the Payments tab would lead nowhere useful
+            jest.mocked(arePaymentsEnabled).mockReturnValue(false);
+            mockedUsePolicy.mockReturnValue({...PAYMENTS_ENABLED_POLICY, preventPayoutNonReimbursableReports: true});
+
+            // When the section renders for a member without payments write access
+            renderSection({canWritePayments: false});
+
+            // Then the row stays locked and off, and shows the regular subtitle instead of asking them to turn on payments
+            const row = mockedToggleSettingOptionRow.mock.calls.find(
+                ([props]) => props.switchSentryLabel === CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
+            )?.[0];
+            expect(row?.subtitle).toBe('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle');
+            expect(row?.shouldParseSubtitle).toBe(false);
+            expect(row?.onSubtitleLinkPress).toBeUndefined();
+            expect(row?.isActive).toBe(false);
+            expect(row?.disabled).toBe(true);
+            expect(row?.showLockIcon).toBe(true);
+        });
+
+        it.each([true, false])('retains the regular subtitle with payments enabled and canWritePayments=%s', (canWritePayments) => {
+            // Given payments are enabled, regardless of whether this user can edit the setting
+            mockedUsePolicy.mockReturnValue({...PAYMENTS_ENABLED_POLICY, preventPayoutNonReimbursableReports: true});
+
+            // When the section renders
+            renderSection({canWritePayments});
+
+            // Then only the editing permission affects the lock, not the subtitle or saved toggle state
+            const row = mockedToggleSettingOptionRow.mock.calls.find(
+                ([props]) => props.switchSentryLabel === CONST.SENTRY_LABEL.WORKSPACE.RULES.PREVENT_PAYOUT_NON_REIMBURSABLE_REPORTS_SWITCH,
+            )?.[0];
+            expect(row?.subtitle).toBe('workspace.rules.expenseReportRules.preventPayoutNonReimbursableReportsSubtitle');
+            expect(row?.shouldParseSubtitle).toBe(false);
+            expect(row?.isActive).toBe(true);
+            expect(row?.disabled).toBe(!canWritePayments);
+            expect(row?.showLockIcon).toBe(!canWritePayments);
+        });
     });
 
     describe('auto-pay approved reports', () => {

@@ -7,6 +7,7 @@ import type {CardFeedForDisplay} from '@libs/CardFeedUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import React from 'react';
 
@@ -115,7 +116,7 @@ jest.mock('@hooks/useCompanyCardIcons', () => ({
 
 const mockGetVisibleCompanyCardFeedsForSelector = jest.mocked(getVisibleCompanyCardFeedsForSelector);
 
-const mockVisibleFeeds = (feeds: CardFeedForDisplay[]): void => {
+const mockVisibleFeeds = (feeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>): void => {
     mockGetVisibleCompanyCardFeedsForSelector.mockReturnValue(feeds);
 };
 

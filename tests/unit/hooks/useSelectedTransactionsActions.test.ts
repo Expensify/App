@@ -1058,8 +1058,10 @@ describe('useSelectedTransactionsActions', () => {
 
         // Then the split check sees the forward from Onyx and the submit from the prop, so a forward the paginated list missed still counts
         await waitFor(() => {
-            expect(isSplitActionSpy.mock.calls.at(-1)?.at(9)).toEqual(
-                expect.arrayContaining([expect.objectContaining({reportActionID: 'submitted'}), expect.objectContaining({reportActionID: 'forwarded'})]),
+            expect(isSplitActionSpy.mock.calls.at(-1)?.at(0)).toEqual(
+                expect.objectContaining({
+                    reportActions: expect.arrayContaining([expect.objectContaining({reportActionID: 'submitted'}), expect.objectContaining({reportActionID: 'forwarded'})]),
+                }),
             );
         });
     });

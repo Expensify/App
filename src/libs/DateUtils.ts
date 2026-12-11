@@ -106,13 +106,14 @@ function getWeekStartsOn(): WeekDay {
     return CONST.WEEK_STARTS_ON;
 }
 
+/** The last day of the week, indexed by the first day of the week: the day before it, with Sunday (0) wrapping round to Saturday (6) */
+const WEEK_ENDS_ON_BY_WEEK_STARTS_ON = [6, 0, 1, 2, 3, 4, 5] as const satisfies readonly WeekDay[];
+
 /**
  * Get the day of the week that the week ends on
  */
 function getWeekEndsOn(): WeekDay {
-    const weekStartsOn = getWeekStartsOn();
-
-    return weekStartsOn === 0 ? 6 : ((weekStartsOn - 1) as WeekDay);
+    return WEEK_ENDS_ON_BY_WEEK_STARTS_ON[getWeekStartsOn()];
 }
 
 /**
@@ -417,6 +418,9 @@ function startCurrentDateUpdater() {
 
 function getCurrentTimezone(timezone: Timezone): Required<Timezone> {
     const automatic = timezone.automatic ?? false;
+    // The device can report any IANA name, including ones missing from TIMEZONES such as `UTC`, and today those are kept as they are.
+    // Typing them truthfully means widening `Timezone.selected`, which every timezone reader shares: `SelectedTimezone` has 65 uses in 19 source files, and 22 files read `timezone.selected`.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const currentTimezone = automatic ? formatToSupportedTimezone({selected: Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone}).selected : undefined;
     return {selected: currentTimezone ?? timezone.selected ?? (CONST.DEFAULT_TIME_ZONE.selected as SelectedTimezone), automatic};
 }
@@ -1381,7 +1385,14 @@ const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, f
         // On macOs and iOS devices some platform use deprecated old timezone values which results in invalid time string error.
         // Try with backward timezone values on error.
     } catch {
-        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone as SelectedTimezone], formatStr, options);
+        const backwardTimezones: Partial<Record<string, string>> = timezoneNewToBackwardMap;
+        // Own keys only: a zone name such as `constructor` would otherwise find a built-in object member
+        const backwardTimezone = Object.hasOwn(backwardTimezones, timeZone) ? backwardTimezones[timeZone] : undefined;
+        if (backwardTimezone === undefined) {
+            // With no older name for the zone, format at UTC, so the time and its zone label (z, zzz) both say UTC
+            return formatInTimeZone(date, 'UTC', formatStr, options);
+        }
+        return formatInTimeZone(date, backwardTimezone, formatStr, options);
     }
 };
 

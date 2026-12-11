@@ -1781,6 +1781,15 @@ describe('DateUtils', () => {
         });
     });
 
+    describe('formatInTimeZoneWithFallback', () => {
+        it.each(['Not/AZone', 'constructor'])('formats the time at UTC with a UTC label for the timezone %p', (unknownTimezone) => {
+            // Given a stored timezone that neither `Intl` nor the list of older zone names knows
+            // When a time is formatted in it with its zone label
+            // Then both the time and the label are UTC, rather than the time at UTC next to the device's own zone name
+            expect(DateUtils.formatInTimeZoneWithFallback(new Date('2026-01-15T14:00:00Z'), unknownTimezone, 'HH:mm zzz', {locale: enUS})).toBe('14:00 UTC');
+        });
+    });
+
     describe('getMonthDateRange', () => {
         it('returns the first and last day of a month', () => {
             // Given February of a leap year, whose last day differs from other years

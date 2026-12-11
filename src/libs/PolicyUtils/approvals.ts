@@ -44,6 +44,11 @@ type ApprovalWorkflowRuleMatch = {
     forwardsTo?: string;
 };
 
+/** Returns true when the workspace is a group workspace with a non-optional approval flow. */
+function hasApprovalFlow(policy: OnyxEntry<Policy>): boolean {
+    return isGroupPolicy(policy) && !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+}
+
 /**
  * Returns true when the user is both a submitter and an approver, mirroring the Submit/Approve suggested-search eligibility in
  * `getSuggestedSearchesVisibility` (SearchUIUtils): a submitter is a member of any group workspace, and an approver is a member of a
@@ -61,8 +66,7 @@ function isSubmitterAndApprover(policies: OnyxCollection<Policy> | null | undefi
         }
         isSubmitter = isSubmitter || isGroupPolicy(policy);
         if (!isApprover) {
-            const hasApprovalFlow = isGroupPolicy(policy) && !!policy.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
-            isApprover = hasApprovalFlow && isPolicyApprover(policy, currentUserEmail);
+            isApprover = hasApprovalFlow(policy) && isPolicyApprover(policy, currentUserEmail);
         }
         if (isSubmitter && isApprover) {
             return true;
@@ -500,6 +504,7 @@ function isAutoApproveCompliantReportsEnabled(policy: OnyxEntry<Policy>): boolea
 }
 
 export {
+    hasApprovalFlow,
     isSubmitterAndApprover,
     getApprovalWorkflow,
     getDefaultApprover,
