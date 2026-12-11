@@ -156,9 +156,9 @@ After connecting, the NetSuite connection will sync, and the configuration dialo
 
 ## Can negative expenses be exported to NetSuite? 
 
-Yes, you can export reports with negative totals to NetSuite by selecting **Vendor Bill** as your export option. Instead of a bill, a vendor credit will be created in NetSuite. 
+Yes. For **Expense Report** exports, the reimbursable total determines whether negative expenses can export. If the reimbursable total is positive, the report can include a negative expense. A report with only company card expenses can also export with a negative total.
 
-**Important**: Only enable this if you pay employees/vendors outside of Expensify.
+If the reimbursable total is negative, NetSuite rejects the Expense Report with the error “Transaction was not in balance”. To export a negative reimbursable total, select **Vendor Bill** for reimbursable expenses. NetSuite creates a **Vendor Credit** instead of a bill.
 
 ---
 
