@@ -88,9 +88,10 @@ function closeImportPage(): Promise<void> {
     });
 }
 
-function startNewPersonalCardImport(): Promise<void> {
+async function startNewPersonalCardImport(): Promise<void> {
     // A restored upload route may not have mounted the settings screen that normally clears an abandoned draft.
-    return closeImportPage().then(() => Navigation.navigate(ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS));
+    await closeImportPage();
+    Navigation.navigate(ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS);
 }
 
 function getImportFailedFinalModal(): ImportFinalModal {
