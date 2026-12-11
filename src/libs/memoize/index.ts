@@ -58,7 +58,7 @@ function memoize<Fn extends IsomorphicFn, MaxArgs extends number = NonPartial<Is
     const stats = new MemoizeStats(options.monitor || Memoize.isMonitoringEnabled);
 
     /**
-     * Calls the original function, as a constructor when the memoized function was called with `new`.
+     * Shared by the skipCache path and the cache-miss path, so the untyped dispatch to the original function is in one place.
      */
     const callFn = (isConstructorCall: boolean, args: IsomorphicParameters<Fn>): IsomorphicReturnType<Fn> => {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Fn is a function or a class, and TypeScript cannot narrow it from `new.target`, so it cannot type this call or its result
