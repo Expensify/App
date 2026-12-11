@@ -201,28 +201,40 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 const expenseRule = {tax: {[TAX_FIELD_ID]: {externalID: 'VAT'}}, applyWhen: [], ...feedback};
                 const source = makeSourcePolicy(
                     createMock<Partial<Policy>>({
-                        employeeList: {member: {email: 'member', ...feedback}},
+                        employeeList: {member: {email: 'member', officeID: 'office', ...feedback}},
                         fieldList: {field: {fieldID: 'field', name: 'Field', ...feedback}},
                         exportLayouts: {layout: {name: 'CSV', templateName: 'layout', ...feedback}},
                         connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: connection},
                         taxRates: {name: 'Tax', defaultExternalID: 'VAT', ...feedback, taxes: {VAT: {name: 'VAT', value: '10%', ...feedback}}},
                         mccGroup: {deleted: {category: 'Meals', groupID: 'deleted', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                        officeLocations: {
+                            office: {name: 'Headquarters', isDefault: true, ...feedback},
+                            deleted: {name: 'Closed office', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                        },
                         rules: {approvalRules: [approvalRule, deletedApprovalRule], expenseRules: [expenseRule]},
                     }),
                 );
                 const target = makeTargetPolicy();
 
                 // When these parts are copied over an existing workspace.
-                const {optimisticData, failureData} = buildCopyPolicySettingsData(source, [target], ['members', 'taxes', 'accounting', 'reports', 'categories', 'codingRules'], {}, {}, {});
+                const {optimisticData, failureData} = buildCopyPolicySettingsData(
+                    source,
+                    [target],
+                    ['overview', 'members', 'taxes', 'accounting', 'reports', 'categories', 'codingRules'],
+                    {},
+                    {},
+                    {},
+                );
                 const copied = getOptimisticPolicy(optimisticData);
 
                 // Then nested feedback and queued deletions cannot follow the settings, and rollback retains target state.
-                expect(copied?.employeeList).toEqual({member: {email: 'member'}});
+                expect(copied?.employeeList).toEqual({member: {email: 'member', officeID: 'office'}});
                 expect(copied?.taxRates).toEqual({name: 'Tax', defaultExternalID: 'VAT', taxes: {VAT: {name: 'VAT', value: '10%'}}});
                 expect(copied?.connections).toEqual({[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {companyID: 'sourceCompany'}}});
                 expect(copied?.fieldList?.field).toEqual({fieldID: 'field', name: 'Field'});
                 expect(copied?.exportLayouts).toEqual({layout: {name: 'CSV', templateName: 'layout'}});
                 expect(copied?.mccGroup).toEqual({});
+                expect(copied?.officeLocations).toEqual({office: {name: 'Headquarters', isDefault: true}});
                 expect(copied?.rules?.approvalRules).toEqual([{approver: '', applyWhen: []}]);
                 expect(copied?.rules?.expenseRules).toEqual([{tax: {[TAX_FIELD_ID]: {externalID: 'VAT'}}, applyWhen: []}]);
                 expect(getFailurePolicy(failureData)?.employeeList).toEqual(target.employeeList);
@@ -273,7 +285,7 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 expect(getOptimisticPolicy(optimisticData)?.fieldList).toEqual({});
             });
             it.each<[Part, ReadonlyArray<keyof Policy>]>([
-                ['overview', ['address', 'description']],
+                ['overview', ['address', 'description', 'officeLocations']],
                 ['currency', ['outputCurrency']],
                 ['members', ['employeeList']],
                 ['reports', ['fieldList', 'areReportFieldsEnabled', 'exportLayouts']],

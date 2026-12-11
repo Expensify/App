@@ -57,7 +57,7 @@ jest.mock(
         },
 );
 jest.mock(
-    '@components/HeaderWithBackButton',
+    '@components/Header/composed/HeaderWithBackButtonAndTitle',
     () =>
         function MockHeader({onBackButtonPress}: {onBackButtonPress: () => void}) {
             mockBack = onBackButtonPress;
