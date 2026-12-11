@@ -174,7 +174,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +266,458 @@ - (void)invalidateImpl
+@@ -121,6 +266,479 @@ - (void)invalidateImpl
    });
  }
  
@@ -288,15 +288,42 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  return look;
 +}
 +
-+// The glass the tab items sit on is a private view of the bar, found by its class name.
++// The glass the tab items sit on is a private view of the bar, found by its class name. Only a single match that has the
++// glass's place in the bar counts, so a layout UIKit changed falls back to hiding the whole bar rather than another view.
 +static UIView *_Nullable RNSTabBarPlatter(UITabBar *tabBar)
 +{
++  UIView *platter = nil;
++  NSUInteger matches = 0;
 +  for (UIView *subview in tabBar.subviews) {
 +    if ([NSStringFromClass([subview class]) hasSuffix:@"PlatterView"]) {
-+      return subview;
++      platter = subview;
++      matches++;
 +    }
 +  }
-+  return nil;
++  BOOL isGlass = matches == 1 && ![platter isKindOfClass:[UIControl class]] && !CGRectIsEmpty(platter.bounds) &&
++      CGRectIntersectsRect(tabBar.bounds, platter.frame);
++  if (!isGlass) {
++    static dispatch_once_t onceToken;
++    dispatch_once(&onceToken, ^{
++      NSLog(@"[RNScreens] The glass of the tab bar was not found (%lu matches), so the whole bar hides during stack transitions", (unsigned long)matches);
++    });
++    return nil;
++  }
++  return platter;
++}
++
++// The screen sliding over the bar has corners concentric with the display. A view in the window asked for container
++// concentric corners gets the same radius. 0 cuts the picture along a square edge.
++static CGFloat RNSDisplayCornerRadius(UIWindow *window) API_AVAILABLE(ios(26.0))
++{
++  UIView *probe = [[UIView alloc] initWithFrame:window.bounds];
++  probe.hidden = YES;
++  probe.userInteractionEnabled = NO;
++  probe.cornerConfiguration = [UICornerConfiguration configurationWithUniformRadius:[UICornerRadius containerConcentricRadius]];
++  [window addSubview:probe];
++  CGFloat radius = [probe effectiveRadiusForCorner:UIRectCornerBottomLeft];
++  [probe removeFromSuperview];
++  return radius;
 +}
 +
 +/**
@@ -387,12 +414,13 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +    return;
 +  }
 +
++  UIView *platter = RNSTabBarPlatter(tabBar);
++  CGFloat cornerRadius = RNSDisplayCornerRadius(window);
 +  // The glass of the bar is only there in a capture of the window, not of the bar alone. Popping back brings the picture
 +  // taken when the bar left, as the bar is not on screen then.
 +  if (hiding && !cannotPictureBar) {
 +    // Only the floating bar is pictured, so everything around it stays the live screen underneath. The margin leaves
 +    // room for the edge of the glass.
-+    UIView *platter = RNSTabBarPlatter(tabBar);
 +    CGRect barRect = [window convertRect:(platter ?: tabBar).bounds fromView:platter ?: tabBar];
 +    CGRect stripRect = CGRectInset(barRect, -3, -3);
 +    strip = [RNSTabBarStrip new];
@@ -426,18 +454,11 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +      [UIView performWithoutAnimation:^{
 +        // iOS 26 draws the scroll edge effect under the bar only while the bar is visible, so the bar stays visible and
 +        // only its glass is hidden while the picture stands in for it.
-+        UIView *platter = RNSTabBarPlatter(tabBar);
 +        if (platter == nil) {
 +          tabBar.alpha = 0;
 +        } else if (!hiding) {
 +          [tabController setTabBarHidden:NO animated:NO];
 +        }
-+        // The screen sliding over the bar has the display's rounded corners, which UIKit exposes only through this
-+        // private key. Without it the picture is cut along a square edge.
-+        NSString *radiusKey = @"_displayCornerRadius";
-+        CGFloat cornerRadius = [window.screen respondsToSelector:NSSelectorFromString(radiusKey)]
-+            ? [[window.screen valueForKey:radiusKey] doubleValue]
-+            : 0;
 +        // The screen that stays on top is the incoming one when pushing and the leaving one when popping.
 +        follower = [[RNSTabBarStripFollower alloc] initWithStripView:stripView
 +                                                               frame:[container convertRect:stripRect fromView:window]
@@ -633,7 +654,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +839,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +860,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
