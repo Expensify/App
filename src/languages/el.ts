@@ -37,6 +37,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `έστειλε αυτόν τον λογαριασμό στον ${receiver}`,
         invoiceCreated: ({sender}) => `δημιούργησε αυτό το τιμολόγιο εκ μέρους του ${sender}`,
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
+        paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1424,6 +1425,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Πολύ πάνω από',
             farBelow: 'Πολύ κάτω από',
             average: 'τον μέσο όρο',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} επισημασμένη δαπάνη`,
+                other: (count: number) => `${formattedCount ?? count} επισημασμένες δαπάνες`,
+            }),
+            violationRate: (percentage: string) => `ποσοστό παραβάσεων ${percentage}`,
         },
         generatingAIInsights: 'Δημιουργία AI Insights...',
         generatingAIInsightsSubtitle: 'Αυτό δεν θα πάρει πάνω από ένα λεπτό',
@@ -1964,7 +1970,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `εγκρίθηκε${memo ? `, λέγοντας ${memo}` : ''}`,
         rejectedThisReport: 'απορρίφθηκε',
         waitingOnBankAccount: (submitterDisplayName: string) => `ξεκίνησε την πληρωμή, αλλά περιμένει τον/την ${submitterDisplayName} να προσθέσει έναν προσωπικό τραπεζικό λογαριασμό.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `ξεκίνησε την πληρωμή, αλλά περιμένει τον/την ${vendorDisplayName} να προσθέσει έναν τραπεζικό λογαριασμό.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `ξεκίνησε την πληρωμή, αλλά περιμένει τον/την ${vendorDisplayName} να προσθέσει έναν τραπεζικό λογαριασμό.`
+                : 'ξεκίνησε την πληρωμή, αλλά περιμένει τον προμηθευτή να προσθέσει έναν τραπεζικό λογαριασμό.',
         adminCanceledRequest: 'ακύρωσε την πληρωμή',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `ακύρωσε την πληρωμή των ${amount}, επειδή ο/η ${submitterDisplayName} δεν ενεργοποίησε το Expensify Wallet του/της μέσα σε 30 ημέρες`,
@@ -5779,6 +5788,11 @@ ${amount} για ${merchant} - ${date}`,
             hotelBlockCard:
                 'Γνωρίζατε ότι μπορείτε να κλείνετε και να διαχειρίζεστε ομαδικά ταξίδια όπως αυτό απευθείας στο Expensify; Γλιτώστε ταλαιπωρία την επόμενη φορά και δοκιμάστε το εργαλείο μας <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Η δυνατότητα ταξιδιών είναι απενεργοποιημένη για εσάς',
+            message: 'Ο διαχειριστής του χώρου εργασίας σας έχει απενεργοποιήσει το Expensify Travel για εσάς. Επικοινωνήστε με τον διαχειριστή σας για να αποκτήσετε πρόσβαση.',
+            adminMessage: 'Το Expensify Travel είναι απενεργοποιημένο για εσάς σε αυτόν τον χώρο εργασίας. Μπορείτε να το ενεργοποιήσετε από Μέλη > Πρόσβαση στο ταξίδι.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Δεν μπορείτε ακόμη να κάνετε κράτηση ταξιδιού',
             message:
@@ -5917,6 +5931,7 @@ ${amount} για ${merchant} - ${date}`,
             topLevel: 'Ανώτερο επίπεδο',
             appliedOnExport: 'Δεν εισάγεται στο Expensify, εφαρμόζεται κατά την εξαγωγή',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Προέγκριση αιτημάτων συμμετοχής από το <strong>${domain}</strong>`,
                 header: 'Κοινοποιήστε τον χώρο εργασίας σας σε άλλα μέλη',
                 content: (adminsRoomLink: string) =>
                     `Μοιραστείτε αυτόν τον κωδικό QR ή αντιγράψτε τον παρακάτω σύνδεσμο για να διευκολύνετε τα μέλη να ζητούν πρόσβαση στον χώρο εργασίας σας. Όλα τα αιτήματα για να συμμετάσχουν στον χώρο εργασίας θα εμφανίζονται στο δωμάτιο <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> για την εξέτασή σας.`,
@@ -6219,7 +6234,7 @@ ${amount} για ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Το Expensify θα συγχρονίζεται αυτόματα με το QuickBooks Desktop κάθε μέρα.',
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
-                createEntitiesDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο QuickBooks Desktop, αν δεν υπάρχουν ήδη.',
+                createEntitiesDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο QuickBooks Desktop, αν δεν υπάρχουν ήδη.',
                 fxExpenseAccount: 'Λογαριασμός προμήθειας μετατροπής νομίσματος',
                 fxExpenseAccountDescription:
                     'Όταν η εταιρεία σας καλύπτει το κόστος μετατροπής νομίσματος σε μια αποζημίωση που καταβάλλεται στο εξωτερικό, θα το προσθέτουμε στην εξαγωγή ως επιπλέον γραμμή που θα κωδικοποιείται σε αυτόν τον λογαριασμό.',
@@ -6313,7 +6328,7 @@ ${amount} για ${merchant} - ${date}`,
                     `Εισαγάγετε τα αρχεία εργαζομένων από το ${integrationName} και προσκαλέστε εργαζομένους σε αυτόν τον χώρο εργασίας.`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο ${integrationName}, αν δεν υπάρχουν ήδη, και θα δημιουργεί αυτόματα πελάτες κατά την εξαγωγή τιμολογίων.`,
+                    `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -7221,7 +7236,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 accountRequiredError: 'Παρακαλούμε επιλέξτε έναν λογαριασμό αποζημίωσης Rillet.',
             },
             autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
-            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο Rillet, αν δεν υπάρχουν ήδη.',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο Rillet, αν δεν υπάρχουν ήδη.',
             achPaymentAccount: {label: 'λογαριασμός πληρωμών ACH', description: 'Επιλέξτε από πού θα πληρώνονται οι αναφορές και θα δημιουργήσουμε την πληρωμή στο Rillet.'},
         },
         dualEntry: {
@@ -7327,7 +7342,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 },
             },
             autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
-            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο DualEntry, αν δεν υπάρχουν ήδη.',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο DualEntry, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός εξοφλημένων αναφορών',
             syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH ή σημειωθεί ως πληρωμένη, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαρια​σμό.',
             billPaymentAccount: {label: 'Λογαριασμός πληρωμής λογαριασμών', description: 'Επιλέξτε από πού θα πληρώνετε λογαριασμούς και θα δημιουργήσουμε την πληρωμή στο DualEntry.'},
@@ -7680,6 +7695,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             remaining: 'Υπόλοιπο',
             noCardFeedsAvailable: 'Δεν υπάρχουν διαθέσιμες ροές καρτών',
             noCardFeedsAvailableDescription: 'Δεν υπάρχουν διαθέσιμες ροές καρτών για αυτόν τον χώρο εργασίας.',
+            addCardFeed: 'Προσθήκη ροής κάρτας',
+            shareCardFeedPrompt: 'Επιβεβαιώστε ότι θέλετε να κοινοποιήσετε αυτήν τη ροή κάρτας και τις συναλλαγές στους διαχειριστές αυτού του χώρου εργασίας.',
         },
         categories: {
             deleteCategories: 'Διαγραφή κατηγοριών',
@@ -7810,6 +7827,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             'Σπρώξτε τις κατηγορίες, τις ετικέτες και τα πεδία αναφοράς αυτού του χώρου εργασίας στο Expensify Travel, ώστε οι ταξιδιώτες να τα απαντούν κατά την ώρα της κράτησης.',
                     },
                 },
+                members: {offDescription: 'Δεν είναι δυνατή η κράτηση ταξιδιού', onDescription: 'Μπορεί να κλείνει ταξίδια', travelAccess: 'Πρόσβαση ταξιδιού'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Κράτηση ταξιδιού',
@@ -9848,6 +9866,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: 'Πληρωμή & υποβιβασμός',
+            payAndCloseAccount: 'Πληρωμή & κλείσιμο λογαριασμού',
             headline: 'Η τελική σας πληρωμή',
             description1: (formattedAmount: string) => `Ο τελικός λογαριασμός σας για αυτήν τη συνδρομή θα είναι <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Δείτε την ανάλυσή σας παρακάτω για τις ${date}:`,
@@ -11746,6 +11765,8 @@ ${reportName}`,
                 : `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να σταματήσει η προώθηση αναφορών πάνω από ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} (προηγουμένως ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `ενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}` : `απενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `άλλαξε τη ρύθμιση εργασίας του/της ${displayName} σε ${newArrangement} (προηγουμένως: ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

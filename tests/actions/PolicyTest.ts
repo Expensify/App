@@ -216,6 +216,48 @@ describe('actions/Policy', () => {
             await waitForBatchedUpdates();
         });
 
+        it.each([
+            {type: CONST.POLICY.TYPE.CORPORATE, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: true},
+            {type: undefined, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: true, expectedEReceipts: true},
+            {type: CONST.POLICY.TYPE.CORPORATE, currency: CONST.CURRENCY.GBP, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+            {type: CONST.POLICY.TYPE.TEAM, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+            {type: CONST.POLICY.TYPE.SUBMIT, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+        ])(
+            'initializes optimistic eReceipts to $expectedEReceipts for type=$type, currency=$currency, shouldCreateControlPolicy=$shouldCreateControlPolicy',
+            async ({type, currency, shouldCreateControlPolicy, expectedEReceipts}) => {
+                // Given the creation response cannot arrive, only optimistic defaults can enable eReceipts.
+                mockFetch?.pause?.();
+                const policyID = Policy.generatePolicyID();
+
+                // When creating a workspace with the selected plan and currency.
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID},
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID,
+                    type,
+                    shouldCreateControlPolicy,
+                    engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    currency,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then USD Control enables eReceipts without a response, leaving other defaults unchanged.
+                const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+                expect(policy?.type).toBe(type ?? CONST.POLICY.TYPE.CORPORATE);
+                expect(policy?.eReceipts).toBe(expectedEReceipts);
+            },
+        );
+
         it('creates a new workspace', async () => {
             mockFetch?.pause?.();
             await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
@@ -4146,6 +4188,57 @@ describe('actions/Policy', () => {
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.type).toBe(CONST.POLICY.TYPE.CORPORATE);
             expect(updatedPolicy?.isPendingDowngrade).toBe(false);
+        });
+    });
+
+    describe('payAndDowngrade', () => {
+        const declineReason = 'Your card was declined';
+
+        it('marks the payment as failed when the server fails without sending an error', async () => {
+            // Given the server fails the request with a non-200 response that has no Onyx data
+            mockFetch.fail();
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the bill is marked failed so the screen shows a fallback error instead of treating it as paid
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+            expect(billingDetails?.errors).toBeUndefined();
+        });
+
+        it("keeps the server's decline reason when the payment fails with one", async () => {
+            // Given the server declines the card and sends the reason in its Onyx data
+            mockFetch.mockAPICommand(WRITE_COMMANDS.PAY_AND_DOWNGRADE, () => ({
+                jsonCode: 666,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.BILLING_RECEIPT_DETAILS, value: {errors: declineReason}}],
+            }));
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the failure data, which is applied after the server's data, doesn't replace the decline reason
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.errors).toBe(declineReason);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+        });
+
+        it('clears the failure from an earlier attempt when the payment succeeds', async () => {
+            // Given a final bill whose earlier payment attempt failed
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {hasPaymentFailed: true, errors: declineReason});
+
+            // When the user pays again and it succeeds
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then nothing marks the bill as failed, so the screen moves on
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBeUndefined();
+            expect(billingDetails?.errors).toBeUndefined();
         });
     });
 
@@ -9059,6 +9152,78 @@ describe('actions/Policy', () => {
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.isAttendeeTrackingEnabled).toBe(initialIsAttendeeTrackingEnabled);
             expect(updatedPolicy?.errorFields?.isAttendeeTrackingEnabled).toBeDefined();
+        });
+    });
+
+    describe('setPolicyAutomaticJoiningEnabled', () => {
+        it.each([true, false])('should send the confirmed auto-joining command with enabled=%s and no lastModified', (enabled) => {
+            // Given the backend accepts only the confirmed command and requires no lastModified value
+            const policyID = '1';
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            try {
+                // When an admin changes automatic joining
+                Policy.setPolicyAutomaticJoiningEnabled(policyID, enabled, !enabled);
+
+                // Then the action sends the exact command and payload accepted by the backend
+                expect(apiWriteSpy).toHaveBeenCalledWith('Policy_SetAutoJoining', {policyID, enabled}, expect.anything());
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
+        });
+
+        it('should enable automatic joining optimistically and clear only its own error on success', async () => {
+            // Given a policy with pre-approval disabled and errors for both this setting and an unrelated setting
+            const policyID = '1';
+            const unrelatedError = {existingError: 'An unrelated setting failed'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                id: policyID,
+                automaticJoiningEnabled: false,
+                errorFields: {
+                    automaticJoiningEnabled: {previousError: 'Pre-approval failed'},
+                    name: unrelatedError,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // When the admin enables pre-approval while the request is in flight
+            mockFetch.pause();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, true, false);
+            await waitForBatchedUpdates();
+
+            // Then the saved value changes optimistically and is marked as pending
+            let updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the request succeeds
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then only pre-approval's pending state and error are cleared, preserving unrelated errors
+            updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.name).toEqual(unrelatedError);
+        });
+
+        it('should revert automatic joining when the request fails', async () => {
+            // Given a policy with pre-approval enabled
+            const policyID = '1';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, automaticJoiningEnabled: true});
+            await waitForBatchedUpdates();
+
+            // When the admin disables pre-approval and the server rejects the request
+            mockFetch.fail();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, false, true);
+            await waitForBatchedUpdates();
+
+            // Then the previous value is restored with dismissible feedback and no pending update
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.automaticJoiningEnabled).toBeDefined();
         });
     });
 

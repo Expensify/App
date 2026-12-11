@@ -11,6 +11,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {pendingDeleteMemberAccountIDsByReportIDSelector} from '@selectors/ReportMetaData';
 import {useState} from 'react';
 
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
@@ -118,6 +119,7 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
     const {accountID: currentUserAccountID, login: currentUserLogin} = useCurrentUserPersonalDetails();
 
     const privateIsArchivedMap = usePrivateIsArchivedMap();
+    const accountIDToName = useAccountIDToNameMap();
 
     const totalReports = allReports ? Object.keys(allReports).length : 0;
 
@@ -149,6 +151,7 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
                       pendingDeleteMemberAccountIDsByReportID,
                       formatPhoneNumber,
                       activePolicyID,
+                      accountIDToName,
                   },
                   rules,
                   undefined,

@@ -436,6 +436,7 @@ export type {default as TogglePolicyReceiptPartnersParams} from './TogglePolicyR
 export type {default as EnablePolicyDistanceRatesParams} from './EnablePolicyDistanceRatesParams';
 export type {default as EnablePolicyTravelParams} from './EnablePolicyTravelParams';
 export type {default as SetPolicyTravelSettingsParams} from './SetPolicyTravelSettingsParams';
+export type {default as SetPolicyTravelMemberAccessParams} from './SetPolicyTravelMemberAccessParams';
 export type {default as EnablePolicyTagsParams} from './EnablePolicyTagsParams';
 export type {default as SetPolicyTagsEnabled} from './SetPolicyTagsEnabled';
 export type {default as EnablePolicyWorkflowsParams} from './EnablePolicyWorkflowsParams';
@@ -581,6 +582,7 @@ export type {default as DisablePolicyBillableModeParams} from './DisablePolicyBi
 export type {default as SetWorkspaceEReceiptsEnabled} from './SetWorkspaceEReceiptsEnabled';
 export type {default as SetPolicyAttendeeTrackingEnabledParams} from './SetPolicyAttendeeTrackingEnabledParams';
 export type {default as SetPolicyPublicReceiptVisibilityEnabledParams} from './SetPolicyPublicReceiptVisibilityEnabledParams';
+export type {default as PolicySetAutoJoiningParams} from './PolicySetAutoJoiningParams';
 export type {default as ConfigureExpensifyCardsForPolicyParams} from './ConfigureExpensifyCardsForPolicyParams';
 export type {default as SetExpensifyCardRuleParams} from './SetExpensifyCardRuleParams';
 export type {default as CreateExpensifyCardParams} from './CreateExpensifyCardParams';
