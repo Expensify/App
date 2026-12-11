@@ -138,8 +138,8 @@ Baseline captured 2026-12-10. **Modified on** is the exact text of the "Created 
 | 72000603924 | Book a flight | Fri, 20 Nov at 3:30 PM | Live |
 | 72000604440 | Book a hotel | Fri, 20 Nov at 3:28 PM | Live |
 | 72000604461 | Book a rental car | Wed, 18 Nov at 10:54 AM | Live |
-| 72000606512 | Book a rail trip (U.S./UK/EU) | Fri, 11 Sep at 1:03 PM | Stored copy, 2026-11-06 |
-| 72000623466 | Arrange travel for others | Fri, 7 Aug at 4:34 PM | Live |
+| 72000606512 | Book a rail trip (U.S./UK/EU) | Tue, 10 Nov at 9:18 AM | Live |
+| 72000623466 | Arrange travel for others | Fri, 7 Aug at 4:34 PM | Stored copy, 2026-11-06 |
 | 72000604588 | Book travel for a guest | Thu, 6 Aug at 1:59 PM | Live |
 | 72000647277 | Create trips from a template | Wed, 23 Sep at 2:10 PM | Live |
 | 72000606528 | View trips | Fri, 11 Sep at 1:55 PM | Live |
