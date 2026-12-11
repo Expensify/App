@@ -67,13 +67,11 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
     // The comments below an expense get a heading like the expense's other sections, once there is anything to head.
     const expenseThreadDivider = hasActionsAfterCreated && (
         <>
-            {/* An unread comment's "New" line takes the rule's place, as it does below every other created action. */}
-            {!shouldHideThreadDividerLine && (
-                <View
-                    testID="expense-comments-rule"
-                    style={[styles.reportHorizontalRule, styles.borderBottom, styles.mv3]}
-                />
-            )}
+            {/* The rule stays when the first comment is unread, since its "New" line sits below the heading, not in the rule's place. */}
+            <View
+                testID="expense-comments-rule"
+                style={[styles.reportHorizontalRule, styles.borderBottom, styles.mv3]}
+            />
             <View
                 style={[styles.mh5, styles.pt4, styles.pb2, styles.userSelectNone]}
                 dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}

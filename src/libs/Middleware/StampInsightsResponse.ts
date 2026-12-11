@@ -23,7 +23,7 @@ const StampInsightsResponse: Middleware = (requestResponse, request) =>
             if (
                 update.onyxMethod !== Onyx.METHOD.SET ||
                 typeof key !== 'string' ||
-                !(key.startsWith(ONYXKEYS.COLLECTION.INSIGHTS) || key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT)) ||
+                !(key.startsWith(ONYXKEYS.COLLECTION.INSIGHTS) || (key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT) && !request.isHomeInsightsRequest)) ||
                 !isRecord(value)
             ) {
                 return update;

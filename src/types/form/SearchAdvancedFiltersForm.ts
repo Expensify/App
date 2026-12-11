@@ -74,6 +74,8 @@ const NEGATABLE_FILTER_KEYS = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM,
 ] as const;
 
 type SearchNegatableFilterKeys = TupleToUnion<typeof NEGATABLE_FILTER_KEYS>;
@@ -224,6 +226,12 @@ const FILTER_KEYS = {
     RECEIPT_TYPE_NOT: 'receiptTypeNot',
     RECEIPT_TYPE: 'receiptType',
 
+    TRAVEL_TYPE_NOT: 'travelTypeNot',
+    TRAVEL_TYPE: 'travelType',
+
+    TRAVEL_PLATFORM_NOT: 'travelPlatformNot',
+    TRAVEL_PLATFORM: 'travelPlatform',
+
     VIOLATION_NOT: 'violationNameNot',
     VIOLATION: 'violationName',
 
@@ -284,6 +292,8 @@ const FILTER_KEYS = {
 
     DECLINED_NOT: 'declinedNot',
     DECLINED: 'declined',
+    DECLINED_UNRESOLVED: 'declinedUnresolved',
+    DECLINED_UNRESOLVED_NOT: 'declinedUnresolvedNot',
     HELD_NOT: 'heldNot',
     HELD: 'held',
 
@@ -350,6 +360,10 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPENSE_TYPE_NOT,
         FILTER_KEYS.RECEIPT_TYPE,
         FILTER_KEYS.RECEIPT_TYPE_NOT,
+        FILTER_KEYS.TRAVEL_TYPE,
+        FILTER_KEYS.TRAVEL_TYPE_NOT,
+        FILTER_KEYS.TRAVEL_PLATFORM,
+        FILTER_KEYS.TRAVEL_PLATFORM_NOT,
         FILTER_KEYS.VIOLATION,
         FILTER_KEYS.VIOLATION_NOT,
         FILTER_KEYS.TRANSACTION_STATUS,
@@ -419,6 +433,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.BILLABLE_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.HELD,
         FILTER_KEYS.HELD_NOT,
         FILTER_KEYS.REPORT_ID,
@@ -536,7 +552,6 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.AMOUNT_REIMBURSED_LESS_THAN_OR_EQUAL_TO,
         FILTER_KEYS.CURRENCY,
         FILTER_KEYS.CURRENCY_NOT,
-        FILTER_KEYS.GROUP_CURRENCY,
         FILTER_KEYS.PAYER,
         FILTER_KEYS.PAYER_NOT,
         FILTER_KEYS.PAID_BY,
@@ -549,6 +564,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.PAID_STATUS_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.WITHDRAWN_AFTER,
         FILTER_KEYS.WITHDRAWN_BEFORE,
         FILTER_KEYS.WITHDRAWN_ON,
@@ -874,6 +891,10 @@ type MerchantMatchType = typeof CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO | typeof 
 type ReceiptTypeValue = ValueOf<typeof CONST.SEARCH.RECEIPT_TYPE>;
 type ReceiptTypeValues = ReceiptTypeValue[];
 type TransactionStatusValue = ValueOf<typeof CONST.SEARCH.TRANSACTION_STATUS>;
+type TravelTypeValue = ValueOf<typeof CONST.SEARCH.TRAVEL_TYPE>;
+type TravelTypeValues = TravelTypeValue[];
+type TravelPlatformValue = ValueOf<typeof CONST.SEARCH.TRAVEL_PLATFORM>;
+type TravelPlatformValues = TravelPlatformValue[];
 
 type SearchAdvancedFiltersForm = Form<
     SearchAdvancedFiltersKey,
@@ -1026,6 +1047,12 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.RECEIPT_TYPE]: ReceiptTypeValues;
         [FILTER_KEYS.RECEIPT_TYPE_NOT]: ReceiptTypeValues;
 
+        [FILTER_KEYS.TRAVEL_TYPE]: TravelTypeValues;
+        [FILTER_KEYS.TRAVEL_TYPE_NOT]: TravelTypeValues;
+
+        [FILTER_KEYS.TRAVEL_PLATFORM]: TravelPlatformValues;
+        [FILTER_KEYS.TRAVEL_PLATFORM_NOT]: TravelPlatformValues;
+
         [FILTER_KEYS.VIOLATION]: ViolationName[];
         [FILTER_KEYS.VIOLATION_NOT]: ViolationName[];
 
@@ -1082,6 +1109,8 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.DECLINED]: BooleanValue;
         [FILTER_KEYS.DECLINED_NOT]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED_NOT]: BooleanValue;
         [FILTER_KEYS.HELD]: BooleanValue;
         [FILTER_KEYS.HELD_NOT]: BooleanValue;
 
@@ -1137,13 +1166,12 @@ export type {
     HasFilterValue,
     HasFilterValues,
     IsFilterValue,
-    IsFilterValues,
     ExpenseTypeValue,
-    ExpenseTypeValues,
     MerchantMatchType,
     ReceiptTypeValue,
     TransactionStatusValue,
-    SearchNegatableFilterKeys,
+    TravelTypeValue,
+    TravelPlatformValue,
 };
 export default FILTER_KEYS;
 export {TEXT_FILTER_KEYS, DATE_FILTER_KEYS, ALLOWED_TYPE_FILTERS, AMOUNT_FILTER_KEYS, NEGATABLE_FILTERS};
