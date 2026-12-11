@@ -69,11 +69,11 @@ describe('cleanAndTransformState', () => {
     });
 
     it.each(['null', '[1, 2]', '5', '"text"'])('throws when the file %s is valid JSON but not an object', (file) => {
-        // Given a file that parses but holds no Onyx state
-        // When it is cleaned
+        // Given a file that is valid JSON but holds no Onyx state, which only a hand-made file can be
+        // When the import screens clean it, which they do before they clear Onyx and import the result
         const clean = () => cleanAndTransformState(file);
 
-        // Then it throws before any key is read, so the import screens show the invalid-file message before Onyx is cleared
+        // Then it throws the not-an-object error, which the screens catch and show as the invalid-file message
         expect(clean).toThrow('Imported state is not an object');
     });
 
