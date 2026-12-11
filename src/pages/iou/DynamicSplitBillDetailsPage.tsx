@@ -79,7 +79,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const requestedRecoveryKey = useRef<string | undefined>(undefined);
     const [observedPendingKey, setObservedPendingKey] = useState<string>();
     const shouldRecoverTransaction = !!reportID && !!IOUTransactionID && !!reportAction && !isDeletedAction(reportAction) && isEmptyObject(transaction);
-    // The initial pending=false precedes enqueueing; it does not mean our recovery has finished.
+    // Report load pending is initially false before the request is queued, so keep loading until the request has been sent and finished.
     const isLoadingTransaction = shouldRecoverTransaction && !isOffline && (isReportLoadPending || observedPendingKey !== recoveryKey);
 
     useEffect(() => {
@@ -93,7 +93,6 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             return;
         }
 
-        // Spend > Chats does not open the DM, so nothing else fetches the missing split transaction.
         requestedRecoveryKey.current = recoveryKey;
         openReport({reportID, reportActionID: reportAction?.reportActionID, hasReportActions: true, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true});
     }, [isReportLoadPending, recoveryKey, shouldRecoverTransaction, isOffline, openReport, reportID, reportAction?.reportActionID]);

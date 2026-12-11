@@ -86,7 +86,6 @@ describe('DynamicSplitBillDetailsPage recovery', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When dispatch has started but the request is not queued yet, not-found must stay hidden.
         expect(screen.getByTestId('LoadingSplit')).toBeTruthy();
         expect(screen.queryByTestId('MissingSplit')).toBeNull();
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
@@ -116,7 +115,6 @@ describe('DynamicSplitBillDetailsPage recovery', () => {
         await act(() => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}789`, createRandomTransaction(789)));
         await setPending(false);
 
-        // Then the details replace the loader, with no second fetch.
         expect(screen.getByTestId('SplitDetails')).toBeTruthy();
         expect(screen.queryByTestId('MissingSplit')).toBeNull();
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
@@ -126,7 +124,6 @@ describe('DynamicSplitBillDetailsPage recovery', () => {
         // Given an available live transaction.
         await act(() => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}789`, createRandomTransaction(789)));
 
-        // When opening split details from an already hydrated chat.
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
