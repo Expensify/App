@@ -68,7 +68,7 @@ describe('ReimbursementAccountUtils', () => {
             // When the step fills its fields, as it does each time the user opens it to continue the setup
             const values = getSubStepValues({inputKey}, draft ? createMock<ReimbursementAccountForm>(draft) : undefined, reimbursementAccount);
 
-            // Then the draft wins, a nullish achData value falls back to corpay, a falsy saved value is kept, and a missing value gets its default
+            // Then reopening the step keeps the user's draft edits and saved blank or false answers, restores values saved only in corpay, and gives a missing text field '' and a missing attachment []
             expect(values[inputKey]).toEqual(expected);
         });
 
@@ -102,7 +102,7 @@ describe('ReimbursementAccountUtils', () => {
             // When the bank info step fills its fields, as it does each time the user opens it to continue the setup
             const values = getBankInfoStepValues({inputKey}, draft ? createMock<ReimbursementAccountForm>(draft) : undefined, reimbursementAccount);
 
-            // Then the draft wins, the saved key is read, a nullish achData value falls back to corpay, and a missing value gets ''
+            // Then reopening the step keeps the user's draft edits and a saved blank value, restores the routing number the server saved under another key and values saved only in corpay, and gives a missing field ''
             expect(values[inputKey]).toEqual(expected);
         });
 
