@@ -9908,6 +9908,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     'Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado. ${explanation}`,
+                applyToExistingExpenses: 'Aplicar às despesas existentes',
             },
             tabs: {
                 general: 'Geral',

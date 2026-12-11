@@ -50,6 +50,8 @@ import type {AddAgentRuleFormID} from './AddAgentRuleWriteTab';
 
 import AddAgentRuleSuggestionsTab from './AddAgentRuleSuggestionsTab';
 import AddAgentRuleWriteTab from './AddAgentRuleWriteTab';
+import ApplyToExistingExpensesSwitch from './ApplyToExistingExpensesSwitch';
+import useApplyToExistingExpenses from './useApplyToExistingExpenses';
 
 type AddAgentRulePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_AGENT_NEW>;
 type AgentRuleTab = ValueOf<typeof CONST.TAB.AGENT_RULE>;
@@ -80,6 +82,10 @@ function AddAgentRulePage({
 
     const hasDraftPrompt = !!draftValues?.[INPUT_IDS.PROMPT]?.trim();
     const [selectedSuggestion, setSelectedSuggestion] = useState<SuggestedAgentRule>();
+
+    // The page holds the switch value instead of the Write tab, because the page mounts a new Write tab in the cases
+    // below, which would reset the switch.
+    const {canApplyToExistingExpenses, isSwitchOn, setIsSwitchOn, shouldApplyToExistingExpenses, openAdminsRoomIfApplying} = useApplyToExistingExpenses(policyID);
 
     // A new Write tab stops the check of the previous tab. That check then cannot save its text. The page mounts a new
     // Write tab when the admin picks a suggestion, because the suggestion replaces the text. It also mounts one when the
@@ -185,13 +191,14 @@ function AddAgentRulePage({
         const prompt = values[INPUT_IDS.PROMPT];
         const title = selectedSuggestion?.title;
         suppressDiscardPrompt();
-        addPolicyAgentRule(policyID, agentRuleID, prompt, title);
+        addPolicyAgentRule(policyID, agentRuleID, prompt, title, shouldApplyToExistingExpenses);
         if (isDraftFromFallback) {
             Log.info('[GenerateRule] Saved agent rule from fallback', false, {policyID, generationID, agentRuleID});
         }
         clearDraftValues(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM);
         if (!isFirstRule) {
             navigateBackToAgentsTab();
+            openAdminsRoomIfApplying();
             return;
         }
         linkPressedRef.current = false;
@@ -229,10 +236,12 @@ function AddAgentRulePage({
                         marginTop: 12,
                     },
                 }).then(() => {
-                    if (!linkPressedRef.current) {
+                    // The admin chose to see their agents, so #admins does not open over that page.
+                    if (linkPressedRef.current) {
+                        Navigation.navigate(ROUTES.SETTINGS_AGENTS);
                         return;
                     }
-                    Navigation.navigate(ROUTES.SETTINGS_AGENTS);
+                    openAdminsRoomIfApplying();
                 });
             },
         });
@@ -298,7 +307,15 @@ function AddAgentRulePage({
                             checkedPrompt={checkedPrompt}
                             isTabActive={activeTab === CONST.TAB.AGENT_RULE.WRITE}
                             onSave={saveRule}
-                        />
+                        >
+                            {canApplyToExistingExpenses && (
+                                <ApplyToExistingExpensesSwitch
+                                    isOn={isSwitchOn}
+                                    onToggle={setIsSwitchOn}
+                                    isChecking={isCheckingRule}
+                                />
+                            )}
+                        </AddAgentRuleWriteTab>
                     </View>
                 </View>
             </ScreenWrapper>

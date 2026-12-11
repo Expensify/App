@@ -465,14 +465,30 @@ describe('Agent rule prompt check', () => {
     it('saves the rule when the check fails', async () => {
         // Given an admin who typed an agent rule
         const onSave = jest.fn();
-        await renderWriteTab(onSave);
+        const {rerender} = render(
+            <AddAgentRuleWriteTab
+                policyID={POLICY_ID}
+                isTabActive
+                onSave={onSave}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
         await submit(TYPED_PROMPT);
 
-        // When the check fails
+        // When the page renders with different save options before the check fails
+        const onSaveWithNewOptions = jest.fn();
+        rerender(
+            <AddAgentRuleWriteTab
+                policyID={POLICY_ID}
+                isTabActive
+                onSave={onSaveWithNewOptions}
+            />,
+        );
         await answerCheck({generationID: getLastGenerationID(writeSpy), state: CONST.GENERATED_RULE.STATE.FAILED});
 
-        // Then the rule saves, because a failed check must not block the admin
+        // Then a failed check still saves with the options the admin originally submitted
         expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT});
+        expect(onSaveWithNewOptions).not.toHaveBeenCalled();
     });
 
     it('saves the rule when the answer does not arrive in time', async () => {
@@ -567,8 +583,9 @@ describe('Agent rule prompt check', () => {
                 route: {key: 'Rules_Agent_Edit', name: SCREENS.WORKSPACE.RULES_AGENT_EDIT, params: {policyID: POLICY_ID, ruleID: RULE_ID}},
                 navigation: {},
             } as unknown as EditAgentRulePageProps;
-            render(<EditAgentRulePage {...props} />);
+            const {rerender} = render(<EditAgentRulePage {...props} />);
             await waitForBatchedUpdatesWithAct();
+            return () => rerender(<EditAgentRulePage {...props} />);
         }
 
         it('saves an unchanged rule without a check', async () => {
@@ -595,19 +612,26 @@ describe('Agent rule prompt check', () => {
             // Then the rule does not update until the admin taps Save anyway
             expect(updatePolicyAgentRule).not.toHaveBeenCalled();
             await submit(TYPED_PROMPT, 'workspace.rules.agentRules.saveAnyway');
-            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, TYPED_PROMPT, SAVED_PROMPT, 'Receipts');
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, TYPED_PROMPT, SAVED_PROMPT, 'Receipts', false);
         });
 
         it('saves an edit that a standard rule can do, because the page does not replace a saved agent rule', async () => {
             // Given an admin who changed a saved agent rule to one that a standard rule can do
-            await renderEditPage();
+            const rerender = await renderEditPage();
             await submit(STANDARD_PROMPT, 'common.save');
 
-            // When Concierge answers with an expense defaults rule
+            // When the saved title syncs before Concierge answers with an expense defaults rule
+            const syncedTitle = 'Receipt requirement';
+            jest.mocked(usePolicy).mockReturnValue({
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                id: POLICY_ID,
+                rules: {agentRules: {[RULE_ID]: {ruleID: RULE_ID, prompt: SAVED_PROMPT, title: syncedTitle, created: '2026-10-01 00:00:00'}}},
+            });
+            rerender();
             await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
 
-            // Then the agent rule updates with the text the admin typed
-            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_PROMPT, 'Receipts');
+            // Then the update uses the submitted text and keeps the synced title available for rollback
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_PROMPT, syncedTitle, false);
         });
 
         it('hides the delete button during the check', async () => {

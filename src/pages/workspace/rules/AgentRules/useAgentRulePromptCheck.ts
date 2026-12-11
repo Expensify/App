@@ -59,7 +59,7 @@ type StandardRuleOffer = {
 
 type PendingCheck = {
     generationID: string;
-    prompt: string;
+    save: () => void;
 };
 
 function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, savePrompt, getStandardRuleDraft}: UseAgentRulePromptCheckParams) {
@@ -100,8 +100,8 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
             Log.info('[GenerateRule] Offered a standard rule in place of an agent rule', false, {policyID, generationID: generatedRuleID, ruleType: generatedRule.ruleType});
             return;
         }
-        savePrompt(pendingCheck.prompt);
-    }, [finishCheck, generatedRule, generatedRuleID, generatedRuleReason, generatedRuleState, getStandardRuleDraft, policyID, savePrompt]);
+        pendingCheck.save();
+    }, [finishCheck, generatedRule, generatedRuleID, generatedRuleReason, generatedRuleState, getStandardRuleDraft, policyID]);
 
     // The loading state stays in Onyx, and a reload during a check does not run the cleanup. No check runs when the form
     // mounts, therefore stop the loading state then too. Also stop it when the admin leaves during a check.
@@ -118,7 +118,9 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
 
     const startCheck = (prompt: string) => {
         const generationID = checkAgentRulePrompt(formID, policyID, prompt);
-        pendingCheckRef.current = {generationID, prompt};
+        // Both the answer and the timeout must save the choices from the same submission.
+        const save = () => savePrompt(prompt);
+        pendingCheckRef.current = {generationID, save};
         setCheckGenerationID(generationID);
 
         // The rule must still save when the answer never arrives
@@ -129,7 +131,7 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
             }
             Log.info('[GenerateRule] Saved an agent rule without an answer to its check', false, {policyID, generationID});
             finishCheck();
-            savePrompt(prompt);
+            save();
         }, CONST.GENERATED_RULE.AGENT_RULE_CHECK_TIMEOUT_MS);
     };
 

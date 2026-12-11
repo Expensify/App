@@ -9976,6 +9976,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     'To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany. ${explanation}`,
+                applyToExistingExpenses: 'Zastosuj do istniejących wydatków',
             },
             tabs: {
                 general: 'Ogólne',

@@ -6,6 +6,7 @@ import * as API from '@libs/API';
 import {waitForWrites} from '@libs/API';
 import type {
     AddPolicyAgentRuleParams,
+    ApplyToExistingDataParams,
     DeletePolicyAgentRuleParams,
     DeleteRuleParams,
     GenerateRuleParams,
@@ -591,10 +592,26 @@ function clearNewRulePrompt() {
 }
 
 /**
+ * The server posts the admin's request to RuleBot in the #admins room with the comment ID that the client sends. The ID
+ * stays in the queued request, so a retried request posts the comment only once.
+ */
+function getApplyToExistingDataParams(shouldApplyToExistingData: boolean): ApplyToExistingDataParams {
+    if (!shouldApplyToExistingData) {
+        return {};
+    }
+    return {
+        applyToExistingData: true,
+        applyToExistingDataReportActionID: rand64(),
+    };
+}
+
+/**
  * @param title - Known title of the rule, for example from a selected suggestion. The list shows it right away instead
  * of the prompt, until the server returns its generated title.
+ * @param shouldApplyToExistingData - Whether to also ask RuleBot, in the #admins room, to apply the rule to the
+ * workspace's existing expenses
  */
-function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, title?: string) {
+function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, title?: string, shouldApplyToExistingData = false) {
     if (!policyID || !agentRuleID || !prompt) {
         Log.warn('Invalid params for addPolicyAgentRule', {policyID, agentRuleID, prompt});
         return;
@@ -660,18 +677,26 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
         policyID,
         agentRuleID,
         prompt,
+        ...getApplyToExistingDataParams(shouldApplyToExistingData),
     };
 
     API.write(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, parameters, onyxData);
 }
 
-function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, previousPrompt: string, previousTitle?: string) {
+/**
+ * @param shouldApplyToExistingData - Whether to also ask RuleBot, in the #admins room, to apply the rule to the
+ * workspace's existing expenses. The request goes out even when the prompt is unchanged.
+ */
+function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, previousPrompt: string, previousTitle?: string, shouldApplyToExistingData = false) {
     if (!policyID || !agentRuleID || !prompt) {
         Log.warn('Invalid params for updatePolicyAgentRule', {policyID, agentRuleID, prompt});
         return;
     }
 
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+
+    // The server keeps the title of an unchanged prompt, so only a new prompt clears it.
+    const hasPromptChanged = prompt !== previousPrompt;
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
         optimisticData: [
@@ -682,10 +707,9 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                     rules: {
                         agentRules: {
                             [agentRuleID]: {
-                                prompt,
                                 // Clear the stale title so the list falls back to the new prompt until the server
                                 // returns the regenerated title.
-                                title: null,
+                                ...(hasPromptChanged ? {prompt, title: null} : {}),
                                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                             },
                         },
@@ -717,8 +741,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                     rules: {
                         agentRules: {
                             [agentRuleID]: {
-                                prompt: previousPrompt,
-                                title: previousTitle ?? null,
+                                ...(hasPromptChanged ? {prompt: previousPrompt, title: previousTitle ?? null} : {}),
                                 pendingAction: null,
                                 errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
                             },
@@ -733,6 +756,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
         policyID,
         agentRuleID,
         prompt,
+        ...getApplyToExistingDataParams(shouldApplyToExistingData),
     };
 
     API.write(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, parameters, onyxData);
