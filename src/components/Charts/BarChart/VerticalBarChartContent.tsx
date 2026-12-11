@@ -1,4 +1,5 @@
 import {BAR_CORNER_RADIUS, BAR_GROUP_INNER_GAP, BAR_HIT_GAP_RATIO, VERTICAL_BAR_DOMAIN_PADDING} from '@components/Charts/barChartConstants';
+import CARTESIAN_CANVAS_CONTEXTS from '@components/Charts/CARTESIAN_CANVAS_CONTEXTS';
 import ChartAverageLine from '@components/Charts/components/ChartAverageLine';
 import ChartGridLines from '@components/Charts/components/ChartGridLines';
 import ChartTooltipLayer from '@components/Charts/components/ChartTooltipLayer';
@@ -367,6 +368,7 @@ function VerticalBarChartCanvas({
                     onChartBoundsChange={handleChartBoundsChange}
                     onScaleChange={handleScaleChange}
                     renderOutside={renderOutside}
+                    contexts={CARTESIAN_CANVAS_CONTEXTS}
                     xAxis={{
                         tickCount: data.length,
                         lineWidth: VictoryTheme.axis.xLineWidth,

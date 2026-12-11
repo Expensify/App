@@ -114,5 +114,5 @@ function useVictoryChartContext(): VictoryChartContextValue {
     return context;
 }
 
-export {VictoryChartProvider, VictoryChartScaledProvider, useVictoryChartContext};
+export {VictoryChartContext, VictoryChartProvider, VictoryChartScaledProvider, useVictoryChartContext};
 export type {VictoryChartContextValue};

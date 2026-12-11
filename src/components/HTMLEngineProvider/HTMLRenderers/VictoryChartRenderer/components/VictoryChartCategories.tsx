@@ -1,10 +1,10 @@
-import type {TNode} from '@native-html/render';
+import type {TNode, TRenderEngine} from '@native-html/render';
 
 import React from 'react';
 
 import VictoryChartPie from './VictoryChartPie';
 
-type VictoryChartCategoriesProps = {tnode: TNode};
+type VictoryChartCategoriesProps = {tnode: TNode; renderEngine: TRenderEngine};
 
 type CategoriesComponent = (props: VictoryChartCategoriesProps) => React.ReactElement | null;
 
@@ -16,14 +16,19 @@ const CATEGORIES_RENDERERS: Partial<Record<string, CategoriesComponent>> = {
     victorypie: VictoryChartPie,
 };
 
-function VictoryChartCategories({tnode}: VictoryChartCategoriesProps) {
+function VictoryChartCategories({tnode, renderEngine}: VictoryChartCategoriesProps) {
     const CategoriesRenderer = CATEGORIES_RENDERERS[tnode.tagName ?? ''];
 
     if (!CategoriesRenderer) {
         return null;
     }
 
-    return <CategoriesRenderer tnode={tnode} />;
+    return (
+        <CategoriesRenderer
+            tnode={tnode}
+            renderEngine={renderEngine}
+        />
+    );
 }
 
 export default VictoryChartCategories;
