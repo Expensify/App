@@ -24,6 +24,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {buildFileFromAvatarCropResult} from '@libs/AvatarCropUtils';
@@ -93,6 +94,9 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         description: roleItem.alternateText,
     }));
     const isAddingCompanyAgent = !!policyID;
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((submitAgent?: () => void) => submitAgent?.());
+    // Personal agents receive copilot access to their owner's account.
+    const needsAccountVerification = !isAddingCompanyAgent && !isUserValidated;
     const canWriteAgents = isAddingCompanyAgent ? canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.AGENTS) : true;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_ADD.path);
 
@@ -263,14 +267,20 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                     ref={formRef}
                     scrollViewRef={scrollViewRef}
                     formID={ONYXKEYS.FORMS.ADD_AGENT_FORM}
-                    onSubmit={handleSubmit}
+                    onSubmit={(values) => {
+                        if (needsAccountVerification) {
+                            verifyAccountAndResume(() => handleSubmit(values));
+                            return;
+                        }
+                        handleSubmit(values);
+                    }}
                     validate={validate}
                     submitButtonText={translate('addAgentPage.createAgent')}
                     style={[styles.flex1, styles.ph5]}
                     shouldUseScrollView={shouldUseScrollableLayout}
                     submitFlexEnabled={false}
                     shouldHideFixErrorsAlert
-                    enabledWhenOffline
+                    enabledWhenOffline={!needsAccountVerification}
                 >
                     <View style={[styles.flex1, styles.flexColumn, styles.gap5]}>
                         <View style={[styles.alignItemsCenter]}>
