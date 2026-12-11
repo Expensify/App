@@ -1,4 +1,4 @@
-import {getPinnedColumnOrder, getPinnedColumns, getPinsOnSavedColumns, getShownPinnedColumns, setColumnPin} from '@libs/SearchPinnedColumnsUtils';
+import {arePinnedColumnsEqual, getPinnedColumnOrder, getPinnedColumns, getPinsOnSavedColumns, getShownPinnedColumns, setColumnPin} from '@libs/SearchPinnedColumnsUtils';
 
 import CONST from '@src/CONST';
 
@@ -192,5 +192,21 @@ describe('getPinsOnSavedColumns', () => {
 
         // Then the pins stay, because the default columns those pins sit on aren't known here
         expect(kept).toEqual(pinnedColumns);
+    });
+});
+
+describe('arePinnedColumnsEqual', () => {
+    it('treats pins with the same columns on each edge as equal, so the table keeps its pins between renders, and tells apart a move or a reorder', () => {
+        // Given pins on both edges, an equal copy, the same columns on the other edges, and a reordered left edge
+        const pins = {left: [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT], right: [CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]};
+        const copy = {left: [...pins.left], right: [...pins.right]};
+        const swappedEdges = {left: pins.right, right: pins.left};
+        const reordered = {left: [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.DATE], right: pins.right};
+
+        // When each is compared with the pins
+        // Then only the copy counts as equal
+        expect(arePinnedColumnsEqual(pins, copy)).toBe(true);
+        expect(arePinnedColumnsEqual(pins, swappedEdges)).toBe(false);
+        expect(arePinnedColumnsEqual(pins, reordered)).toBe(false);
     });
 });
