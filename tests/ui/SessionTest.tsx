@@ -728,6 +728,7 @@ describe('signInWithShortLivedAuthToken', () => {
     // The sign-in screen on the shared product host opens the Classic sign-in page while there is neither a token nor a sign-in in flight,
     // so a successful sign-in has to store the token before it clears the in-flight guard.
     it('stores the session before it clears the in-flight guard', async () => {
+        // Given a sign-in whose response carries the session, and a record of the token stored each time the guard clears
         mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({
             jsonCode: CONST.JSON_CODE.SUCCESS,
             onyxData: [
@@ -756,6 +757,7 @@ describe('signInWithShortLivedAuthToken', () => {
             },
         });
 
+        // When the sign-in finishes
         await Session.signInWithShortLivedAuthToken('token', undefined, false, undefined, undefined);
         await waitForBatchedUpdates();
         await waitForNetworkPromises();
@@ -763,6 +765,7 @@ describe('signInWithShortLivedAuthToken', () => {
         guardConnection.unsubscribe();
         mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({}));
 
+        // Then the token was already stored when the guard cleared
         expect(authTokensWhenGuardCleared).toEqual([TEST_AUTH_TOKEN_1]);
     });
 
