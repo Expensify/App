@@ -1333,6 +1333,8 @@ const ONYXKEYS = {
 
     /** List of Form ids */
     FORMS: {
+        CREATE_BILL_FORM: 'createBillForm',
+        CREATE_BILL_FORM_DRAFT: 'createBillFormDraft',
         ADD_PAYMENT_CARD_FORM: 'addPaymentCardForm',
         ADD_PAYMENT_CARD_FORM_DRAFT: 'addPaymentCardFormDraft',
         WORKSPACE_SETTINGS_FORM: 'workspaceSettingsForm',
@@ -1640,6 +1642,7 @@ const ONYXKEYS = {
 type AllOnyxKeys = DeepValueOf<typeof ONYXKEYS>;
 
 type OnyxFormValuesMapping = {
+    [ONYXKEYS.FORMS.CREATE_BILL_FORM]: FormTypes.CreateBillForm;
     [ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM]: FormTypes.AddPaymentCardForm;
     [ONYXKEYS.FORMS.WORKSPACE_SETTINGS_FORM]: FormTypes.WorkspaceSettingsForm;
     [ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM]: FormTypes.WorkspaceCategoryForm;

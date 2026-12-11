@@ -2,6 +2,7 @@ import Button from '@components/Button';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import PopoverMenu from '@components/PopoverMenu';
 
+import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import useCreateReport from '@hooks/useCreateReport';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -37,7 +38,8 @@ import {View} from 'react-native';
 function SearchActionsBarCreateButton() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus', 'Location', 'Document', 'Receipt', 'Coins', 'Cash', 'Transfer', 'MoneyCircle']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus', 'Location', 'Document', 'Receipt', 'Coins', 'Cash', 'Transfer', 'MoneyCircle', 'InvoiceGeneric']);
+    const billReceiverEmail = useBillReceiverEmail();
 
     const createButtonRef = useRef<ComponentRef<typeof View>>(null);
     const [isCreateMenuActive, setIsCreateMenuActive] = useState(false);
@@ -125,6 +127,16 @@ function SearchActionsBarCreateButton() {
             sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_REPORT,
             onSelected: createReport,
         },
+        ...(billReceiverEmail
+            ? [
+                  {
+                      icon: expensifyIcons.InvoiceGeneric,
+                      text: translate('billPay.createBill'),
+                      sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_BILL,
+                      onSelected: () => interceptAnonymousUser(() => Navigation.navigate(ROUTES.CREATE_BILL), session),
+                  },
+              ]
+            : []),
     ];
 
     return (

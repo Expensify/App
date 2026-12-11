@@ -261,6 +261,7 @@ const SENTRY_LABEL = {
         CREATE_EXPENSE: 'FABMenu-CreateExpense',
         TRACK_DISTANCE: 'FABMenu-TrackDistance',
         CREATE_REPORT: 'FABMenu-CreateReport',
+        CREATE_BILL: 'FABMenu-CreateBill',
         START_CHAT: 'FABMenu-StartChat',
         SEND_INVOICE: 'FABMenu-SendInvoice',
         BOOK_TRAVEL: 'FABMenu-BookTravel',
@@ -842,6 +843,7 @@ const SENTRY_LABEL = {
             CREATE_EXPENSE: 'Search-CreateMenu-CreateExpense',
             TRACK_DISTANCE: 'Search-CreateMenu-TrackDistance',
             CREATE_REPORT: 'Search-CreateMenu-CreateReport',
+            CREATE_BILL: 'Search-CreateMenu-CreateBill',
         },
         EMPTY_STATE: {
             TAKE_TEST_DRIVE: 'Search-EmptyState-TakeTestDrive',

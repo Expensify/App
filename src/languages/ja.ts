@@ -42,6 +42,9 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceCreated: ({sender}) => `${sender} に代わってこの請求書を作成しました`,
         invoiceSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
+        createBill: '支払請求書を作成',
+        vendorEmail: '取引先のメールアドレス',
+        createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
