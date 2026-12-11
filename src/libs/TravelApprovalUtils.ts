@@ -102,10 +102,7 @@ function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new D
     return earliestBooking;
 }
 
-/**
- * The approver Spend shows for a trip: an approver of the outstanding booking whose deadline comes first,
- * else whoever decided a booking, else the first approver listed on any booking.
- */
+/** The approver Spend shows for a trip: who its next outstanding booking waits on, else who decided, else who was asked */
 function getTripApproverAccountID(tripData: TripRoomData, now: Date = new Date()): number | undefined {
     const earliestOutstandingApproverAccountID = getEarliestOutstandingBooking(tripData, now)?.approverAccountIDs?.at(0);
     if (earliestOutstandingApproverAccountID) {
