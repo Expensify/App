@@ -7,7 +7,6 @@ import {shouldBlockCloseAccountAction} from '@src/pages/settings/Security/CloseA
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
 
@@ -66,7 +65,7 @@ describe('CloseAccountPage Validation', () => {
 
     describe('Final bill check', () => {
         const OWNER_ACCOUNT_ID = 42;
-        const createPolicy = (index: number, type: ValueOf<typeof CONST.POLICY.TYPE>, ownerAccountID: number, archivedDate?: string): Policy => ({
+        const createPolicy = (index: number, type: Policy['type'], ownerAccountID: number, archivedDate?: string): Policy => ({
             ...createRandomPolicy(index, type),
             ownerAccountID,
             archivedDate,

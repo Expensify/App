@@ -37,7 +37,7 @@ import type {Policy} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 /**
@@ -62,6 +62,7 @@ function CloseAccountPage() {
 
     const navigateToValidateCodePage = () => Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
     const {setIsDeletingPaidWorkspace, isLoadingBill} = usePayAndDowngrade(navigateToValidateCodePage);
+    const [hasRequestedBill, setHasRequestedBill] = useState(false);
 
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
@@ -103,6 +104,7 @@ function CloseAccountPage() {
                 phoneOrEmail: values.phoneOrEmail,
             }).then(() => {
                 if (shouldCalculateBillBeforeClosingAccount(subscriptionType, session?.accountID, policies)) {
+                    setHasRequestedBill(true);
                     setIsDeletingPaidWorkspace(true);
                     calculateBillNewDot();
                     return;
@@ -158,9 +160,10 @@ function CloseAccountPage() {
                     buttonVariant={CONST.BUTTON_VARIANT.DANGER}
                     // onSubmit only opens a confirmation modal, so the press spinner would stay on forever when the modal
                     // is dismissed or blocked; the loading state belongs to the validateCode page that sends the
-                    // CloseAccount request. The button only shows loading while the final bill is calculated.
+                    // CloseAccount request. The button only shows loading while the final bill this page asked for is calculated,
+                    // since the loading flag is persisted and would stay on after a reload in the middle of that request.
                     shouldShowLoadingImmediatelyOnPress={false}
-                    isLoading={isLoadingBill}
+                    isLoading={hasRequestedBill && !!isLoadingBill}
                 >
                     <View
                         fsClass={CONST.FULLSTORY.CLASS.UNMASK}
