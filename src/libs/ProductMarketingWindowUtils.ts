@@ -59,8 +59,9 @@ type ProductMarketingAnnouncement = {
     ctaDestination: ProductMarketingCtaDestination;
 
     /**
-     * UTC publication time of this announcement in `yyyy-MM-dd HH:mm:ss` format. New accounts only see the
-     * announcement once seven days have passed since their first sign-in and this time has passed.
+     * UTC release time of this announcement, in `yyyy-MM-dd HH:mm:ss` format. Accounts that first signed in after this
+     * time never see the announcement. Other accounts see it once this time has passed and seven days have passed since
+     * their first sign-in.
      */
     releasedAt: string;
 };
@@ -92,9 +93,8 @@ function getActiveProductMarketingAnnouncement(isAdmin: boolean): ProductMarketi
  * Returns:
  * - a number: eligibility starts at that instant (the later of seven days after first sign-in and the release time).
  * - null: the announcement can never show for this user, because it was released before their first sign-in.
- * - undefined: there is no usable first-sign-in marker yet, so callers hide the announcement. New accounts get the
- *   marker when signup runs FixAccount, and existing accounts get it from the bulkCQ backfill, so a durably missing
- *   marker means the account age is unknown and the announcement must stay hidden rather than show to a brand-new user.
+ * - undefined: there is no announcement, or the first sign-in date is missing or invalid. Callers hide the
+ *   announcement because they can't tell how old the account is.
  */
 function getProductMarketingAnnouncementEligibleAt(announcement: ProductMarketingAnnouncement | null, firstSignInDate: OnyxEntry<string>): number | null | undefined {
     if (!announcement || !firstSignInDate) {

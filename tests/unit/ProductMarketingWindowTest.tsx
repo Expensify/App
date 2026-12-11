@@ -1167,11 +1167,17 @@ describe('ProductMarketingWindowManager', () => {
     });
 
     it('hides the window for accounts that signed in less than seven days ago', async () => {
-        // Given an account whose first sign-in was only one day ago, inside the seven-day shield
-        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+        // Given an announcement released after the first sign-in, so only the seven-day rule can hide the window,
+        // and a first sign-in only three days ago, inside the seven-day shield
+        const now = Date.now();
+        const toUTCMarker = (time: number) => new Date(time).toISOString().replace('T', ' ').slice(0, 19);
+        jest.spyOn(ProductMarketingWindowUtils, 'getActiveProductMarketingAnnouncement').mockReturnValue({
+            ...announcement,
+            releasedAt: toUTCMarker(now - 2 * 24 * 60 * 60 * 1000),
+        });
         await act(async () => {
             await setupOnyxBaseline();
-            await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, oneDayAgo);
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, toUTCMarker(now - 3 * 24 * 60 * 60 * 1000));
             await waitForBatchedUpdatesWithAct();
         });
 
