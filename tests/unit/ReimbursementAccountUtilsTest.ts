@@ -41,6 +41,13 @@ describe('ReimbursementAccountUtils', () => {
         });
     });
 
+    /** Saved achData whose company name is null, which the types rule out but server data can hold */
+    function createAccountWithNullCompanyName(): ReimbursementAccount {
+        const achData = createMock<ACHDataReimbursementAccount>({corpay: {companyName: 'Corpay Inc'}});
+        Reflect.set(achData, INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME, null);
+        return createMock<ReimbursementAccount>({achData});
+    }
+
     describe('getSubStepValues', () => {
         const {ACH_AUTHORIZATION_FORM, BANK_STATEMENT, COMPANY_NAME} = INPUT_IDS.ADDITIONAL_DATA.CORPAY;
         const {IS_AUTHORIZED_TO_USE_BANK_ACCOUNT} = INPUT_IDS.COMPLETE_VERIFICATION;
@@ -58,11 +65,22 @@ describe('ReimbursementAccountUtils', () => {
             // Given a draft and saved achData that may hold the key, as the reimbursement account steps read them
             const reimbursementAccount = achData ? createMock<ReimbursementAccount>({achData}) : undefined;
 
-            // When reading the step values for that one key
+            // When the step fills its fields, as it does each time the user opens it to continue the setup
             const values = getSubStepValues({inputKey}, draft ? createMock<ReimbursementAccountForm>(draft) : undefined, reimbursementAccount);
 
             // Then the draft wins, a nullish achData value falls back to corpay, a falsy saved value is kept, and a missing value gets its default
             expect(values[inputKey]).toEqual(expected);
+        });
+
+        it('returns the corpay value when the saved achData value is null', () => {
+            // Given saved achData whose company name is null, with the name saved in corpay
+            const reimbursementAccount = createAccountWithNullCompanyName();
+
+            // When the step fills its fields, as it does each time the user opens it to continue the setup
+            const values = getSubStepValues({inputKey: INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME}, undefined, reimbursementAccount);
+
+            // Then the null is skipped like a missing value, so the user sees the name saved in corpay
+            expect(values[INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME]).toBe('Corpay Inc');
         });
     });
 
@@ -71,6 +89,7 @@ describe('ReimbursementAccountUtils', () => {
         const {BANK_CITY, COMPANY_NAME} = INPUT_IDS.ADDITIONAL_DATA.CORPAY;
 
         it.each([
+            ['the draft value over the saved value', COMPANY_NAME, {companyName: 'Draft Inc'}, {companyName: 'Saved Inc', corpay: {companyName: 'Corpay Inc'}}, 'Draft Inc'],
             ['the draft value over the saved routing number', ROUTING_CODE, {routingCode: '111'}, {routingNumber: '222'}, '111'],
             ['the saved routing number for the routing code', ROUTING_CODE, undefined, {routingNumber: '222'}, '222'],
             ['the corpay value when achData has none', BANK_CITY, undefined, {corpay: {bankCity: 'Sydney'}}, 'Sydney'],
@@ -80,11 +99,22 @@ describe('ReimbursementAccountUtils', () => {
             // Given a Corpay bank field and saved achData, where the server saves some fields under another key
             const reimbursementAccount = achData ? createMock<ReimbursementAccount>({achData}) : undefined;
 
-            // When reading the bank info values for that one field
+            // When the bank info step fills its fields, as it does each time the user opens it to continue the setup
             const values = getBankInfoStepValues({inputKey}, draft ? createMock<ReimbursementAccountForm>(draft) : undefined, reimbursementAccount);
 
             // Then the draft wins, the saved key is read, a nullish achData value falls back to corpay, and a missing value gets ''
             expect(values[inputKey]).toEqual(expected);
+        });
+
+        it('returns the corpay value when the saved achData value is null', () => {
+            // Given saved achData whose company name is null, with the name saved in corpay
+            const reimbursementAccount = createAccountWithNullCompanyName();
+
+            // When the bank info step fills its fields, as it does each time the user opens it to continue the setup
+            const values = getBankInfoStepValues({inputKey: INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME}, undefined, reimbursementAccount);
+
+            // Then the null is skipped like a missing value, so the user sees the name saved in corpay
+            expect(values[INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_NAME]).toBe('Corpay Inc');
         });
     });
 });
