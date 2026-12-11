@@ -296,7 +296,7 @@ Yes. When **Distance rates** is enabled, the workspace must always have at least
 
 ## Why isn't Auto-update government rate turned on for my workspace?
 
-**Auto-update government rate** is turned on by default only for new workspaces. Existing workspaces are opted out by default, so you'll need to turn it on manually. It's also only available for workspaces with a default currency of USD, CAD, GBP, AUD, EUR, NOK, SEK, ZAR, CHF, DKK, or PLN.
+**Auto-update government rate** is turned on by default only for new workspaces with a default currency of USD, CAD, GBP, AUD, NOK, SEK, ZAR, CHF, DKK, or PLN. Existing workspaces and workspaces with other currencies are opted out by default, so you'll need to turn it on manually. It's also only available for workspaces with a default currency of USD, CAD, GBP, AUD, EUR, NOK, SEK, ZAR, CHF, DKK, or PLN.
 
 ## Why did the lightning bolt icon disappear from one of my distance rates?
 
