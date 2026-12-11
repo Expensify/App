@@ -18,6 +18,7 @@ import {isTransactionPendingDelete} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Dispatch, SetStateAction} from 'react';
 
@@ -51,7 +52,10 @@ type ExpenseAddedGrowlContentProps = {
     setActive: Dispatch<SetStateAction<ActiveGrowl | null>>;
 };
 
-/** Watches the "an expense was just added" Onyx signal and shows an "Expense added" growl with a "View" action. */
+/**
+ * Watches the "an expense was just added" Onyx signal and shows an "Expense added" growl with a "View" action.
+ * If the server rejects the expense while the growl is up, the growl turns into an error that still opens the expense.
+ */
 function ExpenseAddedGrowl() {
     const [active, setActive] = useState<ActiveGrowl | null>(null);
     const [signal] = useOnyx(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
@@ -167,13 +171,23 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
         );
     };
 
+    // A create the server rejects keeps its optimistic transaction with `errors`, but the next Search refetch drops it
+    // from Spend. Turning the growl into an error is then the only sign on screen that the expense wasn't added.
+    const hasCreateFailed = !isEmptyObject(transaction?.errors);
+    let bodyText = translate(isInvoice ? 'iou.invoiceSent' : 'iou.expenseAdded');
+    if (hasCreateFailed) {
+        bodyText = translate(isInvoice ? 'iou.error.genericCreateInvoiceFailureMessage' : 'iou.error.genericCreateFailureMessage');
+    }
+    const type = hasCreateFailed ? CONST.GROWL.ERROR : CONST.GROWL.SUCCESS;
+
     return (
         <GrowlNotificationContent
-            key={active.nonce}
+            // The type is part of the key so the error growl remounts: it slides in again, restarts its timer and is announced to screen readers.
+            key={`${active.nonce}-${type}`}
             nonce={active.nonce}
-            type={CONST.GROWL.SUCCESS}
+            type={type}
             duration={CONST.GROWL.DURATION_WITH_ACTION}
-            bodyText={translate(isInvoice ? 'iou.invoiceSent' : 'iou.expenseAdded')}
+            bodyText={bodyText}
             action={{label: translate('common.view'), onPress: navigateToExpense}}
             onDismissed={(dismissedNonce) => setActive((prev) => (prev?.nonce === dismissedNonce ? null : prev))}
         />
