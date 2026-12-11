@@ -567,7 +567,7 @@ describe('ClassicSignIn', () => {
     });
 
     describe('sign-in destination', () => {
-        it.each([REPORT_PATH, '/workspaces/ABC123/overview', '/settings/profile', '/search?q=type%3Aexpense%20status%3Aoutstanding'])(
+        it.each([REPORT_PATH, '/workspaces/ABC123/overview', '/settings/profile', '/search?q=type:expense%20status:outstanding'])(
             'remembers %s as the page to open after signing in',
             (path) => {
                 // Given a signed-out page loaded with a link
