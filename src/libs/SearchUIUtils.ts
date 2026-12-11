@@ -605,6 +605,10 @@ function getSectionBadgeText(sectionTranslationPath: TranslationPaths, reportCou
         return formatBadgeText(reportCounts[CONST.SEARCH.SEARCH_KEYS.EXPORT]);
     }
 
+    if (sectionTranslationPath === 'search.tabs.travel' && CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS in reportCounts) {
+        return formatBadgeText(reportCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]);
+    }
+
     return undefined;
 }
 
