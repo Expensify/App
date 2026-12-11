@@ -1,6 +1,7 @@
 /**
  * The presses of the Expenses, Reports and More items of the flat nav native bar. Expenses and Reports open Search on
- * the query the user last left that search with, and More opens the More menu. The router never focuses these
+ * the query the user last left that search with, Reports on the search the user last had open in the Reports section,
+ * and More opens the More menu. The router never focuses these
  * placeholders, see tabRouterOverride, so their own navigation does nothing and the press is the whole tap.
  */
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
@@ -9,15 +10,22 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import useOnyx from '@hooks/useOnyx';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {getFlatNavSectionItemToOpen} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
-import {navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
-import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
+import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
+import type {SpendTabSearch, SpendTabSearchKey} from '@libs/SearchNavigationUtils';
+import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector} from '@src/selectors/SearchFilters';
+import {lastExpensesSearchQuerySelector} from '@src/selectors/SearchFilters';
+import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
@@ -28,10 +36,21 @@ import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
 
 type MoreMenuState = 'closed' | 'open' | 'closing';
 
+const reportsLastSearchKeySelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) => lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS];
+
 function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProps, 'state' | 'descriptors'>) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [lastExpensesSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastExpensesSearchQuerySelector});
-    const [lastReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastReportsSearchQuerySelector});
+    const [reportsLastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
+    // Reports opens the item the Reports row of the wide layout opens: the search the user last had open in the Reports
+    // section while that search is still listed there, else My reports.
+    const reportsSection = useFlatNavSectionRows(false).find((section) => section.id === FLAT_NAV.SECTION.REPORTS);
+    const reportsItem = reportsSection ? getFlatNavSectionItemToOpen(reportsSection, reportsLastSearchKey) : undefined;
+    const reportsSearch: SpendTabSearch =
+        reportsItem?.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH && reportsItem.key !== CONST.SEARCH.SEARCH_KEYS.REPORTS
+            ? {searchKey: reportsItem.key, searchQuery: reportsItem.searchQuery}
+            : getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+    const [lastReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getLastSearchQuery(searchFilters, reportsSearch.searchKey)});
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
     const [moreMenuState, setMoreMenuState] = useState<MoreMenuState>('closed');
@@ -48,20 +67,22 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     // Focus and the current search are read at the press, not from the last render, so a quick second tap sees the
     // navigation the first one made.
-    const openSpendTab = (searchKey: SpendTabSearchKey) => {
+    const openSpendTab = (tab: SpendTabSearchKey) => {
         const isSearchFocused = !!searchNavigation?.isFocused();
         // A press made after leaving the pending Search for another tab is not queued, since the queue is replayed only
         // for a user still on Search. It navigates from that tab like any other press.
         if (pendingSearchNavigation.current.isPending && isSearchFocused) {
-            pendingSearchNavigation.current.queuedSearchKey = searchKey;
+            pendingSearchNavigation.current.queuedSearchKey = tab;
             return;
         }
+        const isReports = tab === CONST.SEARCH.SEARCH_KEYS.REPORTS;
+        const search = isReports ? reportsSearch : getSpendTabSearch(tab);
         const searchTabRoute = getCurrentSearchTabRoute();
         // Search already on this search: the tap is a repeated selection, which the native bar answers by itself.
-        if (isSearchFocused && getSearchTabSearchKey(searchTabRoute) === searchKey) {
+        if (isSearchFocused && getSearchTabSearchKey(searchTabRoute) === search.searchKey) {
             return;
         }
-        const lastSearchQuery = searchKey === CONST.SEARCH.SEARCH_KEYS.REPORTS ? lastReportsSearchQuery : lastExpensesSearchQuery;
+        const lastSearchQuery = isReports ? lastReportsSearchQuery : lastExpensesSearchQuery;
         // With the Search page on top of the Search tab the tap only changes its search, as its type tabs do. A tab not
         // mounted yet, or one with another screen on top, is opened through the search route.
         const searchNavigatorState = searchTabRoute?.state;
@@ -73,8 +94,8 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         openSearchFromTabBar(
             () =>
                 mountedSearchNavigatorState
-                    ? showSpendTabSearchOnMountedSearchPage(searchKey, lastSearchQuery, clearSelectedTransactions, mountedSearchNavigatorState, tabNavigatorStateKeyToFocusSearchIn)
-                    : navigateToSpendTab(searchKey, lastSearchQuery, clearSelectedTransactions),
+                    ? showSpendTabSearchOnMountedSearchPage(search, lastSearchQuery, clearSelectedTransactions, mountedSearchNavigatorState, tabNavigatorStateKeyToFocusSearchIn)
+                    : navigateToSpendTab(search, lastSearchQuery, clearSelectedTransactions),
             isSearchFocused,
             session,
         );

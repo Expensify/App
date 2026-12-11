@@ -7,9 +7,11 @@ import useOnyx from '@hooks/useOnyx';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {FlatNavCannedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
-import {navigateToFlatNavItem, navigateToFlatNavSection} from '@libs/SearchNavigationUtils';
+import {getFlatNavItemRoute, navigateToFlatNavItem} from '@libs/SearchNavigationUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
 
 import createMock from '../../../utils/createMock';
 
@@ -19,36 +21,45 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@libs/SearchNavigationUtils', () => ({
     navigateToFlatNavItem: jest.fn(),
-    navigateToFlatNavSection: jest.fn(),
+    getFlatNavItemRoute: jest.fn((item: {key: string}) => `search/${item.key}`),
 }));
 
 const mockClearSelectedTransactions = jest.fn();
+let mockLastItemKeys: FlatNavLastSearchKeyBySection | undefined;
 
-const item: FlatNavCannedSearchItem = {
-    type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
-    key: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
-    sectionID: FLAT_NAV.SECTION.EXPENSES,
-    translationPath: 'search.tabs.expenses',
-    iconName: 'Receipt',
-    searchQuery: 'type:expense',
+function createReportsItem(key: FlatNavCannedSearchItem['key']): FlatNavCannedSearchItem {
+    return {
+        type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
+        key,
+        sectionID: FLAT_NAV.SECTION.REPORTS,
+        translationPath: 'common.reports',
+        iconName: 'Document',
+        searchQuery: 'type:expense-report',
+    };
+}
+
+const myReports = createReportsItem(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+const needsApproval = createReportsItem(CONST.SEARCH.SEARCH_KEYS.APPROVE);
+
+const reportsSection: FlatNavSection = {
+    id: FLAT_NAV.SECTION.REPORTS,
+    translationPath: 'common.reports',
+    iconName: 'Document',
+    items: [myReports, needsApproval],
 };
 
-const section: FlatNavSection = {
-    id: FLAT_NAV.SECTION.EXPENSES,
-    translationPath: 'search.tabs.expenses',
-    iconName: 'Receipt',
-    items: [item],
-};
+const emptySection: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'Receipt', items: []};
 
 describe('useFlatNavNavigation', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockLastItemKeys = undefined;
         jest.mocked(useSearchSelectionActions).mockReturnValue(
             createMock<ReturnType<typeof useSearchSelectionActions>>({
                 clearSelectedTransactions: mockClearSelectedTransactions,
             }),
         );
-        jest.mocked(useOnyx).mockReturnValue([undefined, {status: 'loaded'}]);
+        jest.mocked(useOnyx).mockImplementation((key) => [key === ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION ? mockLastItemKeys : undefined, {status: 'loaded'}]);
     });
 
     it('should delegate navigateToItem to navigateToFlatNavItem', () => {
@@ -56,20 +67,42 @@ describe('useFlatNavNavigation', () => {
         const {result} = renderHook(() => useFlatNavNavigation());
 
         // When navigateToItem is called
-        result.current.navigateToItem(item);
+        result.current.navigateToItem(myReports);
 
         // Then it passes the item, search filters, and clearSelectedTransactions
-        expect(navigateToFlatNavItem).toHaveBeenCalledWith(item, undefined, mockClearSelectedTransactions);
+        expect(navigateToFlatNavItem).toHaveBeenCalledWith(myReports, undefined, mockClearSelectedTransactions);
     });
 
-    it('should delegate navigateToSection to navigateToFlatNavSection', () => {
-        // Given the hook rendered
+    it('should open the item the user last had open in the section, and link the section row to it', () => {
+        // Given the user last had Needs approval open in Reports, which is not the first search of Reports
+        mockLastItemKeys = {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE};
         const {result} = renderHook(() => useFlatNavNavigation());
 
-        // When navigateToSection is called
-        result.current.navigateToSection(section);
+        // When the Reports row asks for the item it opens and its link
+        const itemToOpen = result.current.getSectionItemToOpen(reportsSection);
+        const route = itemToOpen ? result.current.getItemRoute(itemToOpen) : undefined;
 
-        // Then it passes the section, search filters, and clearSelectedTransactions
-        expect(navigateToFlatNavSection).toHaveBeenCalledWith(section, undefined, mockClearSelectedTransactions);
+        // Then both point at Needs approval instead of My reports
+        expect(itemToOpen).toBe(needsApproval);
+        expect(getFlatNavItemRoute).toHaveBeenCalledWith(needsApproval, undefined);
+        expect(route).toBe(`search/${CONST.SEARCH.SEARCH_KEYS.APPROVE}`);
+    });
+
+    it('should open the first item of a section the user has not opened yet', () => {
+        // Given nothing is remembered for Reports
+        const {result} = renderHook(() => useFlatNavNavigation());
+
+        // When the Reports row asks for the item it opens
+        // Then it is My reports
+        expect(result.current.getSectionItemToOpen(reportsSection)).toBe(myReports);
+    });
+
+    it('should give no item for a section with no item', () => {
+        // Given an empty section
+        const {result} = renderHook(() => useFlatNavNavigation());
+
+        // When its row asks for the item it opens
+        // Then there is none, so the row neither opens nor links anything
+        expect(result.current.getSectionItemToOpen(emptySection)).toBeUndefined();
     });
 });

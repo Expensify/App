@@ -14128,6 +14128,78 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('Test isApproveSuggestedByPolicies', () => {
+        const createApprovalPolicy = (overrides: Partial<OnyxTypes.Policy>): OnyxCollection<OnyxTypes.Policy> => ({
+            [`policy_${policyID}`]: {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                role: CONST.POLICY.ROLE.USER,
+                owner: 'owner@policy.com',
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: 'someoneelse@policy.com',
+                employeeList: {},
+                ...overrides,
+            },
+        });
+
+        test('Should be true for the approver of a workspace with approvals on', () => {
+            // Given a workspace with approvals on whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then the workflow alone lists Needs approval, as it does in the suggested searches
+            expect(isSuggested).toBe(true);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(true);
+        });
+
+        test('Should be true when a member submits or forwards reports to the user', () => {
+            // Given workspaces where the user is not the approver, but a member submits or forwards to them
+            const submitsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: adminEmail}}});
+            const forwardsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', forwardsTo: adminEmail}}});
+
+            // When the workflows are checked for the user
+            // Then both list Needs approval, since those reports reach the user through the workflow
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(submitsToPolicies, adminEmail)).toBe(true);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(forwardsToPolicies, adminEmail)).toBe(true);
+        });
+
+        test('Should be false for a user outside the approval workflow', () => {
+            // Given a workspace with approvals on where the user neither approves nor receives reports
+            const policies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: 'someoneelse@policy.com'}}});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then no workflow lists Needs approval, so only a report awaiting the user can
+            expect(isSuggested).toBe(false);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(false);
+        });
+
+        test('Should be false when approvals are optional or the workspace is personal', () => {
+            // Given the user as the approver of a workspace without approvals, and of a personal workspace
+            const optionalApprovalPolicies = createApprovalPolicy({approver: adminEmail, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            const personalPolicies = createApprovalPolicy({approver: adminEmail, type: CONST.POLICY.TYPE.PERSONAL});
+
+            // When the workflows are checked for the user
+            // Then neither lists Needs approval, since nothing is submitted for approval there
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(optionalApprovalPolicies, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(personalPolicies, adminEmail)).toBe(false);
+        });
+
+        test('Should be false without a user email or policies', () => {
+            // Given a workspace whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the user email or the policies are not loaded yet
+            // Then no workflow is matched, and a null policy left by Onyx is skipped
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(policies, undefined)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(undefined, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies({[`policy_${policyID}`]: undefined}, adminEmail)).toBe(false);
+        });
+    });
+
     describe('Test getSuggestedSearches Card accruals feed', () => {
         const companyFeedID = 'fund1_oauth.chase.com';
         const activeExpensifyCardFeedID = 'fund1_Expensify Card';
