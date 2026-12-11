@@ -113,7 +113,7 @@ function FilterPopupButton({
         vertical: 0,
     });
 
-    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
+    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     const popoverAnchorAlignment = popoverAnchorAlignmentProp ?? ANCHOR_ORIGIN;
 

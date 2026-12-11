@@ -108,7 +108,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
     const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [ownerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
     const policyApprovalRules = usePolicyApprovalRules(report?.policyID);
-    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.MODAL, {
+    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {
         selector: willAlertModalBecomeVisibleSelector,
     });
     // Mirror willAlertModalBecomeVisible in a ref so the openReportSubmitToPopover callback can read the latest value

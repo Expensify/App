@@ -61,7 +61,7 @@ export default function () {
             [ONYXKEYS.SESSION]: {loading: false},
             [ONYXKEYS.ACCOUNT]: CONST.DEFAULT_ACCOUNT_DATA,
             [ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED]: false,
-            [ONYXKEYS.MODAL]: {
+            [ONYXKEYS.RAM_ONLY_MODAL]: {
                 isVisible: false,
                 willAlertModalBecomeVisible: false,
             },
@@ -82,6 +82,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
             ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL,
             ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
+            ONYXKEYS.RAM_ONLY_MODAL,
             ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
             ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS,
             ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID,

@@ -37,7 +37,7 @@ jest.mock('@components/PopoverMenu', () => {
 
 describe('ThreeDotsMenu onModalHide', () => {
     beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS, initialKeyStates: {[ONYXKEYS.MODAL]: {isVisible: false, willAlertModalBecomeVisible: false}}});
+        Onyx.init({keys: ONYXKEYS, initialKeyStates: {[ONYXKEYS.RAM_ONLY_MODAL]: {isVisible: false, willAlertModalBecomeVisible: false}}});
         return waitForBatchedUpdates();
     });
 

@@ -247,7 +247,7 @@ describe('BulkActionStatusManager', () => {
 
     it('waits for the menu that started the bulk action to close before showing it', async () => {
         // Given a bulk pay that just started while the Pay menu is still closing
-        await Onyx.set(ONYXKEYS.MODAL, {isVisible: true, isPopover: true});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true, isPopover: true});
         await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.PAY});
 
         render(<BulkActionStatusManager />);
@@ -257,7 +257,7 @@ describe('BulkActionStatusManager', () => {
         expect(screen.queryByText('bulkAction.payingTitle')).toBeNull();
 
         // When the menu has closed
-        await Onyx.set(ONYXKEYS.MODAL, {isVisible: false});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: false});
         await waitForBatchedUpdatesWithAct();
 
         // Then the bulk pay shows
