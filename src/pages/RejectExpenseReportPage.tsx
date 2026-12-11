@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
@@ -6,6 +7,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
+import type {ListItem} from '@components/SelectionList/ListItem/types';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -24,8 +26,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
-
-import variables from '@styles/variables';
 
 import {rejectExpenseReport} from '@userActions/IOU/RejectMoneyRequest';
 
@@ -79,28 +79,31 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const submitterAccountID = report?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const hasPreviousApprover = previousApprover !== null;
 
-    const options = [];
-
-    if (hasPreviousApprover) {
-        options.push({
-            text: `${previousApprover.displayName} (${translate('iou.rejectReport.lastApprover')})`,
-            alternateText: previousApprover.email,
-            keyForList: String(previousApprover.accountID),
-            accountID: previousApprover.accountID,
-            isSelected: selectedTargetAccountID === String(previousApprover.accountID),
-        });
-    }
-
     const submitterName = usePersonalDetailByLogin(submitterEmail, (personalDetails) =>
         temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber}),
     );
-    options.push({
+    const submitterOption: ListItem = {
         text: `${submitterName} (${translate('iou.rejectReport.submitter')})`,
         alternateText: submitterEmail,
         keyForList: String(submitterAccountID),
         accountID: submitterAccountID,
         isSelected: selectedTargetAccountID === String(submitterAccountID),
-    });
+    };
+
+    // The list reads these options inside the input container's render prop. Building the array in one expression, instead of pushing to it
+    // around a hook call, keeps it typed there and lets React Compiler keep caching the form.
+    const options: ListItem[] = previousApprover
+        ? [
+              {
+                  text: `${previousApprover.displayName} (${translate('iou.rejectReport.lastApprover')})`,
+                  alternateText: previousApprover.email,
+                  keyForList: String(previousApprover.accountID),
+                  accountID: previousApprover.accountID,
+                  isSelected: selectedTargetAccountID === String(previousApprover.accountID),
+              },
+              submitterOption,
+          ]
+        : [submitterOption];
 
     const validSelectedTargetAccountID = options.some((option) => option.keyForList === selectedTargetAccountID) ? selectedTargetAccountID : '';
 
@@ -158,6 +161,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 onBackButtonPress={Navigation.goBack}
             />
             <FormProvider
+                shouldConstrainWebContentHeight
                 formID={ONYXKEYS.FORMS.REPORT_REJECT_FORM}
                 submitButtonText={translate('iou.rejectReport.title')}
                 style={[styles.flexGrow1, styles.ph5]}
@@ -167,42 +171,51 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 enabledWhenOffline
                 shouldHideFixErrorsAlert
                 buttonVariant={CONST.BUTTON_VARIANT.DANGER}
+                submitFlexEnabled={false}
                 shouldRenderFooterAboveSubmit
                 footerContent={selectionError ? <FormHelpMessage message={selectionError} /> : undefined}
             >
                 <View style={styles.mb3}>
                     <Text>{translate('iou.rejectReport.description')}</Text>
                 </View>
-                <View style={styles.mb6}>
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        inputID={INPUT_IDS.COMMENT}
-                        valueType="string"
-                        name="comment"
-                        defaultValue={undefined}
-                        label={translate('iou.rejectReport.rejectReason')}
-                        accessibilityLabel={translate('iou.rejectReport.rejectReason')}
-                        ref={inputCallbackRef}
-                        autoGrowHeight
-                        maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                    />
-                </View>
-                {hasPreviousApprover && (
-                    <View style={styles.mb6}>
-                        <Text style={[styles.mb3]}>{translate('iou.rejectReport.selectTarget')}</Text>
-                        <View style={styles.mhn5}>
-                            <SelectionList
-                                data={options}
-                                ListItem={UserListItem}
-                                onSelectRow={(item) => {
-                                    setSelectedTargetAccountID(item.keyForList ?? '');
-                                    setSelectionError('');
-                                }}
-                                initiallyFocusedItemKey={selectedTargetAccountID}
-                            />
-                        </View>
-                    </View>
-                )}
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <>
+                            <View style={styles.mb6}>
+                                <InputWrapper
+                                    InputComponent={TextInput}
+                                    inputID={INPUT_IDS.COMMENT}
+                                    valueType="string"
+                                    name="comment"
+                                    defaultValue={undefined}
+                                    label={translate('iou.rejectReport.rejectReason')}
+                                    accessibilityLabel={translate('iou.rejectReport.rejectReason')}
+                                    ref={inputCallbackRef}
+                                    autoGrowHeight
+                                    shouldSubmitForm
+                                    maxAutoGrowHeight={maxAutoGrowHeight}
+                                />
+                            </View>
+                            {/* The approver choice stays right under the input, inside the measured content, so the input only grows into the space left below it. */}
+                            {hasPreviousApprover && (
+                                <View style={styles.mb6}>
+                                    <Text style={[styles.mb3]}>{translate('iou.rejectReport.selectTarget')}</Text>
+                                    <View style={styles.mhn5}>
+                                        <SelectionList
+                                            data={options}
+                                            ListItem={UserListItem}
+                                            onSelectRow={(item) => {
+                                                setSelectedTargetAccountID(item.keyForList ?? '');
+                                                setSelectionError('');
+                                            }}
+                                            initiallyFocusedItemKey={selectedTargetAccountID}
+                                        />
+                                    </View>
+                                </View>
+                            )}
+                        </>
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
     );

@@ -27,6 +27,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
+import getPlatform from '@libs/getPlatform';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
@@ -35,7 +36,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {BlurEvent, FocusEvent, GestureResponderEvent, LayoutChangeEvent, StyleProp, TextInput, ViewStyle} from 'react-native';
+import type {BlurEvent, FocusEvent, GestureResponderEvent, LayoutChangeEvent, StyleProp, TextInput, TextInputSelectionChangeEvent, ViewStyle} from 'react-native';
 
 import {Str} from 'expensify-common';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
@@ -278,6 +279,29 @@ function BaseTextInput({
         setValue(newValue);
     };
 
+    // On iOS a text view does not keep the caret in view when it is resized, and the resize at the cap can even scroll it back to the top.
+    // When the cap of an auto-grow input changes, as when its form measures the space left for it after a paste, scroll the caret back into view.
+    const selectionRef = useRef<{start: number; end: number} | null>(null);
+    const layoutMaxAutoGrowHeightRef = useRef(maxAutoGrowHeight);
+
+    const onSelectionChange = (event: TextInputSelectionChangeEvent) => {
+        selectionRef.current = event.nativeEvent.selection;
+        inputProps.onSelectionChange?.(event);
+    };
+
+    const onInputLayout = (event: LayoutChangeEvent) => {
+        inputProps.onLayout?.(event);
+        if (getPlatform() !== CONST.PLATFORM.IOS || !autoGrowHeight || layoutMaxAutoGrowHeightRef.current === maxAutoGrowHeight) {
+            return;
+        }
+        layoutMaxAutoGrowHeightRef.current = maxAutoGrowHeight;
+        const selection = selectionRef.current;
+        if (!selection || !input.current?.isFocused()) {
+            return;
+        }
+        input.current.setSelection(selection.start, selection.end);
+    };
+
     const togglePasswordVisibility = useCallback(() => {
         setPasswordHidden((prevPasswordHidden) => !prevPasswordHidden);
     }, []);
@@ -388,7 +412,7 @@ function BaseTextInput({
                                 </View>
                             )}
                             {!!prefixCharacter && (
-                                <View style={[styles.textInputPrefixWrapper, prefixContainerStyle, shouldApplyHeight && {height}]}>
+                                <View style={[styles.textInputPrefixWrapper, isMultiline && styles.textInputPrefixWrapperMultiline, prefixContainerStyle, shouldApplyHeight && {height}]}>
                                     <Text
                                         onLayout={(event) => {
                                             if (event.nativeEvent.layout.width === 0 && event.nativeEvent.layout.height === 0) {
@@ -470,6 +494,8 @@ function BaseTextInput({
                                 readOnly={isReadOnly}
                                 defaultValue={defaultValue}
                                 markdownStyle={markdownStyle}
+                                onSelectionChange={onSelectionChange}
+                                onLayout={onInputLayout}
                                 disableFullscreenUI
                             />
                             {!!suffixCharacter && (

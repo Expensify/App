@@ -327,12 +327,17 @@ function BaseTextInput({
             return;
         }
 
-        const {style} = input.current;
+        const element = input.current;
+        const {style} = element;
         const original = style.whiteSpace || '';
+        // With 'nowrap' the text is on one line for a frame, so Safari resets the scroll position to the top
+        // and the caret can end up out of view (e.g. after pasting long text). Put the scroll position back.
+        const {scrollTop} = element;
 
         style.whiteSpace = 'nowrap';
         const id = requestAnimationFrame(() => {
             style.whiteSpace = original;
+            element.scrollTop = scrollTop;
         });
 
         // Prevent whiteSpace from getting stuck on 'nowrap' if component unmounts or re-renders
@@ -479,7 +484,7 @@ function BaseTextInput({
                                     </View>
                                 )}
                                 {!!prefixCharacter && (
-                                    <View style={[styles.textInputPrefixWrapper, prefixContainerStyle]}>
+                                    <View style={[styles.textInputPrefixWrapper, isMultiline && styles.textInputPrefixWrapperMultiline, prefixContainerStyle]}>
                                         <Text
                                             onLayout={(event) => {
                                                 if (event.nativeEvent.layout.width === 0 && event.nativeEvent.layout.height === 0) {
