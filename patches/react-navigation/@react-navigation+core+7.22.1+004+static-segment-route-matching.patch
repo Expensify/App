@@ -1,0 +1,203 @@
+diff --git a/node_modules/@react-navigation/core/lib/module/getStateFromPath.js b/node_modules/@react-navigation/core/lib/module/getStateFromPath.js
+index 9b12a90..8af825a 100644
+--- a/node_modules/@react-navigation/core/lib/module/getStateFromPath.js
++++ b/node_modules/@react-navigation/core/lib/module/getStateFromPath.js
+@@ -95,17 +95,17 @@ export function getStateFromPath(path, options) {
+ 
+   // We match the whole path against the regex instead of segments
+   // This makes sure matches such as wildcard will catch any unmatched routes, even if nested
+-  const firstRawSegment = remaining.split('/')[0];
+-  let firstDecodedSegment;
+-  try {
+-    firstDecodedSegment = firstRawSegment != null ? decodeURIComponent(firstRawSegment) : undefined;
+-  } catch {
+-    firstDecodedSegment = undefined;
+-  }
++  const decodedSegments = remaining.split('/').filter(Boolean).map(segment => {
++    try {
++      return decodeURIComponent(segment);
++    } catch {
++      return null;
++    }
++  });
+   const {
+     routes,
+     config
+-  } = matchAgainstConfigs(remaining, firstDecodedSegment, firstRawSegment, configs, configsByScreen);
++  } = matchAgainstConfigs(remaining, decodedSegments, configs, configsByScreen);
+   if (routes === undefined || config === undefined) {
+     return undefined;
+   }
+@@ -267,7 +267,7 @@ function checkForDuplicatedConfigs(existing, config, pattern) {
+     throw new Error(`Found conflicting screens with the same pattern. The pattern '${pattern}' resolves to both '${a.join(' > ')}' and '${b.join(' > ')}'. Patterns must be unique and cannot resolve to more than one screen.`);
+   }
+ }
+-const matchAgainstConfigs = (remaining, firstDecodedSegment, firstRawSegment, configs, configsByScreen) => {
++const matchAgainstConfigs = (remaining, decodedSegments, configs, configsByScreen) => {
+   let routes;
+   let remainingPath = remaining;
+   let matchingConfig;
+@@ -277,7 +277,7 @@ const matchAgainstConfigs = (remaining, firstDecodedSegment, firstRawSegment, co
+     if (!config.regex) {
+       continue;
+     }
+-    if (!canMatchFirstSegment(config.segments[0], firstDecodedSegment, firstRawSegment)) {
++    if (!canMatchStaticSegments(config.parts, decodedSegments)) {
+       continue;
+     }
+     const match = remainingPath.match(config.regex);
+@@ -348,17 +348,19 @@ const matchAgainstConfigs = (remaining, firstDecodedSegment, firstRawSegment, co
+     config: matchingConfig
+   };
+ };
+-const canMatchFirstSegment = (configSegment, decodedSegment, rawSegment) => {
+-  if (decodedSegment === undefined) {
+-    return true;
+-  }
+-  if (configSegment === undefined) {
+-    return false;
+-  }
+-  if (configSegment === '*' || configSegment.startsWith(':')) {
+-    return true;
++const canMatchStaticSegments = (parts, decodedSegments) => {
++  for (const [i, part] of parts.entries()) {
++    if (part.param && !part.optional && !part.regex) {
++      continue;
++    }
++    if (part.param || part.segment === '*') {
++      return true;
++    }
++    if (!part.segment.includes('%') && part.segment !== decodedSegments[i]) {
++      return false;
++    }
+   }
+-  return configSegment === decodedSegment || configSegment === rawSegment;
++  return parts.length === decodedSegments.length;
+ };
+ const createNormalizedConfigs = (screen, routeConfig, initials, paths, parentScreens, routeNames) => {
+   const configs = [];
+@@ -479,6 +481,7 @@ const createConfigItem = (screen, routeNames, paths, parse, hasNestedScreens = f
+     screen,
+     regex,
+     segments,
++    parts,
+     params,
+     routeNames,
+     parse,
+diff --git a/node_modules/@react-navigation/core/src/getStateFromPath.tsx b/node_modules/@react-navigation/core/src/getStateFromPath.tsx
+index f5bd01f..16dc36e 100644
+--- a/node_modules/@react-navigation/core/src/getStateFromPath.tsx
++++ b/node_modules/@react-navigation/core/src/getStateFromPath.tsx
+@@ -26,6 +26,7 @@ type RouteConfig = {
+   screen: string;
+   regex?: RegExp;
+   segments: string[];
++  parts: PatternPart[];
+   params: {
+     screen: string;
+     name: string;
+@@ -178,21 +179,20 @@ export function getStateFromPath<ParamList extends {}>(
+ 
+   // We match the whole path against the regex instead of segments
+   // This makes sure matches such as wildcard will catch any unmatched routes, even if nested
+-  const firstRawSegment = remaining.split('/')[0];
+-
+-  let firstDecodedSegment: string | undefined;
+-
+-  try {
+-    firstDecodedSegment =
+-      firstRawSegment != null ? decodeURIComponent(firstRawSegment) : undefined;
+-  } catch {
+-    firstDecodedSegment = undefined;
+-  }
++  const decodedSegments = remaining
++    .split('/')
++    .filter(Boolean)
++    .map((segment) => {
++      try {
++        return decodeURIComponent(segment);
++      } catch {
++        return null;
++      }
++    });
+ 
+   const { routes, config } = matchAgainstConfigs(
+     remaining,
+-    firstDecodedSegment,
+-    firstRawSegment,
++    decodedSegments,
+     configs,
+     configsByScreen
+   );
+@@ -419,8 +419,7 @@ function checkForDuplicatedConfigs(
+ 
+ const matchAgainstConfigs = (
+   remaining: string,
+-  firstDecodedSegment: string | undefined,
+-  firstRawSegment: string | undefined,
++  decodedSegments: (string | null)[],
+   configs: RouteConfig[],
+   configsByScreen: Record<string, RouteConfig[]>
+ ) => {
+@@ -434,13 +433,7 @@ const matchAgainstConfigs = (
+       continue;
+     }
+ 
+-    if (
+-      !canMatchFirstSegment(
+-        config.segments[0],
+-        firstDecodedSegment,
+-        firstRawSegment
+-      )
+-    ) {
++    if (!canMatchStaticSegments(config.parts, decodedSegments)) {
+       continue;
+     }
+ 
+@@ -528,24 +521,25 @@ const matchAgainstConfigs = (
+   return { routes, remainingPath, config: matchingConfig };
+ };
+ 
+-const canMatchFirstSegment = (
+-  configSegment: string | undefined,
+-  decodedSegment: string | undefined,
+-  rawSegment: string | undefined
++const canMatchStaticSegments = (
++  parts: PatternPart[],
++  decodedSegments: (string | null)[]
+ ) => {
+-  if (decodedSegment === undefined) {
+-    return true;
+-  }
++  for (const [i, part] of parts.entries()) {
++    if (part.param && !part.optional && !part.regex) {
++      continue;
++    }
+ 
+-  if (configSegment === undefined) {
+-    return false;
+-  }
++    if (part.param || part.segment === '*') {
++      return true;
++    }
+ 
+-  if (configSegment === '*' || configSegment.startsWith(':')) {
+-    return true;
++    if (!part.segment.includes('%') && part.segment !== decodedSegments[i]) {
++      return false;
++    }
+   }
+ 
+-  return configSegment === decodedSegment || configSegment === rawSegment;
++  return parts.length === decodedSegments.length;
+ };
+ 
+ const createNormalizedConfigs = (
+@@ -735,6 +729,7 @@ const createConfigItem = (
+     screen,
+     regex,
+     segments,
++    parts,
+     params,
+     routeNames,
+     parse,
