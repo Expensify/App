@@ -3,8 +3,8 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Growl from '@libs/Growl';
 // eslint-disable-next-line no-restricted-imports -- Translate receipt is a paid feature.
 import {getPolicyRole, hasReadOnlyAllReportsAccess, isControlPolicy, isPaidGroupPolicy, isPolicyAdmin, isWorkflowApprover} from '@libs/PolicyUtils';
-import {isOpenExpenseReport, isReportManager} from '@libs/ReportUtils';
-import {hasReceiptSource, isDistanceRequest, isPerDiemRequest, isReceiptScanBlockingEdit} from '@libs/TransactionUtils';
+import {isExpenseReport, isOpenExpenseReport, isReportManager} from '@libs/ReportUtils';
+import {getAmount, getCurrency, hasReceiptSource, isDistanceRequest, isPerDiemRequest, isReceiptScanBlockingEdit} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -16,6 +16,7 @@ import type {ValueOf} from 'type-fest';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {emailAndAccountIDSelector} from '@selectors/Session';
 
+import {useCurrencyListActions} from './useCurrencyList';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -54,6 +55,7 @@ function useIsOpenReportWorkflowApprover(
 
 function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const {translate, preferredLocale} = useLocalize();
+    const {convertToDisplayString} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
     const {isOffline} = useNetwork();
     const transactionID = transaction?.transactionID;
@@ -78,8 +80,19 @@ function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const savedTranslationState = isSameReceipt ? savedTranslation.state : undefined;
     const savedTranslationRows = savedTranslationState === CONST.RECEIPT.TRANSLATION_STATE.TRANSLATED ? savedTranslation?.rows : undefined;
     const isTranslating = receiptTranslationState?.requestState === CONST.RECEIPT.TRANSLATION_REQUEST_STATE.LOADING;
-    const translatedReceiptRows = receiptTranslationState?.isShowingTranslation && !isTranslating ? savedTranslationRows : undefined;
-    const translatedReceiptCurrency = translatedReceiptRows ? savedTranslation?.currency : undefined;
+    const visibleTranslationRows = receiptTranslationState?.isShowingTranslation && !isTranslating ? savedTranslationRows : undefined;
+    const translatedReceiptCurrency = visibleTranslationRows ? savedTranslation?.currency : undefined;
+
+    // Approvers compare the receipt's total with what the card was charged, so we show the expense's amount next to the grand total when the currencies differ
+    const expenseCurrency = getCurrency(transaction);
+    const grandTotalRowIndex = visibleTranslationRows?.findLastIndex((row) => row.type === CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL) ?? -1;
+    const shouldShowExpenseAmount = !!translatedReceiptCurrency && translatedReceiptCurrency !== expenseCurrency && grandTotalRowIndex !== -1;
+    const expenseAmount = shouldShowExpenseAmount ? convertToDisplayString(getAmount(transaction, isExpenseReport(expenseReport)), expenseCurrency) : '';
+    const translatedReceiptRows = shouldShowExpenseAmount
+        ? visibleTranslationRows?.map((row, index) =>
+              index === grandTotalRowIndex ? {...row, right: translate('receipt.translationTotalWithExpenseAmount', {total: row.right ?? '', expenseAmount})} : row,
+          )
+        : visibleTranslationRows;
 
     const showTranslationError = (state: ValueOf<typeof CONST.RECEIPT.TRANSLATION_STATE> | undefined) => {
         if (state === CONST.RECEIPT.TRANSLATION_STATE.TRANSLATED) {

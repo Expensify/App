@@ -1774,6 +1774,7 @@ const translations = {
         viewOriginal: 'View original',
         translationDisclaimer: 'AI can make mistakes. Please double-check the original.',
         translationCurrency: ({currency}: {currency: string}) => `Currency: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
         translationError: {
             unreadable: "We couldn't read this receipt clearly enough to translate it.",
             alreadyInLanguage: 'This receipt is already in your language.',
