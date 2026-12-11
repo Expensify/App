@@ -5665,6 +5665,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         connections: {
             activeConnections: '活跃连接',
             otherConnections: '其他连接',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}：${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: '全部',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: '会计',

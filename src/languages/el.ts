@@ -5966,6 +5966,7 @@ ${amount} για ${merchant} - ${date}`,
         connections: {
             activeConnections: 'Ενεργές συνδέσεις',
             otherConnections: 'Άλλες συνδέσεις',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'Όλα',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Λογιστική',

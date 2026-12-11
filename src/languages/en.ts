@@ -6161,6 +6161,7 @@ const translations = {
         connections: {
             activeConnections: 'Active connections',
             otherConnections: 'Other connections',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'All',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Accounting',

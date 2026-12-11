@@ -5855,6 +5855,7 @@ ${amount} voor ${merchant} - ${date}`,
         connections: {
             activeConnections: 'Actieve verbindingen',
             otherConnections: 'Overige verbindingen',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'Alles',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Boekhouding',

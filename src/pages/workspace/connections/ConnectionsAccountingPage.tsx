@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import FormHelpMessage from '@components/FormHelpMessage';
+import FSClassView from '@components/FSClassView';
 import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -95,7 +96,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                     {!!connectionDetails && canWriteAccounting && !isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
                 </Header>
                 <ScrollView
-                    contentContainerStyle={styles.pt3}
+                    contentContainerStyle={[styles.flexGrow1, styles.pt3]}
                     addBottomSafeAreaPadding
                 >
                     <View style={styles.flex1}>
@@ -135,29 +136,6 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 </MenuItem.Root>
                             </OfflineWithFeedback>
                         )}
-                        {!hasUnsupportedNDIntegration &&
-                            connectionIdentifiers.map((identifier) => (
-                                <OfflineWithFeedback
-                                    key={identifier.description}
-                                    pendingAction={identifier.pendingAction}
-                                    shouldDisableStrikeThrough
-                                >
-                                    <MenuItem.Root>
-                                        <MenuItem.Row>
-                                            <MenuItem.Content>
-                                                <MenuItem.FieldName>{identifier.description}</MenuItem.FieldName>
-                                                <MenuItem.FieldValue
-                                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                                                    numberOfLines={0}
-                                                    style={[styles.fontWeightNormal, styles.breakWord]}
-                                                >
-                                                    {identifier.value}
-                                                </MenuItem.FieldValue>
-                                            </MenuItem.Content>
-                                        </MenuItem.Row>
-                                    </MenuItem.Root>
-                                </OfflineWithFeedback>
-                            ))}
                         {!hasUnsupportedNDIntegration &&
                             configurationRows.map((menuItem) => {
                                 const pressProps = menuItem.onPress ? {onPress: callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel} : {};
@@ -212,6 +190,28 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                             </FormHelpMessage>
                         )}
                     </View>
+                    {!hasUnsupportedNDIntegration && connectionIdentifiers.length > 0 && (
+                        // The panel's flex1 content above pushes these to the bottom, where the design puts them
+                        <FSClassView
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            style={[styles.ph5, styles.pv5]}
+                        >
+                            {connectionIdentifiers.map((identifier) => (
+                                <OfflineWithFeedback
+                                    key={identifier.description}
+                                    pendingAction={identifier.pendingAction}
+                                    shouldDisableStrikeThrough
+                                >
+                                    <Text
+                                        variant="label"
+                                        style={[styles.textSupporting, styles.breakWord]}
+                                    >
+                                        {translate('workspace.connections.connectionIdentifier', {label: identifier.description, value: identifier.value})}
+                                    </Text>
+                                </OfflineWithFeedback>
+                            ))}
+                        </FSClassView>
+                    )}
                 </ScrollView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
