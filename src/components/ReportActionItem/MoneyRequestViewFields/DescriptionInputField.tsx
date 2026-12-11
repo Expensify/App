@@ -58,7 +58,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {updateDescription} = useUpdateTransactionDescription({transaction, updateParams});
-    const {fieldRef, centerField} = useCenterFocusedField();
+    const {fieldRef, centerField, prepareCentering} = useCenterFocusedField();
     const [isEditing, setIsEditing] = useState(false);
     const [inputError, setInputError] = useState('');
     // The row and the input are never shown together, so they share one scroller ref.
@@ -107,9 +107,9 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
             shouldAllowFocusInLandscapeMode
             value={inputValue}
             onChangeText={setInputValue}
-            onFocus={() => {
+            onFocus={(event) => {
                 startEditing();
-                centerField();
+                centerField(event);
             }}
             onBlur={saveDescription}
             label={descriptionLabel}
@@ -130,6 +130,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     return (
         <View
             ref={fieldRef}
+            onTouchStart={prepareCentering}
             style={[styles.mh4, styles.mv2]}
         >
             {!isEditing ? (
