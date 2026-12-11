@@ -893,8 +893,7 @@ function Search({
             if (isReportActionListItemType(item)) {
                 // Keep deep-linking for persisted actions, but avoid anchoring to optimistic created-task actions that may not be resolvable offline.
                 const isOptimisticCreatedTaskAction = item.isOptimisticAction ?? false;
-                const shouldSkipReportActionID =
-                    isCreatedTaskReportAction(item) && (isOptimisticCreatedTaskAction || item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                const shouldSkipReportActionID = isCreatedTaskReportAction(item) && (isOptimisticCreatedTaskAction || item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
 
                 const reportActionID = shouldSkipReportActionID ? undefined : item.reportActionID;
                 const route = ROUTES.SEARCH_REPORT.getRoute({
