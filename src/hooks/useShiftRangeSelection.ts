@@ -9,6 +9,9 @@ type Params<TItem> = {
     /** Unique within `items`. A null key keeps the row out of ranges */
     getItemKey: (item: TItem) => string | null | undefined;
 
+    /** An index of this `items` array by `getItemKey` that the caller already builds, keeping the first row for a shared key, so the hook doesn't build a second one */
+    keyIndex?: ReadonlyMap<string, number>;
+
     isItemSelected: (item: TItem) => boolean;
 
     /** Rows a range must never deselect. Defaults to `isItemSelected` */
@@ -132,6 +135,9 @@ type KeyIndexEntry = {
 const keyIndexCache = new WeakMap<WeakKey, KeyIndexEntry>();
 
 function peekKeyIndex<TItem>(params: Params<TItem>): ReadonlyMap<string, number> | undefined {
+    if (params.keyIndex) {
+        return params.keyIndex;
+    }
     const cached = keyIndexCache.get(params.items);
     return cached?.getItemKey === params.getItemKey ? cached.keyToIndex : undefined;
 }
@@ -318,7 +324,7 @@ function keyOf<TItem>(params: Params<TItem>, item: TItem | null | undefined): st
 
 /** Matched by key, since callers pass clones. Asks the first row with the key, as `resolveAnchor` does, so a stored anchor is one the next shift+click accepts. */
 function canAnchor<TItem>(params: Params<TItem>, key: string): boolean {
-    // A plain click doesn't build the index. When the rows change between clicks, a scan that stops at the clicked row costs less than indexing them all.
+    // A plain click doesn't build an index of its own. When the rows change between clicks, a scan that stops at the clicked row costs less than indexing them all.
     const keyIndex = peekKeyIndex(params);
     const index = keyIndex ? keyIndex.get(key) : params.items.findIndex((row) => keyOf(params, row) === key);
     return index !== undefined && index !== -1 && !isExcluded(params, params.items.at(index));

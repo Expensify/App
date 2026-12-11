@@ -258,6 +258,28 @@ describe('useShiftRangeSelection', () => {
             // Then it ranges from there, since the list builds a new object for every row on every render
             expect(nthBatchKeys(onApplyRange, 0)).toEqual({toSelect: ['b', 'c', 'd'], toDeselect: []});
         });
+
+        it("looks a plain click up in the caller's index instead of scanning the rows", () => {
+            const onApplyRange = makeApplyMock();
+            const getItemKey = jest.fn((row: Row) => row.keyForList);
+            const keyIndex = new Map(ROWS.map((row, index) => [row.keyForList, index]));
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({getItemKey, keyIndex, onApplyRange})));
+
+            // Given a list that already indexes its rows by key and hands that index to the hook
+            // When the last row is clicked without Shift
+            act(() => result.current.notifyAnchor(ROW_E));
+
+            // Then only the clicked row's own key is read, since the index answers where it sits without walking the rows above it
+            expect(getItemKey).toHaveBeenCalledTimes(1);
+
+            // When a shift+click follows further up
+            act(() => {
+                result.current.applyShiftClick(ROW_C, true);
+            });
+
+            // Then it ranges from the clicked row, so the index the caller passed found the same row a scan would have
+            expect(nthBatchKeys(onApplyRange, 0)).toEqual({toSelect: ['c', 'd', 'e'], toDeselect: []});
+        });
     });
 
     describe('range computation', () => {

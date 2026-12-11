@@ -167,6 +167,7 @@ export default function useSelection<DataType extends TableData>({
     const rangeApi = useShiftRangeSelection<DataType>({
         items: data,
         getItemKey: (item) => item.keyForList,
+        keyIndex: indexByKey,
         isItemSelected: (item) => selectedKeySet.has(item.keyForList),
         isDisabledItem: (item) => !!item.disabled || !!item.isSelectionDisabled,
         onApplyRange: (batch) => onRowSelectionChange?.(applyShiftRangeBatchToKeySet(batch, selectedKeys, (item) => item.keyForList)),
