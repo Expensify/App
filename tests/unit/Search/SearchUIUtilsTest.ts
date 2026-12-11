@@ -46,6 +46,7 @@ import type {CardFeedForDisplay} from '@src/libs/CardFeedUtils';
 import {getCardDescriptionForSearchTable} from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
+import {isSubmitterAndApprover} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
@@ -55,6 +56,7 @@ import * as SearchQueryUtils from '@src/libs/SearchQueryUtils';
 import * as SearchUIUtils from '@src/libs/SearchUIUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {SearchAdvancedFiltersForm, SearchAdvancedFiltersKey} from '@src/types/form/SearchAdvancedFiltersForm';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {CustomCardFeedData} from '@src/types/onyx/CardFeeds';
@@ -64,6 +66,7 @@ import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {setDefaultOptions} from 'date-fns';
 import Onyx from 'react-native-onyx';
@@ -3617,6 +3620,8 @@ describe('SearchUIUtils', () => {
 
             // Then only the approve-stage labels are listed alphabetically, so the sort key matches the cell for this query
             expect(violationsTransaction?.formattedViolations).toBe(`${translateLocal('violations.shortName.missingComment')}, ${translateLocal('violations.shortName.overLimit')}`);
+            // And the row keeps the saved violation names the query counts, which tell the violation groups that hold the expense even once the violations are resolved
+            expect(violationsTransaction?.violationNames).toEqual([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_COMMENT]);
         });
 
         it('should return getReportSections result when type is EXPENSE REPORT', async () => {
@@ -3703,6 +3708,40 @@ describe('SearchUIUtils', () => {
             )[0];
 
             expect(result.find((item) => item.reportID === reportID2)?.reportName).toBe("A & B 'C'");
+        });
+
+        it('should keep the From user empty when the report owner has no personal details', () => {
+            // Given a report without expenses whose owner is in neither the search personal details nor Onyx. It has no expenses because an expense row resets the report's From user, which would hide the fallback
+            const unknownOwnerAccountID = 999999;
+            const localSearchResults: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: searchResults.data.personalDetailsList,
+                [`report_${reportID2}`]: {
+                    ...searchResults.data[`report_${reportID2}`],
+                    ownerAccountID: unknownOwnerAccountID,
+                },
+            };
+
+            // When the expense report rows are built
+            const result = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                    data: localSearchResults,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: {},
+                }),
+                SearchUIUtils.isTransactionReportGroupListItemType,
+            )[0];
+
+            // Then the row's From user has the default ID, because the From cell shows no user for a falsy accountID instead of a placeholder avatar
+            expect(result.find((item) => item.reportID === reportID2)?.from?.accountID).toBe(CONST.DEFAULT_NUMBER_ID);
         });
 
         it('should use custom avatar from onyxPersonalDetailsList when search API personalDetailsList is absent', () => {
@@ -4356,6 +4395,40 @@ describe('SearchUIUtils', () => {
             expect(result).toHaveLength(2);
             expect(result.some((item) => item.category === '')).toBe(true);
             expect(result.some((item) => item.category === CONST.SEARCH.CATEGORY_EMPTY_VALUE)).toBe(true);
+        });
+
+        it.each([
+            {groupBy: CONST.SEARCH.GROUP_BY.FROM, validGroup: {accountID: 0, count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.CATEGORY, validGroup: {category: '', count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.MERCHANT, validGroup: {merchant: '', count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.TAG, validGroup: {tag: '', count: 2, currency: 'USD', total: 50}},
+        ])('should skip a group without the field it is grouped by when grouping by $groupBy', ({groupBy, validGroup}) => {
+            // Given a group of the right shape, with an empty or zero value, and a day group that has no field to group it by
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}valid` as const]: validGroup,
+                [`${CONST.SEARCH.GROUP_PREFIX}day` as const]: {day: '2026-01-01', count: 1, currency: 'USD', total: 25},
+            };
+
+            // When the sections are built
+            const [sections] = SearchUIUtils.getSections({
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                groupBy,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributesDerivedValue: {},
+            });
+
+            // Then only the group of the right shape gets a section, because the other one cannot be labelled or opened
+            expect(sections.map((item) => item.keyForList)).toEqual([`${CONST.SEARCH.GROUP_PREFIX}valid`]);
         });
 
         it('should return isTransactionCategoryGroupListItemType true for category group items', () => {
@@ -10136,6 +10209,28 @@ describe('SearchUIUtils', () => {
             ).toStrictEqual(transactionMemberGroupListItemsSorted);
         });
 
+        it('should sort flat expense rows by From when they are sorted with the member grouping', () => {
+            // Given flat expense rows, which the expense-creation overlay sorts with the search's grouping and sort column
+            const rows = createMock<TransactionListItemType[]>([
+                {transactionID: 'zed', keyForList: 'zed', formattedFrom: 'Zed'},
+                {transactionID: 'amy', keyForList: 'amy', formattedFrom: 'Amy'},
+            ]);
+
+            // When they are sorted by the group From column with the member grouping
+            const sorted = SearchUIUtils.getSortedSections(
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                [...rows],
+                localeCompare,
+                translateLocal,
+                CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM,
+                CONST.SEARCH.SORT_ORDER.ASC,
+                CONST.SEARCH.GROUP_BY.FROM,
+            );
+
+            // Then they are ordered by their own From value, the one field they share with the member group rows
+            expect(sorted.map((row) => row.keyForList)).toStrictEqual(['amy', 'zed']);
+        });
+
         it('should sort card group data when type is EXPENSE and groupBy is card', () => {
             expect(
                 SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE, transactionCardGroupListItems, localeCompare, translateLocal, 'date', 'asc', CONST.SEARCH.GROUP_BY.CARD),
@@ -10835,9 +10930,7 @@ describe('SearchUIUtils', () => {
                 draftTransactionIDs: [],
                 isTrackIntentUser: false,
                 session: undefined,
-            })
-                .map((section) => section.menuItems)
-                .flat();
+            }).flatMap((section) => section.menuItems);
 
             expect(menuItems).toHaveLength(2);
             expect(menuItems).toStrictEqual(
@@ -10935,6 +11028,49 @@ describe('SearchUIUtils', () => {
             expect(menuItemKeys).toContain(CONST.SEARCH.SEARCH_KEYS.SUBMIT);
             expect(menuItemKeys).toContain(CONST.SEARCH.SEARCH_KEYS.APPROVE);
             expect(menuItemKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPORT);
+        });
+
+        it.each([adminAccountID, adminAccountID + 1])('shows Rejected and Held only for the current user %s after they become relevant', (currentAccountID) => {
+            // Given a user with no policies, so no policy-based signal affects these suggestions
+            const params = {
+                currentUserEmail: adminEmail,
+                currentUserAccountID: currentAccountID,
+                cardFeedsByPolicy: {},
+                defaultCardFeed: undefined,
+                policies: {},
+                savedSearches: {},
+                isOffline: false,
+                defaultExpensifyCard: undefined,
+                draftTransactionIDs: [],
+                isTrackIntentUser: false,
+                session: undefined,
+            };
+
+            // When the user has never had a relevant expense
+            const hiddenKeys = SearchUIUtils.createTypeMenuSections(params).flatMap((section) => section.menuItems.map((item) => item.key));
+
+            // Then both suggestions are hidden
+            expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.REJECTED);
+            expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.HELD);
+
+            // When current expenses or previously persisted flags make the suggestions relevant
+            const sections = SearchUIUtils.createTypeMenuSections({...params, shouldShowRejectedSuggestion: true, shouldShowHeldSuggestion: true});
+            const expenseReports = sections.find((section) => section.translationPath === 'search.tabs.expenseReports');
+            const rejected = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.REJECTED);
+            const held = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.HELD);
+
+            // Navigation labels have independent keys so filter-copy changes cannot rename these items
+            expect(rejected?.translationPath).toBe('search.tabs.rejected');
+            expect(held?.translationPath).toBe('search.tabs.held');
+
+            // Then both parsed queries restrict results to the current user, including after switching accounts
+            expect(rejected?.searchQuery).toContain('declinedUnresolved:yes');
+            expect(rejected?.searchQueryJSON?.flatFilters).toContainEqual({key: 'declinedUnresolved', filters: [{operator: 'eq', value: 'yes'}]});
+            expect(rejected?.searchQuery).toContain(`from:${currentAccountID}`);
+            expect(rejected?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
+            expect(held?.searchQuery).toContain('held:yes');
+            expect(held?.searchQuery).toContain(`from:${currentAccountID}`);
+            expect(held?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
         });
 
         it('should keep Submit visible without CTA buttons for group workspaces that are not CTA-eligible', () => {
@@ -12237,9 +12373,7 @@ describe('SearchUIUtils', () => {
                 draftTransactionIDs: [],
                 isTrackIntentUser: false,
                 session: undefined,
-            })
-                .map((section) => section.menuItems)
-                .flat();
+            }).flatMap((section) => section.menuItems);
 
             const expectedQueries = ['type:expense sortBy:date sortOrder:desc', 'type:expense-report sortBy:date sortOrder:desc'];
 
@@ -12410,6 +12544,303 @@ describe('SearchUIUtils', () => {
                 expect(menuSections).toHaveLength(sections.length - 1);
                 expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
             });
+        });
+
+        describe('Invoices section', () => {
+            const createSections = ({role, areInvoicesEnabled}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean}) =>
+                SearchUIUtils.createTypeMenuSections({
+                    currentUserEmail: adminEmail,
+                    currentUserAccountID: adminAccountID,
+                    cardFeedsByPolicy: {},
+                    defaultCardFeed: undefined,
+                    policies: {
+                        [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                            role,
+                            areInvoicesEnabled,
+                            pendingAction: null,
+                            archivedDate: undefined,
+                        },
+                    },
+                    savedSearches: {},
+                    isOffline: false,
+                    defaultExpensifyCard: undefined,
+                    draftTransactionIDs: [],
+                    isTrackIntentUser: false,
+                    session: undefined,
+                });
+            const getInvoicesSection = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.find((section) => section.translationPath === 'search.tabs.invoices');
+
+            it('should show the Invoices section to an admin of a workspace with invoices enabled', () => {
+                // Given an admin of a workspace that sends invoices, without any invoice yet
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
+
+                // When looking for the Invoices section in the Spend menu
+                const invoicesSection = getInvoicesSection(sections);
+
+                // Then it holds only the Invoices search, which opens the invoice type, so they can find the invoices they send
+                expect(invoicesSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+                expect(invoicesSection?.menuItems.at(0)?.searchQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.INVOICE);
+            });
+
+            it('should not show the Invoices section to a user who cannot send invoices', () => {
+                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true});
+
+                // When looking for the Invoices search in the Spend menu
+                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then there is no Invoices section and no Invoices search, since it lists only sent invoices and received ones belong to Bill Pay
+                expect(getInvoicesSection(sections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+            });
+
+            it('should not show the Invoices section once invoices are turned off in every workspace', () => {
+                // Given an admin who sent invoices before turning invoices off in their only workspace
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: false});
+
+                // When looking for the Invoices section in the Spend menu
+                // Then it is gone, and the old invoices stay reachable only through a type:invoice search
+                expect(getInvoicesSection(sections)).toBeUndefined();
+            });
+
+            it('should remove the Invoices section for users without the FlatNav beta', () => {
+                // Given an admin of a workspace that sends invoices
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
+                expect(getInvoicesSection(sections)).toBeDefined();
+
+                // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off
+                const menuSections = SearchUIUtils.omitFlatNavOnlyMenuItems(sections);
+                const menuKeys = menuSections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then the empty Invoices section is removed and the other sections stay as they are, so the classic Spend menu is unchanged
+                expect(getInvoicesSection(menuSections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+                expect(menuSections).toHaveLength(sections.length - 1);
+                expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            });
+        });
+    });
+
+    describe('getTypeOptions', () => {
+        const getTypeValues = ({role, areInvoicesEnabled, hasSentInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasSentInvoiceReport: boolean}) =>
+            SearchUIUtils.getTypeOptions(
+                translateLocal,
+                {
+                    [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        role,
+                        areInvoicesEnabled,
+                        pendingAction: null,
+                        archivedDate: undefined,
+                    },
+                },
+                adminEmail,
+                hasSentInvoiceReport,
+            ).map((option) => option.value);
+
+        it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
+            // Given an admin who can send invoices, without any invoice yet
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasSentInvoiceReport: false});
+
+            // Then the invoice type is offered, so they can find the invoices they are about to send
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should offer the invoice type to a user who sent invoices but cannot send them anymore', () => {
+            // Given a member who cannot send invoices anymore but has sent an invoice before
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: true});
+
+            // Then the invoice type is offered, so they can still find the invoices they sent, even though the Invoices search is hidden
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should hide the invoice type from a user who cannot send invoices and has not sent any', () => {
+            // Given a member who cannot send invoices and has not sent any, even if they have received some
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: false});
+
+            // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
+            expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+    });
+
+    describe('My expenses search', () => {
+        const createSections = (approvalMode: OnyxTypes.Policy['approvalMode']) =>
+            SearchUIUtils.createTypeMenuSections({
+                currentUserEmail: adminEmail,
+                currentUserAccountID: adminAccountID,
+                cardFeedsByPolicy: {},
+                defaultCardFeed: undefined,
+                policies: {
+                    policy1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                        approvalMode,
+                        approver: adminEmail,
+                    },
+                },
+                savedSearches: {},
+                isOffline: false,
+                defaultExpensifyCard: undefined,
+                draftTransactionIDs: [],
+                isTrackIntentUser: false,
+                session: undefined,
+            });
+        const getMenuKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+        it('should list My expenses right after Expenses for a user who both submits and approves', () => {
+            // Given a user who is a member of a workspace with an approval flow and is its approver
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.BASIC);
+
+            // When we read the keys of the Spend menu
+            const menuKeys = getMenuKeys(sections);
+
+            // Then My expenses follows Expenses, which is where flat nav lists it
+            const expensesIndex = menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            expect(menuKeys.at(expensesIndex + 1)).toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+        });
+
+        it('should not list My expenses for a user who only submits', () => {
+            // Given a user in a workspace without an approval flow, so nobody approves
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
+
+            // When we read the keys of the Spend menu
+            // Then My expenses is not there, which is who the saved search was never seeded for either
+            expect(getMenuKeys(sections)).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+        });
+
+        it('should remove My expenses from the menu of a user without the flatNav beta and keep the rest', () => {
+            // Given the menu of a user who both submits and approves
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.BASIC);
+
+            // When the menu drops the items behind the flatNav beta, as it does when the beta is off
+            const menuKeys = getMenuKeys(SearchUIUtils.omitFlatNavOnlyMenuItems(sections));
+
+            // Then only My expenses is gone
+            expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+            expect(menuKeys).toEqual(getMenuKeys(sections).filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES));
+        });
+
+        it('should leave the menu as it is when there is no My expenses to remove', () => {
+            // Given the menu of a user who only submits
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
+
+            // When the flatNav only items are removed
+            // Then the sections are the same objects, so nothing re-renders for nothing
+            expect(SearchUIUtils.omitFlatNavOnlyMenuItems(sections)).toStrictEqual(sections);
+        });
+
+        it('should remove flatNav-only searches from the suggested searches and keep the others with their query', () => {
+            // Given all the suggested searches of a user
+            const suggestedSearches = SearchUIUtils.getSuggestedSearches(adminAccountID);
+
+            // When the flatNav only searches are removed
+            const availableSearches = SearchUIUtils.omitFlatNavOnlySuggestedSearches(suggestedSearches);
+
+            // Then My expenses and Invoices are gone and Expenses is untouched
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]).toBeUndefined();
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]?.searchQuery).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES].searchQuery);
+            expect(Object.keys(availableSearches)).toHaveLength(Object.keys(suggestedSearches).length - 2);
+        });
+
+        it('should keep My expenses selected after the user changes its sort, like Expenses', () => {
+            // Given the My expenses menu item and a sort that differs from its default
+            const myExpensesKey = CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
+
+            // When we check whether the item still matches the sort the user picked
+            const matchesChangedSort = SearchUIUtils.doesSearchItemMatchSort(myExpensesKey, 'date', 'desc', 'amount', 'asc');
+
+            // Then it does, as a sort change does not make it another search
+            expect(matchesChangedSort).toBe(true);
+        });
+    });
+
+    describe('My expenses visibility parity with isSubmitterAndApprover', () => {
+        const email = 'user@test.com';
+        const otherEmail = 'other@test.com';
+        const teamPolicy = (id: string, overrides: Partial<OnyxTypes.Policy> = {}): OnyxTypes.Policy => ({
+            ...createRandomPolicy(Number(id), CONST.POLICY.TYPE.TEAM),
+            id,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            approver: undefined,
+            employeeList: {},
+            ...overrides,
+        });
+
+        // Onyx collections can hold a null entry at runtime even though the type does not allow it, and both implementations guard for it
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This entry deliberately exercises the runtime guard for a null policy.
+        const nullPolicy = null as unknown as OnyxTypes.Policy;
+        const cases: Array<[string, OnyxCollection<OnyxTypes.Policy> | undefined, string | undefined]> = [
+            ['no policies', undefined, email],
+            ['an empty collection', {}, email],
+            ['a personal policy only', {p1: {...createRandomPolicy(1, CONST.POLICY.TYPE.PERSONAL), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: email}}, email],
+            ['a team policy with optional approval', {p1: teamPolicy('1', {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: email})}, email],
+            ['a team policy with basic approval where the user is the approver', {p1: teamPolicy('1', {approver: email})}, email],
+            ['a team policy with basic approval where another person is the approver', {p1: teamPolicy('1', {approver: otherEmail})}, email],
+            ['an approver through an employee submitsTo', {p1: teamPolicy('1', {employeeList: {[otherEmail]: {email: otherEmail, submitsTo: email}}})}, email],
+            ['an approver through an employee forwardsTo', {p1: teamPolicy('1', {employeeList: {[otherEmail]: {email: otherEmail, forwardsTo: email}}})}, email],
+            [
+                'a submitter on one workspace and the approver on another',
+                {p1: teamPolicy('1', {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}), p2: teamPolicy('2', {approver: email})},
+                email,
+            ],
+            ['a null entry next to a dual role policy', {p0: nullPolicy, p1: teamPolicy('1', {approver: email})}, email],
+            ['only a null entry', {p0: nullPolicy}, email],
+            [
+                'a corporate policy with advanced approval where an employee submitsTo the user',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: undefined,
+                        employeeList: {[otherEmail]: {email: otherEmail, submitsTo: email}},
+                    },
+                },
+                email,
+            ],
+            [
+                'a corporate policy with advanced approval where an employee forwardsTo the user',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: undefined,
+                        employeeList: {[otherEmail]: {email: otherEmail, forwardsTo: email}},
+                    },
+                },
+                email,
+            ],
+            [
+                'a corporate policy with advanced approval where the user is not an approver',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: otherEmail,
+                        employeeList: {[email]: {email, submitsTo: otherEmail}},
+                    },
+                },
+                email,
+            ],
+            ['an undefined email', {p1: teamPolicy('1', {approver: email})}, undefined],
+        ];
+
+        it.each(cases)('should show My expenses exactly when isSubmitterAndApprover is true for %s', (_name, policies, currentUserEmail) => {
+            // Given policies for a user, as the Submit and Approve rule and the seeded saved search cleanup see them
+            const expected = isSubmitterAndApprover(policies, currentUserEmail);
+
+            // When the suggested searches visibility is computed, which folds the same rule into its per policy loop
+            const {visibility} = SearchUIUtils.getSuggestedSearchesVisibility(currentUserEmail, {}, policies, undefined);
+
+            // Then both agree, otherwise the cleanup would delete the saved search of a user who does not see the fixed item or leave a duplicate
+            expect(visibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBe(expected);
         });
     });
 
@@ -13904,7 +14335,7 @@ describe('SearchUIUtils', () => {
 
         test('Should only return default expense columns that the table header renders', () => {
             // Given the column headings the expense table renders
-            const headerColumns = new Set(getExpenseHeaders().map((header) => header.columnName));
+            const headerColumns = new Set(getExpenseHeaders({}).map((header) => header.columnName));
 
             // When the default expense columns are resolved, with no columns picked
             const columns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [createRandomTransaction(1)], type: CONST.SEARCH.DATA_TYPES.EXPENSE});
@@ -14494,7 +14925,7 @@ describe('SearchUIUtils', () => {
                 },
             ]);
 
-            const categoryGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
+            const categoryGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
             expect(categoryGLCodeHeader?.isColumnSortable).not.toBe(false);
             expect(categoryGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE);
         });
@@ -14548,7 +14979,7 @@ describe('SearchUIUtils', () => {
                 {text: translateLocal('common.tagGLCode'), value: CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE},
             ]);
 
-            const tagGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
+            const tagGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
             expect(tagGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE);
         });
 
@@ -14568,7 +14999,7 @@ describe('SearchUIUtils', () => {
 
         test('Should make the Violations header sortable', () => {
             // Given the expense table headers
-            const headers = getExpenseHeaders();
+            const headers = getExpenseHeaders({});
 
             // When the Violations header is looked up
             const violationsHeader = headers.find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
@@ -14606,7 +15037,7 @@ describe('SearchUIUtils', () => {
 
             // When the Sort by options and the expense table headers are built
             const sortByOptions = SearchUIUtils.getSortByOptions(columns, translateLocal);
-            const transactionIDHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+            const transactionIDHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
 
             // Then both offer a Transaction ID sort, so the column sorts like the other ID columns
             expect(sortByOptions).toEqual([{text: translateLocal('common.transactionID'), value: CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID}]);
@@ -15538,6 +15969,28 @@ describe('SearchUIUtils', () => {
             // Then it reuses the declined: filter's "Rejected" label, so the column, the filter, and the export header match
             expect(expenseKey).toBe('search.filters.rejected');
             expect(expenseReportKey).toBe('search.filters.rejected');
+        });
+    });
+
+    describe('Test getExportCurrencyColumn', () => {
+        it('returns the currency column of each amount column', () => {
+            // Given amount columns from expense, report, and group rows
+            // When getting the export currency column of each one
+            // Then each returns its currency column key and header
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT)).toEqual({key: 'currency', translationKey: 'common.currency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT)).toEqual({key: 'originalCurrency', translationKey: 'search.filters.purchaseCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT)).toEqual({key: 'convertedCurrency', translationKey: 'export.convertedCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL)).toEqual({key: 'reportCurrency', translationKey: 'export.reportCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL)).toEqual({key: 'groupCurrency', translationKey: 'common.groupCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED)).toEqual({key: 'groupDebitedCurrency', translationKey: 'export.debitedCurrency'});
+        });
+
+        it('returns undefined for columns that are not amounts', () => {
+            // Given columns that hold text or dates
+            // When asking for their currency column
+            // Then there is none, so the export adds no column after them
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT)).toBeUndefined();
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWN)).toBeUndefined();
         });
     });
 
@@ -17845,6 +18298,41 @@ describe('SearchUIUtils', () => {
             expect(result).toBe(`${translateLocal('common.receipt')}, ${translateLocal('search.filters.has.submittedViolation')}`);
         });
 
+        test.each<[SearchAdvancedFiltersKey, Partial<SearchAdvancedFiltersForm>, string]>([
+            [FILTER_KEYS.TRAVEL_TYPE, {travelType: [CONST.SEARCH.TRAVEL_TYPE.FLIGHT, CONST.SEARCH.TRAVEL_TYPE.CAR]}, 'Flight, Car rental'],
+            [FILTER_KEYS.TRAVEL_TYPE_NOT, {travelTypeNot: [CONST.SEARCH.TRAVEL_TYPE.HOTEL]}, 'Hotel'],
+            [FILTER_KEYS.TRAVEL_PLATFORM, {travelPlatform: [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT, CONST.SEARCH.TRAVEL_PLATFORM.OTHER]}, 'Amex GBT/Egencia, Other'],
+            [FILTER_KEYS.TRAVEL_PLATFORM_NOT, {travelPlatformNot: [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]}, 'Expensify Travel'],
+        ])('shows %s values by their names', (filterKey, form, expected) => {
+            // Given a travel filter saved with stored values, including an "is not" filter
+            // When the advanced filters list builds the row's value
+            const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
+
+            // Then the row shows the names people picked from the list, not the stored values
+            expect(result).toBe(expected);
+        });
+
+        test('lists every approved travel platform in order', () => {
+            // Given the travel platform filter on an expense search
+            // When its options are built for the filter list
+            const options = SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.TRAVEL_PLATFORM, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal);
+
+            // Then the options follow the approved design, with Expensify Travel first and Other last
+            expect(options.map((option) => option.text)).toEqual([
+                'Expensify Travel',
+                'Amex GBT/Egencia',
+                'SAP Concur',
+                'Navan',
+                'FCM',
+                'Flight Centre',
+                'Serko',
+                'CTM',
+                'BCD Travel',
+                'Perk',
+                'Other',
+            ]);
+        });
+
         test('continues to use common translations for is filter values', () => {
             const result = SearchUIUtils.getDisplayValue(
                 'is',
@@ -18104,6 +18592,17 @@ describe('SearchUIUtils', () => {
 
     describe('mapFiltersFormToLabelValueList', () => {
         const convertToDisplayStringWithoutCurrency = jest.fn((amount = 0) => `${amount}`);
+
+        it('keeps the unresolved rejection predicate out of the visible filters', () => {
+            // Given a hidden rejection predicate alongside a visible merchant filter
+            const form = {declinedUnresolved: CONST.SEARCH.BOOLEAN.YES, merchant: 'Coffee'};
+
+            // When the filter bar builds its chips
+            const chips = SearchUIUtils.mapFiltersFormToLabelValueList(form, new Set(), new Set(), translateLocal, undefined, localeCompare, convertToDisplayStringWithoutCurrency);
+
+            // Then only the editable public filter is shown
+            expect(chips.map((chip) => chip.key)).toEqual([CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT]);
+        });
 
         it.each([
             {form: {amountGreaterThan: '6000', amountGreaterThanOrEqualTo: '5000'}, expected: 'Greater than 60.00, Greater than or equal to 50.00'},

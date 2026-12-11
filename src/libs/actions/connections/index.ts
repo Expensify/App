@@ -437,7 +437,7 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
     );
 }
 
-function isConnectionInProgress(connectionSyncProgress: OnyxEntry<PolicyConnectionSyncProgress>, policy?: OnyxEntry<Policy>): boolean {
+function isConnectionInProgress(connectionSyncProgress: OnyxEntry<PolicyConnectionSyncProgress>, policy?: OnyxEntry<Policy>, connectionName?: PolicyConnectionName): boolean {
     if (!policy || !connectionSyncProgress) {
         return false;
     }
@@ -446,11 +446,13 @@ function isConnectionInProgress(connectionSyncProgress: OnyxEntry<PolicyConnecti
 
     const lastSyncProgressDate = parseISO(connectionSyncProgress?.timestamp ?? '');
     return (
-        (!!connectionSyncProgress?.stageInProgress &&
+        ((!connectionName || connectionSyncProgress.connectionName === connectionName) &&
+            !!connectionSyncProgress?.stageInProgress &&
             (connectionSyncProgress.stageInProgress !== CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.JOB_DONE || !policy?.connections?.[connectionSyncProgress.connectionName]) &&
             isValid(lastSyncProgressDate) &&
             differenceInMinutes(new Date(), lastSyncProgressDate) < CONST.POLICY.CONNECTIONS.SYNC_STAGE_TIMEOUT_MINUTES) ||
-        (!!qboConnection && !qboConnection?.data && !!qboConnection?.config?.credentials)
+        // QBO can be in its initial sync even when the progress record belongs to another connection.
+        ((!connectionName || connectionName === CONST.POLICY.CONNECTIONS.NAME.QBO) && !!qboConnection && !qboConnection?.data && !!qboConnection?.config?.credentials)
     );
 }
 

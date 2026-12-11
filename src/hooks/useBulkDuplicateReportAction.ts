@@ -8,6 +8,7 @@ import Log from '@libs/Log';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -29,7 +30,7 @@ type UseBulkDuplicateReportActionParams = {
     selectedReports: SelectedReports[];
     allReports: OnyxCollection<Report> | undefined;
     allTransactions: OnyxCollection<Transaction>;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResultDataType | undefined;
 };
 
 function useBulkDuplicateReportAction({selectedReports, allReports, allTransactions, searchData}: UseBulkDuplicateReportActionParams) {
@@ -91,6 +92,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             recentWaypoints,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails?.accountID,
+            getActiveSessionAccountID: () => Onyx.get(ONYXKEYS.SESSION).then((session) => session?.accountID),
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             delegateAccountID,
             formatPhoneNumber,
