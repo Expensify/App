@@ -7,6 +7,7 @@ import type {CorpayFields, CorpayFormField} from '@src/types/onyx';
 import {SafeString} from 'expensify-common';
 
 import type {SubStepValues} from './getBankInfoStepValues';
+
 import getInputKeysForBankInfoStep from './getInputKeysForBankInfoStep';
 
 /**
