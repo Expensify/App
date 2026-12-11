@@ -116,7 +116,10 @@ function ThreeDotsMenu({
 
     const theme = useTheme();
     const styles = useThemeStyles();
-    const [isPopupMenuVisible, setPopupMenuVisible] = useState(false);
+    // The menu opens asynchronously, after the keyboard closes and the anchor is measured. 'opening' marks that wait, so a
+    // hide during it (for example when the menu's screen loses focus) wins and the pending open doesn't show the menu.
+    const [menuState, setMenuState] = useState<'closed' | 'opening' | 'open'>('closed');
+    const isPopupMenuVisible = menuState === 'open';
     const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
     const [position, setPosition] = useState<AnchorPosition>();
     const buttonRef = useRef<ComponentRef<typeof View>>(null);
@@ -125,14 +128,14 @@ function ThreeDotsMenu({
     const isBehindModal = isCoveredByModal && !shouldOverlay;
     const {windowWidth, windowHeight} = useWindowDimensions();
     const showPopoverMenu = () => {
-        setPopupMenuVisible(true);
+        setMenuState((previousState) => (previousState === 'opening' ? 'open' : previousState));
     };
 
     const hidePopoverMenu = (selectedItem?: PopoverMenuItem) => {
         if (selectedItem?.shouldKeepModalOpen || selectedItem?.shouldCloseModalOnSelect === false) {
             return;
         }
-        setPopupMenuVisible(false);
+        setMenuState('closed');
     };
 
     const {calculatePopoverPosition} = usePopoverPosition();
@@ -175,6 +178,7 @@ function ThreeDotsMenu({
         onIconPress?.();
         buttonRef.current?.blur();
 
+        setMenuState('opening');
         const openMenu = () => {
             if (getMenuPosition) {
                 getMenuPosition?.().then((value) => {

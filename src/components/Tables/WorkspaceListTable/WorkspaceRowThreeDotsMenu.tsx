@@ -89,7 +89,8 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
     // Read from the context rather than useNavigation, so the row also renders outside a navigator
     const navigation = use(NavigationContext);
 
-    // Close the menu when its screen loses focus. A listener, unlike useIsFocused, doesn't re-render the row on every focus change.
+    // Close the menu, or drop an open that is still pending, when its screen loses focus. A listener, unlike useIsFocused,
+    // doesn't re-render the row on every focus change.
     useEffect(() => {
         if (!navigation) {
             return undefined;
@@ -225,14 +226,6 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                 shouldSelfPosition
                 disabled={item.disabled}
                 threeDotsMenuRef={threeDotsMenuRef}
-                onModalShow={() => {
-                    // The menu opens asynchronously, after the keyboard closes and the anchor is measured, so it can finish
-                    // opening after its screen lost focus. The blur listener has already run by then, so close it here.
-                    if (!navigation || navigation.isFocused()) {
-                        return;
-                    }
-                    threeDotsMenuRef.current?.hidePopoverMenu();
-                }}
                 menuItems={menuItems}
                 iconStyles={styles.h7}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.LIST.THREE_DOT_MENU}

@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -22,14 +22,10 @@ type TestParamList = {
     Domains: undefined;
 };
 
-type MockThreeDotsMenuProps = {onModalShow?: () => void};
-
-// Stands in for the menu, so a test can report the moment its modal is on the screen
+// Stands in for the menu, so the test only sees the row's own focus handling
 jest.mock('@components/ThreeDotsMenu', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest.requireActual returns an untyped module; standard RN-mock pattern in this repo.
-    const {Text: RNText} = jest.requireActual('react-native');
-    function MockThreeDotsMenu({onModalShow}: MockThreeDotsMenuProps) {
-        return <RNText onPress={onModalShow}>Modal shown</RNText>;
+    function MockThreeDotsMenu() {
+        return null;
     }
     return MockThreeDotsMenu;
 });
@@ -115,24 +111,5 @@ describe('WorkspaceRowThreeDotsMenu', () => {
 
         // Then the menu is closed, so it can't stay open over the other screen
         expect(hidePopoverMenu).toHaveBeenCalledTimes(1);
-    });
-
-    it.each([
-        {name: 'keeps a menu that opens on its focused screen', shouldLeaveScreenBeforeMenuShows: false, expectedHideCount: 0},
-        {name: 'closes a menu that finishes opening after its screen lost focus', shouldLeaveScreenBeforeMenuShows: true, expectedHideCount: 1},
-    ])('$name', async ({shouldLeaveScreenBeforeMenuShows, expectedHideCount}) => {
-        // Given a row whose menu is still opening, which waits for the keyboard to close and the anchor to be measured
-        renderRow();
-        await waitForBatchedUpdatesWithAct();
-
-        // When the user leaves the screen before the menu's modal shows, or stays on it
-        if (shouldLeaveScreenBeforeMenuShows) {
-            leaveWorkspacesScreen();
-            hidePopoverMenu.mockClear();
-        }
-        fireEvent.press(screen.getByText('Modal shown', {includeHiddenElements: true}));
-
-        // Then only a menu that shows on an unfocused screen is closed, since the blur listener already ran before it opened
-        expect(hidePopoverMenu).toHaveBeenCalledTimes(expectedHideCount);
     });
 });
