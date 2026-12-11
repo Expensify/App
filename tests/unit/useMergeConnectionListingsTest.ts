@@ -11,6 +11,7 @@ import type {MergeProviderCardDescriptor} from '@pages/workspace/merge/types';
 import {enablePolicyFeatureForConnection} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -19,6 +20,9 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 const mockShowConfirmModal = jest.fn();
 let mockIsControlPolicy = true;
 let mockHRCards: Array<Partial<MergeProviderCardDescriptor>> = [];
+let mockRecruitingCards: Array<Partial<MergeProviderCardDescriptor>> = [];
+let mockReusableMergeConnectionKeys: string[] = [];
+let mockIsRecruitingBetaEnabled = false;
 
 jest.mock('@hooks/useLocalize', () => () => ({
     translate: (key: string) => key,
@@ -26,16 +30,17 @@ jest.mock('@hooks/useLocalize', () => () => ({
     datetimeToRelative: () => '',
     formatPhoneNumber: (phone: string) => phone,
 }));
-jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
+jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => mockIsRecruitingBetaEnabled}));
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
-jest.mock('@hooks/useOnyx', () => () => [undefined]);
+// Only the shareable providers come from a selector, so that call alone gets data
+jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: unknown}) => (options?.selector ? [mockReusableMergeConnectionKeys] : [undefined]));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: true, showReadOnlyModal: jest.fn()}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@libs/actions/connections', () => ({removePolicyConnection: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
 jest.mock('@libs/PolicyUtils', () => ({isControlPolicy: () => mockIsControlPolicy}));
 jest.mock('@pages/workspace/hr/utils', () => ({getHRCards: () => mockHRCards}));
-jest.mock('@pages/workspace/recruiting/utils', () => ({getRecruitingCards: () => []}));
+jest.mock('@pages/workspace/recruiting/utils', () => ({getRecruitingCards: () => mockRecruitingCards}));
 jest.mock('@userActions/Policy/Policy', () => ({enablePolicyFeatureForConnection: jest.fn()}));
 
 const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), id: 'policy-1'};
@@ -55,6 +60,43 @@ describe('useMergeConnectionListings', () => {
         jest.clearAllMocks();
         mockIsControlPolicy = true;
         mockHRCards = [buildCard(CONST.POLICY.CONNECTIONS.NAME.GUSTO, false), buildCard(CONST.POLICY.CONNECTIONS.NAME.ZENEFITS, false)];
+        mockRecruitingCards = [];
+        mockReusableMergeConnectionKeys = [];
+        mockIsRecruitingBetaEnabled = false;
+    });
+
+    it('should offer the workspaces already connected to the same Merge provider instead of starting a new connection', () => {
+        // Given another workspace the admin runs that is connected to BambooHR, and one connected to Greenhouse
+        mockHRCards = [{...buildCard(CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, false), mergeSlug: 'bamboohr', displayName: 'BambooHR'}];
+        mockRecruitingCards = [
+            {...buildCard(CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, false), category: CONST.POLICY.CONNECTIONS.CATEGORY.RECRUITING, mergeSlug: 'greenhouse', displayName: 'Greenhouse'},
+        ];
+        mockReusableMergeConnectionKeys = ['merge_ats:greenhouse', 'merge_hris:bamboohr'];
+        mockIsRecruitingBetaEnabled = true;
+        const {listings, onStartSetup} = renderListings();
+
+        // When the admin connects BambooHR and then Greenhouse
+        listings.at(0)?.onConnect?.();
+        listings.at(1)?.onConnect?.();
+
+        // Then each opens the list of connections to share, and no new Linked Account is started
+        expect(Navigation.navigate).toHaveBeenNthCalledWith(1, ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.getRoute(policy.id, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr'));
+        expect(Navigation.navigate).toHaveBeenNthCalledWith(2, ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.getRoute(policy.id, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'greenhouse'));
+        expect(onStartSetup).not.toHaveBeenCalled();
+    });
+
+    it('should start a new Merge connection when no other workspace uses that provider', () => {
+        // Given another workspace that is connected to Workday, not BambooHR
+        mockHRCards = [{...buildCard(CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, false), mergeSlug: 'bamboohr', displayName: 'BambooHR'}];
+        mockReusableMergeConnectionKeys = ['merge_hris:workday'];
+        const {listings, onStartSetup} = renderListings();
+
+        // When the admin connects BambooHR
+        listings.at(0)?.onConnect?.();
+
+        // Then Merge Link starts as before
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(onStartSetup).toHaveBeenCalledWith(`https://merge.dev/${CONST.POLICY.CONNECTIONS.NAME.MERGE_HR}`, CONST.POLICY.CONNECTIONS.CATEGORY.HR);
     });
 
     it('should send a workspace that is not on Control to the upgrade page', () => {

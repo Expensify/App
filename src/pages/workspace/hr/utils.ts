@@ -308,6 +308,7 @@ function getHRCards({
             key: `merge_${slug}`,
             category: CONST.POLICY.CONNECTIONS.CATEGORY.HR,
             connectionName: mergeConnectionName,
+            mergeSlug: slug,
             displayName: providerEntry.displayName,
             icon: providerEntry.iconUrl,
             setupLink: getMergeSetupLink(policyID, slug, CONST.MERGE.CATEGORY.HRIS),
