@@ -72,6 +72,25 @@ describe('getWideRHPCountAboveNarrowRHP', () => {
         expect(result).toBe(2);
     });
 
+    it('counts only the wide RHP screens above the topmost narrow one', () => {
+        // Given a stack that mixes widths: wide, narrow, wide, narrow, narrow, wide, wide
+        const state = buildState([
+            buildRHPScreen('rhp-1', 'wide-1'),
+            buildRHPScreen('rhp-2', 'narrow-1'),
+            buildRHPScreen('rhp-3', 'wide-2'),
+            buildRHPScreen('rhp-4', 'narrow-2'),
+            buildRHPScreen('rhp-5', 'narrow-3'),
+            buildRHPScreen('rhp-6', 'wide-3'),
+            buildRHPScreen('rhp-7', 'wide-4'),
+        ]);
+
+        // When counting with the top wide screen focused
+        const result = getWideRHPCountAboveNarrowRHP(state, 'wide-4', new Set(['wide-1', 'wide-2', 'wide-3', 'wide-4']));
+
+        // Then only the two wide RHP screens above the topmost narrow one should be dismissed
+        expect(result).toBe(2);
+    });
+
     it('returns 0 when the focused RHP screen is narrow', () => {
         // Given a narrow RHP screen opened from a wide one
         const state = buildState([buildRHPScreen('wide-rhp', 'wide-screen'), buildRHPScreen('narrow-rhp', 'narrow-screen')]);

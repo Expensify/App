@@ -1,4 +1,3 @@
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import calculateReceiptPaneRHPWidth from '@libs/Navigation/helpers/calculateReceiptPaneRHPWidth';
@@ -136,9 +135,6 @@ function setExpandedRHPProgress(superWideRHPRouteKeys: string[], wideRHPRouteKey
 }
 
 function WideRHPContextProvider({children}: React.PropsWithChildren) {
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- wide RHP screens are enabled by the window width, not by being in a narrow pane
-    const {isSmallScreenWidth} = useResponsiveLayout();
-
     // The only stored width state. What is on screen is derived from navigation below.
     const [rhpWidthRegistrations, setRHPWidthRegistrations] = useState<RHPWidthRegistration[]>([]);
 
@@ -186,7 +182,7 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
     const isSuperWideRHPFocused = !!focusedRoute?.key && allSuperWideRHPRouteKeys.includes(focusedRoute.key);
 
     const isRHPFocused = focusedNavigator === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
-    const wideRHPCountAboveNarrowRHP = isSmallScreenWidth ? 0 : getWideRHPCountAboveNarrowRHP(rootNavigationState, focusedRoute?.key, registeredRouteKeys);
+    const wideRHPCountAboveNarrowRHP = getWideRHPCountAboveNarrowRHP(rootNavigationState, focusedRoute?.key, registeredRouteKeys);
 
     // Whether Wide RHP is displayed below the currently displayed screen. From the displayed keys, since a leaving screen is below nothing.
     const {isWideRHPBelow, isSuperWideRHPBelow} = getIsRHPDisplayedBelow(focusedRoute?.key, displayedSuperWideRHPRouteKeys, displayedWideRHPRouteKeys);
