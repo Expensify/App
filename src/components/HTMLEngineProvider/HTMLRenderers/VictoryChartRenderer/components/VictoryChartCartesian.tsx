@@ -7,6 +7,7 @@ import getChartDesignWidth from '@components/HTMLEngineProvider/HTMLRenderers/Vi
 import getChartLayoutModeProps from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getChartLayoutModeProps';
 import getHierarchyID from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getHierarchyID';
 import resolveChartThemeColor from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveChartThemeColor';
+import sortData from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/sortData';
 
 import useCurrentTimezone from '@hooks/useCurrentTimezone';
 import useTheme from '@hooks/useTheme';
@@ -37,7 +38,8 @@ type VictoryChartCartesianProps = {
  * Labels and legend overlays are handled internally via `renderOutside`.
  */
 function VictoryChartCartesian({explicitSize, headless, onRenderArgs}: VictoryChartCartesianProps) {
-    const {tnode, data, xKey, yKeys, xAxis, yAxis, domain, domainPadding, padding, isHorizontal, labelItems, legendItems, chartContentStyles, pixelScale} = useVictoryChartContext();
+    const {tnode, data, xKey, yKeys, xAxis, yAxis, domain, domainPadding, padding, isHorizontal, categories, labelItems, legendItems, chartContentStyles, pixelScale} =
+        useVictoryChartContext();
     const theme = useTheme();
     const timezone = useCurrentTimezone();
     const designWidth = getChartDesignWidth(explicitSize, chartContentStyles.width);
@@ -57,7 +59,7 @@ function VictoryChartCartesian({explicitSize, headless, onRenderArgs}: VictoryCh
 
     return (
         <CartesianChart
-            data={Object.values(data)}
+            data={sortData(data, isHorizontal, categories)}
             orientation={isHorizontal ? ORIENTATION.HORIZONTAL : ORIENTATION.VERTICAL}
             xKey={xKey}
             yKeys={yKeys}
