@@ -265,7 +265,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const hiddenText = translate('common.hidden');
     // Every member can be selected at once, so both lookups are built once instead of scanning the employee list
     // and the outstanding reports for each selected member.
-    const policyApproverLogins = getPolicyApproverLogins(policy);
+    const policyApproverLogins = getPolicyApproverLogins(policy, rulesCollection);
     const outstandingReportApproverAccountIDs = getApproverAccountIDsOfOutstandingPolicyReports(outstandingReportsForPolicy, privateIsArchivedMap);
     const approverEmail = selectedEmployees.find(
         (selectedEmployee) => policyApproverLogins.has(selectedEmployee) || outstandingReportApproverAccountIDs.has(policyMemberEmailsToAccountIDs[selectedEmployee]),
