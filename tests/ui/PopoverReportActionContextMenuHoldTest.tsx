@@ -85,6 +85,7 @@ describe('PopoverReportActionContextMenu hold educational modal', () => {
         jest.clearAllMocks();
         mockShouldSuppressPromotionalUI.value = false;
         await Onyx.clear();
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
     });
 
     it('should hold right away when the submitter already dismissed the hold explanation', async () => {

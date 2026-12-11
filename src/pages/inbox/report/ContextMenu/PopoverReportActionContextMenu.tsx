@@ -2,7 +2,6 @@ import {Actions, useActionSheetAwareScrollViewActions} from '@components/ActionS
 import ConfirmModal from '@components/ConfirmModal';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHoldRejectEducationalModal from '@hooks/useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from '@hooks/useHoldSubmitterEducationalModal';
 import useLocalize from '@hooks/useLocalize';
@@ -28,6 +27,7 @@ import type {EventSubscription, GestureResponderEvent, NativeTouchEvent, View} f
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
+import {accountIDSelector} from '@selectors/Session';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -99,7 +99,6 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const reportActionIDRef = useRef<string | undefined>(undefined);
     const originalReportIDRef = useRef<string | undefined>(undefined);
     const selectionRef = useRef('');
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const {showHoldSubmitterEducationalModal} = useHoldSubmitterEducationalModal();
     const {showHoldOrRejectEducationalModal} = useHoldRejectEducationalModal();
@@ -416,12 +415,14 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     };
 
     const handleHoldEducationalModal: ReportActionContextMenu['handleHoldEducationalModal'] = async (performHold, moneyRequestChatReport) => {
-        const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, network] = await Onyx.multiGet([
+        const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, network, session] = await Onyx.multiGet([
             ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION,
             ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION,
             ONYXKEYS.NETWORK,
+            ONYXKEYS.SESSION,
         ]);
         const shouldFailAllRequests = shouldFailAllRequestsSelector(network);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
         const isChatReportDM = isDM(moneyRequestChatReport);
         const shouldShowHoldEducationalModal = isCurrentUserSubmitter(moneyRequestChatReport, currentUserAccountID) || isChatReportDM;
         const isDismissed = shouldShowHoldEducationalModal ? dismissedHoldUseExplanation : dismissedRejectUseExplanation;
