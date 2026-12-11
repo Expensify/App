@@ -198,8 +198,9 @@ describe('Approval workflow composed rows', () => {
         );
         const workflowButton = screen.getByRole('button', {name: 'Amy, Zed, First › Next (over $10.00)'});
         const accessibilityState: unknown = workflowButton.props.accessibilityState;
-        const hasCheckedState = typeof accessibilityState === 'object' && accessibilityState !== null && 'checked' in accessibilityState;
-        expect(hasCheckedState).toBe(false);
+        // React Native can include a checked key with an undefined value even for plain buttons.
+        const checkedState = typeof accessibilityState === 'object' && accessibilityState !== null && 'checked' in accessibilityState ? accessibilityState.checked : undefined;
+        expect(checkedState).toBeUndefined();
         fireEvent.press(workflowButton, pressEvent);
 
         // Then the whole workflow is selected immediately, with no card or secondary confirmation
