@@ -42,8 +42,8 @@ If your workspace isn't connected to Xero yet, [learn how to connect to Xero](/a
 Setting a default is optional. When an expense exports to Xero as a bank transaction, Expensify uses the vendor already assigned to the expense. If the **Vendor** field is blank at export, Expensify uses the workspace default, if one is configured. If no default vendor is configured, expenses export to the vendor **Credit Card Misc**.
 
 ## How vendors are matched to non-reimbursable expenses
+
 Expensify assigns vendors automatically in the following order:
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
 
  - If a workspace merchant rule specifies a vendor, that vendor is assigned.
  - Otherwise, Expensify automatically matches the merchant name against your Xero vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
