@@ -954,6 +954,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -1024,6 +1025,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: optionsWithMemberWorkspaceChat,
                 reportAttributesDerived: createMockReportAttributesDerived(memberWorkspaceChat, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
@@ -1052,6 +1054,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 draftComments: {},
@@ -1092,6 +1095,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 draftComments: {},
@@ -1129,6 +1133,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_WORKSPACE_ROOM,
                 draftComments: {},
@@ -1166,6 +1171,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 draftComments: {},
@@ -1202,6 +1208,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 draftComments: {},
@@ -1239,6 +1246,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_CONCIERGE,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
@@ -1270,6 +1278,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_CONCIERGE,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
@@ -1303,6 +1312,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_CONCIERGE,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
@@ -1346,6 +1356,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -1394,6 +1405,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -1438,6 +1450,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -1471,6 +1484,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -1501,6 +1515,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -1531,6 +1546,7 @@ describe('OptionsListUtils', () => {
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
                         includeReadOnly,
                     },
                     {translate: translateLocal, formatPhoneNumber},
@@ -1607,6 +1623,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeOwnedWorkspaceChats: true,
                     includeRecentReports: true,
                     shouldSeparateWorkspaceChat: true,
@@ -1697,6 +1714,7 @@ describe('OptionsListUtils', () => {
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
                         includeRecentReports: true,
                         includeP2P: true,
                         includeOwnedWorkspaceChats: true,
@@ -1784,6 +1802,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: false,
                     personalDetails,
                     searchString,
@@ -1836,6 +1855,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: {[CONST.EMAIL.CONCIERGE]: true},
                     sortedActions: undefined,
                 },
@@ -1869,6 +1889,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -1900,6 +1921,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: {[CONST.EMAIL.CHRONOS]: true},
                     sortedActions: undefined,
                 },
@@ -1932,6 +1954,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: {[CONST.EMAIL.RECEIPTS]: true},
                     sortedActions: undefined,
                 },
@@ -1993,6 +2016,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeMultipleParticipantReports: true,
                     sortedActions: undefined,
                 },
@@ -2054,6 +2078,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeMultipleParticipantReports: true,
                     showRBR: true,
                     sortedActions: undefined,
@@ -2113,6 +2138,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeMultipleParticipantReports: true,
                     showRBR: false,
                     sortedActions: undefined,
@@ -2176,6 +2202,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     shouldUnreadBeBold: true,
                     includeMultipleParticipantReports: true,
@@ -2218,6 +2245,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     personalDetails: customPersonalDetails,
                     sortedActions: undefined,
                 },
@@ -2249,6 +2277,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     selectedOptions,
                     includeSelectedOptions: true,
                     sortedActions: undefined,
@@ -2267,6 +2296,47 @@ describe('OptionsListUtils', () => {
             expect(otherDetail?.isSelected).not.toBe(true);
         });
 
+        it('should mark recent reports as selected when they match a selected option by reportID or by accountID', () => {
+            // Given the recent reports without any selection, to pick one report to match by reportID and a 1:1 chat to match by accountID
+            const getRecentReports = (selectedOptions: Array<Partial<SearchOptionData>>) =>
+                getValidOptions(
+                    {reports: OPTIONS.reports, personalDetails: OPTIONS.personalDetails},
+                    allPolicies,
+                    {},
+                    loginList,
+                    CURRENT_USER_ACCOUNT_ID,
+                    CURRENT_USER_EMAIL,
+                    undefined,
+                    {
+                        lastActions: undefined,
+                        getReportByID: getReportByIDFromOnyx,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
+                        selectedOptions,
+                        includeSelectedOptions: true,
+                        sortedActions: undefined,
+                    },
+                    {translate: translateLocal, formatPhoneNumber},
+                    undefined,
+                ).options.recentReports;
+            const unselectedReports = getRecentReports([]);
+            const reportsWithUniqueAccountID = unselectedReports.filter(
+                (option) => !!option.accountID && unselectedReports.filter((other) => other.accountID === option.accountID).length === 1,
+            );
+            const reportMatchedByID = reportsWithUniqueAccountID.at(0);
+            const reportMatchedByAccountID = reportsWithUniqueAccountID.at(1);
+            expect(reportMatchedByID).toBeDefined();
+            expect(reportMatchedByAccountID).toBeDefined();
+
+            // When one selected option carries only that reportID, one only that accountID, and one has empty keys that must not match anything
+            const recentReports = getRecentReports([{reportID: reportMatchedByID?.reportID}, {accountID: reportMatchedByAccountID?.accountID}, {accountID: 0, reportID: ''}]);
+
+            // Then exactly those two reports are marked as selected
+            const selectedReportIDs = recentReports.filter((option) => option.isSelected).map((option) => option.reportID);
+            expect(selectedReportIDs.sort()).toEqual([reportMatchedByID?.reportID, reportMatchedByAccountID?.reportID].sort());
+        });
+
         it('should return hasMore true when there are more options than maxElements', () => {
             const {hasMore} = getValidOptions(
                 {reports: OPTIONS.reports, personalDetails: OPTIONS.personalDetails},
@@ -2281,6 +2351,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     maxElements: 1,
                 },
                 {translate: translateLocal, formatPhoneNumber},
@@ -2304,6 +2375,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     maxElements: 100,
                 },
                 {translate: translateLocal, formatPhoneNumber},
@@ -2348,6 +2420,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeSelfDM: true,
                     searchString: 'me',
                 },
@@ -2414,6 +2487,7 @@ describe('OptionsListUtils', () => {
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 maxElements: 3,
                 personalDetails: PERSONAL_DETAILS,
             };
@@ -2459,6 +2533,7 @@ describe('OptionsListUtils', () => {
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 searchString: 'spider',
                 personalDetails: PERSONAL_DETAILS,
             };
@@ -2555,6 +2630,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     searchString,
                     includeP2P: true,
                 },
@@ -2645,6 +2721,7 @@ describe('OptionsListUtils', () => {
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 excludeLogins: {'peterparker@expensify.com': true},
                 personalDetails: PERSONAL_DETAILS,
             };
@@ -2712,6 +2789,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -2740,6 +2818,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     personalDetails: PERSONAL_DETAILS,
                 },
                 {translate: translateLocal, formatPhoneNumber},
@@ -2771,6 +2850,7 @@ describe('OptionsListUtils', () => {
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 searchString: 'man',
                 maxElements: 3,
                 personalDetails: PERSONAL_DETAILS,
@@ -2865,6 +2945,7 @@ describe('OptionsListUtils', () => {
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 maxElements: 3,
                 personalDetails: PERSONAL_DETAILS,
             };
@@ -3084,6 +3165,7 @@ describe('OptionsListUtils', () => {
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 searchString: 'Device Contact Jane',
                 personalDetails: PERSONAL_DETAILS,
             };
@@ -3208,9 +3290,11 @@ describe('OptionsListUtils', () => {
             const expected: HydratedPersonalDetailOption = {
                 item: PARITY_PERSONAL_DETAIL,
                 ...createOption({
+                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     accountIDs: [PARITY_ACCOUNT_ID],
                     personalDetails: PARITY_PERSONAL_DETAILS,
@@ -3283,9 +3367,11 @@ describe('OptionsListUtils', () => {
             // rather than the one it would build with conciergeReportID dropped
             const hydrated = hydrateContactOption(shell);
             const withConcierge = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 accountIDs: [PARITY_ACCOUNT_ID],
                 personalDetails: PARITY_PERSONAL_DETAILS,
@@ -3355,6 +3441,7 @@ describe('OptionsListUtils', () => {
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 personalDetails: PERSONAL_DETAILS,
             };
             const firstBuilds = first.personalDetails.map(buildIdentity);
@@ -3504,6 +3591,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     includeP2P: true,
@@ -3552,6 +3640,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     includeP2P: true,
@@ -3586,6 +3675,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     includeP2P: true,
@@ -3619,6 +3709,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     includeP2P: true,
@@ -3652,6 +3743,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     includeP2P: true,
@@ -3687,6 +3779,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -3716,6 +3809,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: {'peterparker@expensify.com': true},
                     sortedActions: undefined,
                 },
@@ -3747,6 +3841,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -3777,6 +3872,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: {[CONST.EMAIL.CONCIERGE]: true},
                     sortedActions: undefined,
                 },
@@ -3810,6 +3906,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: {[CONST.EMAIL.CHRONOS]: true},
                     sortedActions: undefined,
                 },
@@ -3843,6 +3940,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: {[CONST.EMAIL.RECEIPTS]: true},
                     sortedActions: undefined,
                 },
@@ -3874,6 +3972,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     maxRecentReportElements: maxRecentReports,
                     sortedActions: undefined,
                 },
@@ -3901,6 +4000,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -3918,6 +4018,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     maxRecentReportElements: 2,
                     sortedActions: undefined,
                 },
@@ -3945,6 +4046,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -3962,6 +4064,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     maxRecentReportElements: 2,
                     sortedActions: undefined,
                 },
@@ -3991,6 +4094,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     maxElements: maxTotalElements,
                     maxRecentReportElements: maxRecentReports,
                     sortedActions: undefined,
@@ -4037,6 +4141,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     isDefaultRoomsBetaEnabled: false,
                     includeMultipleParticipantReports: true,
                     showChatPreviewLine: true,
@@ -4088,6 +4193,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     isDefaultRoomsBetaEnabled: false,
                     includeMultipleParticipantReports: true,
                     showChatPreviewLine: true,
@@ -4141,6 +4247,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4189,6 +4296,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4245,6 +4353,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4315,6 +4424,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_ARCHIVED,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4383,6 +4493,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_PERIODS,
                 draftComments: {},
@@ -4433,6 +4544,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_WORKSPACE_ROOM,
                 draftComments: {},
@@ -4481,6 +4593,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4549,6 +4662,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_CHAT_ROOMS,
                 draftComments: {},
@@ -4598,6 +4712,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4648,6 +4763,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4702,6 +4818,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
                     sortedActions: undefined,
                 },
@@ -4742,6 +4859,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4790,6 +4908,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4863,6 +4982,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -4926,6 +5046,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     isDefaultRoomsBetaEnabled: false,
                     includeMultipleParticipantReports: true,
                     showChatPreviewLine: true,
@@ -4995,6 +5116,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     isDefaultRoomsBetaEnabled: false,
                     includeMultipleParticipantReports: true,
                     showChatPreviewLine: true,
@@ -5064,6 +5186,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     isDefaultRoomsBetaEnabled: false,
                     includeMultipleParticipantReports: true,
                     showChatPreviewLine: true,
@@ -5120,6 +5243,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5202,6 +5326,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_GROUP_CHAT,
                 draftComments: {},
@@ -5273,6 +5398,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_GROUP_CHAT,
                 draftComments: {},
@@ -5344,6 +5470,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_GROUP_CHAT,
                 draftComments: {},
@@ -5415,6 +5542,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_GROUP_CHAT,
                 draftComments: {},
@@ -5481,6 +5609,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_GROUP_CHAT_NO_PARTICIPANTS,
                 draftComments: {},
@@ -5535,6 +5664,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5581,6 +5711,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5627,6 +5758,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5672,6 +5804,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5715,6 +5848,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5763,6 +5897,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5811,6 +5946,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5859,6 +5995,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -5905,6 +6042,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeUserToInvite: true,
                     sortedActions: undefined,
                 },
@@ -5952,6 +6090,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeUserToInvite: true,
                     sortedActions: undefined,
                 },
@@ -5999,6 +6138,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -6042,6 +6182,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -6090,6 +6231,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -6134,6 +6276,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -6181,6 +6324,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -6249,6 +6393,7 @@ describe('OptionsListUtils', () => {
                         rules: undefined,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
                         translate: translateLocal,
                         options: OPTIONS_WITH_PERIODS,
                         draftComments: {},
@@ -6297,6 +6442,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
@@ -6365,6 +6511,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS_WITH_SELF_DM,
                 draftComments: {},
@@ -6427,6 +6574,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: optionsWithSelfDM,
                 draftComments: {},
@@ -6473,6 +6621,7 @@ describe('OptionsListUtils', () => {
                 translate: translateLocal,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 options: OPTIONS,
                 reportAttributesDerived: MOCK_REPORT_ATTRIBUTES_DERIVED,
                 draftComments: {},
@@ -6593,7 +6742,7 @@ describe('OptionsListUtils', () => {
             ).reports;
 
             // Then the returned reports should match the expected values
-            expect(reports.at(10)?.subtitle).toBe(`Submits to Mister Fantastic`);
+            expect(reports.find((report) => report.reportID === '11')?.subtitle).toBe(`Submits to Mister Fantastic`);
 
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.ES);
 
@@ -6619,7 +6768,7 @@ describe('OptionsListUtils', () => {
             ).reports;
             // Then the returned reports should change to Spanish
             // cspell:disable-next-line
-            expect(newReports.at(10)?.subtitle).toBe('Se envía a Mister Fantastic');
+            expect(newReports.find((report) => report.reportID === '11')?.subtitle).toBe('Se envía a Mister Fantastic');
         });
     });
 
@@ -6729,6 +6878,7 @@ describe('OptionsListUtils', () => {
                           personalDetails: PERSONAL_DETAILS,
                           dateFnsLocale: undefined,
                           convertToDisplayString,
+                          convertToDisplayStringWithoutCurrency,
                           conciergeReportID: undefined,
                           translate: translateLocal,
                           currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -6820,6 +6970,7 @@ describe('OptionsListUtils', () => {
             personalDetails: PERSONAL_DETAILS,
             dateFnsLocale: undefined,
             convertToDisplayString,
+            convertToDisplayStringWithoutCurrency,
             conciergeReportID: undefined,
             translate: translateLocal,
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -6888,6 +7039,42 @@ describe('OptionsListUtils', () => {
 
             // Then the markup is stripped (https://github.com/Expensify/App/issues/82036)
             expect(result).toBe('test');
+        });
+
+        it('should build the split preview from the passed split transaction', async () => {
+            // Given a group chat whose last action is a split, and the split transaction isn't in Onyx,
+            // so only the transaction passed in `splitAndTrackTransactions` can produce the preview
+            const reportID = '9261';
+            const transactionID = '9262';
+            const report = buildDMReport({reportID, chatType: CONST.REPORT.CHAT_TYPE.GROUP, lastActionType: CONST.REPORT.ACTIONS.TYPE.IOU});
+            await setReport(report);
+            await seedActions(
+                reportID,
+                buildAction(CONST.REPORT.ACTIONS.TYPE.IOU, 3, {
+                    IOUTransactionID: transactionID,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.SPLIT,
+                    amount: 1000,
+                    currency: CONST.CURRENCY.USD,
+                }),
+            );
+            const splitTransaction: Transaction = {
+                transactionID,
+                reportID: CONST.REPORT.SPLIT_REPORT_ID,
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Lunch',
+                created: '2026-10-15',
+            };
+            const option: OptionData = {
+                reportID,
+                keyForList: '',
+            };
+
+            // When the preview line is built with the split transaction passed in
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, splitAndTrackTransactions: [splitTransaction]}));
+
+            // Then the preview shows the split amount and merchant from that transaction
+            expect(result).toContain(translateLocal('iou.didSplitAmount', convertToDisplayString(1000, CONST.CURRENCY.USD), 'Lunch'));
         });
 
         it('should prefix the room preview with the last actor display name', async () => {
@@ -7294,6 +7481,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     showChatPreviewLine: true,
                     includeMultipleParticipantReports: true,
                     personalDetails: PERSONAL_DETAILS,
@@ -7572,10 +7760,12 @@ describe('OptionsListUtils', () => {
 
                 // When the option is built from it
                 const option = createOptionFromReport({
+                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     dateFnsLocale: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     report,
                     personalDetails: PERSONAL_DETAILS,
                     privateIsArchived: undefined,
@@ -7628,6 +7818,7 @@ describe('OptionsListUtils', () => {
                         lastActions: undefined,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
                         showChatPreviewLine: true,
                         includeMultipleParticipantReports: true,
                         personalDetails: PERSONAL_DETAILS,
@@ -8741,9 +8932,11 @@ describe('OptionsListUtils', () => {
             await waitForBatchedUpdates();
 
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 currentUserAccountID: 1,
                 conciergeReportID: undefined,
                 accountIDs: [1, 2],
@@ -8786,10 +8979,12 @@ describe('OptionsListUtils', () => {
             await waitForBatchedUpdates();
 
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 conciergeReportID: undefined,
                 accountIDs: [1, 2],
                 personalDetails: PERSONAL_DETAILS,
@@ -8821,9 +9016,11 @@ describe('OptionsListUtils', () => {
 
             // Should not throw when reports is undefined
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 conciergeReportID: undefined,
                 accountIDs: [1, 2],
@@ -8844,7 +9041,7 @@ describe('OptionsListUtils', () => {
                 accountID: 2,
                 login: 'tonystark@expensify.com',
             };
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // formatPhoneNumber replaces spaces with non-breaking spaces, so normalize before comparing.
             expect(result.text?.replaceAll(String.fromCharCode(0xa0), ' ')).toBe('Iron Man');
@@ -8859,7 +9056,7 @@ describe('OptionsListUtils', () => {
                 login: 'tonystark@expensify.com',
                 displayName: 'Override Name',
             };
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // participant.displayName takes precedence and is returned as-is.
             expect(result.text).toBe('Override Name');
@@ -8874,7 +9071,7 @@ describe('OptionsListUtils', () => {
                 text: 'John Smith',
             };
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             expect(result.text).toBe('John Smith');
             expect(result.login).toBe('+12025550123@expensify.sms');
@@ -8886,7 +9083,7 @@ describe('OptionsListUtils', () => {
                 login: '+12025550124@expensify.sms',
             };
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // The display name should be derived from the login (formatted phone), not be empty.
             expect(result.text).toBeTruthy();
@@ -8902,7 +9099,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the participant option is built
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // Then it points at the canonical account so the existing chat with them can be found
             expect(result.accountID).toBe(2);
@@ -8927,7 +9124,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the participant option is built
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // Then it points at the canonical account so the existing chat with them can be found
             expect(result.accountID).toBe(canonicalAccountID);
@@ -8940,7 +9137,7 @@ describe('OptionsListUtils', () => {
         it('uses participant.login when no accountID is provided', () => {
             const participant: Participant = {login: 'guest@example.com'};
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             expect(result.login).toBe('guest@example.com');
             expect(result.keyForList).toBe('guest@example.com');
@@ -8961,7 +9158,7 @@ describe('OptionsListUtils', () => {
             };
 
             const participant: Participant = {accountID: 42};
-            const result = getParticipantsOption(participant, personalDetails, translateLocal);
+            const result = getParticipantsOption(participant, personalDetails, translateLocal, formatPhoneNumber);
 
             expect(result.firstName).toBe('Agent');
             expect(result.lastName).toBe('Smith');
@@ -9284,6 +9481,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -9309,6 +9507,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -9334,6 +9533,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -9375,6 +9575,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     isDefaultRoomsBetaEnabled: false,
                     includeRecentReports: true,
                     sortedActions: undefined,
@@ -9441,7 +9642,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe('Test Workspace');
-            expect(option.alternateText).toBe(translateLocal('workspace.common.workspace'));
             expect(option.isSelected).toBe(undefined);
         });
 
@@ -9484,75 +9684,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(`Test (${translateLocal('common.you').toLowerCase()})`);
-            expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-        });
-
-        it('should show submits to info when policy has approval workflow', async () => {
-            const reportID = '102';
-            const testPolicyID = 'policy124';
-            const ownerAccountID = 8888;
-            const approverAccountID = 9999;
-            const policy: Policy = {
-                id: testPolicyID,
-                name: 'Test Workspace with Submit',
-                role: 'user',
-                type: CONST.POLICY.TYPE.TEAM,
-                owner: 'owner@test.com',
-                outputCurrency: 'USD',
-                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
-            };
-            const report: Report = {
-                reportID,
-                reportName: 'Test Report',
-                type: CONST.REPORT.TYPE.EXPENSE,
-                policyID: testPolicyID,
-                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
-                ownerAccountID,
-            };
-
-            const personalDetails = {
-                [ownerAccountID]: {
-                    accountID: ownerAccountID,
-                    displayName: 'Report Owner',
-                    login: 'owner@test.com',
-                },
-                [approverAccountID]: {
-                    accountID: approverAccountID,
-                    displayName: 'John Manager',
-                    login: 'manager@test.com',
-                },
-            };
-
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${testPolicyID}`, policy);
-            await waitForBatchedUpdates();
-
-            const participant = {
-                reportID,
-                policyID: testPolicyID,
-                isPolicyExpenseChat: true,
-            };
-
-            // Pass the real personalDetails so the submits-to subtitle resolves to a name
-            const option = getReportOption({
-                participant,
-                privateIsArchived: undefined,
-                policy,
-                personalDetails,
-                conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
-                reportDraft: undefined,
-                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
-                localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
-                rules: undefined,
-                pendingDeleteMemberAccountIDs: undefined,
-            });
-
-            expect(option.text).toBe('Test Workspace with Submit');
-            // For a BASIC-approval policy the report submits to the default approver (the owner),
-            // so the subtitle is produced by the injected translate via the `iou.submitsTo` copy
-            expect(option.alternateText).toBe(translateLocal('iou.submitsTo', 'Report Owner'));
         });
 
         it('should mark draft reports as disabled', async () => {
@@ -9637,14 +9768,8 @@ describe('OptionsListUtils', () => {
                 pendingDeleteMemberAccountIDs: undefined,
             });
 
-            // The option.isSelfDM is set by createOption based on the report type
-            // Just verify the alternateText is correct for self DM
-            if (option.isSelfDM) {
-                expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-            } else {
-                // If not detected as selfDM, just ensure option was created
-                expect(option).toBeDefined();
-            }
+            // Then the option is flagged as the self DM, which ConfirmationParticipantListItem reads to label the row
+            expect(option.isSelfDM).toBe(true);
         });
 
         it('should handle invoice rooms correctly', async () => {
@@ -9685,7 +9810,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.isInvoiceRoom).toBe(true);
-            expect(option.alternateText).toBe(translateLocal('workspace.common.invoices'));
         });
 
         it('should return option with correct text for workspace chat', async () => {
@@ -9739,8 +9863,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(POLICY.name);
-            expect(option.alternateText).toBeTruthy();
-            expect(option.alternateText === translateLocal('workspace.common.workspace') || option.alternateText?.includes('Submits to')).toBe(true);
         });
 
         it('should handle draft reports', async () => {
@@ -11639,7 +11761,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
+                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, convertToDisplayStringWithoutCurrency, getReportByID: getReportByIDFromOnyx},
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11677,7 +11799,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
+                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, convertToDisplayStringWithoutCurrency, getReportByID: getReportByIDFromOnyx},
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11714,7 +11836,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
+                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, convertToDisplayStringWithoutCurrency, getReportByID: getReportByIDFromOnyx},
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11833,6 +11955,7 @@ describe('OptionsListUtils', () => {
                     lastActions: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMoneyRequests: true,
                     includeMultipleParticipantReports: true,
@@ -11889,6 +12012,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -11915,6 +12039,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -11954,6 +12079,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 draftComments: {},
@@ -11981,6 +12107,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: OPTIONS,
                 draftComments: {},
@@ -12033,6 +12160,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -12059,6 +12187,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                 },
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
@@ -12103,9 +12232,11 @@ describe('OptionsListUtils', () => {
 
             // When we call createOption with the linked chat report
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 conciergeReportID: undefined,
                 accountIDs: [1, 2],
@@ -12235,10 +12366,12 @@ describe('OptionsListUtils', () => {
 
             // When the threaded conciergeReportID matches the report
             const conciergeOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12253,10 +12386,12 @@ describe('OptionsListUtils', () => {
 
             // And an identical report with a non-matching conciergeReportID is not treated as Concierge
             const regularOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12288,10 +12423,12 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12326,10 +12463,12 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: true,
@@ -12363,10 +12502,12 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12400,10 +12541,12 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12438,10 +12581,12 @@ describe('OptionsListUtils', () => {
 
             const config = {showPersonalDetails: true};
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12481,10 +12626,12 @@ describe('OptionsListUtils', () => {
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
 
             const roomOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12496,10 +12643,12 @@ describe('OptionsListUtils', () => {
                 formatPhoneNumber,
             });
             const personalDetailsOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -12560,6 +12709,7 @@ describe('OptionsListUtils', () => {
                     conciergeReportID: undefined,
                     config: {showChatPreviewLine: true},
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     pendingDeleteMemberAccountIDs: undefined,
                 };
             };
@@ -12574,8 +12724,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
-                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
+                const otherOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the wording follows the passed currentUserAccountID
                 expect(ownOption.alternateText).toContain('your bank account ending in 1111');
@@ -12592,8 +12742,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
-                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
+                const otherOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the wording follows the passed currentUserAccountID
                 expect(ownOption.alternateText).toContain('your bank account ending in 2222');
@@ -12609,7 +12759,7 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for a different account than the one in the session
-                const option = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const option = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the passed account wins over the module-level session value, so the owner is named explicitly
                 expect(option.alternateText).toContain(`${SUBMITTER_LOGIN}'s bank account ending in 3333`);
@@ -12625,8 +12775,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 42, formatPhoneNumber});
-                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 42, formatPhoneNumber});
+                const otherOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then both previews are identical
                 expect(ownOption.alternateText).toBe(otherOption.alternateText);
@@ -12817,6 +12967,7 @@ describe('OptionsListUtils', () => {
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
                         includeOwnedWorkspaceChats: true,
                         shouldSeparateWorkspaceChat: true,
                         includeP2P: false,
@@ -13431,6 +13582,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: false,
                     recentAttendees,
                     maxRecentReportElements: 5,
@@ -13459,6 +13611,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: false,
                     recentAttendees,
                     maxRecentReportElements: 5,
@@ -13516,10 +13669,12 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,
@@ -13703,6 +13858,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     action: CONST.IOU.ACTION.CREATE,
@@ -13772,6 +13928,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     action: CONST.IOU.ACTION.CREATE,
                     sortedActions,
@@ -13837,6 +13994,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     action: CONST.IOU.ACTION.CREATE,
                     sortedActions: undefined,
@@ -13928,6 +14086,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     action: CONST.IOU.ACTION.CREATE,
@@ -14013,6 +14172,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     sortedActions,
                 },
@@ -14086,6 +14246,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     action: CONST.IOU.ACTION.CREATE,
                     sortedActions,
@@ -14212,6 +14373,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     includeMultipleParticipantReports: true,
                     action: CONST.IOU.ACTION.CREATE,
@@ -14283,6 +14445,7 @@ describe('OptionsListUtils', () => {
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     includeRecentReports: true,
                     action: CONST.IOU.ACTION.CREATE,
                     sortedActions: {[reportID]: [commentAction]},
@@ -14342,6 +14505,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: {reports: [inputOption], personalDetails: []},
                 draftComments: {},
@@ -14415,6 +14579,7 @@ describe('OptionsListUtils', () => {
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: {reports: [inputOption], personalDetails: []},
                 draftComments: {},
@@ -14513,9 +14678,11 @@ describe('OptionsListUtils', () => {
 
             // When the option is built with that member passed as pending removal
             const option = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 report: groupChatReport,
                 personalDetails: PERSONAL_DETAILS,
                 privateIsArchived: undefined,

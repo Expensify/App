@@ -46,7 +46,14 @@ import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboar
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getPaymentMethodDescription} from '@libs/PaymentUtils';
 import {getStreetLines} from '@libs/PersonalDetailsUtils';
-import {getActiveAdminWorkspaces, getDescriptionForPolicyDomainCard, hasActiveAdminWorkspaces, hasEligibleBankAccountShareRecipient, isPaidGroupPolicy} from '@libs/PolicyUtils';
+import {
+    getActiveAdminWorkspaces,
+    getDescriptionForPolicyDomainCard,
+    hasActiveAdminWorkspaces,
+    hasEligibleBankAccountShareRecipient,
+    isPaidGroupPolicy,
+    sortPoliciesByName,
+} from '@libs/PolicyUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
@@ -125,7 +132,7 @@ function WalletPage() {
     useDocumentTitle(translate('common.wallet'));
     const {cardFeedsByPolicy} = useCardFeedsForActivePolicies();
 
-    const activeAdminPolicies = getActiveAdminWorkspaces(allPolicies, currentUserLogin).sort((a, b) => localeCompare(a.name || '', b.name || ''));
+    const activeAdminPolicies = sortPoliciesByName(getActiveAdminWorkspaces(allPolicies, currentUserLogin), localeCompare);
     const hasSinglePolicy = activeAdminPolicies.length === 1;
 
     const icons = useMemoizedLazyExpensifyIcons([
@@ -172,7 +179,8 @@ function WalletPage() {
     const shouldShowGBDisclaimer = countryByIp === CONST.COUNTRY.GB;
     const isPendingOnfidoResult = userWallet?.isPendingOnfidoResult ?? false;
     const hasFailedOnfido = userWallet?.hasFailedOnfido ?? false;
-    const hasEligibleShareRecipient = hasEligibleBankAccountShareRecipient(allPolicies, currentUserLogin, paymentMethod?.selectedPaymentMethod?.bankAccountID?.toString());
+    const selectedBankAccountID = paymentMethod?.selectedPaymentMethod?.bankAccountID;
+    const hasEligibleShareRecipient = hasEligibleBankAccountShareRecipient(allPolicies, currentUserLogin, selectedBankAccountID ? bankAccountList[selectedBankAccountID] : undefined);
     const paidGroupPolicy = Object.values(allPolicies ?? {}).find(isPaidGroupPolicy);
 
     const updateShouldShowLoadingSpinner = () => {

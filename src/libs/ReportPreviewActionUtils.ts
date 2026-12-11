@@ -7,6 +7,7 @@ import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 
+import {isBillReport} from './BillUtils';
 import {
     arePaymentsEnabled,
     canAdminPayReport,
@@ -153,6 +154,11 @@ function canPay(
     policy?: Policy,
     invoiceReceiverPolicy?: Policy,
 ) {
+    // Older bills can still have a report preview in the policy expense chat. Bills are paid from their header only.
+    if (isBillReport(report)) {
+        return false;
+    }
+
     const isExpense = isExpenseReport(report);
 
     if (isPayBlocked(report, policy, isReportArchived)) {

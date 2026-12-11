@@ -24,7 +24,6 @@ import CONST from '@src/CONST';
 import type {OnyxFormDraftKey, OnyxFormKey} from '@src/ONYXKEYS';
 import type {Form} from '@src/types/form';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ForwardedRef, ReactNode, RefObject} from 'react';
@@ -171,16 +170,15 @@ function FormProvider({
 }: FormProviderProps) {
     const {isOffline} = useNetwork();
     const [formState] = useOnyx<OnyxFormKey, Form>(`${formID}`);
-    const [draftValues, draftValuesMetadata] = useOnyx<OnyxFormDraftKey, Form>(`${formID}Draft`);
+    const [draftValues] = useOnyx<OnyxFormDraftKey, Form>(`${formID}Draft`);
     const {preferredLocale, translate} = useLocalize();
     const inputRefs = useRef<InputRefs>({});
     const formWrapperRef = useRef<FormWrapperRef>(null);
     const touchedInputs = useRef<Record<string, boolean>>({});
     const [inputValues, setInputValues] = useState<Form>(() => ({...draftValues}));
-    const isLoadingDraftValues = isLoadingOnyxValue(draftValuesMetadata);
     const previousDraftValues = useRef(draftValues);
 
-    if (!isLoadingDraftValues && draftValues !== previousDraftValues.current) {
+    if (draftValues !== previousDraftValues.current) {
         previousDraftValues.current = draftValues;
         setInputValues({...inputValues, ...draftValues});
     }
@@ -400,13 +398,13 @@ function FormProvider({
     const isFocusedRef = useIsFocusedRef();
 
     const resetForm = useCallback(
-        (optionalValue: FormOnyxValues) => {
+        (optionalValue: Form) => {
             for (const inputID of Object.keys(inputValues)) {
                 setInputValues((prevState) => {
                     const copyPrevState = {...prevState};
 
                     touchedInputs.current[inputID] = false;
-                    copyPrevState[inputID] = optionalValue[inputID as keyof FormOnyxValues] || '';
+                    copyPrevState[inputID] = optionalValue[inputID] || '';
 
                     return copyPrevState;
                 });
@@ -567,7 +565,7 @@ function FormProvider({
                 onInputChange: (value, key) => {
                     const inputKey = key ?? inputID;
                     setInputValues((prevState) => {
-                        const newState = {
+                        const newState: Form = {
                             ...prevState,
                             [inputKey]: value,
                         };
@@ -575,7 +573,7 @@ function FormProvider({
                         if (shouldValidateOnChange) {
                             onValidate(newState);
                         }
-                        return newState as Form;
+                        return newState;
                     });
 
                     if (inputProps.shouldSaveDraft && !formID.includes('Draft')) {
@@ -636,6 +634,7 @@ function FormProvider({
     );
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- values built from registered inputs and partial drafts can't be proven to match the form ID's fields
 export default FormProvider as <TFormID extends OnyxFormKey>(props: FormProviderProps<TFormID>) => ReactNode;
 
 export type {FormProviderProps};

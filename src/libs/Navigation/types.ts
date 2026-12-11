@@ -459,6 +459,10 @@ type MoneyRequestNavigatorParamList = {
     [SCREENS.MONEY_REQUEST.DYNAMIC_RECEIPT_VIEW]: {
         transactionID: string;
     };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_ADD_RECEIPT_PAGE]: {
+        /** ID of the draft transaction whose receipt gets more pages */
+        transactionID: string;
+    };
     [SCREENS.MONEY_REQUEST.DYNAMIC_HOLD_REASON]: {
         /** ID of the transaction the page was opened for */
         transactionID: string;
@@ -519,28 +523,6 @@ type MoneyRequestNavigatorParamList = {
         upgradePath?: ValueOf<typeof CONST.UPGRADE_PATHS>;
         shouldSubmitExpense?: boolean;
         shouldReturnToConfirmation?: boolean;
-    };
-    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION]: {
-        action: IOUAction;
-        iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
-        transactionID: string;
-        reportID: string;
-        backToReport?: string;
-    };
-    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME]: {
-        action: IOUAction;
-        iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
-        transactionID: string;
-        reportID: string;
-        backToReport?: string;
-    };
-    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SUBRATE]: {
-        iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
-        reportID: string;
-        backToReport?: string;
-        action: IOUAction;
-        pageIndex: string;
-        transactionID: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT]: {
         action: IOUAction;
@@ -715,6 +697,12 @@ type ReimbursementAccountNavigatorParamList = {
         page?: string;
         subPage?: string;
         action?: 'edit';
+        policyID?: string;
+        // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
+        backTo?: Routes;
+    };
+    [SCREENS.REIMBURSEMENT_ACCOUNT_ABA_WITHDRAWAL]: {
+        subPage?: string;
         policyID?: string;
         // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
         backTo?: Routes;
@@ -1154,6 +1142,10 @@ type WorkspaceSplitNavigatorParamList = {
 
         /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
         isAddingApprover?: string;
+    };
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
+        policyID: string;
+        firstApproverEmail: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_FREQUENCY]: {
         policyID: string;
@@ -1620,8 +1612,14 @@ type InsightsDetailsParamList = {
         /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
+        /** First day of a period the panel covers instead of the dashboard's Date range */
+        start?: string;
+
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
         end?: string;
+
+        /** Whether the panel summarizes a day, week, month, quarter or year */
+        period?: string;
 
         /** Tag level of the clicked tag, absent when the chart groups by every level of the tag together */
         level?: string;
@@ -1634,6 +1632,12 @@ type InsightsDetailsParamList = {
 
         /** Whether the clicked chart counted the submitters' or the approvers' violations, absent for charts without a violation stage control */
         stage?: string;
+    };
+    [SCREENS.INSIGHTS_EXCLUDE]: {
+        dashboardID: string;
+
+        /** Ranking chart whose excluded items the panel edits */
+        graphKey: string;
     };
 };
 
@@ -1728,6 +1732,9 @@ type TestToolsModalModalNavigatorParamList = {
 
 type MultifactorAuthenticationParamList = {
     [SCREENS.MULTIFACTOR_AUTHENTICATION.AUTHORIZE_TRANSACTION]: {
+        transactionID: string;
+    };
+    [SCREENS.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION]: {
         transactionID: string;
     };
     [SCREENS.MULTIFACTOR_AUTHENTICATION.REVOKE]: undefined;
