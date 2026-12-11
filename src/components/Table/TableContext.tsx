@@ -143,6 +143,8 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     onSearchStringChange?: (searchString: string) => void;
 };
 
+const defaultActiveFilters: Record<string, string[]> = {};
+
 const defaultTableContextValue: TableContextValue<TableData, string> = {
     listRef: React.createRef(),
     measureScrollbarRef: () => {},
@@ -156,7 +158,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     scrollWidth: undefined,
     rowWidth: undefined,
     tableWidth: 0,
-    activeFilters: {},
+    activeFilters: defaultActiveFilters,
     activeSorting: {
         columnKey: undefined,
         order: 'asc',
@@ -169,8 +171,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
         toggleColumnSorting: () => {},
         getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
         updateFilter: () => {},
-        // `activeFilters` is typed Partial, which the getter's Record type does not accept, so the same empty value is written here
-        getActiveFilters: () => ({}),
+        getActiveFilters: () => ({...defaultActiveFilters}),
         updateSearchString: () => {},
         getActiveSearchString: () => defaultTableContextValue.activeSearchString,
         handleSelectAll: () => {},
