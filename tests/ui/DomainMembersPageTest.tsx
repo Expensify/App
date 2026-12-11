@@ -66,7 +66,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@libs/actions/Domain', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Domain'),
     closeUserAccount: jest.fn(),
-    denyDomainAccountMergeRequest: jest.fn(),
+    denyDomainAccountMergeRequest: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn()}}));
@@ -202,14 +202,13 @@ describe('DomainMembersPage', () => {
         expect(getTableProps().selectedMembers).toEqual([]);
     });
 
-    it('submits only explicit denial, suppresses duplicate presses and shows the growl only after success', async () => {
+    it('submits an explicit denial once and suppresses duplicate presses', async () => {
         // Given a request the backend authorizes this admin to review
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
         await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
         renderPage();
         await waitForBatchedUpdatesWithAct();
         expect(denyDomainAccountMergeRequest).not.toHaveBeenCalled();
-        expect(Growl.error).not.toHaveBeenCalled();
         const deny = getTableProps().mergeRequests?.[0]?.deny;
 
         // When the same control is pressed twice before the next render
@@ -217,48 +216,47 @@ describe('DomainMembersPage', () => {
             await Promise.all([deny?.(), deny?.()]);
         });
 
-        // Then only one denial is submitted and queue insertion does not show a growl
+        // Then only one denial is submitted and queue insertion alone shows no growl
         expect(denyDomainAccountMergeRequest).toHaveBeenCalledTimes(1);
         expect(denyDomainAccountMergeRequest).toHaveBeenCalledWith(DOMAIN_ACCOUNT_ID, MERGE_REQUEST.requestID);
         expect(Growl.error).not.toHaveBeenCalled();
-
-        // When the confirmed API response sets its completion marker
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {accountMergeRequest: {[MERGE_REQUEST.requestID]: {isDenied: true}}});
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        // Then the danger growl is displayed once and its marker is consumed
-        expect(Growl.error).toHaveBeenCalledTimes(1);
-        expect(Growl.error).toHaveBeenCalledWith({bodyText: 'Account merge request denied'});
-        expect((await Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`))?.accountMergeRequest?.[MERGE_REQUEST.requestID]).toBeFalsy();
     });
 
-    it.each(['removed', 'unauthorized', 'pending'] as const)('does not submit a stale denial when the request is %s', async (state) => {
-        // Given an eligible request and a retained callback from its rendered row
+    it('shows the danger growl once after a confirmed denial and consumes its marker', async () => {
+        // Given a reviewable request on the page
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
         await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
         renderPage();
         await waitForBatchedUpdatesWithAct();
-        const deny = getTableProps().mergeRequests?.[0]?.deny;
+        expect(Growl.error).not.toHaveBeenCalled();
 
-        // When authoritative state changes before that callback runs
+        // When the confirmed denial sets its success marker
         await act(async () => {
-            if (state === 'removed') {
-                await Onyx.merge(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: null});
-            } else if (state === 'unauthorized') {
-                await Onyx.merge(DOMAIN_KEY, {[ADMIN_ACCESS_KEY]: null});
-            } else {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {
-                    accountMergeRequest: {[MERGE_REQUEST.requestID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
-                });
-            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {accountMergeRequestDenied: {[MERGE_REQUEST.requestID]: true}});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the danger growl is shown once and the marker is cleared
+        expect(Growl.error).toHaveBeenCalledTimes(1);
+        expect(Growl.error).toHaveBeenCalledWith({bodyText: 'Account merge denied.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        expect((await Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`))?.accountMergeRequestDenied?.[MERGE_REQUEST.requestID]).toBeFalsy();
+    });
+
+    it('does not submit a denial for a request that is already pending', async () => {
+        // Given a reviewable request already marked for deletion
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: {...MERGE_REQUEST, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When its deny control is pressed
+        const deny = getTableProps().mergeRequests?.[0]?.deny;
+        await act(async () => {
             await deny?.();
         });
 
-        // Then no write or misleading success growl is emitted
+        // Then no duplicate write is emitted
         expect(denyDomainAccountMergeRequest).not.toHaveBeenCalled();
-        expect(Growl.error).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -100,9 +100,6 @@ type DomainErrors = {
      */
     adminshipRequesterErrors?: Record<number, GeneralDomainMemberErrors>;
 
-    /** Denial errors keyed by merge request ID, rather than member account ID. */
-    accountMergeRequestErrors?: Record<string, GeneralDomainMemberErrors>;
-
     technicalContactEmailErrors?: OnyxCommon.Errors;
 
     /**

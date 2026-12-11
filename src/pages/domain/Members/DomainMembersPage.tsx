@@ -59,13 +59,12 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {
-    accountMergeRequestPendingActionSelector,
+    accountMergeRequestDeniedSelector,
     domainIsLoadingMembersSelector,
     domainNameSelector,
     domainValidatedSelector,
     memberAccountIDsSelector,
     memberPendingActionSelector,
-    isAdminSelector,
     selectSecurityGroupForAccount,
 } from '@selectors/Domain';
 import {useEffect, useRef, useState} from 'react';
@@ -80,7 +79,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const illustrations = useMemoizedLazyIllustrations(['LaptopWithMembers', 'LockClosed', 'BuildingCross', 'Encryption']);
-    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer', 'Exclamation']);
+    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer', 'Exclamation', 'Close']);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
     const clearSelectedMembers = () => {
@@ -110,46 +109,32 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
-    const [mergeRequestPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestPendingActionSelector});
+    const [deniedMergeRequests] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestDeniedSelector});
     const submittingMergeRequests = useRef(new Set<string>());
     const handledDenials = useRef(new Set<string>());
 
-    // Queue insertion is not API success, and live removal can mean another reviewer acted first.
+    const denyMergeRequest = (requestID: string) => {
+        // The pending action guards re-submits across renders, the ref guards two presses within the same render.
+        if (!canUseMergeDomainAccounts || submittingMergeRequests.current.has(requestID) || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
+            return;
+        }
+        submittingMergeRequests.current.add(requestID);
+        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingMergeRequests.current.delete(requestID));
+    };
+
+    // The marker is set only by a confirmed denial, so the danger growl fires once per request even after the row is gone.
     useEffect(() => {
-        for (const [requestID, feedback] of Object.entries(mergeRequestPendingActions ?? {})) {
-            if (!feedback?.isDenied || handledDenials.current.has(requestID)) {
+        for (const [requestID, isDenied] of Object.entries(deniedMergeRequests ?? {})) {
+            if (!isDenied || handledDenials.current.has(requestID)) {
                 continue;
             }
             handledDenials.current.add(requestID);
             clearDomainAccountMergeRequestDenied(domainAccountID, requestID);
             if (canUseMergeDomainAccounts) {
-                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied')});
+                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
             }
         }
-    }, [mergeRequestPendingActions, domainAccountID, canUseMergeDomainAccounts, translate]);
-
-    const denyMergeRequest = async (requestID: string) => {
-        if (!canUseMergeDomainAccounts || submittingMergeRequests.current.has(requestID)) {
-            return;
-        }
-        // Lock before reading so two presses cannot both pass the pending-state check.
-        submittingMergeRequests.current.add(requestID);
-        try {
-            const [requests, pendingActions, domain, session] = await Promise.all([
-                Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`),
-                Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`),
-                Onyx.get(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`),
-                Onyx.get(ONYXKEYS.SESSION),
-            ]);
-            // The backend review list, not target-domain admin status alone, grants review authority.
-            if (!requests?.[requestID] || pendingActions?.accountMergeRequest?.[requestID]?.pendingAction || !isAdminSelector(session?.accountID)(domain)) {
-                return;
-            }
-            await denyDomainAccountMergeRequest(domainAccountID, requestID);
-        } finally {
-            submittingMergeRequests.current.delete(requestID);
-        }
-    };
+    }, [deniedMergeRequests, domainAccountID, canUseMergeDomainAccounts, translate, icons.Close]);
 
     // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
     const personalDetailsAccountIDs = [
@@ -182,7 +167,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     }
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
-        .filter((request): request is NonNullable<typeof request> => !!request)
+        // A failed denial merges feedback back onto the entry, so a concurrently removed request can leave a partial object without requestID. Drop it.
+        .filter((request): request is NonNullable<typeof request> => !!request?.requestID)
         .map((request) => {
             const sourceDetails = personalDetails?.[request.sourceAccountID];
             const sourceEmail = formatPhoneNumber(sourceDetails?.login ?? '');
@@ -197,8 +183,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 email: `${sourceEmail} → ${targetEmail}`,
                 approve: () => {},
                 deny: () => denyMergeRequest(request.requestID),
-                pendingAction: mergeRequestPendingActions?.[request.requestID]?.pendingAction,
-                errors: getLatestError(domainErrors?.accountMergeRequestErrors?.[request.requestID]?.errors),
+                pendingAction: request.pendingAction,
+                errors: getLatestError(request.errors),
                 dismissError: () => clearDomainAccountMergeRequestError(domainAccountID, request.requestID),
             };
         });
