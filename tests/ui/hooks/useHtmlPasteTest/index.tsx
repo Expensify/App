@@ -19,7 +19,7 @@ type UseHtmlPasteReturn = {
     handlePastePlainText?: (event: ClipboardEvent) => void;
 };
 
-// Reduced tags from the captured desktop pastes, without private message content.
+// Emoji tags from desktop captures and URL variants reported during review, without private message content.
 const emojiImageCases = [
     {
         source: 'Gmail',
@@ -37,13 +37,28 @@ const emojiImageCases = [
         replacement: '🤓',
     },
     {
+        source: 'Facebook at a fractional display scale',
+        html: '<img alt="😅" src="https://static.xx.fbcdn.net/images/emoji.php/v9/tac/1.5/16/1f605.png">',
+        replacement: '😅',
+    },
+    {
         source: 'Instagram direct messages',
         html: '<img alt="😄" src="https://static.cdninstagram.com/images/emoji.php/v9/t71/2/16/1f604.png">',
         replacement: '😄',
     },
     {
+        source: 'Instagram at a fractional display scale',
+        html: '<img alt="😄" src="https://static.cdninstagram.com/images/emoji.php/v9/t71/1.25/16/1f604.png">',
+        replacement: '😄',
+    },
+    {
         source: 'Teams',
         html: '<img itemtype="http://schema.skype.com/Emoji" itemid="1f440_eyes" alt="👀" src="https://tflteams.public.onecdn.static.microsoft/evergreen-assets/personal-expressions/v2/assets/emoticons/1f440_eyes/default/30_f.png?v=v10">',
+        replacement: '👀',
+    },
+    {
+        source: 'Teams work and school accounts',
+        html: '<img alt="👀" src="https://statics.teams.cdn.office.net/evergreen-assets/personal-expressions/v2/assets/emoticons/1f440_eyes/default/30_f.png?v=v10">',
         replacement: '👀',
     },
     {
@@ -261,7 +276,7 @@ describe('useHtmlPaste - handlePastePlainText', () => {
     });
 
     it.each(emojiImageCases)('uses the emoji text supplied by $source without losing surrounding formatting', async ({html, replacement}) => {
-        // Given captured emoji HTML includes formatting that must not be traded for a plain-text paste.
+        // Given source emoji HTML includes formatting that must not be traded for a plain-text paste.
         const event = createMockClipboardEvent(
             'Hello Bold Italic Link :smile:',
             `<p>Hello ${html} <b>Bold</b> <i>Italic</i> <a href="https://example.com">Link</a> <code>:smile:</code></p><pre>:tada:</pre>`,
@@ -322,7 +337,13 @@ describe('useHtmlPaste - handlePastePlainText', () => {
         ['YouTube custom image', '<img src="https://yt3.ggpht.com/custom-emoji" alt="🎉">'],
         ['misleading hostname', '<img src="https://static.xx.fbcdn.net.example.com/images/emoji.php/v9/t52/2/16/1f913.png" alt="🤓">'],
         ['ordinary Meta image', '<img src="https://static.xx.fbcdn.net/photo.png" alt="🤓">'],
+        ['malformed Meta display scale', '<img src="https://static.xx.fbcdn.net/images/emoji.php/v9/tac/1.5.2/16/1f605.png" alt="😅">'],
         ['Teams type on an unrelated image', '<img itemtype="http://schema.skype.com/Emoji" itemid="eyes" src="https://example.com/photo.png" alt="👀">'],
+        [
+            'misleading Teams work hostname',
+            '<img src="https://statics.teams.cdn.office.net.example.com/evergreen-assets/personal-expressions/v2/assets/emoticons/1f440_eyes/default/30_f.png" alt="👀">',
+        ],
+        ['ordinary Teams work image', '<img src="https://statics.teams.cdn.office.net/photo.png" alt="👀">'],
     ])('leaves existing image handling unchanged for %s', async (_name, html) => {
         // Given an image has neither recognized emoji metadata nor a matching emoji asset URL.
         const expected = Parser.htmlToMarkdown(html);
