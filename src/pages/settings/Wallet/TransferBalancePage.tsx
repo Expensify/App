@@ -5,7 +5,7 @@ import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
-import {MenuItemInteractionContext} from '@components/MenuItem/MenuItemContext';
+import {useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -41,6 +41,7 @@ import ROUTES from '@src/ROUTES';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import type {FilterMethodPaymentType} from '@src/types/onyx/WalletTransfer';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type IconAsset from '@src/types/utils/IconAsset';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
@@ -48,13 +49,29 @@ import {View} from 'react-native';
 
 const TRANSFER_TIER_NAMES = new Set<string>([CONST.WALLET.TIER_NAME.GOLD, CONST.WALLET.TIER_NAME.PLATINUM]);
 
+function TransferMethodIcon({src, isSelected}: {src: IconAsset; isSelected: boolean}) {
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const {isHovered, isPressed} = useMenuItemInteraction();
+
+    return (
+        <View style={styles.popoverMenuIcon}>
+            <Icon
+                src={src}
+                width={variables.iconSizeXLarge}
+                height={variables.iconSizeXLarge}
+                fill={StyleUtils.getIconFillColor({buttonState: getButtonState({isComplete: isSelected, isActive: isHovered, isPressed}), isMenuIcon: true})}
+            />
+        </View>
+    );
+}
+
 function TransferBalancePage() {
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {paddingBottom} = useSafeAreaPaddings();
-    const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['Bank']);
 
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
@@ -192,25 +209,10 @@ function TransferBalancePage() {
                             >
                                 <MenuItem.Row>
                                     <MenuItem.Leading>
-                                        <MenuItemInteractionContext.Consumer>
-                                            {(interaction) => (
-                                                <View style={styles.popoverMenuIcon}>
-                                                    <Icon
-                                                        src={paymentType.icon}
-                                                        width={variables.iconSizeXLarge}
-                                                        height={variables.iconSizeXLarge}
-                                                        fill={StyleUtils.getIconFillColor({
-                                                            buttonState: getButtonState({
-                                                                isComplete: selectedPaymentType === paymentType.key,
-                                                                isActive: interaction?.isHovered,
-                                                                isPressed: interaction?.isPressed,
-                                                            }),
-                                                            isMenuIcon: true,
-                                                        })}
-                                                    />
-                                                </View>
-                                            )}
-                                        </MenuItemInteractionContext.Consumer>
+                                        <TransferMethodIcon
+                                            src={paymentType.icon}
+                                            isSelected={selectedPaymentType === paymentType.key}
+                                        />
                                     </MenuItem.Leading>
                                     <MenuItem.Content>
                                         <MenuItem.Title>{paymentType.title}</MenuItem.Title>
