@@ -82,7 +82,10 @@ const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportC
             <ShowContextMenuStateContext.Provider value={noopState}>
                 <ShowContextMenuActionsContext.Provider value={noopActions}>
                     {withReportFeedback ? (
-                        <OfflineWithFeedback pendingAction={merged.report?.pendingFields?.createReport ?? merged.report?.pendingFields?.reportName}>
+                        <OfflineWithFeedback
+                            pendingAction={merged.report?.pendingFields?.createReport ?? merged.report?.pendingFields?.reportName}
+                            errors={merged.report?.errorFields?.createReport ?? merged.report?.errors}
+                        >
                             <MoneyReportContentCreated {...merged} />
                         </OfflineWithFeedback>
                     ) : (
@@ -175,6 +178,39 @@ describe('MoneyReportContentCreated', () => {
         const hasPendingFeedback = !!reportField || hasAction;
         expect(dimmedAncestors).toBe(hasPendingFeedback ? 1 : 0);
         expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasPendingFeedback);
+    });
+
+    it.each([false, true])('does not claim opacity for an errored report rename with pending expense action=%s', async (hasAction) => {
+        // Given a report renamed offline after a failed submit left an error that is still visible
+        const report = buildExpenseReport({pendingFields: {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errors: {submit: 'Submit failed'}});
+        const transaction = {
+            ...LHNTestUtils.getFakeTransaction(report.reportID, 1500),
+            created: '2026-11-24',
+            merchant: 'Merchant',
+            pendingFields: {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        };
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When expense details render under the report's real error-aware feedback
+        const action = hasAction ? {...LHNTestUtils.getFakeReportAction(), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : undefined;
+        const view = renderWithProps({report, transaction, action, transactionThreadReport: buildExpenseReport({reportID: 'thread_1'})}, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only a pending expense action can own ancestor opacity; otherwise fields retain their local feedback
+        expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasAction);
+        let ancestor = screen.getByTestId('money-request-view').parent;
+        let dimmedAncestors = 0;
+        while (ancestor) {
+            // React Test Renderer leaves native View styles untyped.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+            if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
+                dimmedAncestors += 1;
+            }
+            ancestor = ancestor.parent;
+        }
+        expect(dimmedAncestors).toBe(hasAction ? 1 : 0);
     });
 
     it('forwards isTotalPending=true when the report has exactly one transaction and the thread report is missing', async () => {

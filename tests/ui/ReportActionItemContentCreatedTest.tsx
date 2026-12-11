@@ -15,7 +15,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {ViewStyle} from 'react-native';
+
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import * as LHNTestUtils from '../utils/LHNTestUtils';
@@ -62,7 +65,10 @@ const renderExpenseThreadTop = (shouldHideThreadDividerLine: boolean, hasActions
             <LocaleContextProvider>
                 <ShowContextMenuStateContext.Provider value={context}>
                     <ShowContextMenuActionsContext.Provider value={contextMenuActions}>
-                        <OfflineWithFeedback pendingAction={context.report?.pendingFields?.createReport ?? context.report?.pendingFields?.reportName}>
+                        <OfflineWithFeedback
+                            pendingAction={context.report?.pendingFields?.createReport ?? context.report?.pendingFields?.reportName}
+                            errors={context.report?.errorFields?.createReport ?? context.report?.errors}
+                        >
                             <ReportActionItemContentCreated
                                 parentReportAction={expenseAction}
                                 transactionID="transaction1"
@@ -89,11 +95,13 @@ describe('ReportActionItemContentCreated below an expense', () => {
     });
 
     it.each([
-        {hasReport: false, hasAction: false},
-        {hasReport: false, hasAction: true},
-        {hasReport: true, hasAction: false},
-        {hasReport: true, hasAction: true},
-    ])('does not promote move feedback or double dim with report=$hasReport and action=$hasAction', async ({hasReport, hasAction}) => {
+        {hasReport: false, hasAction: false, hasErrors: false},
+        {hasReport: false, hasAction: true, hasErrors: false},
+        {hasReport: true, hasAction: false, hasErrors: false},
+        {hasReport: true, hasAction: true, hasErrors: false},
+        {hasReport: true, hasAction: false, hasErrors: true},
+        {hasReport: true, hasAction: true, hasErrors: true},
+    ])('does not double dim with report=$hasReport, action=$hasAction and errors=$hasErrors', async ({hasReport, hasAction, hasErrors}) => {
         // Given a moved expense thread under optional report and action feedback
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
@@ -101,7 +109,7 @@ describe('ReportActionItemContentCreated below an expense', () => {
         });
         const context = {
             ...contextMenuState,
-            report: {...threadReport, pendingFields: hasReport ? {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {}},
+            report: {...threadReport, pendingFields: hasReport ? {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {}, errors: hasErrors ? {submit: 'Submit failed'} : undefined},
             action: hasAction ? {...expenseAction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : undefined,
         };
 
@@ -110,9 +118,19 @@ describe('ReportActionItemContentCreated below an expense', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then genuine report or action feedback owns opacity exactly once, never the report move marker
-        const opacityOwners = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction && !feedback.props.shouldDisableOpacity);
-        expect(opacityOwners).toHaveLength(hasReport || hasAction ? 1 : 0);
-        expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasReport || hasAction);
+        const hasPendingOpacity = (hasReport && !hasErrors) || hasAction;
+        let ancestor = screen.getByTestId('money-request-view').parent;
+        let dimmedAncestors = 0;
+        while (ancestor) {
+            // React Test Renderer leaves native View styles untyped.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+            if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
+                dimmedAncestors += 1;
+            }
+            ancestor = ancestor.parent;
+        }
+        expect(dimmedAncestors).toBe(hasPendingOpacity ? 1 : 0);
+        expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasPendingOpacity);
     });
 
     it('separates the expense from its read comments with a rule and a heading', async () => {
