@@ -154,6 +154,7 @@ import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
 import {saveLastSearchParams} from './ReportNavigation';
 import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
+import {setNameValuePair} from './User';
 
 type OnyxSearchResponse = {
     data: SearchResults['data'];
@@ -1047,20 +1048,52 @@ function saveSearch({id, queryJSON, newName}: {id: string; queryJSON: Readonly<S
     write(WRITE_COMMANDS.SAVE_SEARCH, {jsonQuery, savedSearchID: id, newName: saveSearchName}, {optimisticData, failureData, successData});
 }
 
+/** The query of the saved search that is seeded as "My expenses" */
+function getMyExpensesSeedQuery(currentUserAccountID: number) {
+    return `type:expense from:${currentUserAccountID}`;
+}
+
+/** The ID the seeded "My expenses" saved search is stored under, which is the hash of its query */
+function getMyExpensesSeedSavedSearchID(currentUserAccountID: number) {
+    const queryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(currentUserAccountID));
+    return queryJSON ? String(queryJSON.hash) : undefined;
+}
+
+function markMyExpensesSearchAsSeeded() {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
+            value: true,
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
+            value: false,
+        },
+    ];
+
+    // SaveSearch only persists this flag for the English name. The backend NVP name has no nvp_ prefix.
+    write(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, {name: 'hasSeededMyExpensesSearch', value: true}, {optimisticData, failureData});
+}
+
 function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, savedSearches: OnyxEntry<SaveSearch>) {
-    const queryString = `type:expense from:${currentUserAccountID}`;
-    const queryJSON = buildSearchQueryJSON(queryString);
+    const queryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(currentUserAccountID));
     if (!queryJSON) {
         return;
     }
 
     if (savedSearches?.[queryJSON.hash]) {
+        markMyExpensesSearchAsSeeded();
         return;
     }
 
     const jsonQuery = JSON.stringify(queryJSON);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SAVED_SEARCHES | typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SAVED_SEARCHES>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.SAVED_SEARCHES,
@@ -1071,11 +1104,6 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
                     query: queryJSON.inputQuery,
                 },
             },
-        },
-        {
-            onyxMethod: Onyx.METHOD.SET,
-            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
-            value: true,
         },
     ];
 
@@ -1107,6 +1135,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
     ];
 
     write(WRITE_COMMANDS.SAVE_SEARCH, {jsonQuery, savedSearchID: queryJSON.hash.toString(), newName: searchName}, {optimisticData, failureData, successData});
+    markMyExpensesSearchAsSeeded();
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
@@ -1120,6 +1149,16 @@ function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsEx
     ];
 
     write(WRITE_COMMANDS.SAVE_SEARCH_FILTERS, {jsonQuery: JSON.stringify({searchKey, inputQuery: query})}, {optimisticData});
+}
+
+/** Persists visibility after the first rejected expense, including across sessions. */
+function setHasSeenRejectedSuggestedSearch() {
+    setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH, true, false);
+}
+
+/** Persists visibility after the first held expense, including across sessions. */
+function setHasSeenHeldSuggestedSearch() {
+    setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH, true, false);
 }
 
 function deleteSavedSearch(savedSearchID: string) {
@@ -1424,6 +1463,8 @@ type InFlightSearchRequest = {
     jsonQuery: string;
     /** False while the request waits for writes. */
     isSent: boolean;
+    /** Sends a request still waiting for writes right away, for a caller that must not wait behind them */
+    sendNow?: () => void;
     /** Whether the response lost its snapshot and needs a refetch after writes finish. */
     wasSnapshotDropped?: boolean;
 };
@@ -1652,6 +1693,11 @@ function search({
     const isTripRoomsSearch = shouldReturnTripRooms && queryJSON.type === CONST.SEARCH.DATA_TYPES.TRIP;
     const {footerTotal} = getFooterSelectionFromQuery(queryJSON);
     if (inFlightRequest) {
+        // A caller that skips the write queue must not end up waiting behind an earlier request that does not
+        if (skipWaitForWrites && !inFlightRequest.isSent) {
+            inFlightRequest.sendNow?.();
+        }
+
         // Not just EXPENSE: any type can now need totals (e.g. EXPENSE_REPORT's reportCount). Gating this
         // to one type let a totals request for another type collide with an in-flight request and get
         // silently dropped, so the total never arrived and the bulk-actions button spun forever.
@@ -1894,11 +1940,21 @@ function search({
         },
     });
 
-    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
-        .then(() => {
+    let sentRequest: ReturnType<typeof startRequest> | undefined;
+    const startRequestOnce = () => {
+        if (!sentRequest) {
             endSpan(queueSpanId);
-            return startRequest();
-        })
+            sentRequest = startRequest();
+        }
+        return sentRequest;
+    };
+
+    // The chain below still settles after the writes and logs a failure, so an early send only keeps the rejection from floating
+    inFlightRequestState.sendNow = () => {
+        startRequestOnce().catch(() => undefined);
+    };
+    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
+        .then(startRequestOnce)
         .catch((error: unknown) => {
             // No-op once the wait resolved and the span already ended. This only covers a rejection before that.
             cancelSpan(queueSpanId);
@@ -3290,6 +3346,10 @@ export {
     parseExpenseFilters,
     saveSearch,
     seedMyExpensesSearch,
+    getMyExpensesSeedQuery,
+    getMyExpensesSeedSavedSearchID,
+    setHasSeenRejectedSuggestedSearch,
+    setHasSeenHeldSuggestedSearch,
     search,
     markInFlightSearchRequestsStale,
     getFooterConvertedAmounts,

@@ -49,6 +49,7 @@ const translations = {
         billSubmitted: ({receiver}: {receiver: string}) => `sent this bill to ${receiver}`,
         invoiceCreated: ({sender}: {sender: string}) => `created this invoice on behalf of ${sender}`,
         invoiceSubmitted: ({receiver}: {receiver: string}) => `sent this invoice to ${receiver}`,
+        paymentFailed: 'We couldn’t pay this bill. Please try again.',
     },
     bulkActionBar: {
         label: 'Bulk actions',
@@ -1579,6 +1580,8 @@ const translations = {
             allPayerAverage: 'All-payer average',
             allStageAverage: 'All-stage average',
             averageValue: (amount: string) => `${amount} avg`,
+            versusPreviousPeriod: (date: string) => `${date} vs previous period`,
+            versusAverage: (date: string) => `${date} vs average`,
             dailyAverageValue: (amount: string) => `${amount} daily avg`,
             weeklyAverageValue: (amount: string) => `${amount} weekly avg`,
             monthlyAverageValue: (amount: string) => `${amount} monthly avg`,
@@ -1777,6 +1780,10 @@ const translations = {
             generic: "We couldn't translate this receipt. Please try again.",
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Page ${page} of ${pageCount}`,
+        addImage: 'Add image',
+        addPageHint: 'Take one photo per page, in order. For a long receipt, overlap each part a little.',
+        deleteImage: 'Delete image',
+        deleteImageConfirmation: 'Are you sure you want to delete this image?',
         addAReceipt: {
             phrase1: 'Add a receipt',
             phrase2: 'or drag and drop one here',
@@ -2042,7 +2049,8 @@ const translations = {
         forwarded: (memo?: string) => `approved${memo ? `, saying ${memo}` : ''}`,
         rejectedThisReport: 'rejected',
         waitingOnBankAccount: (submitterDisplayName: string) => `started payment, but is waiting for ${submitterDisplayName} to add a personal bank account.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `started payment, but is waiting for ${vendorDisplayName} to add a bank account.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName ? `started payment, but is waiting for ${vendorDisplayName} to add a bank account.` : 'started payment, but is waiting for the vendor to add a bank account.',
         adminCanceledRequest: 'canceled the payment',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `canceled the ${amount} payment, because ${submitterDisplayName} did not enable their Expensify Wallet within 30 days`,
@@ -2144,6 +2152,7 @@ const translations = {
             genericCreateFailureMessage: 'Unexpected error submitting this expense. Please try again later.',
             genericCreateInvoiceFailureMessage: 'Unexpected error sending this invoice. Please try again later.',
             genericHoldExpenseFailureMessage: 'Unexpected error holding this expense. Please try again later.',
+            genericMergeDuplicatesFailureMessage: 'Unexpected error merging these expenses. Please try again later.',
             genericUnholdExpenseFailureMessage: 'Unexpected error taking this expense off hold. Please try again later.',
             receiptDeleteFailureError: 'Unexpected error deleting this receipt. Please try again later.',
             receiptFailureMessage: '<rbr>There was an error uploading your receipt. Please <a href="download">save the receipt</a> and <a href="retry">try again</a> later.</rbr>',
@@ -2215,6 +2224,8 @@ const translations = {
         expenseDuplicate: 'This expense has similar details to another one. Please review the duplicates to continue.',
         someDuplicatesArePaid: 'Some of these duplicates have been approved or paid already.',
         someDuplicatesAreUnavailable: "Some of these duplicates couldn't be loaded, so you can only keep all of them.",
+        cardDuplicatesCannotBeMerged: "Card expenses can't be merged with each other, so you can only keep all of them.",
+        keepCardDuplicate: "Card expenses can't be removed, so keep the card expense.",
         reviewDuplicates: 'Review duplicates',
         keepAll: 'Keep all',
         keepSelected: 'Keep selected',
@@ -2481,6 +2492,7 @@ const translations = {
             header: 'Confirm details',
             pageTitle: "Confirm the details you're keeping. The details you don't keep will be deleted.",
             confirmButton: 'Merge expenses',
+            sourceExpenseDeleted: "One of these expenses was deleted, so they can't be merged.",
         },
     },
     share: {
@@ -6077,6 +6089,7 @@ const translations = {
             topLevel: 'Top level',
             appliedOnExport: 'Not imported into Expensify, applied on export',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Pre-approve join requests from <strong>${domain}</strong>`,
                 header: 'Share your workspace with other members',
                 content: (adminsRoomLink: string) =>
                     `Share this QR code or copy the link below to make it easy for members to request access to your workspace. All requests to join the workspace will show up in the <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> room for your review.`,
@@ -6375,7 +6388,7 @@ const translations = {
             advancedConfig: {
                 autoSyncDescription: 'Expensify will automatically sync with QuickBooks Desktop every day.',
                 createEntities: 'Auto-create entities',
-                createEntitiesDescription: "Expensify will automatically create vendors in QuickBooks Desktop if they don't exist already.",
+                createEntitiesDescription: "Automatically create employees' vendor records in QuickBooks Desktop if they don't exist already.",
                 fxExpenseAccount: 'Currency conversion fee account',
                 fxExpenseAccountDescription:
                     "When your company covers the currency conversion cost on a reimbursement paid abroad, we'll add it to the export as an extra line coded to this account.",
@@ -6468,7 +6481,7 @@ const translations = {
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `Import ${integrationName} employee records and invite employees to this workspace.`,
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify will automatically create vendors in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
+                    `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7305,7 +7318,7 @@ const translations = {
                 },
             },
             autoCreateVendor: 'Auto-create vendors',
-            autoCreateVendorDescription: "Expensify will automatically create vendors in Rillet if they don't exist already.",
+            autoCreateVendorDescription: "Automatically create employees' vendor records in Rillet if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a payment will be generated in this account.',
             achPaymentAccount: {
@@ -7430,7 +7443,7 @@ const translations = {
                 },
             },
             autoCreateVendor: 'Auto-create vendors',
-            autoCreateVendorDescription: "Expensify will automatically create vendors in DualEntry if they don't exist already.",
+            autoCreateVendorDescription: "Automatically create employees' vendor records in DualEntry if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {
@@ -7570,6 +7583,8 @@ const translations = {
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
                 },
             },
+            autoCreateVendor: 'Auto-create vendors',
+            autoCreateVendorDescription: "Automatically create employees' vendor records in Campfire if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
             billPaymentAccount: {
@@ -7776,6 +7791,13 @@ const translations = {
                 label: 'Default company card vendor',
             },
         },
+        count: {
+            importDescription: 'Choose which coding configurations to import from COUNT.',
+            accountTypesDescription: 'Your active COUNT expense accounts will import as categories.',
+            enableNewAccountsTitle: 'Enable newly imported accounts',
+            enableNewAccountsDescription: 'New COUNT accounts will be available as categories.',
+            tagGroupsImport: 'COUNT tag groups you turn on import as tags',
+        },
         zohoBooks: {
             organization: 'Zoho Books organization',
             organizationSelectDescription: "Choose the organization in Zoho Books that you'd like to import data from.",
@@ -7947,7 +7969,8 @@ const translations = {
             },
             defaultCompanyCardVendor: {
                 label: 'Default company card vendor',
-                description: "Choose a default Dynamics 365 Business Central vendor for expenses that don't match automatically.",
+                description:
+                    "Choose a default Dynamics 365 Business Central vendor for expenses that don't match automatically. A vendor is optional for general journal exports when a company card account is set.",
             },
             companyCardAccount: {
                 label: 'Company card account',
@@ -10625,6 +10648,8 @@ const translations = {
                 preventSelfApprovalsSubtitle: 'Prevent workspace members from approving their own expense reports.',
                 preventPayoutNonReimbursableReportsTitle: 'Prevent marking non-reimbursable reports as paid',
                 preventPayoutNonReimbursableReportsSubtitle: "Don't allow admins to mark non-reimbursable reports as paid.",
+                preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle: (paymentsLink: string) =>
+                    `To use this feature, turn on [payments](${paymentsLink}). While payments are off, you can’t mark reports as paid.`,
                 autoApproveCompliantReportsTitle: 'Auto-approve compliant reports',
                 autoApproveCompliantReportsSubtitle: 'Configure which expense reports are eligible for auto-approval.',
                 autoApproveReportsUnderTitle: 'Auto-approve reports with all expenses under',
@@ -12070,9 +12095,13 @@ const translations = {
             reports: 'Reports',
             myReports: 'My reports',
             expenses: 'Expenses',
+            myExpenses: 'My expenses',
+            allExpenses: 'All expenses',
             submit: 'Drafts',
             approve: 'Needs approval',
             pay: 'Ready to pay',
+            rejected: 'Rejected',
+            held: 'Held',
             accounting: 'Accounting',
             monthEndClose: 'Month end close',
             export: 'Awaiting export',
@@ -12521,9 +12550,11 @@ const translations = {
         refresh: 'Refresh',
     },
     fileDownload: {
+        inProgress: 'Download in progress...',
         success: {
             title: 'Downloaded!',
             message: 'Attachment successfully downloaded!',
+            open: 'Open',
             qrMessage: 'Check your photos or downloads folder for a copy of your QR code. Protip: Add it to a presentation for your audience to scan and connect with you directly.',
         },
         generalError: {
@@ -12691,6 +12722,13 @@ const translations = {
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `there was a problem syncing with ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Repeated ${count} times.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `1 report failed to export. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
+                    other: `${count} reports failed to export. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
+                }),
+                reExportFailedReports: 'Re-export failed reports',
+                reExportQueued: 'Retry queued',
+                reportsAlreadyExporting: 'These reports were already being exported.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `The ${feedName} connection is broken. To restore card imports, <a href='${workspaceCompanyCardRoute}'>log into your bank</a>.`,
                 companyCardConnectionBroken30Days: ({
@@ -13386,6 +13424,8 @@ const translations = {
         confirmDuplicatesInfo: `The duplicates you don't keep will be held for the submitter to delete.`,
         confirmDuplicatesRemovedInfo: `The duplicates you don't keep will be removed.`,
         cannotMergeDuplicates: 'You can only merge expenses on draft or outstanding reports. Retract it and try again.',
+        cannotMergeCardDuplicates: "Card expenses can't be merged with each other. Go back and choose Keep all.",
+        cannotRemoveCardDuplicate: "Card expenses can't be removed. Go back and keep the card expense.",
         hold: 'This expense was put on hold',
         resolvedDuplicates: 'resolved the duplicate',
         companyCardRequired: 'Company card purchases required',
@@ -14004,14 +14044,11 @@ const translations = {
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Mileage on cruise control',
-            body: "Jump straight to your frequent trips and fix a trip's stop location without starting over.",
+        insights: {
+            heading: 'Insights: Your spend, explained.',
+            body: 'See where your money goes, what’s slowing your close, and the numbers behind it all in one click.',
         },
-        admin: {
-            heading: 'Mileage handled automatically',
-            body: 'Mileage rates that keep themselves current, plus total control over how trips get logged.',
-        },
+        tryItOut: 'Try it out',
     },
     productTrainingTooltip: {
         // TODO: CONCIERGE_LHN_GBR tooltip will be replaced by a tooltip in the #admins room
@@ -14079,6 +14116,14 @@ const translations = {
         reconciliationAllExpenses: 'Reconciliation - All Expenses',
         exportInProgress: 'Export in progress',
         conciergeWillSend: 'Concierge will send you the file shortly.',
+        convertedCurrency: 'Converted currency',
+        taxCurrency: 'Tax currency',
+        totalPerAttendeeCurrency: 'Per attendee currency',
+        reportCurrency: 'Report currency',
+        reimbursableCurrency: 'Reimbursable currency',
+        nonReimbursableCurrency: 'Non-reimbursable currency',
+        debitedCurrency: 'Debited currency',
+        reimbursedCurrency: 'Reimbursed currency',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',
@@ -14230,6 +14275,7 @@ const translations = {
     },
     domain: {
         notVerified: 'Not verified',
+        accountMergeRequests: 'Account merge requests',
         retry: 'Retry',
         requestSent: 'Request sent',
         requestAccessError: "We couldn't send your request. Please try again.",
@@ -14379,6 +14425,7 @@ const translations = {
                 other: 'Close accounts',
             }),
             moveToGroup: 'Move to group',
+            noBulkActionsAvailable: 'No options available for the selected rows.',
             domainGroup: 'Domain group',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Choose where to move 1 member.',

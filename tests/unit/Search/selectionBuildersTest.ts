@@ -247,6 +247,26 @@ describe('selectionBuilders', () => {
     describe('mergeRowsIntoPartlyLoadedGroups', () => {
         const otherGroupKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}43`;
 
+        it('keeps the workspace and report of an expense checked on its own in the entry of a partly loaded group that counts it in its place', () => {
+            // Given a partly loaded group checked through its header, and an expense of another workspace on a multi-expense report checked on its own
+            // under another group, which lists this group's check
+            const searchData = buildDayGroupData([
+                [groupKey, {count: 3, total: 30}],
+                [otherGroupKey, {count: 1, total: 10}],
+            ]);
+            const selection = buildSelection({
+                txn1: {isSelectedViaGroup: true, groupKey, policyID: 'policyA', isFromOneTransactionReport: true},
+                txnX: {groupKey: otherGroupKey, policyID: 'policyB', isFromOneTransactionReport: false, otherGroupChecks: {[groupKey]: {claimedGroupCount: 3}}},
+            });
+
+            // When the rows are merged into the groups they stand for
+            const merged = mergeRowsIntoPartlyLoadedGroups(selection, searchData, false);
+
+            // Then the group's entry counts the expense in its place, while still telling the Export menu the selection spans two workspaces and a multi-expense report
+            expect(Object.keys(merged)).toEqual([groupKey]);
+            expect(merged[groupKey]).toEqual(expect.objectContaining({policyID: CONST.POLICY.ID_FAKE, isFromOneTransactionReport: false}));
+        });
+
         it('puts one entry for the whole group in place of its loaded rows when they were checked through the header', () => {
             // Given two loaded rows of a 692-expense group checked through its header, next to a row of another group
             const searchData = buildDayGroupData([
