@@ -217,7 +217,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             showLockedAccountModal();
             return;
         }
-        // Bills don't show Pay, so nothing would end the approved animation on a bill.
+        // Bills show BillPaymentButton, which doesn't end the approved animation, so the animation would never end on a bill.
         const shouldAnimateApproval = !skipAnimation && !isBillReport(moneyRequestReport);
         confirmApproveReportViolations(() => {
             if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
@@ -513,6 +513,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: translate('iou.cancelPayment'),
             icon: expensifyIcons.Clear,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.CANCEL_PAYMENT,
+            // Only bills clear this flag when a request fails, so an expense report whose payment failed would stay disabled.
+            // Disable while a payment or cancellation is pending so another request cannot roll the bill back to an optimistic state.
+            disabled: isBillReport(moneyRequestReport) && !!moneyRequestReport?.pendingFields?.reimbursed,
             onSelected: async () => {
                 const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                     title: translate('iou.cancelPayment'),
@@ -522,11 +525,12 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                 });
 
-                if (result.action !== ModalActions.CONFIRM || !chatReport) {
+                // A bill has no parent chat, so its payment is canceled without one.
+                if (result.action !== ModalActions.CONFIRM || (!chatReport && !isBillReport(moneyRequestReport))) {
                     return;
                 }
 
-                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules);
+                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules, getPersonalDetailsByLogin());
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RETRACT]: {
