@@ -21,6 +21,7 @@ function setSpreadsheetData(
     isImportingMultiLevelTags: boolean,
     importTransactionSettings?: ImportTransactionSettings,
     isAppendingToExistingLists = false,
+    shouldExpandToFitData = false,
 ): Promise<void | void[]> {
     // Validate that data is a non-empty array
     if (!Array.isArray(data) || data.length === 0) {
@@ -38,10 +39,37 @@ function setSpreadsheetData(
         return Promise.reject(new Error('Invalid data format: file must contain at least 2 rows'));
     }
 
-    const numColumns = firstRow.length;
+    // SheetJS can omit trailing blank headers, so use populated cells rather than trailing whitespace or empty formula results to extend the first row.
+    const dataWidth = data.reduce((max, row) => Math.max(max, row.findLastIndex((cell) => String(cell ?? '').trim() !== '') + 1), 0);
+    if (dataWidth === 0) {
+        return Promise.reject(new Error('Invalid data format: file has no non-blank cells'));
+    }
 
-    // Transpose data from row-major to column-major format
-    const transposedData: string[][] = Array.from({length: numColumns}, (_, colIndex) => data.map((row) => String(row.at(colIndex) ?? '')));
+    // Only transaction imports need unnamed data columns beyond the first row. Other imports keep blank first-row columns for clearing existing values, without adding cards for stray notes.
+    const numColumns = shouldExpandToFitData ? Math.max(firstRow.length, dataWidth) : firstRow.length;
+
+    const populatedColumnIndexes = new Set<number>();
+    if (shouldExpandToFitData) {
+        for (const row of data) {
+            for (const [colIndex, cell] of row.entries()) {
+                if (String(cell ?? '').trim() === '') {
+                    continue;
+                }
+                populatedColumnIndexes.add(colIndex);
+            }
+            if (populatedColumnIndexes.size === numColumns) {
+                break;
+            }
+        }
+    }
+
+    // Keep gap indexes without allocating cells for them. The first column retains the row count used by import consumers.
+    const transposedData: string[][] = Array.from({length: numColumns}, (_, colIndex) => {
+        if (shouldExpandToFitData && colIndex !== 0 && !populatedColumnIndexes.has(colIndex)) {
+            return [];
+        }
+        return data.map((row) => String(row.at(colIndex) ?? ''));
+    });
 
     const columnNames: Record<number, string> = {};
     for (let colIndex = 0; colIndex < numColumns; colIndex++) {
