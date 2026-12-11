@@ -51,6 +51,12 @@ type Drag = {
     /** The column's width when the drag started. */
     startWidth: number;
 
+    /**
+     * Painted width per px of the column's own width, below 1 while the table paints the column narrower than its width,
+     * as it does to pinned columns that don't fit. The pointer moves painted px, so the width changes by its move over this.
+     */
+    paintedWidthRatio: number;
+
     /** Whether the pointer passed the drag slop. Until then, releasing it is a click. */
     hasMovedPointer: boolean;
 };
@@ -202,7 +208,7 @@ function useColumnResize({
             }
 
             // The line rides the handle, so it follows the clamped width, not the pointer.
-            const width = getDraggedSize(drag.startWidth, clientX - drag.startClientX, {min: getMinWidth(drag.columnKey)});
+            const width = getDraggedSize(drag.startWidth, (clientX - drag.startClientX) / drag.paintedWidthRatio, {min: getMinWidth(drag.columnKey)});
 
             writeColumnWidths(getResizedColumnWidths(drag.columnKey, width));
         },
@@ -221,7 +227,14 @@ function useColumnResize({
     const handlePointerDown = (columnKey: string, event: React.PointerEvent<HTMLDivElement>) => {
         const handle = event.currentTarget;
 
-        pointerDrag.startDrag(event, () => ({columnKey, handle, startClientX: event.clientX, startWidth: readColumnWidth(columnKey) ?? 0, hasMovedPointer: false}));
+        pointerDrag.startDrag(event, () => {
+            const startWidth = readColumnWidth(columnKey) ?? 0;
+            const paintedWidth = handle.parentElement?.getBoundingClientRect().width ?? startWidth;
+            // Sub-pixel rounding of a column painted at its own width isn't narrowing it, so only a clear difference counts.
+            const isPaintedNarrower = startWidth > 0 && paintedWidth > 0 && startWidth - paintedWidth > 1;
+
+            return {columnKey, handle, startClientX: event.clientX, startWidth, paintedWidthRatio: isPaintedNarrower ? paintedWidth / startWidth : 1, hasMovedPointer: false};
+        });
     };
 
     if (!columnResizingID) {
