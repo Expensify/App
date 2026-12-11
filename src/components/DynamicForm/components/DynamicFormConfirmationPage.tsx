@@ -29,6 +29,7 @@ function DynamicFormConfirmationPage({
     isSavingPages,
     isRefreshingRequirements,
     submitError,
+    submitFieldError,
     onOpenListItemEditor,
     shouldShowFieldErrors = false,
     onSaveForLater,
@@ -46,6 +47,13 @@ function DynamicFormConfirmationPage({
     const hasServerFieldError = serverPageErrors.some((errors) => !isEmptyObject(errors));
     const firstPageWithErrorsIndex = pageErrors.findIndex((errors) => !isEmptyObject(errors));
     const fieldErrors = Object.fromEntries(pageErrors.flatMap((errors) => Object.entries(errors)));
+    const groups = getConfirmationItems(pages, allFields, values, translate, onMove, onOpenListItemEditor, isOffline, {
+        ...(submitFieldError ? {[submitFieldError.inputID]: submitFieldError.message} : {}),
+        ...fieldErrors,
+    });
+    // A validation or server error on the same answer takes the row, so the message is looked up in the rows rather than by its key
+    const hasSubmitFieldErrorRow = !!submitFieldError && groups.some((group) => group.rows.some((row) => 'errorText' in row && row.errorText === submitFieldError.message));
+    const submitFieldErrorWithoutRow = hasSubmitFieldErrorRow ? undefined : submitFieldError?.message;
 
     return (
         <ConfirmationStep
@@ -66,11 +74,12 @@ function DynamicFormConfirmationPage({
             onMove={onMove}
             pageTitle={confirmationTitle}
             pageSubtitle={confirmationSubtitle}
-            groups={getConfirmationItems(pages, allFields, values, translate, onMove, onOpenListItemEditor, isOffline, fieldErrors)}
+            groups={groups}
             showOnfidoLinks={false}
             isLoading={!!isSubmitting || !!isSavingPages || !!isRefreshingRequirements}
             // The generic failure only repeats what the marked row and the alert say
-            error={hasServerFieldError ? undefined : submitError}
+            error={submitFieldError || hasServerFieldError ? submitFieldErrorWithoutRow : submitError}
+            errorFSClass={submitFieldError?.forwardedFSClass}
             isFixErrorsAlertVisible={firstPageWithErrorsIndex !== -1}
             onFixTheErrorsLinkPressed={() => onMove(firstPageWithErrorsIndex)}
             shouldMarkTitleAsHeading

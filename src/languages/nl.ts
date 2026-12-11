@@ -41,6 +41,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
         invoiceCreated: ({sender}) => `heeft deze factuur aangemaakt namens ${sender}`,
         invoiceSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
+        paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1341,6 +1342,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} maandelijks gem.`,
             quarterlyAverageValue: (amount: string) => `${amount} kwartaalgemiddelde`,
             yearlyAverageValue: (amount: string) => `${amount} gemiddeld per jaar`,
+            versusPreviousPeriod: (date: string) => `${date} vs vorige periode`,
+            versusAverage: (date: string) => `${date} vs gemiddelde`,
         },
         compliance: 'Naleving',
         runningTotal: 'Doorlopend totaal',
@@ -1369,27 +1372,27 @@ const translations: TranslationDeepObject<typeof en> = {
         share: 'Aandeel',
         averageDays: 'Gemiddeld aantal dagen',
         summary: {
-            title: 'Samenvatting',
-            over: (percentage: string) => `${percentage} over`,
-            under: (percentage: string) => `${percentage} lager`,
-            versusMerchantAverage: (amount: string) => `${amount} vs het gemiddelde van deze verkoper`,
-            versusCategoryAverage: (amount: string) => `${amount} vs het gemiddelde van deze categorie`,
-            versusAverageDay: (amount: string) => `${amount} vs gemiddelde dag`,
-            versusAverageWeek: (amount: string) => `${amount} vs gemiddelde week`,
-            versusAverageMonth: (amount: string) => `${amount} t.o.v. gemiddelde maand`,
-            versusAverageQuarter: (amount: string) => `${amount} vs gemiddeld kwartaal`,
-            moreHistoryNeeded: 'Meer geschiedenis nodig:',
-            daysOfHistoryNeeded: (count: number) => `Gemiddelde vergelijking wordt weergegeven na ${count} volledige dagen aan geschiedenis`,
-            weeksOfHistoryNeeded: (count: number) => `Gemiddelde vergelijking wordt getoond na ${count} volledige weken geschiedenis`,
-            monthsOfHistoryNeeded: (count: number) => `De gemiddelde vergelijking wordt getoond nadat er ${count} volledige maanden aan geschiedenis zijn.`,
-            quartersOfHistoryNeeded: (count: number) => `Gemiddelde vergelijking wordt weergegeven na ${count} volledige kwartalen geschiedenis`,
-            periodSpend: (period: string) => `Uitgaven in ${period}`,
-            dayAverage: (count: number) => `gemiddeld ${count} dagen`,
-            weekAverage: (count: number) => `${count} weken gemiddeld`,
-            monthAverage: (count: number) => `Gemiddelde over ${count} maanden`,
-            quarterAverage: (count: number) => `gemiddelde over ${count} kwartalen`,
-            shareOfTotal: 'Aandeel van totaal',
-            versusSpenderAverage: (amount: string) => `${amount} vs het gemiddelde van deze betaler`,
+            shareOfDay: (percentage: string) => `${percentage} van de uitgaven van de dag`,
+            shareOfWeek: (percentage: string) => `${percentage} van de uitgaven van de week`,
+            shareOfMonth: (percentage: string) => `${percentage} van de uitgaven van de maand`,
+            shareOfQuarter: (percentage: string) => `${percentage} van de uitgaven van het kwartaal`,
+            shareOfYear: (percentage: string) => `${percentage} van de uitgaven van het jaar`,
+            averageDay: 'Gemiddelde dag',
+            averageWeek: 'Gemiddelde week',
+            averageMonth: 'Gemiddelde maand',
+            averageQuarter: 'Gemiddeld kwartaal',
+            inLine: 'In lijn',
+            withAverage: 'met het gemiddelde',
+            aboveAverage: 'boven het gemiddelde',
+            belowAverage: 'onder het gemiddelde',
+            farAbove: 'Ver boven',
+            farBelow: 'Ver onder',
+            average: 'het gemiddelde',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} gemarkeerde uitgave`,
+                other: (count: number) => `${formattedCount ?? count} gemarkeerde uitgaven`,
+            }),
+            violationRate: (percentage: string) => `${percentage} overtredingspercentage`,
         },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
@@ -1630,6 +1633,10 @@ const translations: TranslationDeepObject<typeof en> = {
             phrase2: 'of sleep ze hier naartoe',
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Pagina ${page} van ${pageCount}`,
+        addImage: 'Afbeelding toevoegen',
+        addPageHint: 'Maak één foto per pagina, op volgorde. Laat bij een lange bon elk deel een beetje overlappen.',
+        deleteImage: 'Afbeelding verwijderen',
+        deleteImageConfirmation: 'Weet je zeker dat je deze afbeelding wilt verwijderen?',
         translate: 'Vertalen',
         viewOriginal: 'Origineel weergeven',
         translationDisclaimer: 'AI kan fouten maken. Controleer alsjeblieft het origineel nog een keer.',
@@ -1886,7 +1893,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `goedgekeurd${memo ? `, met de omschrijving ${memo}` : ''}`,
         rejectedThisReport: 'afgekeurd',
         waitingOnBankAccount: (submitterDisplayName: string) => `is met de betaling begonnen, maar wacht tot ${submitterDisplayName} een persoonlijke bankrekening toevoegt.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `is met de betaling begonnen, maar wacht tot ${vendorDisplayName} een bankrekening toevoegt.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `is met de betaling begonnen, maar wacht tot ${vendorDisplayName} een bankrekening toevoegt.`
+                : 'is met de betaling begonnen, maar wacht tot de leverancier een bankrekening toevoegt.',
         adminCanceledRequest: 'heeft de betaling geannuleerd',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `heeft de betaling van ${amount} geannuleerd, omdat ${submitterDisplayName} hun Expensify Wallet niet binnen 30 dagen heeft geactiveerd`,
@@ -1976,6 +1986,7 @@ const translations: TranslationDeepObject<typeof en> = {
             genericCreateFailureMessage: 'Onverwachte fout bij het indienen van deze uitgave. Probeer het later opnieuw.',
             genericCreateInvoiceFailureMessage: 'Onverwachte fout bij het verzenden van deze factuur. Probeer het later opnieuw.',
             genericHoldExpenseFailureMessage: 'Onverwachte fout bij het vasthouden van deze uitgave. Probeer het later opnieuw.',
+            genericMergeDuplicatesFailureMessage: 'Onverwachte fout bij het samenvoegen van deze uitgaven. Probeer het later opnieuw.',
             genericUnholdExpenseFailureMessage: 'Er is een onverwachte fout opgetreden bij het verwijderen van de blokkering van deze uitgave. Probeer het later opnieuw.',
             receiptDeleteFailureError: 'Onverwachte fout bij het verwijderen van deze bon. Probeer het later opnieuw.',
             receiptFailureMessage: '<rbr>Er is een fout opgetreden bij het uploaden van je bon. <a href="download">Sla de bon op</a> en <a href="retry">probeer het later opnieuw</a>.</rbr>',
@@ -2060,6 +2071,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Deze uitgave heeft vergelijkbare details als een andere. Controleer de doublures om door te gaan.',
         someDuplicatesArePaid: 'Sommige van deze duplicaten zijn al goedgekeurd of betaald.',
         someDuplicatesAreUnavailable: 'Sommige van deze duplicaten konden niet worden geladen, dus je kunt ze alleen allemaal behouden.',
+        cardDuplicatesCannotBeMerged: 'Kaartuitgaven kunnen niet met elkaar worden samengevoegd, dus je kunt ze alleen allemaal behouden.',
+        keepCardDuplicate: 'Kaartuitgaven kunnen niet worden verwijderd, dus behoud de kaartuitgave.',
         reviewDuplicates: 'Dubbele items controleren',
         keepAll: 'Alles behouden',
         keepSelected: 'Selectie behouden',
@@ -2349,6 +2362,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: 'Bevestig details',
             pageTitle: 'Bevestig de gegevens die je behoudt. De gegevens die je niet behoudt, worden verwijderd.',
             confirmButton: 'Declaraties samenvoegen',
+            sourceExpenseDeleted: 'Een van deze uitgaven is verwijderd, dus ze kunnen niet worden samengevoegd.',
         },
     },
     share: {
@@ -4172,6 +4186,10 @@ ${amount} voor ${merchant} - ${date}`,
             incorrectSecurityCode: 'Onjuiste of ongeldige beveiligingscode. Probeer het opnieuw of vraag een nieuwe code aan.',
             pleaseFillTwoFactorAuth: 'Voer je twee-factor-authenticatiecode in',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Vraag een nieuwe code aan over 1 seconde',
+            other: `Vraag een nieuwe code aan over ${count} seconden`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Vul alle velden in',
@@ -4747,6 +4765,9 @@ ${amount} voor ${merchant} - ${date}`,
             willClearOn: (date: string) => `De vertegenwoordiger tijdens vakantie wordt gewist op ${date}`,
             until: (date: string) => `Tot ${date}`,
             removeDelegate: 'Vertegenwoordiger tijdens vakantie verwijderen',
+            unsupportedTimezone: 'Er kan geen wisdatum worden ingesteld omdat de tijdzone van het profiel niet wordt herkend. Werk de tijdzone bij in Profiel en probeer het opnieuw.',
+            unsupportedMemberTimezone:
+                'Er kan geen wisdatum worden ingesteld omdat de tijdzone in het profiel van dit lid niet wordt herkend. Vraag het lid de tijdzone in zijn Profiel bij te werken, of verwijder de wisdatum.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, voltooid`,
@@ -4833,9 +4854,11 @@ ${amount} voor ${merchant} - ${date}`,
             deletePaymentBankAccount:
                 'Deze bankrekening kan niet worden verwijderd omdat hij wordt gebruikt voor betalingen met de Expensify Kaart. Als je deze rekening toch wilt verwijderen, neem dan contact op met Concierge.',
             sameDepositAndWithdrawalAccount: 'De stortings- en opname­rekeningen zijn hetzelfde.',
+            bsbNumber: 'Voer een geldige BSB in, zoals 123-456',
         },
         unlockAlreadyRequestedTitle: 'Verzoek al ingediend',
         unlockAlreadyRequestedDescription: 'Je verzoek om deze bankrekening te deblokkeren is al verzonden. Concierge neemt contact met je op als er nog iets anders nodig is.',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `${name} bewerken`,
@@ -4902,6 +4925,9 @@ ${amount} voor ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Niet-ingezetenen met een bankrekening in Maleisië kunnen maximaal 10.000 Maleisische ringgit per dag ontvangen. Een betaling boven deze limiet kan ertoe leiden dat je bank je rekening sluit.',
         },
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Dit komt niet overeen met de naam op de rekening: ${nameOnAccount}. Pas het aan of bevestig nogmaals om deze gegevens toch te gebruiken.`,
+        nameCheckUnmatched: 'We konden dit niet aan de rekening koppelen. Controleer het, of bevestig het opnieuw om deze gegevens toch te gebruiken.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Voer Expensify-wachtwoord in',
@@ -5634,6 +5660,11 @@ ${amount} voor ${merchant} - ${date}`,
             hotelBlockCard:
                 'Wist je dat je groepsreizen zoals deze direct in Expensify kunt boeken en beheren? Bespaar jezelf de moeite de volgende keer en probeer onze tool <a href="https://help.expensify.com/travel/hubs/event-management/">Reisevenementen</a> eens uit.',
         },
+        memberAccessDisabledModal: {
+            title: 'Reizen is voor jou uitgeschakeld',
+            message: 'Je workspacebeheerder heeft Expensify Travel voor jou uitgeschakeld. Neem contact op met je beheerder om weer toegang te krijgen.',
+            adminMessage: 'Expensify Travel is voor jou uitgeschakeld in deze werkruimte. Je kunt het inschakelen via Leden > Toegang tot Travel.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Je kunt nog geen reizen boeken',
             message:
@@ -5764,6 +5795,7 @@ ${amount} voor ${merchant} - ${date}`,
             topLevel: 'Topniveau',
             appliedOnExport: 'Niet geïmporteerd in Expensify, toegepast bij export',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Aanmeldingsverzoeken van <strong>${domain}</strong> vooraf goedkeuren`,
                 header: 'Deel je werkruimte met andere leden',
                 content: (adminsRoomLink: string) =>
                     `Deel deze QR-code of kopieer de link hieronder om het leden makkelijk te maken toegang tot je werkruimte aan te vragen. Alle verzoeken om lid te worden van de werkruimte verschijnen in de <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a>-ruimte ter beoordeling.`,
@@ -6057,7 +6089,7 @@ ${amount} voor ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify synchroniseert elke dag automatisch met QuickBooks Desktop.',
                 createEntities: 'Entiteiten automatisch aanmaken',
-                createEntitiesDescription: 'Expensify maakt automatisch leveranciers aan in QuickBooks Desktop als ze nog niet bestaan.',
+                createEntitiesDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in QuickBooks Desktop als ze nog niet bestaan.',
                 fxExpenseAccount: 'Rekening voor valutaomrekeningskosten',
                 fxExpenseAccountDescription:
                     'Wanneer je bedrijf de kosten voor valutaconversie dekt bij een terugbetaling die in het buitenland wordt betaald, voegen we deze toe aan de export als een extra regel die aan deze rekening wordt gekoppeld.',
@@ -6152,7 +6184,7 @@ ${amount} voor ${merchant} - ${date}`,
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `Import ${integrationName}-medewerkersgegevens en nodig medewerkers uit naar deze werkruimte.`,
                 createEntities: 'Entiteiten automatisch aanmaken',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify maakt automatisch leveranciers aan in ${integrationName} als deze nog niet bestaan, en maakt automatisch klanten aan bij het exporteren van facturen.`,
+                    `Maak automatisch leveranciersgegevens van werknemers aan in ${integrationName} als ze nog niet bestaan, en maak automatisch klanten aan bij het exporteren van facturen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Elke keer dat een rapport wordt betaald via Expensify ACH, wordt de bijbehorende rekeningbetaling aangemaakt in de onderstaande ${integrationName}-account.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-betaalrekening voor rekeningen`,
@@ -7024,7 +7056,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 accountRequiredError: 'Selecteer een Rillet-vergoedingsrekening.',
             },
             autoCreateVendor: 'Leveranciers automatisch aanmaken',
-            autoCreateVendorDescription: 'Expensify maakt automatisch leveranciers aan in Rillet als ze nog niet bestaan.',
+            autoCreateVendorDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in Rillet als ze nog niet bestaan.',
             achPaymentAccount: {label: 'ACH-betaalrekening', description: 'Kies vanwaar je rapporten wilt betalen en wij maken de betaling aan in Rillet.'},
         },
         dualEntry: {
@@ -7130,7 +7162,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 },
             },
             autoCreateVendor: 'Leveranciers automatisch aanmaken',
-            autoCreateVendorDescription: 'Expensify maakt automatisch leveranciers aan in DualEntry als ze nog niet bestaan.',
+            autoCreateVendorDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in DualEntry als ze nog niet bestaan.',
             syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
             syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald of als betaald wordt gemarkeerd, wordt in deze rekening een rekeningbetaling gegenereerd.',
             billPaymentAccount: {label: 'Rekening voor rekeningbetalingen', description: 'Kies vanwaar je rekeningen wilt betalen en wij maken de betaling aan in DualEntry.'},
@@ -7470,6 +7502,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             csvColumnLimit: 'Limiet',
             noCardFeedsAvailable: 'Geen kaartfeeds beschikbaar',
             noCardFeedsAvailableDescription: 'Er zijn geen kaartfeeds beschikbaar voor deze workspace.',
+            addCardFeed: 'Kaartfeed toevoegen',
+            shareCardFeedPrompt: 'Bevestig dat je deze kaartfeed en transacties wilt delen met de beheerders van deze werkruimte.',
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',
@@ -7594,6 +7628,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                         subtitle: 'Push de categorieën, tags en rapportvelden van deze workspace naar Expensify Travel zodat reizigers ze bij het boeken invullen.',
                     },
                 },
+                members: {offDescription: 'Kan geen reis boeken', onDescription: 'Kan reizen boeken', travelAccess: 'Toegang tot reizen'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Reisboeking',
@@ -9453,6 +9488,7 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
         },
         payAndDowngrade: {
             title: 'Betalen en downgraden',
+            payAndCloseAccount: 'Betalen en account sluiten',
             headline: 'Uw laatste betaling',
             description1: (formattedAmount: string) => `Je laatste factuur voor dit abonnement bedraagt <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Bekijk hieronder je uitsplitsing voor ${date}:`,
@@ -9552,7 +9588,6 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 randomReportAuditDescription: 'Vereisen dat sommige rapporten handmatig worden goedgekeurd, zelfs als ze in aanmerking komen voor automatische goedkeuring.',
                 autoPayApprovedReportsTitle: 'Automatisch betalen van goedgekeurde rapporten',
                 autoPayApprovedReportsSubtitle: 'Configureren welke onkostendeclaraties in aanmerking komen voor automatische betaling.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Voer een bedrag in dat lager is dan ${currency ?? ''}20.000`,
                 autoPayApprovedReportsLockedSubtitle: 'Ga naar Meer functies en schakel Workflows in, voeg vervolgens Betalingen toe om deze functie te ontgrendelen.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) =>
                     `Automatisch betalen is alleen beschikbaar met het Control-abonnement. [Upgrade](${upgradeLink}) om deze functie te ontgrendelen.`,
@@ -9565,6 +9600,8 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                     `Ga naar [meer functies](${moreFeaturesLink}) en schakel ${featureName} in om deze functie te ontgrendelen.`,
                 preventPayoutNonReimbursableReportsTitle: 'Voorkom dat niet-declarabele rapporten als betaald worden gemarkeerd',
                 preventPayoutNonReimbursableReportsSubtitle: 'Sta beheerders niet toe om niet-vergoedbare rapporten als betaald te markeren.',
+                preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle: (paymentsLink: string) =>
+                    `Schakel [betalingen](${paymentsLink}) in om deze functie te gebruiken. Zolang betalingen zijn uitgeschakeld, kun je rapporten niet als betaald markeren.`,
             },
             agentsPromoBanner: {
                 title: 'Zie je de regel die je nodig hebt niet? Voeg een agent toe',
@@ -10308,6 +10345,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Uitgaven uit eigen zak worden geëxporteerd zodra ze zijn betaald',
                 },
             },
+            autoCreateVendor: 'Leveranciers automatisch aanmaken',
+            autoCreateVendorDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in Campfire als ze nog niet bestaan.',
             syncReimbursedReports: 'Vergoede rapporten synchroniseren',
             syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er in deze rekening een rekeningbetaling aangemaakt.',
             billPaymentAccount: {
@@ -10456,6 +10495,25 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
             enableNewAccountsDescription: 'Nieuwe Odoo-rekeningen zijn beschikbaar als categorieën.',
             analyticPlansImport: 'Odoo-analyseplannen die je inschakelt, worden geïmporteerd als tags',
+            exportDescription: 'Stel in hoe Expensify-gegevens worden geëxporteerd naar Odoo.',
+            exportReimbursable: {label: 'Vergoedbare uitgaven exporteren als', values: {VENDOR_BILL: {label: 'Leveranciersfacturen'}}},
+            exportDate: {
+                label: 'Factuurdatum leverancier',
+                description: 'Gebruik deze datum bij het exporteren van rapporten naar Odoo.',
+                values: {
+                    LAST_EXPENSE: {label: 'Datum van laatste uitgave', description: 'Datum van de meest recente uitgave in het rapport.'},
+                    REPORT_EXPORTED: {label: 'Exportdatum', description: 'Datum waarop het rapport is geëxporteerd naar Odoo.'},
+                    REPORT_SUBMITTED: {label: 'Indiendatum', description: 'Datum waarop het rapport ter goedkeuring is ingediend.'},
+                },
+            },
+            exportNonReimbursable: {label: 'Bedrijfspaskosten exporteren als', values: {JOURNAL_ENTRY: {label: 'Boekingen'}}},
+            companyCardAccount: {label: 'Bedrijfskaartrekening', description: 'Kies waar je transacties van bedrijfskaarten naartoe wilt exporteren.'},
+            noVendorsFoundDescription: 'Voeg leveranciers toe in Odoo en synchroniseer de verbinding opnieuw',
+            noAccountsFound: 'Geen accounts gevonden',
+            noAccountsFoundDescription: 'Voeg accounts toe in Odoo en synchroniseer de verbinding opnieuw',
+            defaultCompanyCardVendor: {
+                label: 'Standaardleverancier voor bedrijfskaarten',
+            },
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',
@@ -10590,7 +10648,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             },
             defaultCompanyCardVendor: {
                 label: 'Standaard leverancier bedrijfspas',
-                description: 'Kies een standaard Dynamics 365 Business Central-leverancier voor uitgaven die niet automatisch worden gekoppeld.',
+                description:
+                    'Kies een standaard Dynamics 365 Business Central-leverancier voor onkosten die niet automatisch worden gematcht. Een leverancier is optioneel voor exports van de algemene journaalposten wanneer een bedrijfskaartrekening is ingesteld.',
             },
             companyCardAccount: {
                 label: 'Bedrijfskaartrekening',
@@ -10685,6 +10744,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             projectsAndCustomersCannotBeEnabled: 'Projecten en klanten kunnen niet worden ingeschakeld',
             projectsAndCustomersCannotBeEnabledDescription: 'Projecten en klanten kunnen alleen worden ingeschakeld als de exportoptie is ingesteld op “Inkoopfactuur”',
             enableNewCategoriesDescription: 'Nieuwe Dynamics 365 Business Central-accounts zijn beschikbaar als categorieën.',
+        },
+        count: {
+            importDescription: 'Kies welke coderingsconfiguraties je wilt importeren uit COUNT.',
+            accountTypesDescription: 'Je actieve COUNT-uitgavenrekeningen worden geïmporteerd als categorieën.',
+            enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
+            enableNewAccountsDescription: 'Nieuwe COUNT-rekeningen zijn beschikbaar als categorieën.',
+            tagGroupsImport: 'COUNT-taggroepen die je inschakelt, worden als tags geïmporteerd',
         },
     },
     getAssistancePage: {
@@ -10908,6 +10974,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `heeft ${fieldType}-rapportveld "${fieldName}" verwijderd`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `heeft “Zelfgoedkeuring voorkomen” bijgewerkt naar “${newValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}” (voorheen “${oldValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `stel de tweede rapportindieningsdatum bij tweemaal per maand indienen in op "${newValue}"`;
+            }
+            return `heeft de tweede rapportindieningsdatum bij tweemaal per maand indienen bijgewerkt naar "${newValue}" (voorheen "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `stel de maandelijkse rapportindieningsdatum in op "${newValue}"`;
@@ -11421,6 +11493,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 : `heeft de goedkeuringsworkflow voor ${member} gewijzigd zodat rapporten boven ${previousLimit} niet meer worden doorgestuurd`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `heeft de goedkeuringsworkflow voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `heeft reisboekingen ingeschakeld voor ${displayName}` : `heeft reisreserveringen uitgezet voor ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `heeft de werkregeling van ${displayName} gewijzigd naar ${newArrangement} (voorheen ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11908,9 +11982,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             reports: 'Rapporten',
             myReports: 'Mijn rapporten',
             expenses: 'Declaraties',
+            myExpenses: 'Mijn declaraties',
+            allExpenses: 'Alle declaraties',
             submit: 'Concepten',
             approve: 'Moet worden goedgekeurd',
             pay: 'Klaar om te betalen',
+            rejected: 'Afgekeurd',
+            held: 'In de wacht',
             accounting: 'Boekhouding',
             export: 'Wachten op export',
             unapprovedCash: 'Kasverplichtingen',
@@ -11925,6 +12003,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             violationsBySubmitter: 'Overtredingen door indiener',
             travel: 'Reizen',
             trips: 'Reizen',
+            invoices: 'Facturen',
             monthEndClose: 'Maandafsluiting',
         },
         mergeReports: {
@@ -11956,9 +12035,11 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         refresh: 'Vernieuwen',
     },
     fileDownload: {
+        inProgress: 'Bezig met downloaden...',
         success: {
             title: 'Gedownload!',
             message: 'Bijlage is gedownload!',
+            open: 'Openen',
             qrMessage:
                 'Controleer je foto- of downloadmap voor een kopie van je QR-code. Protip: voeg hem toe aan een presentatie, zodat je publiek hem kan scannen en direct met je kan verbinden.',
         },
@@ -12066,6 +12147,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `er trad een probleem op bij het synchroniseren met ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Los het probleem op in de <a href="${workspaceAccountingLink}">werkruimte-instellingen</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(${count} keer herhaald.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `1 rapport kon niet worden geëxporteerd. Los het probleem op in de <a href="${workspaceAccountingLink}">werkruimte-instellingen</a>.`,
+                    other: `${count} rapporten konden niet worden geëxporteerd. Los het probleem op in de <a href="${workspaceAccountingLink}">werkruimte-instellingen</a>.`,
+                }),
+                reExportFailedReports: 'Mislukte rapporten opnieuw exporteren',
+                reExportQueued: 'Nieuwe poging in wachtrij',
+                reportsAlreadyExporting: 'Deze rapporten werden al geëxporteerd.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `De verbinding met ${feedName} is verbroken. <a href='${workspaceCompanyCardRoute}'>Log in bij je bank</a> om kaartimports te herstellen.`,
                 companyCardConnectionBroken30Days: ({
@@ -12752,6 +12840,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `Tarief is alleen geldig vanaf ${startDate}`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `Tarief is alleen geldig tot ${endDate}`,
         cannotMergeDuplicates: 'Je kunt alleen onkosten samenvoegen op concept- of openstaande rapporten. Trek het rapport in en probeer het opnieuw.',
+        cannotMergeCardDuplicates: 'Kaartuitgaven kunnen niet met elkaar worden samengevoegd. Ga terug en kies Alles behouden.',
+        cannotRemoveCardDuplicate: 'Kaartuitgaven kunnen niet worden verwijderd. Ga terug en behoud de kaartuitgave.',
         overCategoryLimitPerNight: (formattedLimit: string) => `Nachtelijk tarief boven de categorielimiet van ${formattedLimit}/persoon`,
         shortName: {
             allTagLevelsRequired: 'Alle labels verplicht',
@@ -13397,14 +13487,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometers op de automatische piloot',
-            body: 'Ga direct naar je veelgebruikte ritten en corrigeer de locatie van een stop zonder opnieuw te beginnen.',
-        },
-        admin: {
-            heading: 'Kilometers automatisch geregeld',
-            body: 'Kilometertarieven die zichzelf actueel houden, plus volledige controle over hoe ritten worden vastgelegd.',
-        },
+        insights: {heading: 'Inzichten: je uitgaven, uitgelegd.', body: 'Zie in één klik waar je geld naartoe gaat, wat je afsluiting vertraagt en de cijfers achter dit alles.'},
+        tryItOut: 'Probeer het uit',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Begin <strong>hier!</strong></tooltip>',
@@ -13472,6 +13556,14 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         conciergeWillSend: 'Concierge stuurt je het bestand zo meteen.',
         currentView: 'Huidige weergave',
         currentViewGroupsOnly: 'Huidige weergave (alleen groepen)',
+        convertedCurrency: 'Omgerekende valuta',
+        taxCurrency: 'Belastingvaluta',
+        totalPerAttendeeCurrency: 'Valuta per deelnemer',
+        reportCurrency: 'Rapportvaluta',
+        reimbursableCurrency: 'Vergoedbare valuta',
+        nonReimbursableCurrency: 'Niet-vergoedbare valuta',
+        debitedCurrency: 'Afgeschreven valuta',
+        reimbursedCurrency: 'Terugbetaalde valuta',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',
@@ -13499,6 +13591,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
     },
     domain: {
         notVerified: 'Niet geverifieerd',
+        accountMergeRequests: 'Verzoeken om accounts samen te voegen',
         retry: 'Opnieuw proberen',
         requestSent: 'Aanvraag verzonden',
         requestAccessError: 'We konden je aanvraag niet verzenden. Probeer het opnieuw.',
@@ -13657,6 +13750,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
                 'We beoordelen de account om te verifiëren dat het veilig is om deze te ontgrendelen en nemen via Concierge contact op als we vragen hebben.',
             emptyMembers: {title: 'Geen leden in deze groep', subtitle: 'Voeg een lid toe of probeer het filter hierboven te wijzigen.'},
             moveToGroup: 'Verplaatsen naar groep',
+            noBulkActionsAvailable: 'Geen opties beschikbaar voor de geselecteerde rijen.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Kies waar je 1 lid naartoe wilt verplaatsen.',
                 other: `Kies waar je ${count} leden naartoe wilt verplaatsen.`,
@@ -13955,11 +14049,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
     },
     abaWithdrawalDetailsStep: {
         title: 'Wat zijn je rekeninggegevens?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Identificatienummer bankgebruiker',
         companyName: 'Bedrijfsnaam',
         includeSelfBalancingTransaction: 'Zelf-balancerende transactie opnemen in het ABA-bestand',
-        error: {bsbNumber: 'Voer een geldige BSB in, zoals 123-456', bankUserIdentificationNumber: 'Voer een geldig bankgebruikersidentificatienummer in van maximaal 6 cijfers'},
+        error: {bankUserIdentificationNumber: 'Voer een geldig bankgebruikersidentificatienummer in van maximaal 6 cijfers'},
     },
 };
 export default translations;

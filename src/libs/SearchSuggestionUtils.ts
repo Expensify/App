@@ -52,8 +52,11 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'Document',
     'Pencil',
     'ThumbsUp',
+    'ThumbsDown',
+    'Stopwatch',
     'CheckCircle',
     'Plane',
+    'Invoice',
 ] as const satisfies readonly ExpensifyIconName[];
 
 type SearchTypeMenuItem = {
@@ -176,12 +179,56 @@ function getSuggestedSearches(
                 return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
             },
         },
+        [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES,
+            translationPath: 'search.tabs.myExpenses',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'User',
+            searchQuery: buildQueryStringFromFilterFormValues({
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                from: [`${accountID}`],
+            }),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
         [CONST.SEARCH.SEARCH_KEYS.REPORTS]: {
             key: CONST.SEARCH.SEARCH_KEYS.REPORTS,
             translationPath: 'search.tabs.reports',
             type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
             icon: 'Document',
             searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+            translationPath: 'search.tabs.myReports',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            icon: 'Document',
+            searchQuery: buildQueryStringFromFilterFormValues({
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                from: [`${accountID}`],
+            }),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);
             },
@@ -251,6 +298,52 @@ function getSuggestedSearches(
                 action: CONST.SEARCH.ACTION_FILTERS.PAY,
                 reimbursable: CONST.SEARCH.BOOLEAN.YES,
                 payer: accountID?.toString(),
+            }),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.REJECTED]: {
+            key: CONST.SEARCH.SEARCH_KEYS.REJECTED,
+            translationPath: 'search.tabs.rejected',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'ThumbsDown',
+            searchQuery: buildQueryStringFromFilterFormValues({
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                declinedUnresolved: CONST.SEARCH.BOOLEAN.YES,
+                from: [`${accountID}`],
+            }),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.HELD]: {
+            key: CONST.SEARCH.SEARCH_KEYS.HELD,
+            translationPath: 'search.tabs.held',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'Stopwatch',
+            searchQuery: buildQueryStringFromFilterFormValues({
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                held: CONST.SEARCH.BOOLEAN.YES,
+                from: [`${accountID}`],
             }),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);
@@ -521,6 +614,25 @@ function getSuggestedSearches(
             type: CONST.SEARCH.DATA_TYPES.TRIP,
             icon: 'Plane',
             searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.TRIP}),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.INVOICES]: {
+            key: CONST.SEARCH.SEARCH_KEYS.INVOICES,
+            translationPath: 'search.tabs.invoices',
+            type: CONST.SEARCH.DATA_TYPES.INVOICE,
+            icon: 'Invoice',
+            searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.INVOICE}),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);
             },
