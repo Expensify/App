@@ -1,6 +1,8 @@
 import FallbackAvatar from '@assets/images/avatars/fallback-avatar.svg';
 
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
@@ -146,7 +148,12 @@ function isPersonalDetailsReady(personalDetails: OnyxEntry<PersonalDetailsList>)
 /**
  * Get the participant option for a report.
  */
-function getParticipantsOption(participant: OptionData | Participant, personalDetails: OnyxEntry<PersonalDetailsList>, translate: LocalizedTranslate): Participant & {keyForList: string} {
+function getParticipantsOption(
+    participant: OptionData | Participant,
+    personalDetails: OnyxEntry<PersonalDetailsList>,
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+): Participant & {keyForList: string} {
     // An optimistic accountID is dropped from personal details once the server assigns the real one, so a draft that
     // still holds it would point at no one. Resolve it by login to the canonical account. A phone number typed into the
     // participant search is stored without the SMS domain, but the canonical account's login has it.
@@ -154,7 +161,7 @@ function getParticipantsOption(participant: OptionData | Participant, personalDe
         participant.accountID && !personalDetails?.[participant.accountID] && participant.login ? getPersonalDetailByEmail(addSMSDomainIfPhoneNumber(participant.login)) : undefined;
     const detail = canonicalDetail ?? (participant.accountID ? getPersonalDetailsForAccountIDs([participant.accountID], personalDetails)[participant.accountID] : undefined);
     const login = detail?.login || participant.login || '';
-    const formattedLogin = formatPhoneNumberPhoneUtils(login);
+    const formattedLogin = formatPhoneNumber(login);
     // When detail has a login the participant is a real Expensify user — use their profile name.
     // When detail has no login the participant is either a phone contact (optimistic stub with
     // no displayName) or a privacy-hidden user (detail has a displayName but no login). Prefer
@@ -165,9 +172,9 @@ function getParticipantsOption(participant: OptionData | Participant, personalDe
     if (participant?.displayName) {
         displayName = participant.displayName;
     } else if (detail?.login) {
-        displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: detail, defaultValue: formattedLogin, translate, formatPhoneNumber: formatPhoneNumberPhoneUtils});
+        displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: detail, defaultValue: formattedLogin, translate, formatPhoneNumber});
     } else {
-        const detailDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: detail, defaultValue: formattedLogin, translate, formatPhoneNumber: formatPhoneNumberPhoneUtils});
+        const detailDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: detail, defaultValue: formattedLogin, translate, formatPhoneNumber});
         // empty string from device contacts should fall through to the formatted phone number
         displayName = participant?.text || detailDisplayName;
     }
@@ -240,6 +247,7 @@ type GetAlternateTextConfig = {
     rules: OnyxCollection<Rule>;
     bankAccountList?: OnyxEntry<BankAccountList>;
     splitAndTrackTransactions?: Transaction[];
+    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -279,6 +287,7 @@ function getAlternateText(
         rules,
         bankAccountList,
         splitAndTrackTransactions,
+        accountIDToName,
     }: GetAlternateTextConfig,
 ) {
     const isAdminRoom = reportUtilsIsAdminRoom(report);
@@ -334,10 +343,11 @@ function getAlternateText(
                 rules,
                 bankAccountList,
                 lastActionTransaction: splitOrTrackTransactionID ? splitAndTrackTransactions?.find((transaction) => transaction.transactionID === splitOrTrackTransactionID) : undefined,
+                accountIDToName,
             });
         }
         if (option.lastMessageText) {
-            return formatReportLastMessageText(Parser.htmlToText(option.lastMessageText));
+            return formatReportLastMessageText(Parser.htmlToText(option.lastMessageText, {accountIDToName}));
         }
     }
 
@@ -410,6 +420,8 @@ type CreateOptionParams = {
     pendingDeleteMemberAccountIDs?: string[];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     currentUserLogin?: string;
+    accountIDToName?: Record<string, string>;
+    personalDetailsByLogin: PersonalDetailsByLogin | undefined;
 };
 
 /** Shared by createOption and shells so filtering uses the final display text. */
@@ -458,6 +470,8 @@ function createOption({
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
     currentUserLogin,
+    accountIDToName,
+    personalDetailsByLogin,
 }: CreateOptionParams): SearchOptionData {
     const {showChatPreviewLine = false, forcePolicyNamePreview = false, showPersonalDetails = false, selected, isSelected, isDisabled} = config ?? {};
     const translateFn = translate ?? translateLocal;
@@ -530,7 +544,8 @@ function createOption({
         result.brickRoadIndicator = !isEmptyObject(result.allReportErrors) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : (reportAttribute?.brickRoadStatus ?? '');
 
         hasMultipleParticipants = personalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || reportUtilsIsGroupChat(report);
-        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translateFn, rules, true, result.private_isArchived);
+        const approverLookup = personalDetailsByLogin ? {personalDetailsByLogin, rules} : undefined;
+        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translateFn, approverLookup, result.private_isArchived);
 
         result.alternateText =
             showPersonalDetails && personalDetail?.login
@@ -558,6 +573,7 @@ function createOption({
                           currentUserLogin,
                           rules,
                           formatPhoneNumber,
+                          accountIDToName,
                       },
                   );
 
@@ -683,6 +699,8 @@ function getReportOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
+        // Passing personalDetailsByLogin as undefined is intentional, the confirmation list rows compute the workspace chat subtitle themselves (see useWorkspaceChatSubtitle).
+        personalDetailsByLogin: undefined,
     });
 
     // Update text because createOption returns workspace name only if report is owned by the user
@@ -770,6 +788,8 @@ function getReportDisplayOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
+        // Passing personalDetailsByLogin as undefined is intentional, the alternateText of a workspace chat is replaced with "Workspace" below.
+        personalDetailsByLogin: undefined,
     });
 
     // Update text & alternateText because createOption returns workspace name only if report is owned by the user
@@ -848,6 +868,8 @@ function getPolicyExpenseReportOption(
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
+        // Passing personalDetailsByLogin as undefined is intentional, the alternateText is replaced with "Workspace" below and the picker rows compute their own (see useWorkspaceChatSubtitle).
+        personalDetailsByLogin: undefined,
     });
 
     // Update text & alternateText because createOption returns workspace name only if report is owned by the user
@@ -856,6 +878,19 @@ function getPolicyExpenseReportOption(
     option.isSelected = participant.selected;
     option.selected = participant.selected; // Keep for backwards compatibility
     return option;
+}
+
+/** Checks if the given login is the current user's email or one of their logins. Used when only a login is known, such as a typed search value. */
+function isLoginOfCurrentUser(login: string | undefined, loginList: OnyxEntry<Login>, currentUserEmail: string): boolean {
+    // If user login is a mobile number, append sms domain if not appended already.
+    const normalizedLogin = addSMSDomainIfPhoneNumber(login ?? '');
+
+    if (currentUserEmail.toLowerCase() === normalizedLogin.toLowerCase()) {
+        return true;
+    }
+
+    // Check if the login exists in loginList
+    return Object.keys(loginList ?? {}).some((existingLogin) => existingLogin.toLowerCase() === normalizedLogin.toLowerCase());
 }
 
 /**
@@ -868,15 +903,7 @@ function isCurrentUser(userDetails: PersonalDetails, loginList: OnyxEntry<Login>
         return false;
     }
 
-    // If user login is a mobile number, append sms domain if not appended already.
-    const userDetailsLogin = addSMSDomainIfPhoneNumber(userDetails.login ?? '');
-
-    if (currentUserEmail.toLowerCase() === userDetailsLogin.toLowerCase()) {
-        return true;
-    }
-
-    // Check if userDetails login exists in loginList
-    return Object.keys(loginList ?? {}).some((login) => login.toLowerCase() === userDetailsLogin.toLowerCase());
+    return isLoginOfCurrentUser(userDetails.login, loginList, currentUserEmail);
 }
 
 function isDisablingOrDeletingLastEnabledCategory(
@@ -1002,6 +1029,8 @@ function processReport(
         pendingDeleteMemberAccountIDs,
         currentUserLogin,
         convertToDisplayString,
+        accountIDToName,
+        personalDetailsByLogin,
     }: {
         currentUserAccountID: number;
         pendingDeleteMemberAccountIDs?: string[];
@@ -1015,6 +1044,8 @@ function processReport(
         transactionThreadIDs?: Record<string, string | undefined>;
         lastActions: Record<string, ReportAction> | undefined;
         currentUserLogin?: string;
+        accountIDToName?: Record<string, string>;
+        personalDetailsByLogin: PersonalDetailsByLogin | undefined;
     },
     rules: OnyxCollection<Rule>,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
@@ -1035,7 +1066,8 @@ function processReport(
     }
 
     // Determine if this report should be mapped to a personal detail
-    const reportMapEntry = accountIDs.length <= 1 && isOneOnOneChat ? ([accountIDs.at(0), report] as [number, Report]) : undefined;
+    const firstAccountID = accountIDs.at(0);
+    const reportMapEntry: [number, Report] | undefined = accountIDs.length <= 1 && isOneOnOneChat && firstAccountID !== undefined ? [firstAccountID, report] : undefined;
 
     return {
         reportMapEntry,
@@ -1064,6 +1096,8 @@ function processReport(
                 pendingDeleteMemberAccountIDs,
                 formatPhoneNumber,
                 currentUserLogin,
+                accountIDToName,
+                personalDetailsByLogin,
             }),
         },
     };
@@ -1160,6 +1194,7 @@ function buildFullOption(
         translate,
         convertToDisplayString,
         formatPhoneNumber,
+        accountIDToName,
     } = context;
     const privateIsArchived = report ? privateIsArchivedMap[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`] : undefined;
     const policy = policiesCollection?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
@@ -1192,6 +1227,9 @@ function buildFullOption(
             // Passing transactionThreadIDs as undefined is intentional, contact options show personal details and never build the chat preview line that reads it.
             transactionThreadIDs: undefined,
             formatPhoneNumber,
+            accountIDToName,
+            // Passing personalDetailsByLogin as undefined is intentional, `report` here is always a 1:1 DM, never a workspace chat.
+            personalDetailsByLogin: undefined,
         }),
         isHydrated: true,
     };
@@ -1285,6 +1323,7 @@ function createFilteredOptionList(
         formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
         /** The user's default workspace. Its expense chat is always kept by the recent-reports cap */
         activePolicyID?: string;
+        accountIDToName?: Record<string, string>;
     },
     rules: OnyxCollection<Rule>,
     policyTags?: OnyxCollection<PolicyTagLists>,
@@ -1307,6 +1346,7 @@ function createFilteredOptionList(
         pendingDeleteMemberAccountIDsByReportID,
         formatPhoneNumber,
         activePolicyID,
+        accountIDToName,
     } = options;
 
     // Use the cache-key locale for translated contact fields.
@@ -1358,6 +1398,10 @@ function createFilteredOptionList(
         filteredOptionListCache.set(cacheEntryKey, cachedEntry);
         return cloneOptionList(cachedEntry.result);
     }
+
+    // Derived from personalDetails, which is already a cache input, so the map always matches the list the options are built
+    // from. A login map handed in separately could arrive a render later and rebuild the whole option list a second time.
+    const personalDetailsByLogin = getPersonalDetailsByLogin(personalDetails);
 
     const reportMapForAccountIDs: Record<number, Report> = {};
 
@@ -1424,6 +1468,8 @@ function createFilteredOptionList(
                 currentUserAccountID,
                 pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[report.reportID],
                 currentUserLogin,
+                accountIDToName,
+                personalDetailsByLogin,
             },
             rules,
             formatPhoneNumber,
@@ -1466,6 +1512,7 @@ function createFilteredOptionList(
                   convertToDisplayString: options.convertToDisplayString,
                   translate: translateInActiveLocale,
                   formatPhoneNumber,
+                  accountIDToName,
               },
               rules,
           )
@@ -1519,6 +1566,8 @@ type CreateOptionFromReportParams = {
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     pendingDeleteMemberAccountIDs: string[] | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    accountIDToName?: Record<string, string>;
+    personalDetailsByLogin: PersonalDetailsByLogin | undefined;
 };
 
 function createOptionFromReport({
@@ -1543,6 +1592,8 @@ function createOptionFromReport({
     convertToDisplayStringWithoutCurrency,
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
+    accountIDToName,
+    personalDetailsByLogin,
 }: CreateOptionFromReportParams) {
     const accountIDs = getParticipantsAccountIDsForDisplay(report, undefined);
 
@@ -1571,6 +1622,8 @@ function createOptionFromReport({
             isTrackIntentUser,
             pendingDeleteMemberAccountIDs,
             formatPhoneNumber,
+            accountIDToName,
+            personalDetailsByLogin,
         }),
     };
 }
@@ -1908,7 +1961,7 @@ function getUserToInviteOption({
     }
 
     const parsedPhoneNumber = parsePhoneNumber(appendCountryCode(Str.removeSMSDomain(searchValue), countryCode));
-    const isCurrentUserLogin = isCurrentUser({login: searchValue} as PersonalDetails, loginList, currentUserEmail);
+    const isCurrentUserLogin = isLoginOfCurrentUser(searchValue, loginList, currentUserEmail);
     const isInSelectedOption = selectedOptions.some((option) => 'login' in option && option.login === searchValue);
     const isValidEmail = Str.isValidEmail(searchValue) && !Str.isDomainEmail(searchValue) && !Str.endsWith(searchValue, CONST.SMS.DOMAIN);
     const isValidPhoneNumber = parsedPhoneNumber.possible && Str.isValidE164Phone(getPhoneNumberWithoutSpecialChars(parsedPhoneNumber.number?.input ?? ''));
@@ -1956,6 +2009,8 @@ function getUserToInviteOption({
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
+        // Passing personalDetailsByLogin as undefined is intentional, the invite option has no report, so it has no subtitle.
+        personalDetailsByLogin: undefined,
     });
     userToInvite.isOptimisticAccount = true;
     userToInvite.login = searchValue;
@@ -2017,6 +2072,7 @@ function isValidReport(
         shouldAlwaysIncludeDM,
         isTimeRequest = false,
         conciergeReportID,
+        isOffline,
     } = config;
     const topmostReportId = Navigation.getTopmostReportId();
     const doesReportHaveViolations = !!getViolatingReportIDForRBRInLHN(option.item, transactionViolations, policy);
@@ -2045,6 +2101,7 @@ function isValidReport(
         // real metadata, so every caller has to pass `reportAttributesDerived` for that check to hold here. The metadata
         // below is only read before reportAttributes has computed this report.
         pendingExpenseActionMetadata: undefined,
+        isOffline,
     });
 
     if (!shouldBeInOptionList) {
@@ -2240,6 +2297,7 @@ function prepareReportOptionsForDisplay(
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'],
     policyTags?: OnyxCollection<PolicyTagLists>,
     isTrackIntentUser?: boolean,
+    accountIDToName?: Record<string, string>,
 ): Array<SearchOption<Report>> {
     const {
         showChatPreviewLine = false,
@@ -2347,6 +2405,7 @@ function prepareReportOptionsForDisplay(
                     rules,
                     bankAccountList,
                     splitAndTrackTransactions,
+                    accountIDToName,
                 },
             ),
         );
@@ -2455,6 +2514,7 @@ function getValidOptions(
         isTrackIntentUser,
         isOffline,
         activePolicyID,
+        accountIDToName,
         ...config
     }: GetOptionsConfig,
     localize: {translate: LocalizedTranslate; formatPhoneNumber: LocaleContextProps['formatPhoneNumber']},
@@ -2550,6 +2610,7 @@ function getValidOptions(
                     currentUserAccountID,
                     currentUserLogin: currentUserEmail,
                     conciergeReportID,
+                    isOffline: isOfflineNetworkState,
                 },
                 draftComment,
                 chatReport,
@@ -2600,6 +2661,7 @@ function getValidOptions(
                 reportAttributesDerived,
                 allPolicyTags,
                 isTrackIntentUser,
+                accountIDToName,
             ).at(0);
         }
 
@@ -2635,6 +2697,7 @@ function getValidOptions(
             reportAttributesDerived,
             allPolicyTags,
             isTrackIntentUser,
+            accountIDToName,
         );
 
         workspaceChats = prepareReportOptionsForDisplay(
@@ -2666,6 +2729,7 @@ function getValidOptions(
             reportAttributesDerived,
             allPolicyTags,
             isTrackIntentUser,
+            accountIDToName,
         );
 
         if (reportIDsToExclude.size > 0) {
@@ -2673,6 +2737,7 @@ function getValidOptions(
             recentReportOptions = recentReportOptions.filter((report) => !report.reportID || !reportIDsToExclude.has(report.reportID));
         }
     } else if (recentAttendees && recentAttendees?.length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- recent attendees are attendee options, not report options, but Options has one list type for both; splitting it changes every consumer of Options
         recentReportOptions = filterReports(recentAttendees as SearchOptionData[], searchTerms, translate) as Array<SearchOption<Report>>;
 
         // Only cap the recent attendees when there's no active search. During a search we surface every match, since
@@ -2845,6 +2910,7 @@ type SearchOptionsConfig = {
     /** @see GetValidReportsConfig['getReportByID'] */
     getReportByID: GetOptionsConfig['getReportByID'];
     rules: OnyxCollection<Rule>;
+    accountIDToName?: Record<string, string>;
     bankAccountList?: OnyxEntry<BankAccountList>;
 };
 
@@ -2889,6 +2955,7 @@ function getSearchOptions({
     convertToDisplayString,
     convertToDisplayStringWithoutCurrency,
     rules,
+    accountIDToName,
     bankAccountList,
 }: SearchOptionsConfig): OptionsResult {
     const optionList = getValidOptions(
@@ -2936,6 +3003,7 @@ function getSearchOptions({
             excludeFromSuggestionsOnly,
             isTrackIntentUser,
             getReportByID,
+            accountIDToName,
             bankAccountList,
         },
         {translate, formatPhoneNumber},
@@ -3137,7 +3205,7 @@ function getSelectedOptionWithDetails(participant: Participant | SearchOptionDat
             reportAttributesDerived,
         );
     }
-    return getParticipantsOption(participant, personalDetails, translate);
+    return getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber);
 }
 
 /**

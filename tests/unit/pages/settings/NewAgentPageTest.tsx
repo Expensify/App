@@ -36,7 +36,7 @@ jest.mock('@hooks/useLocalize', () =>
 );
 jest.mock('@hooks/useNetwork');
 jest.mock('@hooks/useSuggestedAgents');
-jest.mock('@hooks/useTheme', () => jest.fn(() => ({icon: '#000'})));
+jest.mock('@hooks/useTheme', () => jest.fn(() => ({icon: '#000', colorScheme: 'light'})));
 jest.mock('@hooks/useThemeStyles', () =>
     jest.fn(
         () =>
@@ -99,13 +99,6 @@ jest.mock('@components/ScrollView', () => {
     }
     return MockScrollView;
 });
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeader({title}: {title: string}) {
-        return title;
-    }
-    return MockHeader;
-});
-
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({})));
 
 jest.mock('@hooks/useOnyx', () => {

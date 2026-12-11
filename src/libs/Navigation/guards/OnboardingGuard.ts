@@ -1,9 +1,11 @@
 import AccountUtils from '@libs/AccountUtils';
 import {setOnboardingErrorMessage} from '@libs/actions/Welcome';
+import {canDecideOnboarding} from '@libs/actions/Welcome/AppDataSync';
 import Log from '@libs/Log';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
 import {keepNativeShareForOnboardingExit} from '@libs/Navigation/helpers/pendingNativeShare';
 import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
+import {isOnboardingSkippedForSession} from '@libs/OnboardingUtils';
 
 import {getOnboardingInitialPath} from '@userActions/Welcome/OnboardingFlow';
 
@@ -23,7 +25,7 @@ import type {ValueOf} from 'type-fest';
 import {findFocusedRoute} from '@react-navigation/native';
 import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isSingleNewDotEntrySelector} from '@selectors/HybridApp';
-import {hasCompletedGuidedSetupFlowSelector, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
+import {hasCompletedGuidedSetupFlowSelector, isExemptFromOnboarding, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import Onyx from 'react-native-onyx';
 
 import type {GuardResult, NavigationGuard} from './types';
@@ -278,10 +280,7 @@ const OnboardingGuard: NavigationGuard = {
 
         const isTransitioning = context.currentUrl?.includes(ROUTES.TRANSITION_BETWEEN_APPS);
         const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboarding) ?? false;
-        const isMigratedUser = tryNewDot?.hasBeenAddedToNudgeMigration ?? false;
-        const isSingleEntry = hybridApp?.isSingleNewDotEntry ?? false;
-        const isFirstTimeHybridAppTransition = (CONFIG.IS_HYBRID_APP && tryNewDot?.isHybridAppOnboardingCompleted !== true) ?? false;
-        const isInvitedOrGroupMember = (hasNonPersonalPolicy || wasInvitedToNewDot) ?? false;
+        const isExemptAccount = isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, tryNewDot?.hasBeenAddedToNudgeMigration);
 
         const isNavigatingToJoinWorkspaceTaskRoute = isNavigatingToJoinWorkspaceTask(action);
 
@@ -309,29 +308,25 @@ const OnboardingGuard: NavigationGuard = {
         }
 
         // The onboarding navigator is registered for these sessions too, so keep them out of it here
-        const isPromotionalUISuppressed = context.isSupportalSession || isActingAsDelegateSelector(account);
+        const isActingAsDelegate = isActingAsDelegateSelector(account);
+        const isPromotionalUISuppressed = context.isSupportalSession || isActingAsDelegate;
         const isNavigatingWithReplace = isNavigatingToOnboardingFlowWithReplaceAction(action);
         if (isPromotionalUISuppressed && (isNavigatingToOnboardingFlow(action) || isNavigatingWithReplace)) {
             Log.info('[OnboardingGuard] Redirecting copilot or supportal session away from onboarding route to home');
             return {type: 'REDIRECT', route: ROUTES.HOME};
         }
 
-        const skipOnboardingConfig = CONFIG.SKIP_ONBOARDING;
-        // context.isLoading comes from IS_LOADING_APP, which persists as false across reloads, so the cached onboarding NVP can be stale until this page load's own OpenApp or ReconnectApp lands
-        const isLoading = context.isLoading || !hasFreshAppData;
+        const isSkippedForSession = isOnboardingSkippedForSession({
+            isSupportalSession: context.isSupportalSession,
+            isActingAsDelegate,
+            isSingleNewDotEntry: hybridApp?.isSingleNewDotEntry ?? false,
+            isHybridAppOnboardingCompleted: tryNewDot?.isHybridAppOnboardingCompleted,
+        });
+        // IS_LOADING_APP persists as false across reloads, so the cached onboarding NVP can be stale until this page load's own OpenApp or
+        // ReconnectApp lands. An account that could still get onboarding also waits for OpenApp, the only response that says whether it was invited.
+        const isLoading = context.isLoading || !hasFreshAppData || !canDecideOnboarding();
 
-        const shouldSkipOnboarding =
-            skipOnboardingConfig ||
-            isLoading ||
-            isTransitioning ||
-            isOnboardingCompleted ||
-            isMigratedUser ||
-            isInvitedOrGroupMember ||
-            isSingleEntry ||
-            isFirstTimeHybridAppTransition ||
-            isNavigatingWithReplace ||
-            // Copilots should not be pushed through onboarding on behalf of the account they are accessing
-            isPromotionalUISuppressed;
+        const shouldSkipOnboarding = isSkippedForSession || isLoading || isTransitioning || isOnboardingCompleted || isExemptAccount || isNavigatingWithReplace;
 
         if (shouldSkipOnboarding) {
             return {type: 'ALLOW'};
@@ -363,14 +358,11 @@ const OnboardingGuard: NavigationGuard = {
 
         Log.info('[OnboardingGuard] Redirecting to onboarding route', false, {
             onboardingRoute,
-            skipOnboardingConfig,
+            isSkippedForSession,
             isLoading,
             isTransitioning,
             isOnboardingCompleted,
-            isMigratedUser,
-            isSingleEntry,
-            isFirstTimeHybridAppTransition,
-            isInvitedOrGroupMember,
+            isExemptAccount,
             isNavigatingWithReplace,
         });
 
