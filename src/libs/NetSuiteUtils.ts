@@ -264,7 +264,6 @@ export {
     getNetSuiteApprovalAccountOptions,
     getCustomersOrJobsLabelNetSuite,
     getNetSuiteImportCustomFieldLabel,
-    isNetSuiteCustomSegmentRecord,
     getNameFromNetSuiteCustomField,
     isNetSuiteCustomFieldPropertyEditable,
     getNetSuiteCustomFieldUpdate,
