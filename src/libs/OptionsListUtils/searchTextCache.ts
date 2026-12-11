@@ -31,11 +31,15 @@ type PreparedSearchTerm = {
     /** The term as the report substring match compares it. */
     reportSubstring: string;
 
-    /** The term as the ranked report match compares it when it is given the raw term. */
-    reportRanking: PreparedRankingValue;
+    /** The term as the ranked report filter compares it. */
+    reportFilterRanking: PreparedRankingValue;
 
-    /** The term as the ranked report match compares it when the substring match fell through to it. */
-    reportSubstringRanking: PreparedRankingValue;
+    /**
+     * The term as the ranked check compares it when the substring match missed. It is built from `reportSubstring`
+     * (deburred and lowercased) and not from the raw term, because the original fallback was given the terms the
+     * substring match had already normalized, and results must not change.
+     */
+    reportFallbackRanking: PreparedRankingValue;
 };
 
 type ReportConcatEntry = {
@@ -101,8 +105,8 @@ function prepareSearchTerms(searchTerms: readonly string[]): PreparedSearchTerm[
             raw: term,
             contactRanking: prepareRankingValue(term),
             reportSubstring,
-            reportRanking: prepareRankingValue(StringUtils.normalizeForMatch(term)),
-            reportSubstringRanking: prepareRankingValue(StringUtils.normalizeForMatch(reportSubstring)),
+            reportFilterRanking: prepareRankingValue(StringUtils.normalizeForMatch(term)),
+            reportFallbackRanking: prepareRankingValue(StringUtils.normalizeForMatch(reportSubstring)),
         };
     });
 }
@@ -144,9 +148,10 @@ function getReportRankingValues(item: SearchOptionData, translate: LocalizedTran
     return values;
 }
 
-function doesReportMatchRankedTerms(item: SearchOptionData, terms: PreparedRankingValue[], translate: LocalizedTranslate): boolean {
+/** `termForm` names the form of each term to rank with, so no array of terms has to be mapped for every row. */
+function doesReportMatchRankedTerms(item: SearchOptionData, terms: PreparedSearchTerm[], termForm: 'reportFilterRanking' | 'reportFallbackRanking', translate: LocalizedTranslate): boolean {
     const values = getReportRankingValues(item, translate);
-    return terms.every((term) => values.some((value) => doesPreparedValueMatch(value, term)));
+    return terms.every((term) => values.some((value) => doesPreparedValueMatch(value, term[termForm])));
 }
 
 /**
@@ -163,11 +168,7 @@ function doesReportMatchPreparedTerms(report: SearchOption<Report>, terms: Prepa
         return true;
     }
 
-    return doesReportMatchRankedTerms(
-        report,
-        terms.map((term) => term.reportSubstringRanking),
-        translate,
-    );
+    return doesReportMatchRankedTerms(report, terms, 'reportFallbackRanking', translate);
 }
 
 /** Keeps the reports that match every term, in their original order. Returns the same array when there are no terms. */
@@ -176,8 +177,7 @@ function filterReportsByPreparedTerms<T extends SearchOptionData>(reports: T[], 
         return reports;
     }
 
-    const rankedTerms = terms.map((term) => term.reportRanking);
-    return reports.filter((report) => doesReportMatchRankedTerms(report, rankedTerms, translate));
+    return reports.filter((report) => doesReportMatchRankedTerms(report, terms, 'reportFilterRanking', translate));
 }
 
 function getNormalizedContactConcat(item: PersonalDetailFilterRankFields, currentUserAccountID: number, translate: LocalizedTranslate): string {
