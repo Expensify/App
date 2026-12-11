@@ -3,6 +3,7 @@ import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -37,6 +38,8 @@ function BaseAnchorForAttachmentsOnly({style, source = '', displayName = '', onP
     const [download] = useOnyx(`${ONYXKEYS.COLLECTION.DOWNLOAD}${sourceID}`);
     const session = useSession();
     const {translate} = useLocalize();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
 
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -67,7 +70,7 @@ function BaseAnchorForAttachmentsOnly({style, source = '', displayName = '', onP
                 showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
             }}
             shouldUseHapticsOnLongPress
-            accessibilityLabel={displayName}
+            accessibilityLabel={isFileNameMasked ? translate('common.attachment') : displayName}
             role={CONST.ROLE.BUTTON}
             sentryLabel={CONST.SENTRY_LABEL.BASE_ANCHOR_FOR_ATTACHMENTS_ONLY.DOWNLOAD_BUTTON}
         >
