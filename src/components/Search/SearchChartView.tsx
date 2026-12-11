@@ -114,6 +114,9 @@ type SearchChartViewProps = {
     /** First day the data was recorded, as a yyyy-MM-dd string, so compared buckets before it plot nothing instead of 0 */
     trackedFrom?: string;
 
+    /** Names the period in the value pill of a time-grouped chart's average, like "$61k daily avg". Defaults to false, so the pill reads "$61k avg". */
+    shouldNameAveragePeriod?: boolean;
+
     /** Day the data was counted through, as a yyyy-MM-dd string, which decides where the line ends and which period is in progress. Defaults to the device's today. */
     today?: string;
 };
@@ -144,6 +147,7 @@ function SearchChartView({
     chartContainerStyle,
     dateFilterKey,
     trackedFrom,
+    shouldNameAveragePeriod = false,
     today = format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
 }: SearchChartViewProps) {
     const theme = useTheme();
@@ -203,6 +207,7 @@ function SearchChartView({
             isLaterPeriod,
             isEmptyLaterPeriod: (item) => emptyLaterKeys.has(item.keyForList),
             trackedFrom,
+            shouldNameAveragePeriod,
             translate,
             dateFnsLocale,
             colorScheme: theme.colorScheme,

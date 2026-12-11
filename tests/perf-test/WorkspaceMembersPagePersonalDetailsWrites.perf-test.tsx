@@ -37,7 +37,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@src/libs/Log');
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     const {View: MockView} = jest.requireActual<typeof ReactNative>('react-native');
     return {
         RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
@@ -52,6 +52,7 @@ const OWNER_EMAIL = 'test@user.com';
 const OWNER_ACCOUNT_ID = 1;
 const WRITES_PER_SCENARIO = 10;
 const UNRELATED_ACCOUNT_ID = 999999;
+const TIMER_DELAY_OUTSIDE_RUN = 60 * 60 * 1000;
 
 const Stack = createPlatformStackNavigator<WorkspaceSplitNavigatorParamList>();
 
@@ -147,6 +148,13 @@ beforeAll(() => {
 
 beforeEach(async () => {
     jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(wideLayout);
+    // ScreenWrapper's transition fallback and the table's search announcement commit the page 1s after mount, so keep them out of the writes
+    jest.replaceProperty<{SCREEN_TRANSITION_END_TIMEOUT: number}, 'SCREEN_TRANSITION_END_TIMEOUT'>(CONST, 'SCREEN_TRANSITION_END_TIMEOUT', TIMER_DELAY_OUTSIDE_RUN);
+    jest.replaceProperty<{ACCESSIBILITY_ANNOUNCEMENT_DEBOUNCE_TIME: number}, 'ACCESSIBILITY_ANNOUNCEMENT_DEBOUNCE_TIME'>(
+        CONST.TIMING,
+        'ACCESSIBILITY_ANNOUNCEMENT_DEBOUNCE_TIME',
+        TIMER_DELAY_OUTSIDE_RUN,
+    );
     const {employeeList, personalDetails} = buildWorkspaceData();
     await TestHelper.signInWithTestUser(OWNER_ACCOUNT_ID, OWNER_EMAIL);
     await act(async () => {
