@@ -8,6 +8,9 @@ import * as github from '@actions/github';
 const AUTHORIZED_ASSOCIATIONS = new Set(['MEMBER', 'OWNER', 'CONTRIBUTOR', 'COLLABORATOR']);
 const CONTRIBUTOR_PLUS_TEAM_SLUG = 'contributor-plus';
 
+// External backend contributors belong to this team. Membership includes its child teams, such as contributor-plus-backend.
+const BACKEND_CONTRIBUTORS_TEAM_SLUG = 'backend-contributors';
+
 // Internal Expensify engineers belong to this team. We can't rely on author_association, which only reports MEMBER for publicly visible org members.
 const ENGINEERING_TEAM_SLUG = 'engineering';
 
@@ -51,11 +54,22 @@ function logVerificationError(repoFullName: string, number: number, error: unkno
     console.log(`Could not verify ${repoFullName}#${number}: ${message}`);
 }
 
-async function isContributorPlusMember(username: string, orgToken: string): Promise<boolean> {
+/**
+ * Returns whether a user is a member of a team whose members are authorized to contribute, logging the outcome.
+ */
+async function isAuthorizedTeamMember(username: string, orgToken: string, teamSlug: string, teamLabel: string): Promise<boolean> {
     GithubUtils.initOctokitWithToken(orgToken);
-    const isMember = await isTeamMember(GithubUtils.octokit, CONST.GITHUB_OWNER, CONTRIBUTOR_PLUS_TEAM_SLUG, username);
-    console.log(isMember ? `${username} is a Contributor+ member. Authorized.` : `${username} is not a Contributor+ member.`);
+    const isMember = await isTeamMember(GithubUtils.octokit, CONST.GITHUB_OWNER, teamSlug, username);
+    console.log(isMember ? `${username} is a ${teamLabel} member. Authorized.` : `${username} is not a ${teamLabel} member.`);
     return isMember;
+}
+
+function isContributorPlusMember(username: string, orgToken: string): Promise<boolean> {
+    return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, 'Contributor+');
+}
+
+function isBackendContributor(username: string, orgToken: string): Promise<boolean> {
+    return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG, 'backend contributors');
 }
 
 /**
@@ -107,6 +121,10 @@ async function isAuthorizedContributor({prNumber, actor, actorAssociation, repoO
     }
 
     if (await isContributorPlusMember(actor, orgToken)) {
+        return true;
+    }
+
+    if (await isBackendContributor(actor, orgToken)) {
         return true;
     }
 
@@ -163,5 +181,5 @@ if (import.meta.main) {
     });
 }
 
-export {isAuthorizedContributor, isContributorPlusMember, isInternalExpensifyEngineer};
+export {isAuthorizedContributor, isBackendContributor, isContributorPlusMember, isInternalExpensifyEngineer};
 export default run;

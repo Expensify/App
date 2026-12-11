@@ -49,6 +49,7 @@ jobs:
                 '',
                 '- You are not a member of the Expensify GitHub organization',
                 '- You are not a member of the Expensify `contributor-plus` GitHub team',
+                '- You are not a member of the Expensify `backend-contributors` GitHub team',
                 '- No linked GitHub issue was found in the PR description where you are listed as an assignee',
                 '',
                 'If you\'d like to contribute, please make sure to:',

@@ -26606,6 +26606,7 @@ var context2 = new Context();
 // .github/actions/javascript/isAuthorizedContributor/isAuthorizedContributor.ts
 var AUTHORIZED_ASSOCIATIONS = /* @__PURE__ */ new Set(["MEMBER", "OWNER", "CONTRIBUTOR", "COLLABORATOR"]);
 var CONTRIBUTOR_PLUS_TEAM_SLUG = "contributor-plus";
+var BACKEND_CONTRIBUTORS_TEAM_SLUG = "backend-contributors";
 var ENGINEERING_TEAM_SLUG = "engineering";
 var ISSUE_URL_PATTERN = /https:\/\/github\.com\/(Expensify\/[^/]+)\/issues\/(\d+)/g;
 function parseExpensifyLink(match) {
@@ -26626,11 +26627,17 @@ function logVerificationError(repoFullName, number, error2) {
   const message = error2 instanceof Error ? error2.message : String(error2);
   console.log(`Could not verify ${repoFullName}#${number}: ${message}`);
 }
-async function isContributorPlusMember(username, orgToken) {
+async function isAuthorizedTeamMember(username, orgToken, teamSlug, teamLabel) {
   GithubUtils_default.initOctokitWithToken(orgToken);
-  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, CONTRIBUTOR_PLUS_TEAM_SLUG, username);
-  console.log(isMember ? `${username} is a Contributor+ member. Authorized.` : `${username} is not a Contributor+ member.`);
+  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, teamSlug, username);
+  console.log(isMember ? `${username} is a ${teamLabel} member. Authorized.` : `${username} is not a ${teamLabel} member.`);
   return isMember;
+}
+function isContributorPlusMember(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, "Contributor+");
+}
+function isBackendContributor(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG, "backend contributors");
 }
 async function isInternalExpensifyEngineer(username, orgToken) {
   GithubUtils_default.initOctokitWithToken(orgToken);
@@ -26667,6 +26674,9 @@ async function isAuthorizedContributor({ prNumber, actor, actorAssociation, repo
     return true;
   }
   if (await isContributorPlusMember(actor, orgToken)) {
+    return true;
+  }
+  if (await isBackendContributor(actor, orgToken)) {
     return true;
   }
   console.log(`${actor} has association "${actorAssociation}". Checking linked issues...`);
@@ -26714,6 +26724,7 @@ var isAuthorizedContributor_default = run;
 export {
   isAuthorizedContributor_default as default,
   isAuthorizedContributor,
+  isBackendContributor,
   isContributorPlusMember,
   isInternalExpensifyEngineer
 };
