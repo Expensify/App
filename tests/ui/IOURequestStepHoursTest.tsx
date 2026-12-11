@@ -6,6 +6,8 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
+import TabSwitchGuardContext from '@libs/Navigation/TabSwitchGuardContext';
+import type {RegisterTabSwitchGuard, TabSwitchGuard} from '@libs/Navigation/TabSwitchGuardContext';
 
 import IOURequestStepHours from '@pages/iou/request/step/IOURequestStepHours';
 
@@ -114,27 +116,30 @@ describe('IOURequestStepHours', () => {
         routeName: typeof SCREENS.MONEY_REQUEST.STEP_HOURS | typeof SCREENS.MONEY_REQUEST.STEP_HOURS_EDIT | typeof SCREENS.MONEY_REQUEST.CREATE = SCREENS.MONEY_REQUEST.STEP_HOURS,
         action: IOUAction = CONST.IOU.ACTION.CREATE,
         iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND> = CONST.IOU.TYPE.SUBMIT,
+        registerTabSwitchGuard: RegisterTabSwitchGuard | null = null,
     ) {
         return render(
             <OnyxListItemProvider>
                 <CurrentUserPersonalDetailsProvider>
                     <LocaleContextProvider>
                         <CurrencyListContextProvider>
-                            <IOURequestStepHours
-                                route={{
-                                    key: 'IOURequestStepHours',
-                                    params: {
-                                        iouType,
-                                        reportID: REPORT_ID,
-                                        transactionID: TRANSACTION_ID,
-                                        action,
-                                        reportActionID: '1',
-                                    },
-                                    name: routeName,
-                                }}
-                                // @ts-expect-error we don't need navigation param here
-                                navigation={undefined}
-                            />
+                            <TabSwitchGuardContext.Provider value={registerTabSwitchGuard}>
+                                <IOURequestStepHours
+                                    route={{
+                                        key: 'IOURequestStepHours',
+                                        params: {
+                                            iouType,
+                                            reportID: REPORT_ID,
+                                            transactionID: TRANSACTION_ID,
+                                            action,
+                                            reportActionID: '1',
+                                        },
+                                        name: routeName,
+                                    }}
+                                    // @ts-expect-error we don't need navigation param here
+                                    navigation={undefined}
+                                />
+                            </TabSwitchGuardContext.Provider>
                         </CurrencyListContextProvider>
                     </LocaleContextProvider>
                 </CurrentUserPersonalDetailsProvider>
@@ -528,6 +533,55 @@ describe('IOURequestStepHours', () => {
             await waitFor(() => {
                 expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, TRANSACTION_ID, REPORT_ID));
             });
+        });
+    });
+
+    describe('tab switch guard', () => {
+        const registerTabSwitchGuard = jest.fn<() => void, [TabSwitchGuard]>(() => () => {});
+
+        async function renderWithEmptyHours(routeName: typeof SCREENS.MONEY_REQUEST.STEP_HOURS | typeof SCREENS.MONEY_REQUEST.CREATE) {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    transactionID: TRANSACTION_ID,
+                    reportID: REPORT_ID,
+                    comment: {
+                        units: {
+                            rate: 5000,
+                        },
+                    },
+                });
+            });
+
+            renderComponent(routeName, CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, registerTabSwitchGuard);
+
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        it('should ask before a tab switch once hours are typed in the Time tab of the create page', async () => {
+            // Given the hours step embedded as the Time tab of the create expense page, with no hours entered yet
+            await renderWithEmptyHours(SCREENS.MONEY_REQUEST.CREATE);
+            expect(registerTabSwitchGuard).toHaveBeenCalledTimes(1);
+            const guard = registerTabSwitchGuard.mock.calls.at(0)?.[0];
+            expect(guard?.getHasUnsavedChanges()).toBe(false);
+
+            // When the user types hours, which a tab switch would throw away because it replaces the draft
+            fireEvent.changeText(screen.getByLabelText('Hours'), '3');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the tab navigator sees unsaved changes on this tab and asks before switching
+            expect(guard?.getHasUnsavedChanges()).toBe(true);
+        });
+
+        it('should not register a tab switch guard on the standalone hours page', async () => {
+            // Given the hours step opened as its own page, which has no tabs, rendered under a guard context so a registration would show
+            await renderWithEmptyHours(SCREENS.MONEY_REQUEST.STEP_HOURS);
+
+            // When the user types hours
+            fireEvent.changeText(screen.getByLabelText('Hours'), '3');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no tab switch guard is registered, so only leaving the page can ask about the typed hours
+            expect(registerTabSwitchGuard).not.toHaveBeenCalled();
         });
     });
 });
