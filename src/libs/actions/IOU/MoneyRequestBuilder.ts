@@ -1188,10 +1188,16 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         });
     }
 
+    const snapshotReport = {...iouReport};
+    if (isEditingExistingSplit) {
+        delete snapshotReport.transactionCount;
+        delete snapshotReport.lastReadTime;
+        delete snapshotReport.lastVisibleActionCreated;
+    }
     const searchUpdate = getSearchOnyxUpdate({
         transaction,
         participant,
-        iouReport,
+        iouReport: isEditingExistingSplit ? snapshotReport : iouReport,
         iouAction,
         policy,
         transactionThreadReportID: transactionThreadReport?.reportID,

@@ -80,7 +80,7 @@ import type {BuildOnyxDataForMoneyRequestKeys, MoneyRequestInformationParams} fr
 import type {UpdateMoneyRequestDataKeys} from './UpdateMoneyRequest';
 
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
-import {getIOUAndChatReportForIOUAction} from './index';
+import {getAllSnapshots, getIOUAndChatReportForIOUAction} from './index';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {getMoneyRequestInformation, getReportPreviewReportAction} from './MoneyRequestBuilder';
 import {getDeleteTrackExpenseInformation} from './TrackExpense';
@@ -320,6 +320,21 @@ function getExpenseReportIDsEmptiedBySplitUpdate(
         const isExpenseReport = reportID === expenseReportID || allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.type === CONST.REPORT.TYPE.EXPENSE;
         return isExpenseReport && willSplitUpdateEmptyExpenseReport(reportID, originalTransactionID, splitExpenses, allTransactionsList);
     });
+}
+
+function getSplitReportSnapshotUpdate(report: OnyxTypes.Report) {
+    return {
+        total: report.total ?? null,
+        unheldTotal: report.unheldTotal ?? null,
+        nonReimbursableTotal: report.nonReimbursableTotal ?? null,
+        unheldNonReimbursableTotal: report.unheldNonReimbursableTotal ?? null,
+        reimbursableTotal: report.reimbursableTotal ?? null,
+        unheldReimbursableTotal: report.unheldReimbursableTotal ?? null,
+        reportName: report.reportName ?? null,
+        ownerAccountID: report.ownerAccountID ?? null,
+        managerID: report.managerID ?? null,
+        pendingFields: {total: report.pendingFields?.total ?? null},
+    };
 }
 
 function updateSplitTransactions({
@@ -776,6 +791,7 @@ function updateSplitTransactions({
     const isEditingExistingSplits = !isReverseSplitOperation && splitExpenses.length === existingChildIDs.size && splitExpenses.every((split) => existingChildIDs.has(split.transactionID));
     const optimisticReportsByID = new Map<string, OnyxTypes.Report>();
     const reportsWithMembershipChanges = new Set<string>();
+    const snapshotsBeforeSplit = allSnapshots ?? getAllSnapshots();
 
     // SelfDM reports that splits are routed to, keyed by reportID, so the chat preview the optimistic pass points at a split can be restored on failure
     const selfDMReportsToRestoreOnFailure = new Map<string, OnyxTypes.Report>();
@@ -2374,6 +2390,58 @@ function updateSplitTransactions({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${originalActionReportID}`,
                 value: {[firstIOU.reportActionID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericSplitFailureMessage')}},
+            });
+        }
+    }
+
+    // Search embeds reports separately from the live collection. Use the final sibling total in every
+    // affected snapshot, including snapshots the builder creates optimistically during this request.
+    for (const [reportID, updatedReport] of optimisticReportsByID) {
+        if (reportsWithMembershipChanges.has(reportID)) {
+            continue;
+        }
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+        const snapshotKeys = new Set<`${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}`>();
+        for (const [snapshotKey, snapshot] of Object.entries(snapshotsBeforeSplit ?? {})) {
+            if (snapshot?.data?.[reportKey]) {
+                snapshotKeys.add(`${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotKey.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length)}`);
+            }
+        }
+        for (const update of onyxData.optimisticData ?? []) {
+            if (
+                update.key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT) &&
+                update.value &&
+                typeof update.value === 'object' &&
+                'data' in update.value &&
+                update.value.data &&
+                typeof update.value.data === 'object' &&
+                reportKey in update.value.data
+            ) {
+                snapshotKeys.add(`${ONYXKEYS.COLLECTION.SNAPSHOT}${update.key.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length)}`);
+            }
+        }
+        for (const snapshotKey of snapshotKeys) {
+            const previousReport = snapshotsBeforeSplit?.[snapshotKey]?.data?.[reportKey];
+            const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
+            optimisticSnapshotData[reportKey] = getSplitReportSnapshotUpdate(updatedReport);
+            const successSnapshotData: NullishDeep<SearchResultDataType> = {};
+            successSnapshotData[reportKey] = {pendingFields: {total: previousReport?.pendingFields?.total ?? null}};
+            const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
+            failureSnapshotData[reportKey] = previousReport ? getSplitReportSnapshotUpdate(previousReport) : null;
+            onyxData.optimisticData?.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: snapshotKey,
+                value: {data: optimisticSnapshotData},
+            });
+            onyxData.successData?.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: snapshotKey,
+                value: {data: successSnapshotData},
+            });
+            onyxData.failureData?.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: snapshotKey,
+                value: {data: failureSnapshotData},
             });
         }
     }
