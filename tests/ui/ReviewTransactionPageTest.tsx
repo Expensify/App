@@ -181,6 +181,22 @@ describe('ReviewTransactionPage', () => {
         expect(screen.queryByTestId('unfreeze')).toBeNull();
     });
 
+    it('hides unfreeze on the frozen card outcome when the card was suspended but not frozen', async () => {
+        // Given the card was suspended by the system, so the server won't freeze it and unfreezing would fail
+        await Onyx.merge(ONYXKEYS.CARD_LIST, {[CARD_ID]: {cardID: CARD_ID, state: CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED}});
+        mockReportResult(CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED);
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder says they don't recognize the transaction
+        fireEvent.press(screen.getByTestId('not-recognized'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the frozen result shows without an unfreeze button that would only lead to an error
+        expect(screen.getByText('frozen-outcome')).toBeOnTheScreen();
+        expect(screen.queryByTestId('unfreeze')).toBeNull();
+    });
+
     it('shows the already reviewed outcome when another device answered first', async () => {
         // Given the transaction was already reviewed on another device
         mockReportResult(CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.ALREADY_REVIEWED);

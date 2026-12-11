@@ -26,6 +26,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import {cardByIdSelector} from '@src/selectors/Card';
 
 import type {SeverityLevel} from '@sentry/react-native';
 
@@ -61,6 +62,7 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
 
     const [transactionQueue] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW);
     const transaction = transactionQueue?.[transactionID];
+    const [card] = useOnyx(ONYXKEYS.CARD_LIST, {selector: cardByIdSelector(String(transaction?.cardID))});
 
     const {executeScenario} = useMultifactorAuthentication();
 
@@ -74,7 +76,14 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(cardID)), ROUTES.SETTINGS_WALLET));
     };
 
-    // The card ID is read when the fraud is reported, since the server then removes the review from the queue
+    // Read before the report changes the card. Unfreeze needs a frozen card, and the server only freezes open ones
+    const getCardIDToUnfreeze = () => {
+        if (!card) {
+            return transaction?.cardID;
+        }
+        return card.state === CONST.EXPENSIFY_CARD.STATE.OPEN || !!card.nameValuePairs?.frozen ? card.cardID : undefined;
+    };
+
     const showFrozenCardOutcome = (cardID: number | undefined) => {
         setOutcome({type: 'frozen', cardID});
     };
@@ -87,8 +96,9 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
             return;
         }
         addBreadcrumb('Back-out confirmed, reporting fraud', {transactionID}, 'warning');
-        fireAndForgetReportFraudulentTransaction({transactionID});
-        showFrozenCardOutcome(transaction?.cardID);
+        const cardID = getCardIDToUnfreeze();
+        fireAndForgetReportFraudulentTransaction({transactionID, card});
+        showFrozenCardOutcome(cardID);
     };
 
     const {isConfirmModalVisible, showConfirmModal, hideConfirmModal, confirmBackOut} = useForcedReviewScreen({
@@ -109,9 +119,9 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
 
     const reportFraud = () => {
         addBreadcrumb('Unrecognized tapped', {transactionID});
-        const cardID = transaction?.cardID;
+        const cardID = getCardIDToUnfreeze();
         setIsReportingFraud(true);
-        reportFraudulentTransaction({transactionID}).then(({reason, httpStatusCode}) => {
+        reportFraudulentTransaction({transactionID, card}).then(({reason, httpStatusCode}) => {
             addBreadcrumb('Fraud report completed', {transactionID, reason, httpStatusCode});
             if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED) {
                 showFrozenCardOutcome(cardID);
