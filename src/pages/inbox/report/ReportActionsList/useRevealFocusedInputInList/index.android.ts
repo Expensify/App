@@ -1,11 +1,12 @@
 /**
  * Scrolls the report list so that an input focused inside it, like an expense's inline amount or description, is in
  * sight once the keyboard is up. The list does not let Android do this itself (`scrollsChildToFocus={false}`), as
- * Android ignores the flip of the inverted list's rows and scrolls to the mirrored position. Only mobile landscape needs
- * it, where the keyboard leaves the list so little height that the input easily ends up out of sight.
+ * Android ignores the flip of the inverted list's rows and scrolls to the mirrored position.
+ *
+ * The list is scrolled once, after the keyboard has opened, and only when the input ended out of sight. Scrolling it in
+ * step with the keyboard makes the input jump up and down on Android: a scroll shows at once, but the list's new size,
+ * which the keyboard changes on every frame, shows a frame or more later, so each frame has one without the other.
  */
-import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
-
 import getScrollDeltaToReveal, {EXTRA_SCROLL_PADDING} from '@libs/getScrollDeltaToReveal';
 
 import {useActionListContext} from '@pages/inbox/ActionListContext';
@@ -29,13 +30,8 @@ function isScrollHostInstance(node: unknown): node is ScrollHostInstance {
 
 function useRevealFocusedInputInList() {
     const {getListRef} = useActionListContext();
-    const isInLandscapeMode = useIsInLandscapeMode();
 
     useEffect(() => {
-        if (!isInLandscapeMode) {
-            return;
-        }
-
         let revealTimeout: ReturnType<typeof setTimeout> | undefined;
 
         const revealFocusedInput = () => {
@@ -50,8 +46,15 @@ function useRevealFocusedInputInList() {
 
             // These rects include the flip of the inverted list and its rows, so they are where the user sees them
             const visibleArea = scroller.getBoundingClientRect();
+            const inputRect = input.getBoundingClientRect();
+            // The view revealed below can be a whole group of fields when the list is tall, like in portrait. Checking that
+            // view alone would scroll the list for an input in plain sight when the fields next to it are cut off.
+            if (Math.round(getScrollDeltaToReveal(inputRect, visibleArea, 0)) === 0) {
+                return;
+            }
+
             // The input alone leaves out its label and border, so reveal the biggest view around it that still fits
-            let field = input.getBoundingClientRect();
+            let field = inputRect;
             for (let parent = input.parentElement; parent && parent !== scroller; parent = parent.parentElement) {
                 const parentRect = parent.getBoundingClientRect();
                 if (parentRect.height > visibleArea.height) {
@@ -83,7 +86,7 @@ function useRevealFocusedInputInList() {
             subscription.remove();
             clearTimeout(revealTimeout);
         };
-    }, [getListRef, isInLandscapeMode]);
+    }, [getListRef]);
 }
 
 export default useRevealFocusedInputInList;
