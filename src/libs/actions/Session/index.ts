@@ -1745,9 +1745,6 @@ function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boole
             key: ONYXKEYS.ACCOUNT,
             value: {
                 isLoading: false,
-                // Drop the saved codes so leaving this screen can request a fresh secret. The secret itself
-                // stays, so the QR remains and a mistyped code can be retried without leaving the page.
-                recoveryCodes: null,
             },
         },
     ];
@@ -1756,9 +1753,18 @@ function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boole
 
     // eslint-disable-next-line rulesdir/no-api-side-effects-method
     API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.TWO_FACTOR_AUTH_VALIDATE, params, {optimisticData, successData, failureData}).then((response) => {
-        // The server checks the authenticator code before the security code, so this error means only the security code needs replacing
+        // The server checks the authenticator code before the security code, so this error means only the security code needs
+        // replacing. The authenticator code was right, so the user's app already has this secret: keep the recovery codes, or
+        // going back to the codes step would create a new secret that the user has to add to their app again.
         if (response?.jsonCode === CONST.JSON_CODE.INCORRECT_VALIDATE_CODE) {
             options.onInvalidValidateCode?.();
+            return;
+        }
+
+        if (response && response.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+            // Drop the saved codes so leaving this screen can request a fresh secret. The secret itself
+            // stays, so the QR remains and a mistyped code can be retried without leaving the page.
+            Onyx.merge(ONYXKEYS.ACCOUNT, {recoveryCodes: null});
             return;
         }
 
