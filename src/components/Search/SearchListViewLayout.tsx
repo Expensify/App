@@ -221,7 +221,7 @@ function SearchListViewLayout(props: SearchListViewLayoutProps) {
 
     // Saved widths are replayed by content sizing, so only tables that size from their rows can resize.
     // The header is left out so crossing the wide breakpoint doesn't remount the list.
-    const canResizeColumns = !!props.data && canMeasureText() && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
+    const canResizeColumns = !!props.data && canMeasureText();
 
     // Only pinned columns need the shared scroller, so it stays behind their beta.
     const shouldListScrollBothAxes = !!props.shouldListScrollBothAxes && isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);

@@ -130,6 +130,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCou
                         modalHeaderTitle={translate('countryStep.selectCountry')}
                         searchInputTitle={translate('countryStep.findCountry')}
                         inputID={field.id}
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                     />
                 </FSClassView>
             );

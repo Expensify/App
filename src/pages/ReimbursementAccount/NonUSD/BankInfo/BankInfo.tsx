@@ -1,3 +1,4 @@
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 
@@ -26,7 +27,7 @@ import type {ReimbursementAccountForm} from '@src/types/form/ReimbursementAccoun
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import type BankInfoSubStepProps from './types';
 
@@ -71,7 +72,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         createCorpayBankAccount({...values, ...corpayData} as ReimbursementAccountForm, policyID);
     };
 
-    useNetwork({
+    const {isOffline} = useNetwork({
         onReconnect: () => {
             if (!country || !isFocused) {
                 return;
@@ -80,11 +81,15 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         },
     });
 
-    useEffect(() => {
-        if (!country || !isFocused) {
+    const fetchBankAccountFields = useEffectEvent(() => {
+        if (isOffline || !country || !isFocused) {
             return;
         }
         getCorpayBankAccountFields(country, currency, accountHolderCountry);
+    });
+
+    useEffect(() => {
+        fetchBankAccountFields();
     }, [country, currency, accountHolderCountry, isFocused]);
 
     useEffect(() => {
@@ -124,11 +129,17 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
         }
     };
 
-    if (corpayFields?.isLoading === false && !corpayFields.isSuccess) {
+    // Offline, we can only reuse cached Corpay fields fetched for this exact currency (and, for EUR, this exact country,
+    // because EUR fields differ per country). Fields from a failed fetch are never reused, so we show the offline view
+    // until the reconnect handler fetches them again.
+    const hasMatchingFormFields = !!corpayFields?.formFields && corpayFields.bankCurrency === currency && (currency !== CONST.CURRENCY.EUR || corpayFields.bankCountry === country);
+    const shouldShowOfflineView = isOffline && (!hasMatchingFormFields || corpayFields?.isSuccess === false);
+
+    if (!shouldShowOfflineView && corpayFields !== undefined && corpayFields?.isLoading === false && corpayFields?.isSuccess !== undefined && corpayFields?.isSuccess === false) {
         return <NotFoundPage />;
     }
 
-    if (isRedirecting) {
+    if (!shouldShowOfflineView && isRedirecting) {
         return <FullScreenLoadingIndicator />;
     }
 
@@ -140,15 +151,19 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
             stepNames={stepNames}
             startStepIndex={1}
         >
-            <CurrentPage
-                isEditing={isEditing}
-                onNext={nextPage}
-                onMove={moveTo}
-                currentPageName={currentPageName}
-                corpayFields={corpayFields}
-                accountHolderCountry={accountHolderCountry}
-                onAccountHolderCountryChange={setSelectedHolderCountry}
-            />
+            {shouldShowOfflineView ? (
+                <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>
+            ) : (
+                <CurrentPage
+                    isEditing={isEditing}
+                    onNext={nextPage}
+                    onMove={moveTo}
+                    currentPageName={currentPageName}
+                    corpayFields={corpayFields}
+                    accountHolderCountry={accountHolderCountry}
+                    onAccountHolderCountryChange={setSelectedHolderCountry}
+                />
+            )}
         </InteractiveStepWrapper>
     );
 }

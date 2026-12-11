@@ -47,21 +47,27 @@ function getTaskReportActionMessage(translate: LocalizedTranslate, action: OnyxE
     }
 }
 
-function getTaskTitleFromReport(taskReport?: OnyxEntry<Report>, fallbackTitle = '', shouldReturnMarkdown = false): string {
+function getTaskTitleFromReport(taskReport?: OnyxEntry<Report>, fallbackTitle = '', shouldReturnMarkdown = false, accountIDToName?: Record<string, string>): string {
     // We need to check for reportID, not just reportName, because when a receiver opens the task for the first time,
     // an optimistic report is created with the only property - reportName: 'Chat report',
     // and it will be displayed as the task title without checking for reportID to be present.
     const title = taskReport?.reportID && taskReport.reportName ? taskReport.reportName : fallbackTitle;
 
-    return shouldReturnMarkdown ? Parser.htmlToMarkdown(title) : Parser.htmlToText(title).trim();
+    return shouldReturnMarkdown ? Parser.htmlToMarkdown(title, {accountIDToName}) : Parser.htmlToText(title, {accountIDToName}).trim();
 }
 
-function getTaskTitle(taskReport?: OnyxEntry<Report>, fallbackTitle = '', shouldReturnMarkdown = false): string {
-    return getTaskTitleFromReport(taskReport, fallbackTitle, shouldReturnMarkdown);
+function getTaskTitle(taskReport?: OnyxEntry<Report>, fallbackTitle = '', shouldReturnMarkdown = false, accountIDToName?: Record<string, string>): string {
+    return getTaskTitleFromReport(taskReport, fallbackTitle, shouldReturnMarkdown, accountIDToName);
 }
 
-function getTaskCreatedMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, taskReport?: OnyxEntry<Report>, shouldReturnMarkdown = false) {
-    const taskTitle = getTaskTitle(taskReport, reportAction?.childReportName, shouldReturnMarkdown);
+function getTaskCreatedMessage(
+    translate: LocalizedTranslate,
+    reportAction: OnyxEntry<ReportAction>,
+    taskReport?: OnyxEntry<Report>,
+    shouldReturnMarkdown = false,
+    accountIDToName?: Record<string, string>,
+) {
+    const taskTitle = getTaskTitle(taskReport, reportAction?.childReportName, shouldReturnMarkdown, accountIDToName);
     return taskTitle ? translate('task.messages.created', taskTitle) : '';
 }
 

@@ -75,7 +75,7 @@ jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: mockTranslate})
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({})));
 
-jest.mock('@hooks/useTheme', () => jest.fn(() => ({textLight: '#fff'})));
+jest.mock('@hooks/useTheme', () => jest.fn(() => ({textLight: '#fff', colorScheme: 'light'})));
 
 jest.mock('@hooks/useThemeStyles', () =>
     jest.fn(
@@ -156,13 +156,6 @@ jest.mock('@components/ScreenWrapper', () => {
         return children;
     }
     return MockScreenWrapper;
-});
-
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeader({title}: {title: string}) {
-        return title;
-    }
-    return MockHeader;
 });
 
 let mockFormOnSubmit: ((values: {firstName: string; prompt: string; role?: ValueOf<typeof CONST.POLICY.ROLE>}) => void) | undefined;

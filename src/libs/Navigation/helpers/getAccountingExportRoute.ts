@@ -37,6 +37,8 @@ function getAccountingExportRoute(policyID: string, connectionName?: ConnectionN
             return ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_EXPORT.getRoute(policyID);
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
             return ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.getRoute(policyID);
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+            return ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.getRoute(policyID);
         default:
             return accountingBasePath;
     }

@@ -36,6 +36,7 @@ jest.mock('@components/InteractiveStepWrapper', () => ({children, handleBackButt
     return children;
 });
 jest.mock('@components/FullscreenLoadingIndicator', () => jest.fn(() => null));
+jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => jest.fn(() => null));
 jest.mock('@pages/ErrorPage/NotFoundPage', () => jest.fn(() => null));
 jest.mock('@pages/ReimbursementAccount/NonUSD/BankInfo/subSteps/AccountHolderDetails', () => jest.fn(() => null));
 jest.mock('@pages/ReimbursementAccount/NonUSD/BankInfo/subSteps/BankAccountDetails', () => jest.fn(() => null));

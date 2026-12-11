@@ -92,6 +92,8 @@ const hasPolicyRelevantFieldChanged = (prev: Policy | null | undefined, next: Po
         prev.reimbursementChoice !== next.reimbursementChoice ||
         prev.autoReimbursementLimit !== next.autoReimbursementLimit ||
         prev.role !== next.role ||
+        prev.reimburser !== next.reimburser ||
+        prev.achAccount?.reimburser !== next.achAccount?.reimburser ||
         prev.autoReimbursement?.limit !== next.autoReimbursement?.limit
     );
 };

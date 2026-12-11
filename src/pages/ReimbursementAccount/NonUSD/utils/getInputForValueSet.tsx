@@ -50,6 +50,7 @@ function getInputForValueSet(field: CorpayFormField, defaultValue: string, isEdi
                 modalHeaderTitle={field.label}
                 searchInputTitle={field.label}
                 inputID={field.id}
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                 {...inputProps}
             />
         </FSClassView>
