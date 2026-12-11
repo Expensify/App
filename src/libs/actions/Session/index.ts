@@ -1,7 +1,8 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
-import * as PersistedRequests from '@libs/actions/PersistedRequests';
+import {clear as clearPersistedRequests, getOngoingRequest} from '@libs/actions/PersistedRequests';
+import {resolveSignInWithLinkConflict} from '@libs/actions/RequestConflictUtils';
 import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
 import * as API from '@libs/API';
 import type {
@@ -1331,7 +1332,17 @@ function signInWithValidateCode(
             params.authToken = storedAuthToken;
         }
 
-        API.write(WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, params, {optimisticData, successData, failureData});
+        // Applied here rather than passed to the write, because a duplicate sign-in is dropped without its optimistic data,
+        // and the page still has to show loading while the request already on its way decides the result.
+        Onyx.update(optimisticData);
+        API.write(
+            WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK,
+            params,
+            {successData, failureData},
+            {
+                checkAndFixConflictingRequest: (persistedRequests) => resolveSignInWithLinkConflict(persistedRequests, getOngoingRequest(), params),
+            },
+        );
     });
 }
 
@@ -1425,7 +1436,7 @@ function cleanupSession() {
     Welcome.resetAllChecks();
     MainQueue.clear();
     HttpUtils.cancelPendingRequests();
-    PersistedRequests.clear();
+    clearPersistedRequests();
     SessionUtils.resetDidUserLogInDuringSession();
     resetNavigationState();
     clearCache().then(() => {

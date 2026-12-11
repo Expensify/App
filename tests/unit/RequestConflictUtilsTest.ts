@@ -8,9 +8,11 @@ import {
     resolveOpenReportDuplicationConflictAction,
     resolveReconnectDuplicationConflictAction,
     resolveReplaceReceiptConflicts,
+    resolveSignInWithLinkConflict,
     resolveVacationDelegateDeletionConflicts,
 } from '@libs/actions/RequestConflictUtils';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
+import type {SignInUserWithLinkParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
@@ -524,6 +526,30 @@ describe('RequestConflictUtils', () => {
             ['an OpenApp is queued and the caller opted out', [openApp()], null, false, replaceQueued(0)],
         ])('%s', (_case, persistedRequests: AnyRequest[], ongoingRequest: AnyRequest | null, shouldDedupeWithInFlight: boolean, expected) => {
             expect(resolveOpenAppDuplicationConflictAction(persistedRequests, ongoingRequest, shouldDedupeWithInFlight)).toEqual(expected);
+        });
+    });
+
+    describe('resolveSignInWithLinkConflict', () => {
+        const params: SignInUserWithLinkParams = {accountID: 1, validateCode: '123456', preferredLocale: CONST.LOCALES.EN, deviceInfo: 'device-a'};
+        const signIn = (data: Partial<SignInUserWithLinkParams> = {}): AnyRequest => ({command: WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, data: {...params, ...data}});
+
+        it.each([
+            ['the same sign-in is in flight', [], signIn(), params, drop],
+            ['the same sign-in is queued behind unrelated commands', [{command: 'AddComment'}, signIn()], null, params, drop],
+            ['the same sign-in from another page load is queued', [signIn({deviceInfo: 'device-b', preferredLocale: CONST.LOCALES.ES})], null, params, drop],
+            ['a sign-in with another code is queued', [signIn({validateCode: '654321'})], null, params, push],
+            ['a sign-in for another account is queued', [signIn({accountID: 2})], null, params, push],
+            ['the same sign-in with a 2FA code is queued', [signIn({twoFactorAuthCode: '111111'})], null, params, drop],
+            ['nothing is live', [], null, params, push],
+        ])('%s', (_case, persistedRequests: AnyRequest[], ongoingRequest: AnyRequest | null, incoming: SignInUserWithLinkParams, expected) => {
+            // Given a sign-in request that may already be in flight or queued, e.g. replayed from the queue after a reload
+
+            // When the magic link page sends its own sign-in
+            const result = resolveSignInWithLinkConflict(persistedRequests, ongoingRequest, incoming);
+
+            // Then only a request for the same account and code stops it, because that one decides the result and
+            // a second send of the single-use code would be refused
+            expect(result).toEqual(expected);
         });
     });
 });
