@@ -72,6 +72,7 @@ function AttachmentModalBaseContent({
     isRotating = false,
     submitRef,
     onDownloadAttachment,
+    downloadingSources,
     shouldAllowDownloadOutsideReportContext = false,
     onClose,
     onConfirm,
@@ -276,6 +277,7 @@ function AttachmentModalBaseContent({
                 title={headerTitle ?? translate('common.attachment')}
                 shouldShowBorderBottom
                 shouldShowDownloadButton={shouldShowDownloadButton}
+                isDownloading={!!downloadingSources?.includes(source)}
                 shouldShowRotateButton={shouldShowRotateButton}
                 onRotateButtonPress={onRotateButtonPress}
                 isRotating={isRotating}

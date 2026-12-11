@@ -66,7 +66,7 @@ jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffl
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({})}));
-jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment', () => ({__esModule: true, default: () => jest.fn()}));
+jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment', () => ({__esModule: true, default: () => ({downloadAttachment: jest.fn(), downloadingSources: []})}));
 
 jest.mock('@components/Button', () => {
     const {Pressable, Text} = jest.requireActual<typeof ReactNative>('react-native');
