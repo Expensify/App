@@ -113,16 +113,8 @@ function filterArrayByMatch<T = string>(items: readonly T[], searchValue: string
     const filteredItems = [];
     const preparedSearchValue = prepareRankingValue(searchValue);
     for (const item of items) {
-        const valuesToRank = extractRankableValuesFromItem(item);
-        let itemRank: Ranking = MATCH_RANK.NO_MATCH;
-        for (const value of valuesToRank) {
-            const rank = getMatchRankingOfPrepared(prepareRankingValue(value), preparedSearchValue);
-            if (rank > itemRank) {
-                itemRank = rank;
-            }
-        }
-
-        if (itemRank >= MATCH_RANK.MATCHES + 1) {
+        // Only the keep threshold matters, so the first value that reaches it is enough
+        if (extractRankableValuesFromItem(item).some((value) => doesPreparedValueMatch(prepareRankingValue(value), preparedSearchValue))) {
             filteredItems.push(item);
         }
     }
