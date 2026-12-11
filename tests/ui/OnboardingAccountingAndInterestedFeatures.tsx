@@ -821,6 +821,30 @@ describe('Onboarding interested features and accounting pages', () => {
     });
 
     it.each([
+        {beta: CONST.BETAS.BUSINESS_CENTRAL, label: 'Dynamics 365 Business Central', connector: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL},
+        {beta: CONST.BETAS.COUNT, label: 'COUNT', connector: CONST.POLICY.CONNECTIONS.NAME.COUNT},
+    ])('sets up $label when it was picked as Soon and its beta is enabled before Continue', async ({beta, label, connector}) => {
+        // Given the connector picked as Soon while its beta was off
+        mockIsBetaEnabled.mockReturnValue(false);
+        const result = renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: label}));
+        await waitForBatchedUpdatesWithAct();
+        result.unmount();
+
+        // When the beta is enabled and the user resumes the step and continues
+        mockIsBetaEnabled.mockImplementation((name) => name === beta);
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: label})).toBeChecked();
+        continueOnboarding();
+
+        // Then the connector is kept, so Getting Started offers its Connect step
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: label})));
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(connector);
+    });
+
+    it.each([
         {betas: [], connected: undefined, digits: true, businessCentral: false},
         {betas: [CONST.BETAS.BUSINESS_CENTRAL], connected: undefined, digits: true, businessCentral: true},
         {betas: [], connected: CONST.POLICY.CONNECTIONS.NAME.DIGITS, digits: true, businessCentral: false},

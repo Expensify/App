@@ -166,7 +166,8 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
             integration: option.integration,
             name: option.integration === 'other' ? option.name : undefined,
             ...(option.isComingSoon && option.connectionName && isOnboardingAccountingWaitlist(option.connectionName) ? {waitlistConnectionName: option.connectionName} : {}),
-            ...(connectionName && !option.isComingSoon && isOnboardingAccountingConnector(connectionName) ? {connectionName} : {}),
+            // Kept for Soon picks too, so a connector whose beta is enabled later still gets its Connect step; availability gates its use on submit.
+            ...(connectionName && isOnboardingAccountingConnector(connectionName) ? {connectionName} : {}),
         });
         setError('');
     };
