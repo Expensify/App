@@ -1104,7 +1104,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Χώρος εργασίας',
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
-            addShippingAddress: {title: 'Χρειαζόμαστε τη διεύθυνση αποστολής σας', subtitle: 'Δώστε μια διεύθυνση για να λάβετε την Κάρτα Expensify.', cta: 'Προσθήκη'},
+            addShippingAddress: {title: 'Προσθήκη διεύθυνσης αποστολής', subtitle: 'Κάρτα Expensify', cta: 'Προσθήκη'},
             addVirtualCardPersonalDetails: {
                 title: 'Προσθέστε τα στοιχεία σας για να δείτε και να αρχίσετε να χρησιμοποιείτε την Κάρτα Expensify.',
                 subtitle: 'Κάρτα Expensify',
@@ -1121,11 +1121,7 @@ const translations: TranslationDeepObject<typeof en> = {
             addDepositAccount: {
                 title: 'Προσθέστε έναν τραπεζικό λογαριασμό για να λαμβάνετε πληρωμές',
             },
-            activateCard: {
-                title: 'Ενεργοποιήστε την Κάρτα Expensify',
-                subtitle: 'Επικυρώστε την κάρτα σας και ξεκινήστε να ξοδεύετε.',
-                cta: 'Ενεργοποίηση',
-            },
+            activateCard: {title: 'Ενεργοποιήστε την κάρτα σας', subtitle: 'Κάρτα Expensify', cta: 'Ενεργοποίηση'},
             confirmDigitalWalletAddition: {
                 subtitle: 'Κάρτα Expensify',
             },

@@ -1066,7 +1066,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Espacio de trabajo',
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
-            addShippingAddress: {title: 'Necesitamos tu dirección de envío', subtitle: 'Proporciona una dirección para recibir tu Tarjeta Expensify.', cta: 'Añade'},
+            addShippingAddress: {title: 'Añade una dirección de envío', subtitle: 'Tarjeta Expensify', cta: 'Añade'},
             addVirtualCardPersonalDetails: {title: 'Añade tus datos para ver y empezar a usar tu Tarjeta Expensify.', subtitle: 'Tarjeta Expensify', cta: 'Añade'},
             addPaymentCard: {
                 title: 'Añade una tarjeta de pago para seguir usando Expensify',
@@ -1075,11 +1075,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             addBankAccount: {title: 'Añade una cuenta bancaria para recibir el reembolso'},
             addDepositAccount: {title: 'Añade una cuenta bancaria para recibir pagos'},
-            activateCard: {
-                title: 'Activa tu Tarjeta Expensify',
-                subtitle: 'Valida tu tarjeta y empieza a gastar.',
-                cta: 'Activa',
-            },
+            activateCard: {title: 'Activa tu tarjeta', subtitle: 'Tarjeta Expensify', cta: 'Activa'},
             confirmDigitalWalletAddition: {
                 subtitle: 'Tarjeta Expensify',
             },
