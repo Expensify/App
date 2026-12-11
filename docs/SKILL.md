@@ -89,4 +89,3 @@ End with a short report:
 - Missing or moved articles and new unmapped articles.
 
 If more than half the articles come back Unconfirmed, say so first and do not open any PRs. The baseline is not usable until a person re-checks those articles.
-
