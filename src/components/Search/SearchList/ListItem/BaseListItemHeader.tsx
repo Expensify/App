@@ -161,6 +161,7 @@ function BaseListItemHeaderImpl({
                             disabled={!!isDisabled || item.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
                             containerStyle={styles.m0}
+                            style={styles.checkboxTableHitArea}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SELECT_ALL_CHECKBOX}
                         />
                     )}

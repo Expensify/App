@@ -144,6 +144,7 @@ function MemberListItemHeader({
                             disabled={!!isDisabled || memberItem.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
                             containerStyle={styles.m0}
+                            style={styles.checkboxTableHitArea}
                         />
                     )}
                     {!isLargeScreenWidth && (

@@ -3719,6 +3719,25 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.checkBox,
         },
 
+        checkboxContainer: {
+            borderWidth: 1,
+            borderColor: theme.buttonHoveredBG,
+        },
+
+        // The negative margins keep the box where it was, so the padding takes over the row padding and column gap
+        // around it instead of pushing the columns over.
+        checkboxTableHitArea: {
+            padding: variables.checkboxTableHitAreaInset,
+            margin: -variables.checkboxTableHitAreaInset,
+        },
+
+        checkboxTableHeaderHitArea: {
+            paddingHorizontal: variables.checkboxTableHitAreaInset,
+            marginHorizontal: -variables.checkboxTableHitAreaInset,
+            paddingVertical: variables.checkboxTableHeaderHitAreaInsetVertical,
+            marginVertical: -variables.checkboxTableHeaderHitAreaInsetVertical,
+        },
+
         validateCodeInputContainer: {
             flexDirection: 'row',
             justifyContent: 'space-between',
@@ -4256,7 +4275,7 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
             borderBottomWidth: 1,
             borderColor: theme.border,
-            minHeight: 36,
+            minHeight: variables.searchTableHeaderHeight,
             paddingBottom: 8,
         },
 

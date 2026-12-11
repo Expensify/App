@@ -19,6 +19,11 @@ const flatNavigationBarLogoHeight = (flatNavigationBarLogoWidth * 19) / 78;
 
 const spacing2 = 8;
 
+const checkboxSize = 16;
+// Square a table checkbox reacts to, filling the row padding and column gap around its box
+const checkboxTableHitAreaSize = 40;
+const searchTableHeaderHeight = 36;
+
 const avatarSizes = {
     avatarSizeXxxxSmall: 12,
     avatarSizeXxxSmall: 16,
@@ -326,7 +331,7 @@ export default {
     tableGroupRowPaddingVertical: 4,
     tableGroupRowHeight: 36,
     bulkActionBarPaddingVertical: 20,
-    tableCheckboxColumnWidth: 20,
+    tableCheckboxColumnWidth: checkboxSize,
     tableStatusColumnWidth: 56,
     tableTypeColumnWidth: 84,
     tableRequireFieldsTypeColumnWidth: 112,
@@ -377,6 +382,14 @@ export default {
     INACTIVE_LABEL_TRANSLATE_Y: getValueUsingPixelRatio(17, 22),
     sliderBarHeight: 8,
     sliderKnobSize: 26,
+    checkboxSize,
+    checkboxCaretSize: 12,
+    // How far a table checkbox's click area reaches past its box on each side
+    checkboxTableHitAreaInset: (checkboxTableHitAreaSize - checkboxSize) / 2,
+    checkboxTableHeaderHitAreaInsetVertical: (searchTableHeaderHeight - checkboxSize) / 2,
+    searchTableHeaderHeight,
+    radioButtonSize: 20,
+    radioButtonCaretSize: 14,
     checkboxLabelActiveOpacity: 0.7,
     checkboxLabelHoverOpacity: 1,
     avatarChatSpacing: 12,

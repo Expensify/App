@@ -268,7 +268,7 @@ export default function TableRow({
                 // and skip preventDefault. Spend checkboxes do the same.
                 shouldStopMouseDownPropagation={!isEditingCell}
                 containerStyle={styles.m0}
-                style={styles.flex1}
+                style={[styles.flex1, styles.checkboxTableHitArea]}
                 isChecked={!!item.selected}
                 disabled={isAccessibilityHidden || !!item.disabled || !!item.isSelectionDisabled}
                 accessibilityLabel={translate('common.select')}
