@@ -506,7 +506,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                             hasFlash={hasFlash}
                             // Page capture keeps flash on the viewport, so the shutter is the only control under it.
                             setFlash={pageCapture ? undefined : setFlash}
-                            isShutterDisabled={!!pageCapture?.isFull || isProcessingReceipt}
+                            isShutterDisabled={!!pageCapture?.isFull || isProcessingReceipt || !!capturedReceipt}
                             setIsAttachmentPickerActive={setIsAttachmentPickerActiveAndHideToast}
                             onAttachmentPickerStatusChange={onAttachmentPickerStatusChange}
                             onPicked={onPicked}

@@ -246,9 +246,10 @@ describe('Scan camera captured-receipt preview', () => {
         // When the receipt is captured
         await captureReceipt(true);
 
-        // Then the cropped receipt is shown in place of the camera, and the confirmation page waits for it
+        // Then the cropped receipt is shown in place of the camera, the confirmation page waits for it, and the shutter stays disabled
         expect(mockPreviewProps?.source).toBe('file:///receipts/receipt.jpg');
         expect(mockOnCapture).not.toHaveBeenCalled();
+        expect(screen.getByTestId('scanner-controls')).toBeDisabled();
 
         // When the preview has been on screen long enough
         act(() => {
