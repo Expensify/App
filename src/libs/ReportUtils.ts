@@ -15648,8 +15648,8 @@ function isExportInProgress(reportActions: OnyxEntry<ReportActions> | ReportActi
     let lastExportResolvedCreated = '';
 
     for (const action of reportActionList) {
-        // One action type covers both halves of an export, and only `pendingAction` separates them: a pending one renders
-        // "started exporting this report to ...", anything else renders a finished export. See getExportIntegrationActionFragments.
+        // One action type covers both halves of an export, and only `pendingAction` separates them: a pending one is a request
+        // the server hasn't answered yet (an export, or a queued Mark as exported), anything else is a finished export.
         const isExportIntegration = isExportIntegrationAction(action);
         if (isExportIntegration && action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
             // A rejected request leaves its errors on the started action, and nothing will ever answer it
