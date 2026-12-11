@@ -64,7 +64,6 @@ import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
     CardFeedErrorsDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     LoginToAccountIDMapDerivedValue,
     NonPersonalAndWorkspaceCardListDerivedValue,
@@ -597,7 +596,6 @@ export type {
     PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
     LoginToAccountIDMapDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,
