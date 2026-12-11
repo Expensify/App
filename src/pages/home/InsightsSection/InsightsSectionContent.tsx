@@ -1,3 +1,4 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import ChartEmptyState from '@components/Search/ChartEmptyState';
 import ChartErrorState from '@components/Search/ChartErrorState';
@@ -16,13 +17,17 @@ import {setNameValuePair} from '@libs/actions/User';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
-import type {SearchKey} from '@libs/SearchKeyUtils';
 
+import InsightsAllExcludedState from '@pages/Insights/charts/InsightsAllExcludedState';
+import useShouldShowInsightsWorkspaceControl from '@pages/Insights/controls/useShouldShowInsightsWorkspaceControl';
+import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import getInsightsDateLabel from '@pages/Insights/getInsightsDateLabel';
+import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {InsightsGraphKey} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -32,33 +37,41 @@ import useHomeInsightConfigs from './useHomeInsightConfigs';
 import useInsightChartPaddingStyle from './useInsightChartPaddingStyle';
 import useInsightData from './useInsightData';
 
+/** Builds the widget's subtitle: the date range, and what it's compared against. */
+function getSubtitle(filters: InsightsFilters, translate: LocaleContextProps['translate'], dateFnsLocale: LocaleContextProps['dateFnsLocale']): string {
+    const dateLabel = getInsightsDateLabel(filters.date, translate, dateFnsLocale);
+    switch (filters.compare) {
+        case CONST.SEARCH.COMPARE.PREVIOUS_PERIOD:
+            return translate('insightsPage.compare.versusPreviousPeriod', dateLabel);
+        case CONST.SEARCH.COMPARE.AVERAGE:
+            return translate('insightsPage.compare.versusAverage', dateLabel);
+        default:
+            return dateLabel;
+    }
+}
+
 function InsightsSectionContent() {
     const styles = useThemeStyles();
     const chartPaddingStyle = useInsightChartPaddingStyle();
     const {translate, dateFnsLocale} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Expand']);
 
-    const {configs: insightConfigs, date, isResolved: isConfigResolved, shouldShowRunningTotal} = useHomeInsightConfigs();
-    const [selectedKey, selectedKeyMetadata] = useOnyx(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT);
+    const {configs: insightConfigs, filters} = useHomeInsightConfigs();
+    const [selectedKey] = useOnyx(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT);
 
     // The persisted key can name an insight the user is no longer eligible for, so fall back to the first option.
-    const config = insightConfigs.find((insightConfig) => insightConfig.key === selectedKey) ?? insightConfigs.at(0);
-    const {queryJSON, groupBy, view, data, state, retry} = useInsightData(config, isConfigResolved && selectedKeyMetadata.status === 'loaded');
+    const chart = insightConfigs.find((insightConfig) => insightConfig.chart.graphKey === selectedKey)?.chart ?? INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].headlineChart;
+    const {queryJSON, groupBy, view, data, comparison, isEveryItemExcluded, state, shouldShowRunningTotal, trackedFrom, today, retry} = useInsightData(chart, filters);
+    const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl();
 
-    const onSelectInsight = (key: SearchKey) => {
-        if (key === config?.key) {
+    const onSelectInsight = (key: InsightsGraphKey) => {
+        if (key === chart.graphKey) {
             return;
         }
-        setNameValuePair(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT, key, config?.key ?? key);
+        setNameValuePair(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT, key, chart.graphKey);
     };
 
-    if (!config || !queryJSON || !groupBy) {
-        return null;
-    }
-
     const navigateToInsights = () => Navigation.navigate(ROUTES.INSIGHTS.getRoute(CONST.INSIGHTS.DASHBOARD.SPEND));
-
-    const showRunningTotal = shouldShowRunningTotal && config.key === CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME && view === CONST.SEARCH.VIEW.LINE;
 
     const widget = (
         <WidgetContainer
@@ -66,7 +79,7 @@ function InsightsSectionContent() {
                 <>
                     <InsightTitleDropdown
                         configs={insightConfigs}
-                        selectedKey={config.key}
+                        selectedKey={chart.graphKey}
                         onSelect={onSelectInsight}
                     />
                     <Text
@@ -74,7 +87,7 @@ function InsightsSectionContent() {
                         style={styles.textSupporting}
                         numberOfLines={1}
                     >
-                        {getInsightsDateLabel(date, translate, dateFnsLocale)}
+                        {getSubtitle(filters, translate, dateFnsLocale)}
                     </Text>
                 </>
             }
@@ -97,7 +110,14 @@ function InsightsSectionContent() {
             }
         >
             {state === INSIGHTS_CHART_STATE.OFFLINE && <ChartOfflineState />}
-            {state === INSIGHTS_CHART_STATE.EMPTY && <ChartEmptyState testID="insightsSectionEmptyState" />}
+            {state === INSIGHTS_CHART_STATE.EMPTY && !!chart.rankedItems && isEveryItemExcluded && <InsightsAllExcludedState rankedItems={chart.rankedItems} />}
+            {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
+                <ChartEmptyState
+                    testID="insightsSectionEmptyState"
+                    title={translate(chart.emptyTitleKey)}
+                    description={translate(shouldShowWorkspaceControl ? 'insightsPage.chartEmptyState.tryDifferentDateOrWorkspace' : 'insightsPage.chartEmptyState.tryDifferentDate')}
+                />
+            )}
             {state === INSIGHTS_CHART_STATE.ERROR && <ChartErrorState onRetry={retry} />}
             {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) && (
                 <View style={chartPaddingStyle}>
@@ -107,7 +127,11 @@ function InsightsSectionContent() {
                         groupBy={groupBy}
                         data={data}
                         isLoading={state === INSIGHTS_CHART_STATE.LOADING}
-                        shouldShowRunningTotal={showRunningTotal}
+                        comparison={comparison}
+                        shouldShowRunningTotal={shouldShowRunningTotal}
+                        trackedFrom={trackedFrom}
+                        shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
+                        today={today}
                         shouldShowSinglePointAsBar
                         shouldUseResponsiveLabels
                         shouldDrillDownOnPress={false}

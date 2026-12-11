@@ -3,6 +3,8 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -23,7 +25,8 @@ import PressableWithFeedback from './Pressable/PressableWithFeedback';
 
 // `onPress` is required, so every selection button needs a label. `RadioButton` passes a default one.
 type BaseSelectionButtonProps = Partial<ChildrenProps> &
-    WithRequiredSentryLabel & {
+    WithRequiredSentryLabel &
+    ForwardedFSClassProps & {
         /** A function that is called when the button is pressed */
         onPress: (event?: GestureResponderEvent | KeyboardEvent) => void;
 
@@ -52,6 +55,9 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
 
         accessibilityLabel: string;
         accessibilityHint?: string;
+
+        /** Native ID of the element that names the button, in place of its label. Not supported on iOS */
+        accessibilityLabelledBy?: string;
 
         /** stop propagation of the mouse down event */
         shouldStopMouseDownPropagation?: boolean;
@@ -117,6 +123,8 @@ function SelectionButton({
     onPress,
     accessibilityLabel,
     accessibilityHint,
+    accessibilityLabelledBy,
+    forwardedFSClass,
     shouldStopMouseDownPropagation,
     shouldSelectOnPressEnter,
     wrapperStyle,
@@ -150,7 +158,8 @@ function SelectionButton({
     };
 
     const firePressHandlerOnClick = (event?: GestureResponderEvent | KeyboardEvent) => {
-        if (event?.type && event.type !== 'click') {
+        // Enter on the focused button is already handled on key down, so the key up press must not toggle it a second time.
+        if (event?.type === 'keyup') {
             return;
         }
 
@@ -187,12 +196,16 @@ function SelectionButton({
             onKeyDown={handleSpaceOrEnterKey}
             tabIndex={tabIndex}
             role={role}
+            // Paint above the opaque indicator without applying the foreground ring's overflow clipping to custom children.
+            dataSet={role === CONST.ROLE.CHECKBOX && children == null ? {[CONST.INNER_BOX_SHADOW_ELEMENT]: true} : undefined}
             accessibilityState={{
                 checked: isIndeterminate ? 'mixed' : isChecked,
             }}
             aria-checked={isIndeterminate ? 'mixed' : isChecked}
             accessibilityLabel={accessibilityLabel}
             accessibilityHint={accessibilityHint}
+            accessibilityLabelledBy={accessibilityLabelledBy}
+            forwardedFSClass={forwardedFSClass}
             accessible={accessible}
             pressDimmingValue={1}
             wrapperStyle={wrapperStyle}

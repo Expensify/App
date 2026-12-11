@@ -1,6 +1,6 @@
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import DotIndicatorMessage from '@components/DotIndicatorMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -109,13 +109,12 @@ function UpdatePersonalBankAccountPage() {
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [personalBankAccountDraft] = useOnyx(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT);
     const [homeAddressDraft] = useOnyx(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT);
-    const [personalBankAccount, personalBankAccountResult] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
+    const [personalBankAccount] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
 
     const shouldShowSuccess = personalBankAccount?.shouldShowSuccess ?? false;
     const bankAccountID = personalBankAccount?.bankAccountID;
-    const isPersonalBankAccountLoaded = personalBankAccountResult.status === 'loaded';
 
     // Clear PERSONAL_BANK_ACCOUNT (bankAccountID, shouldShowSuccess, updateError) when the page unmounts.
     useEffect(
@@ -126,12 +125,12 @@ function UpdatePersonalBankAccountPage() {
     );
 
     useEffect(() => {
-        if (!isPersonalBankAccountLoaded || bankAccountID) {
+        if (bankAccountID) {
             return;
         }
 
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
-    }, [isPersonalBankAccountLoaded, bankAccountID]);
+    }, [bankAccountID]);
 
     const completedSteps = bankAccountID ? getCompletedStepsForBankAccount(bankAccountList, bankAccountID) : [];
 
@@ -252,7 +251,7 @@ function UpdatePersonalBankAccountPage() {
                 shouldShowOfflineIndicator={false}
                 testID={UpdatePersonalBankAccountPage.displayName}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('addPersonalBankAccount.updateSuccessHeader')}
                     onBackButtonPress={exitFlow}
                 />
@@ -275,7 +274,7 @@ function UpdatePersonalBankAccountPage() {
             shouldEnableMaxHeight
             testID={UpdatePersonalBankAccountPage.displayName}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('addPersonalBankAccount.updatePersonalInfo')}
                 onBackButtonPress={handleBackButtonPress}
             />

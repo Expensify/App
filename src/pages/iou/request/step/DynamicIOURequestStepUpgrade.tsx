@@ -66,7 +66,7 @@ function DynamicIOURequestStepUpgrade({
 }: DynamicIOURequestStepUpgradeProps) {
     const styles = useThemeStyles();
 
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const {isOffline} = useNetwork();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -181,6 +181,7 @@ function DynamicIOURequestStepUpgrade({
                 currentUserPersonalDetails,
                 newReport: optimisticReport,
                 policy: newPolicy,
+                policies: allPolicies,
                 policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
                 policyTagList,
                 transactions,
@@ -286,7 +287,7 @@ function DynamicIOURequestStepUpgrade({
     const participant = transaction?.participants?.[0];
     const adminParticipant =
         isDistanceRateUpgrade && participant?.accountID
-            ? {participant: getParticipantsOption(participant, personalDetails, translate), doesPersonalDetailExist: !!personalDetails?.[participant.accountID]}
+            ? {participant: getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber), doesPersonalDetailExist: !!personalDetails?.[participant.accountID]}
             : undefined;
 
     const getWorkspaceCreationOnyxData = async () => {

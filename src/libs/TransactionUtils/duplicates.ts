@@ -15,7 +15,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyCategories, PolicyTagLists, Report, ReviewDuplicates, Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {Comment} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -23,14 +22,14 @@ import {SafeString} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
 
-import {getAmount, getCurrency, getDescription, getFormattedCreated, getMerchant, isCardTransactionReimbursableEditable, isExpensifyCardTransaction} from './fields';
+import {getAmount, getCurrency, getDescription, getFormattedCreated, getMerchant, isCardTransactionReimbursableEditable, isExpensifyCardTransaction, isFromCreditCardImport} from './fields';
 
 type FieldsToCompare = Record<string, Array<keyof Transaction>>;
 type FieldsToChange = {
     category?: Array<string | undefined>;
     merchant?: Array<string | undefined>;
     tag?: Array<string | undefined>;
-    description?: Array<Comment | undefined>;
+    description?: string[];
     taxCode?: Array<string | undefined>;
     billable?: Array<boolean | undefined>;
     reimbursable?: Array<boolean | undefined>;
@@ -93,7 +92,7 @@ function getValidDuplicateTransactionIDs(transactionID: string, transactionColle
         // Filter out transactions assumed that they have be reviewed by removing settled and approved transactions.
         // A peer whose report isn't loaded still references this transaction, so it is kept for the cleanup.
         const filtered = validTransactions.filter((transaction) => {
-            const report = getReportOrDraftReport({reportID: transaction.reportID});
+            const report = getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
             return !report || isReportMergeableForDuplicates(report, transaction.reportID);
         });
 
@@ -216,7 +215,8 @@ function isReportMergeableForDuplicates(report: OnyxEntry<Report>, reportID: str
  */
 function removeSettledAndApprovedTransactions(transactions: Array<OnyxEntry<Transaction>>): Transaction[] {
     return transactions.filter(
-        (transaction): transaction is Transaction => !!transaction && isReportMergeableForDuplicates(getReportOrDraftReport({reportID: transaction.reportID}), transaction.reportID),
+        (transaction): transaction is Transaction =>
+            !!transaction && isReportMergeableForDuplicates(getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}}), transaction.reportID),
     );
 }
 
@@ -227,6 +227,21 @@ function removeSettledAndApprovedTransactions(transactions: Array<OnyxEntry<Tran
  */
 function canMergeDuplicates(keptReport: OnyxEntry<Report>, keptReportID: string | undefined, transactionIDList: string[]): boolean {
     return isReportMergeableForDuplicates(keptReport, keptReportID) && transactionIDList.length > 0;
+}
+
+/** Auth rejects a duplicate merge that contains two or more card expenses. */
+function hasMultipleCardImports(transactions: Array<OnyxEntry<Transaction>>): boolean {
+    // Counted by ID because the duplicate violation can list the same expense twice
+    const cardTransactionIDs = new Set(transactions.filter((transaction) => isFromCreditCardImport(transaction)).map((transaction) => transaction?.transactionID));
+    return cardTransactionIDs.size >= 2;
+}
+
+/**
+ * Whether keeping the given expense would delete a card expense. Auth rejects a duplicate merge that deletes a card
+ * expense, so the card expense can only be the one that is kept.
+ */
+function wouldDeleteCardExpense(keptTransactionID: string | undefined, transactions: Array<OnyxEntry<Transaction>>): boolean {
+    return transactions.some((transaction) => transaction?.transactionID !== keptTransactionID && isFromCreditCardImport(transaction));
 }
 
 /**
@@ -291,6 +306,9 @@ function compareDuplicateTransactionFields(
                         if (keys.includes('modifiedMerchant') && keys.includes('merchant')) {
                             return getMerchant(item);
                         }
+                        if (keys.includes('comment')) {
+                            return getDescription(item);
+                        }
                         return keys.map((key) => item?.[key]);
                     })
                     .flat(),
@@ -336,7 +354,7 @@ function compareDuplicateTransactionFields(
                 const allCommentsAreEqual = areAllCommentsEqual(transactions, firstTransaction);
                 const allCommentsAreEmpty = isFirstTransactionCommentEmptyObject && transactions.every((item) => getDescription(item) === '');
                 if (allCommentsAreEqual || allCommentsAreEmpty) {
-                    keep[fieldName] = firstTransaction?.comment?.comment ?? firstTransaction?.comment;
+                    keep[fieldName] = getDescription(firstTransaction);
                 } else {
                     processChanges(fieldName, transactions, keys);
                 }
@@ -480,9 +498,11 @@ export {
     buildMergeDuplicatesParams,
     buildNewTransactionAfterReviewingDuplicates,
     canMergeDuplicates,
+    hasMultipleCardImports,
     compareDuplicateTransactionFields,
     removeSettledAndApprovedTransactions,
     removeTransactionFromDuplicateTransactionViolation,
+    wouldDeleteCardExpense,
 };
 
 export type {MergeDuplicatesTransactionParams};

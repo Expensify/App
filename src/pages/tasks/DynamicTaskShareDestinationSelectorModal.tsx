@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
@@ -15,7 +15,7 @@ import {READ_COMMANDS} from '@libs/API/types';
 import HttpUtils from '@libs/HttpUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getHeaderMessage} from '@libs/OptionsListUtils';
-import type {SearchOption} from '@libs/OptionsListUtils';
+import type {SearchOptionData} from '@libs/OptionsListUtils';
 import {canCreateTaskInReport, canUserPerformWriteAction, isArchivedReport, isCanceledTaskReport} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 
@@ -26,14 +26,14 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, ReportNameValuePairs} from '@src/types/onyx';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
-const reportFilter = (reportOptions: Array<SearchOption<Report>>, reportNameValuePairs: OnyxCollection<ReportNameValuePairs>) =>
-    (reportOptions ?? []).reduce((filtered: Array<SearchOption<Report>>, option) => {
-        const report = option.item;
+const reportFilter = (reportOptions: SearchOptionData[], reportNameValuePairs: OnyxCollection<ReportNameValuePairs>, getReportByID: (reportID: string | undefined) => OnyxEntry<Report>) =>
+    (reportOptions ?? []).reduce((filtered: SearchOptionData[], option) => {
+        const report = getReportByID(option.reportID);
         const isReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`]);
         if (canUserPerformWriteAction(report, isReportArchived) && canCreateTaskInReport(report) && !isCanceledTaskReport(report)) {
             filtered.push(option);
@@ -51,19 +51,18 @@ function DynamicTaskShareDestinationSelectorModal() {
 
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.NEW_TASK_SHARE_DESTINATION.path);
 
-    const selectReportHandler = (option: unknown) => {
+    const selectReportHandler = (option: Pick<OptionData, 'reportID'>) => {
         HttpUtils.cancelPendingRequests(READ_COMMANDS.SEARCH_FOR_REPORTS);
-        const optionItem = option as OptionData;
 
-        if (!optionItem?.reportID) {
+        if (!option?.reportID) {
             return;
         }
 
-        setShareDestinationValue(optionItem?.reportID);
+        setShareDestinationValue(option.reportID);
         Navigation.goBack(backPath);
     };
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized, onListEndReached} = useSearchSelector({
+    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized, onListEndReached, getReportByID} = useSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION,
         includeUserToInvite: false,
@@ -74,7 +73,7 @@ function DynamicTaskShareDestinationSelectorModal() {
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
 
-    const filteredReports = reportFilter(availableOptions.recentReports as Array<SearchOption<Report>>, reportNameValuePairs);
+    const filteredReports = reportFilter(availableOptions.recentReports, reportNameValuePairs, getReportByID);
     const filteredOptions = {
         ...availableOptions,
         recentReports: filteredReports ?? [],
@@ -111,7 +110,7 @@ function DynamicTaskShareDestinationSelectorModal() {
             onEntryTransitionEnd={() => setDidScreenTransitionEnd(true)}
         >
             <>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.share')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />

@@ -1,5 +1,5 @@
 import type {PaymentMethod} from '@components/KYCWall/types';
-import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
@@ -7,21 +7,22 @@ import * as API from '@libs/API';
 import type {MarkReportPaymentReceivedParams, PayInvoiceParams, PayMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
-import {getBusinessBankAccountForPayment, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
+import {getBusinessBankAccountForPayment, getWiseBankAccountForPayment, shouldGetWiseQuote, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
+import {isBillReport} from '@libs/BillUtils';
 import DateUtils from '@libs/DateUtils';
-import type HttpsError from '@libs/Errors/HttpsError';
+import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import fileDownload from '@libs/fileDownload';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getIsOffline} from '@libs/NetworkState';
-import {buildOptimisticNextStep} from '@libs/NextStepUtils';
+import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
-import {isPaidGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {isPaidGroupPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getAllReportActions, getElsewherePaymentReportActionMessageBG, getReportActionHtml, getReportActionText, isCreatedAction} from '@libs/ReportActionsUtils';
 import {
     buildOptimisticCancelPaymentReportAction,
     buildOptimisticIOUReportAction,
+    getLatestStandingApprovalAction,
     getReimbursableTotal,
     getUnheldReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
@@ -37,6 +38,7 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {shouldSplitScanFailedTransactions} from '@libs/TransactionUtils';
 
 import {showEnableGlobalReimbursementsModal} from '@userActions/App';
+import {followPaymentWithoutWiseQuote} from '@userActions/PaymentsWithoutWiseQuote';
 import {buildPolicyData, generatePolicyID} from '@userActions/Policy/Policy';
 import type {BuildPolicyDataKeys} from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
@@ -91,6 +93,7 @@ type PayInvoiceArgs = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
+    isChatIOUReportArchived: boolean;
 };
 
 type PayMoneyRequestData = {
@@ -137,9 +140,26 @@ type PayMoneyRequestFunctionParams = {
     isFallbackChatReport?: boolean;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
+    isChatIOUReportArchived: boolean;
 
     /** The Wise quote the admin confirmed */
     wiseQuoteID?: string;
+
+    /** True when the admin paid from the Wise quote modal, so a rejection doesn't reopen the quote */
+    isPaidFromWiseQuote?: boolean;
+};
+
+type MarkReportPaymentReceivedFunctionParams = {
+    chatReport: OnyxEntry<OnyxTypes.Report>;
+    iouReport: OnyxEntry<OnyxTypes.Report>;
+    currentUserAccountID: number;
+    currentUserEmail: string;
+    chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
+    isTrackIntentUser: boolean | undefined;
+    allTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    isChatReportArchived: boolean;
 };
 
 function getPayMoneyRequestParams({
@@ -171,6 +191,8 @@ function getPayMoneyRequestParams({
     getCurrencyDecimals,
     isFallbackChatReport,
     rules,
+    isWisePayment = false,
+    isChatIOUReportArchived,
 }: {
     initialChatReport: OnyxTypes.Report;
     iouReport: OnyxEntry<OnyxTypes.Report>;
@@ -200,6 +222,10 @@ function getPayMoneyRequestParams({
     isFallbackChatReport?: boolean;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
+    isChatIOUReportArchived: boolean;
+
+    /** Whether the backend pays the report through Wise, which keeps the paid report waiting until the transfer completes */
+    isWisePayment?: boolean;
 }): PayMoneyRequestData {
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -268,8 +294,11 @@ function getPayMoneyRequestParams({
         onyxData.failureData?.push(...(policyFailureData ?? []), {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_ACTIVE_POLICY_ID, value: activePolicy?.id ?? null});
     }
 
+    let isEffectiveChatReportArchived = isChatIOUReportArchived;
     if (isIndividualInvoiceRoom(chatReport) && payAsBusiness && existingB2BInvoiceReport) {
         chatReport = existingB2BInvoiceReport;
+        // getParticipantsInvoiceReport skips archived invoice rooms, so existingB2BInvoiceReport is never archived.
+        isEffectiveChatReportArchived = false;
     }
 
     const unheldReimbursableTotal = getUnheldReimbursableTotal(iouReport);
@@ -312,7 +341,9 @@ function getPayMoneyRequestParams({
         optimisticReportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true);
     }
     let optimisticNextStep = null;
-    if (!isInvoiceReport) {
+    if (isWisePayment) {
+        optimisticNextStep = buildOptimisticWaitingForPaymentNextStep();
+    } else if (!isInvoiceReport) {
         // A paid report has no next approver, so personalDetailsByLogins isn't needed.
         optimisticNextStep = buildOptimisticNextStep({
             report: iouReport,
@@ -326,7 +357,15 @@ function getPayMoneyRequestParams({
     const optimisticChatReport = {
         ...chatReport,
         lastReadTime: DateUtils.getDBTime(),
-        hasOutstandingChildRequest: hasOutstandingChildRequest(chatReport, iouReport?.reportID, currentUserEmailParam, currentUserAccountIDParam, allTransactionViolations, undefined),
+        hasOutstandingChildRequest: hasOutstandingChildRequest(
+            chatReport,
+            iouReport?.reportID,
+            currentUserEmailParam,
+            currentUserAccountIDParam,
+            allTransactionViolations,
+            undefined,
+            isEffectiveChatReportArchived,
+        ),
         iouReportID: null,
         lastMessageText: getReportActionText(optimisticIOUReportAction),
         lastMessageHtml: getReportActionHtml(optimisticIOUReportAction),
@@ -649,7 +688,7 @@ function cancelSendMoneyPayment(iouReport: OnyxTypes.Report, chatReport: OnyxTyp
 
 function cancelPayment(
     expenseReport: OnyxEntry<OnyxTypes.Report>,
-    chatReport: OnyxTypes.Report,
+    chatReport: OnyxEntry<OnyxTypes.Report>,
     policy: OnyxEntry<OnyxTypes.Policy>,
     isASAPSubmitBetaEnabled: boolean,
     currentUserAccountIDParam: number,
@@ -657,6 +696,7 @@ function cancelPayment(
     hasViolations: boolean,
     isTrackIntentUser: boolean | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
+    personalDetailsByLogins?: PersonalDetailsByLogin,
 ) {
     if (isEmptyObject(expenseReport)) {
         return;
@@ -667,9 +707,18 @@ function cancelPayment(
     // report state and lets the backend return the held funds. Other IOU reports (e.g. a money request paid
     // elsewhere) keep using the standard path below.
     if (isIOUReport(expenseReport) && expenseReport.isWaitingOnBankAccount) {
+        if (!chatReport) {
+            return;
+        }
         cancelSendMoneyPayment(expenseReport, chatReport, currentUserAccountIDParam);
         return;
     }
+
+    // Older bills can still have a workspace chat, but a bill is never the chat's expense report, so the chat must stay as it is.
+    const chatReportToUpdate = isBillReport(expenseReport) ? undefined : chatReport;
+
+    // Auth saves a payment in flight on the vendor's invoice with the action ID that we send, and adds a separate cancellation action to the bill.
+    const isCancelingInFlightBillPayment = isBillReport(expenseReport) && expenseReport.stateNum === CONST.REPORT.STATE_NUM.BILLING;
 
     // Prefer the freshly computed reimbursableTotal over deriving from the (sometimes stale) stored total.
     const optimisticReportAction = buildOptimisticCancelPaymentReportAction(
@@ -680,8 +729,24 @@ function cancelPayment(
     );
     const approvalMode = policy?.approvalMode ?? CONST.POLICY.APPROVAL_MODE.BASIC;
 
-    const stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = CONST.REPORT.STATE_NUM.APPROVED;
-    const statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
+    const expenseReportActions = getAllReportActions(expenseReport.reportID);
+    const isOptionalApprovalMode = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+
+    // Auth sets a bill on a policy with approvals turned off back to submitted, while other reports go back to approved.
+    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = isOptionalApprovalMode && isBillReport(expenseReport) ? CONST.REPORT.STATE_NUM.SUBMITTED : CONST.REPORT.STATE_NUM.APPROVED;
+    let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = isOptionalApprovalMode ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
+
+    // Submit workspaces can't approve or close reports, but a report approved or closed on another workspace keeps that
+    // when it moves into one. Auth restores that approval from the report's history and sends any other report back to Outstanding.
+    if (isSubmitPolicy(policy)) {
+        const latestApprovalAction = getLatestStandingApprovalAction(Object.values(expenseReportActions));
+        if (!latestApprovalAction) {
+            stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
+            statusNum = CONST.REPORT.STATUS_NUM.SUBMITTED;
+        } else {
+            statusNum = latestApprovalAction.actionName === CONST.REPORT.ACTIONS.TYPE.APPROVED ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.CLOSED;
+        }
+    }
 
     // For OPTIONAL approval mode with a connected bank account, the report status is CLOSED but the next step
     // should show "waiting to pay", so we use SUBMITTED as the predictedNextStatus which routes through the
@@ -689,10 +754,14 @@ function cancelPayment(
     const hasConnectedBankAccount = !!policy?.achAccount?.accountNumber;
     const predictedNextStatus = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL && hasConnectedBankAccount ? CONST.REPORT.STATUS_NUM.SUBMITTED : statusNum;
 
-    // The next step is only SUBMITTED for Optional approval policies, which never look up the next approver, so personalDetailsByLogins isn't needed.
+    // A Submit report goes to the recipient the submitter picked, which can differ from the workspace's approval chain,
+    // so an Outstanding report keeps waiting on its current manager.
+    const nextApproverID = isSubmitPolicy(policy) && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED ? expenseReport.managerID : undefined;
+
     const optimisticNextStep = buildOptimisticNextStep({
         report: expenseReport,
         predictedNextStatus,
+        bypassNextApproverID: nextApproverID,
         policy,
         currentUserAccountIDParam,
         currentUserEmailParam,
@@ -700,12 +769,8 @@ function cancelPayment(
         isASAPSubmitBetaEnabled,
         isTrackIntentUser,
         rules,
-        personalDetailsByLogins: undefined,
+        personalDetailsByLogins,
     });
-    const iouReportActions = getAllReportActions(chatReport.iouReportID);
-    const expenseReportActions = getAllReportActions(expenseReport.reportID);
-    const iouCreatedAction = Object.values(iouReportActions).find((action) => isCreatedAction(action));
-    const expenseCreatedAction = Object.values(expenseReportActions).find((action) => isCreatedAction(action));
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -715,14 +780,6 @@ function cancelPayment(
                     ...(optimisticReportAction as OnyxTypes.ReportAction),
                     pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                 },
-            },
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
-            value: {
-                // The report created later will become the iouReportID of the chat report
-                iouReportID: (iouCreatedAction?.created ?? '') > (expenseCreatedAction?.created ?? '') ? chatReport?.iouReportID : expenseReport.reportID,
             },
         },
         {
@@ -740,11 +797,26 @@ function cancelPayment(
                 isCancelledIOU: true,
                 nextStep: optimisticNextStep,
                 pendingFields: {
+                    reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                     nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
             },
         },
     ];
+
+    if (chatReportToUpdate) {
+        const iouReportActions = chatReportToUpdate.iouReportID ? getAllReportActions(chatReportToUpdate.iouReportID) : {};
+        const iouCreatedAction = Object.values(iouReportActions).find((action) => isCreatedAction(action));
+        const expenseCreatedAction = Object.values(expenseReportActions).find((action) => isCreatedAction(action));
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReportToUpdate.reportID}`,
+            value: {
+                // The report created later will become the iouReportID of the chat report
+                iouReportID: (iouCreatedAction?.created ?? '') > (expenseCreatedAction?.created ?? '') ? chatReportToUpdate.iouReportID : expenseReport.reportID,
+            },
+        });
+    }
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
         {
@@ -752,6 +824,7 @@ function cancelPayment(
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
             value: {
                 pendingFields: {
+                    reimbursed: null,
                     nextStep: null,
                 },
             },
@@ -760,9 +833,8 @@ function cancelPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
             value: {
-                [optimisticReportAction.reportActionID]: {
-                    pendingAction: null,
-                },
+                // Auth's own cancellation action replaces the optimistic one, so keeping it would show the cancellation twice.
+                [optimisticReportAction.reportActionID]: isCancelingInFlightBillPayment ? null : {pendingAction: null},
             },
         },
     ];
@@ -781,20 +853,15 @@ function cancelPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
             value: {
-                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                // A payment that waits on the vendor's bank account isn't reimbursed yet, so restore the report's own status and next step.
+                stateNum: expenseReport.stateNum,
+                statusNum: expenseReport.statusNum,
                 isWaitingOnBankAccount: expenseReport.isWaitingOnBankAccount,
                 canCancelReimbursement: expenseReport.canCancelReimbursement,
                 isCancelledIOU: false,
-                // A paid report has no next approver, so personalDetailsByLogins isn't needed.
-                nextStep:
-                    buildOptimisticNextStep({
-                        report: expenseReport,
-                        predictedNextStatus: CONST.REPORT.STATUS_NUM.REIMBURSED,
-                        isTrackIntentUser,
-                        rules,
-                        personalDetailsByLogins: undefined,
-                    }) ?? null,
+                nextStep: expenseReport.nextStep ?? null,
                 pendingFields: {
+                    reimbursed: null,
                     nextStep: null,
                 },
             },
@@ -825,20 +892,20 @@ function cancelPayment(
         });
     }
 
-    if (chatReport?.reportID) {
+    if (chatReportToUpdate?.reportID) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReportToUpdate.reportID}`,
             value: {
                 iouReportID: expenseReport.reportID,
             },
         });
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReportToUpdate.reportID}`,
             value: {
-                hasOutstandingChildRequest: chatReport.hasOutstandingChildRequest,
-                iouReportID: chatReport.iouReportID,
+                hasOutstandingChildRequest: chatReportToUpdate.hasOutstandingChildRequest,
+                iouReportID: chatReportToUpdate.iouReportID,
             },
         });
     }
@@ -847,7 +914,7 @@ function cancelPayment(
         WRITE_COMMANDS.CANCEL_PAYMENT,
         {
             iouReportID: expenseReport.reportID,
-            chatReportID: chatReport.reportID,
+            ...(chatReportToUpdate ? {chatReportID: chatReportToUpdate.reportID} : {}),
             managerAccountID: expenseReport.managerID ?? CONST.DEFAULT_NUMBER_ID,
             reportActionID: optimisticReportAction.reportActionID,
         },
@@ -1001,7 +1068,9 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         isFallbackChatReport,
         rules,
         bankAccountList,
+        isChatIOUReportArchived,
         wiseQuoteID,
+        isPaidFromWiseQuote,
     } = params;
     const policyForBillingRestriction = chatReportPolicy ?? (policy?.id === chatReport.policyID ? policy : undefined);
     if (
@@ -1023,6 +1092,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
     const paymentSelected = paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? CONST.IOU.PAYMENT_SELECTED.BBA : CONST.IOU.PAYMENT_SELECTED.PBA;
     completePaymentOnboarding(paymentSelected, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID);
 
+    const paymentAccountParams = {paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled};
     const recipient = {accountID: iouReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID};
     const {params: payMoneyRequestParams, onyxData} = getPayMoneyRequestParams({
         initialChatReport: chatReport,
@@ -1049,28 +1119,26 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         getCurrencyDecimals,
         isFallbackChatReport,
         rules,
+        isWisePayment: !!wiseQuoteID || shouldGetWiseQuote(paymentAccountParams),
+        isChatIOUReportArchived,
     });
-
-    // Wise takes a quote for one transfer only, so a payment retried after a failure asks for a new quote
-    if (wiseQuoteID && iouReport?.reportID) {
-        onyxData.optimisticData?.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {wiseQuote: null, wiseQuoteRequest: null},
-        });
-    }
 
     // For now, we need to call the PayMoneyRequestWithWallet API since PayMoneyRequest was not updated to work with
     // Expensify Wallets.
     const apiCommand = paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY ? WRITE_COMMANDS.PAY_MONEY_REQUEST_WITH_WALLET : WRITE_COMMANDS.PAY_MONEY_REQUEST;
 
     // Offline the payment is queued and has to show as paid right away, and a partial payment creates the report for the held expenses optimistically
-    const shouldHoldOptimisticPayment =
-        full &&
-        !getIsOffline() &&
-        !!iouReport?.reportID &&
-        canGlobalReimbursementsRejectPayment({paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled});
-    const requestOnyxData = shouldHoldOptimisticPayment && iouReport?.reportID ? holdOptimisticPayOnyxDataUntilResponse(onyxData, iouReport.reportID) : onyxData;
+    const shouldHoldOptimisticPayment = full && !getIsOffline() && !!iouReport?.reportID && canGlobalReimbursementsRejectPayment(paymentAccountParams);
+    const paymentOnyxData = shouldHoldOptimisticPayment && iouReport?.reportID ? holdOptimisticPayOnyxDataUntilResponse(onyxData, iouReport.reportID) : onyxData;
+
+    // Wise takes a quote for one transfer only, so the used quote is cleared as soon as the payment starts, even when the payment is held,
+    // and a payment retried after a failure asks for a new quote. The failure data restores the report as it was before paying, which can
+    // still hold the quote, so the quote is cleared again after it.
+    const clearWiseQuoteUpdates: AdditionalPayOnyxData['optimisticData'] =
+        wiseQuoteID && iouReport?.reportID
+            ? [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, value: {wiseQuote: null, wiseQuoteRequest: null}}]
+            : undefined;
+    const requestOnyxData = mergeAdditionalPayOnyxData(paymentOnyxData, {optimisticData: clearWiseQuoteUpdates, failureData: clearWiseQuoteUpdates});
 
     // A held payment may still be rejected, so it doesn't celebrate before the backend answers
     if (!shouldHoldOptimisticPayment) {
@@ -1079,6 +1147,12 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
             playSound(SOUNDS.SUCCESS);
         }
     }
+
+    // App can't always tell a Wise payment converts currency, so the payment is kept to pay again with a quote if the backend asks for one,
+    // unless the admin already paid from the quote, which would reopen it with no end
+    if (!wiseQuoteID && !isPaidFromWiseQuote && iouReport?.reportID && getWiseBankAccountForPayment(params)) {
+        followPaymentWithoutWiseQuote(iouReport.reportID, params);
+    }
     API.write(apiCommand, {...payMoneyRequestParams, wiseQuoteID}, mergeAdditionalPayOnyxData(requestOnyxData, additionalOnyxData));
     notifyNewAction(!full ? (Navigation.getTopmostReportId() ?? iouReport?.reportID) : iouReport?.reportID, undefined, true);
     return payMoneyRequestParams.optimisticHoldReportID;
@@ -1086,46 +1160,77 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
 
 type PayViaABAFunctionParams = {
     reportIDs: string[];
-    policy: OnyxEntry<OnyxTypes.Policy>;
     shouldReimburseHeldTransactions?: boolean;
     introSelected: OnyxEntry<OnyxTypes.IntroSelected>;
     isSelfTourViewed: boolean | undefined;
     currentUserAccountID: number;
     conciergeChat: OnyxEntry<OnyxTypes.Report>;
     delegateAccountID: number | undefined;
-    userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
-    amountOwed: OnyxEntry<number>;
-    ownerBillingGracePeriodEnd?: OnyxEntry<number>;
-    translate: LocalizedTranslate;
-    onDownloadFailed: (error?: HttpsError) => void;
     onPaid?: () => void;
 };
 
-/**
- * Downloads the ABA file for paying the given reports. The backend marks them as "paid elsewhere" when it creates the file.
- * Resolves once the download has finished or failed.
- */
-async function payViaABA(params: PayViaABAFunctionParams): Promise<void> {
-    const {
-        reportIDs,
-        policy,
-        shouldReimburseHeldTransactions = true,
-        introSelected,
-        isSelfTourViewed,
-        currentUserAccountID,
-        conciergeChat,
-        delegateAccountID,
-        userBillingGracePeriodEnds,
-        amountOwed,
-        ownerBillingGracePeriodEnd,
-        translate,
-        onDownloadFailed,
-        onPaid,
-    } = params;
-    if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
-        Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
-        return;
+type ABAFile = {
+    fileName: string;
+    content: string;
+};
+
+/** The reports left out of an ABA file, keyed by why they were left out */
+type SkippedABAReportIDs = Record<string, string[]>;
+
+type PayViaABAResult = {
+    abaFile: ABAFile;
+    skippedReportIDs: SkippedABAReportIDs;
+};
+
+type PayViaABAResponse = {
+    jsonCode?: number;
+    message?: string;
+    aba?: string;
+
+    /** Sent as an empty array when no reports were skipped */
+    skippedReportIDs?: Record<string, Array<string | number>> | [];
+};
+
+/** Keeps the reasons that have reports, so an unexpected shape just means nothing was skipped */
+function getSkippedABAReportIDs(skippedReportIDs: PayViaABAResponse['skippedReportIDs']): SkippedABAReportIDs {
+    if (!skippedReportIDs || typeof skippedReportIDs !== 'object' || Array.isArray(skippedReportIDs)) {
+        return {};
     }
+    const skippedReportIDsByReason: SkippedABAReportIDs = {};
+    for (const [reason, reportIDs] of Object.entries(skippedReportIDs)) {
+        if (Array.isArray(reportIDs) && reportIDs.length > 0) {
+            skippedReportIDsByReason[reason] = reportIDs.map(String);
+        }
+    }
+    return skippedReportIDsByReason;
+}
+
+/**
+ * Reads the ABA file's text and the reports left out of it from the PayViaABA response. The API currently sends the file
+ * itself, but soon will send a JSON response with the file's text in `aba`.
+ */
+async function parsePayViaABAResponse(response: Response): Promise<{content: string; skippedReportIDs: SkippedABAReportIDs}> {
+    if (response.headers.get('content-type') !== 'application/json') {
+        if (!response.ok) {
+            throw new Error('Failed to download the ABA file');
+        }
+        return response.text().then((content) => ({content, skippedReportIDs: {}}));
+    }
+    return response.json().then((data: PayViaABAResponse) => {
+        if (data.jsonCode !== CONST.JSON_CODE.SUCCESS || data.aba === undefined) {
+            throw new HttpsError({message: data.message ?? '', status: String(data.jsonCode ?? '')});
+        }
+        return {content: data.aba, skippedReportIDs: getSkippedABAReportIDs(data.skippedReportIDs)};
+    });
+}
+
+/**
+ * Gets the ABA file for paying the given reports, leaving it to the caller to save. The backend marks the reports in the
+ * file as "paid elsewhere" when it creates it, and also returns the reports it couldn't pay. Rejects with the backend's
+ * error when it doesn't send the file.
+ */
+async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResult> {
+    const {reportIDs, shouldReimburseHeldTransactions = true, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID, onPaid} = params;
 
     completePaymentOnboarding(CONST.IOU.PAYMENT_SELECTED.BBA, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID);
 
@@ -1137,54 +1242,40 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<void> {
 
     // Matches the file names Classic gives ABA files
     const fileName = reportIDs.length === 1 ? `ABA_Report_${reportIDs.at(0)}.aba` : `ABA_Report_Bulk_${format(new Date(), CONST.DATE.FNS_FORMAT_STRING)}.aba`;
-    let hasDownloadFailed = false;
-    const handleDownloadFailed = (error?: HttpsError) => {
-        hasDownloadFailed = true;
-        onDownloadFailed(error);
-    };
 
     // The file download doesn't go through the write queue, so we wait for queued writes to reach the server first
     await API.waitForWrites(WRITE_COMMANDS.PAY_VIA_ABA);
-    return fileDownload(
-        translate,
-        getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA}),
-        fileName,
-        '',
-        false,
-        formData,
-        CONST.NETWORK.METHOD.POST,
-        handleDownloadFailed,
-        undefined,
-        false,
-    ).then(() => {
-        if (hasDownloadFailed) {
-            return;
-        }
+    const response = await fetch(getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA}), {method: CONST.NETWORK.METHOD.POST, body: formData, credentials: 'same-origin'});
+    const {content, skippedReportIDs} = await parsePayViaABAResponse(response);
 
-        // A successful download means the reports are paid, so we mark them as paid now to stop the Pay button
-        // reappearing before the BE's pusher updates arrive.
-        Onyx.update(
-            reportIDs.map((reportID) => ({
+    // The backend only sends the file once it has paid the reports in it, so we mark them as paid now to stop the Pay
+    // button reappearing before the BE's pusher updates arrive.
+    const skippedReportIDSet = new Set(Object.values(skippedReportIDs).flat());
+    Onyx.update(
+        reportIDs
+            .filter((reportID) => !skippedReportIDSet.has(reportID))
+            .map((reportID) => ({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
                 value: {statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED, stateNum: CONST.REPORT.STATE_NUM.APPROVED},
             })),
-        );
-        onPaid?.();
-    });
+    );
+    onPaid?.();
+    return {abaFile: {fileName, content}, skippedReportIDs};
 }
 
-function markReportPaymentReceived(
-    chatReport: OnyxEntry<OnyxTypes.Report>,
-    iouReport: OnyxEntry<OnyxTypes.Report>,
-    currentUserAccountID: number,
-    currentUserEmail: string,
-    chatReportActions: OnyxEntry<OnyxTypes.ReportActions>,
-    isTrackIntentUser: boolean | undefined,
-    allTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-    rules: OnyxCollection<OnyxTypes.Rule>,
-) {
+function markReportPaymentReceived({
+    chatReport,
+    iouReport,
+    currentUserAccountID,
+    currentUserEmail,
+    chatReportActions,
+    isTrackIntentUser,
+    allTransactionViolations,
+    getCurrencyDecimals,
+    rules,
+    isChatReportArchived,
+}: MarkReportPaymentReceivedFunctionParams) {
     if (!chatReport || !iouReport) {
         return;
     }
@@ -1229,7 +1320,15 @@ function markReportPaymentReceived(
             value: {
                 ...chatReport,
                 iouReportID: null,
-                hasOutstandingChildRequest: hasOutstandingChildRequest(chatReport, iouReport.reportID, currentUserEmail, currentUserAccountID, allTransactionViolations, undefined),
+                hasOutstandingChildRequest: hasOutstandingChildRequest(
+                    chatReport,
+                    iouReport.reportID,
+                    currentUserEmail,
+                    currentUserAccountID,
+                    allTransactionViolations,
+                    undefined,
+                    isChatReportArchived,
+                ),
                 lastMessageText: getReportActionText(optimisticIOUReportAction),
                 lastMessageHtml: getReportActionHtml(optimisticIOUReportAction),
             },
@@ -1377,6 +1476,7 @@ function payInvoice({
     getCurrencyDecimals,
     rules,
     bankAccountList,
+    isChatIOUReportArchived,
 }: PayInvoiceArgs) {
     const recipient = {accountID: invoiceReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID};
     const {
@@ -1418,6 +1518,7 @@ function payInvoice({
         isTrackIntentUser,
         getCurrencyDecimals,
         rules,
+        isChatIOUReportArchived,
     });
 
     const paymentSelected = paymentMethodType === CONST.IOU.PAYMENT_TYPE.VBBA ? CONST.IOU.PAYMENT_SELECTED.BBA : CONST.IOU.PAYMENT_SELECTED.PBA;
@@ -1482,4 +1583,4 @@ function savePreferredPaymentMethod(
 }
 
 export {cancelPayment, completePaymentOnboarding, getBankAccountToSetUpBeforePaying, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA, savePreferredPaymentMethod};
-export type {PayMoneyRequestFunctionParams};
+export type {ABAFile, PayMoneyRequestFunctionParams, PayViaABAResult};
