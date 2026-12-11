@@ -32,7 +32,7 @@ function DirectDebitRequiredContent({bankAccountID, statusPath}: DirectDebitRequ
         getWisePaymentInstrumentEmbeddedLink(bankAccountID, redirectURL),
     );
     const [authorizationErrors] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        selector: (bankAccountList) => getLatestErrorField(bankAccountList?.[bankAccountID], CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD),
+        selector: (bankAccountList) => getLatestErrorField(bankAccountList?.[bankAccountID], CONST.WISE.PAYMENT_INSTRUMENT_FIELD),
     });
     const {translate} = useLocalize();
     const styles = useThemeStyles();

@@ -1125,8 +1125,8 @@ const CONST = {
          */
         PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
 
-        /** The bank account's error field for an authorization the server could not record */
-        PAYMENT_INSTRUMENT_ERROR_FIELD: 'wisePaymentInstrument',
+        /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
+        PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
 
         /** Countries missing from Wise's supported list, so the bank account picker leaves them out */
         EXCLUDED_BANK_ACCOUNT_COUNTRIES: [

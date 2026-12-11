@@ -23,6 +23,7 @@ import {
     isPersonalBankAccountMissingInfo,
     isUserAddressVerificationRequired,
     isUserDOBVerificationRequired,
+    getDisplayedWiseOnboardingStatus,
     isWiseOnboardingAwaitingDecision,
     isWiseOnboardingMoreInfoNeeded,
     isWiseEnabledOrOnboarding,
@@ -1533,6 +1534,35 @@ describe('BankAccountUtils', () => {
                 expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
             },
         );
+
+        it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED])(
+            "shows an account in review while the instrument from Wise's redirect is recorded, although its status is %s",
+            (status) => {
+                // Given the app records the instrument Wise named in its redirect, and the updates missed during the redirect replayed a status waiting on the admin
+                const bankAccount = createMock<BankAccount>({
+                    accountData: {bankAccountID: 1, additionalData: {wise: {status}}},
+                    pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                });
+
+                // When the helpers evaluate the account
+                // Then it waits on Wise, so the Wallet row and the Home task don't ask for the authorization the admin just gave
+                expect(getDisplayedWiseOnboardingStatus(bankAccount)).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+                expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
+                expect(isWiseOnboardingAwaitingDecision(bankAccount)).toBe(true);
+            },
+        );
+
+        it("keeps a decided status while the instrument from Wise's redirect is recorded", () => {
+            // Given the app records the instrument while Wise already approved the account
+            const bankAccount = createMock<BankAccount>({
+                accountData: {bankAccountID: 1, additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.APPROVED}}},
+                pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+
+            // When the app reads the status to show
+            // Then it is the server's, since only a status waiting on the admin can be one the redirect left behind
+            expect(getDisplayedWiseOnboardingStatus(bankAccount)).toBe(CONST.WISE.ONBOARDING_STATUS.APPROVED);
+        });
 
         it('returns false when the account is pending deletion', () => {
             // Given an account Wise asked for more info on, deleted while offline

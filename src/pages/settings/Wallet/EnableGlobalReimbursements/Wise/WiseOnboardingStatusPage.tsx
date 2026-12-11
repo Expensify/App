@@ -13,6 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useWiseOnboardingEntryPath from '@hooks/useWiseOnboardingEntryPath';
 
+import {getDisplayedWiseOnboardingStatus} from '@libs/BankAccountUtils';
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
@@ -46,6 +47,7 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
     const [hasBankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => !!bankAccountList?.[bankAccountID]});
     const [onboardingStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status});
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
+    const [displayedStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => getDisplayedWiseOnboardingStatus(bankAccountList?.[bankAccountID])});
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -113,7 +115,7 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
 
     let title: TranslationPaths;
     let content: ReactNode;
-    switch (onboardingStatus) {
+    switch (displayedStatus) {
         case CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED:
             title = 'walletPage.wiseOnboarding.moreInfoNeeded.headerTitle';
             content = (
