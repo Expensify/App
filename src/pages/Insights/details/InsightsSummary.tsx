@@ -51,7 +51,7 @@ function InsightsSummaryContainer({query, state, onRetry, children}: InsightsSum
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
             {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
             {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
-                <View style={styles.pv5}>
+                <View style={styles.pt5}>
                     <ChartErrorState
                         isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
                         onRetry={onRetry}

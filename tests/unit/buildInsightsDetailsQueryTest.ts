@@ -226,7 +226,7 @@ describe('buildInsightsDetailsQuery', () => {
         expect(JSON.parse(approvedQuery?.jsonQuery ?? '{}')).toMatchObject({violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED});
     });
 
-    it('marks whether the request asks for the Top expenses', () => {
+    it('marks whether the request loads the Top expenses', () => {
         // Given the same point requested with and without the Top expenses section
         const params = {
             graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
@@ -242,8 +242,8 @@ describe('buildInsightsDetailsQuery', () => {
         const withTopExpenses = buildInsightsDetailsQuery({...params, sections: RANKING_SECTIONS});
         const withoutTopExpenses = buildInsightsDetailsQuery({...params, sections: COMPLIANCE_SECTIONS});
 
-        // Then only the one asking for them is marked, so the panel loads the other one's Top expenses through Search
-        expect(withTopExpenses?.isTopExpensesRequested).toBe(true);
-        expect(withoutTopExpenses?.isTopExpensesRequested).toBe(false);
+        // Then only the one with the section is marked, so the panel loads the other one's Top expenses through Search
+        expect(withTopExpenses?.loadsTopExpenses).toBe(true);
+        expect(withoutTopExpenses?.loadsTopExpenses).toBe(false);
     });
 });

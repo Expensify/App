@@ -76,7 +76,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     });
 
     // Fetches the panel's sections and reads which of them have loaded
-    const {requestDetails, requestBiggestChanges} = useRequestInsightsDetails(
+    const {requestDetails, requestTopExpenses, requestBiggestChanges} = useRequestInsightsDetails(
         detailsQuery,
         // Top spenders gets its Top expenses only from the Details response, which covers just the workspaces the user can see spenders in
         isTopSpenders ? undefined : topExpensesQueryJSON,
@@ -99,7 +99,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
     // When Search loads the Top expenses, they stay on screen and the other sections show the error
-    const hasDetailsFailed = !!detailsQuery?.isTopExpensesRequested && !isOffline && sectionStates.hasErrors;
+    const hasDetailsFailed = !!detailsQuery?.loadsTopExpenses && !isOffline && sectionStates.hasErrors;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
     const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
@@ -192,7 +192,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
                                     emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
                                     viewAllQuery={!item.shouldHideViewAll && topExpensesViewAllQueryJSON ? buildViewOnSpendQuery(topExpensesViewAllQueryJSON) : undefined}
-                                    onRetry={requestDetails}
+                                    onRetry={requestTopExpenses}
                                 />
                             )}
                         </>
