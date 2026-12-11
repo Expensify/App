@@ -1,6 +1,6 @@
 /** Personal details reads for components, so nothing touches PERSONAL_DETAILS_LIST directly */
 import ONYXKEYS from '@src/ONYXKEYS';
-import {personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
+import {personalDetailsForLoginsSelector, personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
 import type {OnyxEntry, UseOnyxResult} from 'react-native-onyx';
@@ -65,4 +65,9 @@ function useAllPersonalDetailsWithoutSnapshots<TReturn>(selector?: (value: Perso
     return useOnyxWithoutSnapshots(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
 }
 
-export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots};
+// Live list, so attendees on Search show current names and avatars like everywhere else
+function usePersonalDetailsForLogins(logins: Array<string | undefined>) {
+    return useAllPersonalDetailsWithoutSnapshots(personalDetailsForLoginsSelector(logins));
+}
+
+export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots, usePersonalDetailsForLogins};

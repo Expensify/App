@@ -2,15 +2,15 @@ import DropdownField from '@components/DropdownField';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 import UserPills from '@components/UserPills';
 
 import useAttendees from '@hooks/useAttendees';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 
-import {enrichAndSortAttendees} from '@libs/AttendeeUtils';
+import {enrichAndSortAttendees, getAttendeeLogins} from '@libs/AttendeeUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAttendeesListDisplayString} from '@libs/TransactionUtils';
@@ -52,15 +52,15 @@ function AttendeeField({formattedAmountPerAttendee, isReadOnly, transactionID, a
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
-    const personalDetailsList = usePersonalDetails();
-    const [loginToAccountIDMap] = useOnyx(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
     const {didConfirm, fieldViewRefs} = useConfirmationFields();
     const errorText = fieldError ? translate(fieldError) : '';
 
     const attendeeSlice = useTransactionSelector(transactionID, attendeeSliceSelector);
 
     const rawIouAttendees = useAttendees(attendeeSlice as OnyxEntry<OnyxTypes.Transaction>);
-    const iouAttendees = enrichAndSortAttendees(rawIouAttendees, loginToAccountIDMap, personalDetailsList, localeCompare);
+    const attendeeLogins = getAttendeeLogins(rawIouAttendees);
+    const [attendeePersonalDetails] = usePersonalDetailsForLogins(attendeeLogins);
+    const iouAttendees = enrichAndSortAttendees(rawIouAttendees, attendeePersonalDetails, localeCompare);
 
     // The row uses this as its placeholder and as its accessibility label too, so it cannot carry a trailing space.
     const attendeesDescription =

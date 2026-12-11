@@ -1,7 +1,7 @@
 import {convertAttendeesToArray, enrichAndSortAttendees, getIsMissingAttendeesViolation, normalizeAttendee, normalizeAttendees, syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
 
 import CONST from '@src/CONST';
-import type {PersonalDetailsList, PolicyCategories, TransactionViolation} from '@src/types/onyx';
+import type {PolicyCategories, TransactionViolation} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 
 const makeAttendee = (overrides: Partial<Attendee> = {}): Attendee => ({
@@ -153,7 +153,7 @@ describe('AttendeeUtils', () => {
         const localeCompare = (a: string, b: string) => a.localeCompare(b);
 
         it('returns input as-is when it is not an array', () => {
-            expect(enrichAndSortAttendees(undefined, undefined, undefined, localeCompare)).toBeUndefined();
+            expect(enrichAndSortAttendees(undefined, undefined, localeCompare)).toBeUndefined();
         });
 
         it('sorts alphabetically by stored displayName when no personalDetails are available', () => {
@@ -162,36 +162,42 @@ describe('AttendeeUtils', () => {
                 {email: 'a@x.com', displayName: 'apple', avatarUrl: ''},
             ];
 
-            expect((enrichAndSortAttendees(attendees, undefined, undefined, localeCompare) ?? []).map((a) => a.displayName)).toEqual(['apple', 'banana']);
+            expect((enrichAndSortAttendees(attendees, undefined, localeCompare) ?? []).map((a) => a.displayName)).toEqual(['apple', 'banana']);
         });
 
-        it('enriches displayName and avatar from personalDetails when the login maps to an accountID', () => {
+        it('enriches accountID, displayName and avatar from the attendee personal details', () => {
+            // Given an attendee whose stored name and avatar are out of date, and its live personal details
             const accountID = 1;
             const email = 'user@x.com';
             const attendees: Attendee[] = [{email, displayName: 'Old', avatarUrl: 'old.png'}];
-            const loginToAccountIDMap = {[email]: accountID};
-            const personalDetailsList: PersonalDetailsList = {[accountID]: {accountID, displayName: 'New', avatar: 'new.png'}};
+            const attendeePersonalDetails = [{accountID, displayName: 'New', avatar: 'new.png'}];
 
-            const result = enrichAndSortAttendees(attendees, loginToAccountIDMap, personalDetailsList, localeCompare);
+            // When the attendee is enriched
+            const result = enrichAndSortAttendees(attendees, attendeePersonalDetails, localeCompare);
 
+            // Then the live accountID, name and avatar win, since the attendee only stores what was picked at the time
+            expect(result?.at(0)?.accountID).toBe(accountID);
             expect(result?.at(0)?.displayName).toBe('New');
             expect(result?.at(0)?.avatarUrl).toBe('new.png');
         });
 
         it('falls back to stored value when personalDetails has empty strings', () => {
+            // Given personal details with an empty name and avatar, as an account that never set them has
             const accountID = 1;
             const email = 'user@x.com';
             const attendees: Attendee[] = [{email, displayName: 'Stored', avatarUrl: 'stored.png'}];
-            const loginToAccountIDMap = {[email]: accountID};
-            const personalDetailsList: PersonalDetailsList = {[accountID]: {accountID, displayName: '', avatar: ''}};
+            const attendeePersonalDetails = [{accountID, displayName: '', avatar: ''}];
 
-            const result = enrichAndSortAttendees(attendees, loginToAccountIDMap, personalDetailsList, localeCompare);
+            // When the attendee is enriched
+            const result = enrichAndSortAttendees(attendees, attendeePersonalDetails, localeCompare);
 
+            // Then the stored values are kept, so the pill doesn't end up without a name or avatar
             expect(result?.at(0)?.displayName).toBe('Stored');
             expect(result?.at(0)?.avatarUrl).toBe('stored.png');
         });
 
         it('sorts using enriched displayName so a profile rename moves the pill', () => {
+            // Given alice and bob as attendees, where alice has since been renamed to zoe
             const renamedAccountID = 1;
             const aliceEmail = 'alice@x.com';
             const bobEmail = 'bob@x.com';
@@ -199,10 +205,11 @@ describe('AttendeeUtils', () => {
                 {email: aliceEmail, displayName: 'alice', avatarUrl: ''},
                 {email: bobEmail, displayName: 'bob', avatarUrl: ''},
             ];
-            const loginToAccountIDMap = {[aliceEmail]: renamedAccountID, [bobEmail]: 2};
-            const personalDetailsList: PersonalDetailsList = {[renamedAccountID]: {accountID: renamedAccountID, displayName: 'zoe'}};
+            const attendeePersonalDetails = [{accountID: renamedAccountID, displayName: 'zoe'}, {accountID: 2}];
 
-            expect((enrichAndSortAttendees(attendees, loginToAccountIDMap, personalDetailsList, localeCompare) ?? []).map((a) => a.displayName)).toEqual(['bob', 'zoe']);
+            // When the attendees are enriched and sorted
+            // Then they sort by the live name, so the renamed attendee moves after bob
+            expect((enrichAndSortAttendees(attendees, attendeePersonalDetails, localeCompare) ?? []).map((a) => a.displayName)).toEqual(['bob', 'zoe']);
         });
 
         it('does not mutate the input array', () => {
@@ -212,7 +219,7 @@ describe('AttendeeUtils', () => {
             ];
             const snapshot = [...attendees];
 
-            enrichAndSortAttendees(attendees, undefined, undefined, localeCompare);
+            enrichAndSortAttendees(attendees, undefined, localeCompare);
 
             expect(attendees).toEqual(snapshot);
         });
