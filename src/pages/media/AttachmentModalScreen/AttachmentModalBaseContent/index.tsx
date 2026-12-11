@@ -83,6 +83,7 @@ function AttachmentModalBaseContent({
     footerActionButtons,
     customAttachmentContent,
     attachmentViewContainerStyles,
+    attachmentOverlay,
     pdfRotation,
 }: AttachmentModalBaseContentProps) {
     const styles = useThemeStyles();
@@ -319,6 +320,7 @@ function AttachmentModalBaseContent({
                     />
                 )}
                 {shouldDisplayContent && (customAttachmentContent ?? Content)}
+                {shouldDisplayContent && attachmentOverlay}
             </FSClassView>
             {!!footerActionButtons && (
                 <LayoutAnimationConfig skipEntering>

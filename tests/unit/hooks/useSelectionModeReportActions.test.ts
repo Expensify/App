@@ -523,6 +523,18 @@ describe('useSelectionModeReportActions', () => {
             expect(payAction).toBeDefined();
         });
 
+        it('leaves Pay out for a bill even when its primary action is PAY', () => {
+            // Given a bill whose header offers Pay
+            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.PAY;
+
+            // When the payer selects all of its expenses
+            const {result} = renderSelectionModeHook({report: buildReport({type: CONST.REPORT.TYPE.BILL, chatReportID: undefined}), chatReport: undefined});
+
+            // Then the selection menu doesn't offer Pay, because only BillPaymentButton in the header pays a bill
+            expect(result.current.hasPayAction).toBe(false);
+            expect(result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY)).toBeUndefined();
+        });
+
         it('returns empty array when no Submit/Approve/Pay actions exist', () => {
             mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.MARK_AS_CASH;
 
