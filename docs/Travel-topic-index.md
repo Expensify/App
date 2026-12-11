@@ -152,18 +152,18 @@ Baseline captured 2026-12-10. **Modified on** is the exact text of the "Created 
 | 72000604454 | Cancel a hotel booking | Thu, 19 Nov at 2:04 PM | Live |
 | 72000604465 | Cancel a rental car booking | Fri, 20 Nov at 3:25 PM | Live |
 | 72000621618 | Cancel a rail trip (U.S./UK/EU) | Tue, 12 May at 2:22 PM | Live |
-| 72000625034 | Setting approval policies | Tue, 4 Aug at 4:56 PM | Stored copy, 2026-09-24 |
+| 72000625034 | Setting approval policies | Thu, 15 Oct at 11:38 AM | Live |
 | 72000626901 | Approve or decline a booking | Mon, 31 Aug at 4:46 PM | Stored copy, 2026-12-07 |
 | 72000624924 | Approval dashboard | Mon, 10 Aug at 2:50 PM | Stored copy, 2026-11-06 |
 | 72000634288 | Set company policy | Wed, 16 Sep at 3:35 PM | Stored copy, 2026-11-06 |
 | 72000638657 | Set flight policies | Thu, 15 Oct at 11:50 AM | Live |
 | 72000604676 | Configure your lowest logical fare settings | Wed, 14 Oct at 3:05 PM | Stored copy, 2026-10-26 |
-| 72000635583 | Set ticket types allowed for air travel | Mon, 21 Oct, 2024 at 11:36 AM | Stored copy, 2026-09-24 |
-| 72000645927 | Set a maximum price for hotel bookings | Thu, 17 Sep at 2:42 PM | Stored copy, 2026-09-24 |
-| 72000616364 | Maximum recommended hotel rate | Thu, 17 Sep at 2:39 PM | Stored copy, 2026-09-27 |
+| 72000635583 | Set ticket types allowed for air travel | Thu, 15 Oct at 11:40 AM | Live |
+| 72000645927 | Set a maximum price for hotel bookings | Thu, 15 Oct at 3:55 PM | Live |
+| 72000616364 | Maximum recommended hotel rate | Wed, 14 Oct at 3:20 PM | Live |
 | 72000652127 | Set hotel star rating minimum and maximum | Thu, 15 Oct at 6:10 PM | Stored copy, 2026-11-06 |
 | 72000652117 | Set hotel property exclusions | Thu, 15 Oct at 6:12 PM | Stored copy, 2026-11-06 |
-| 72000658058 | Set hotel policy rule exceptions by preferred tier | Thu, 17 Sep at 2:46 PM | Stored copy, 2026-09-24 |
+| 72000658058 | Set hotel policy rule exceptions by preferred tier | Thu, 15 Oct at 6:15 PM | Live |
 | 72000660861 | Set vehicle types that are allowed for black car bookings | Thu, 15 Oct at 6:27 PM | Stored copy, 2026-11-06 |
 | 72000647274 | Create, publish, and manage an event | Mon, 16 Nov at 4:16 PM | Stored copy, 2026-11-25 |
 | 72000626245 | Events (Overview) | Tue, 13 Oct at 4:50 PM | Stored copy, 2026-10-23 |
