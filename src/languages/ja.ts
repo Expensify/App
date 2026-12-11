@@ -3484,6 +3484,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
             rejected: {title: '銀行口座が拒否されました', heading: 'パートナーがあなたの銀行口座を拒否しました', description: '詳しくは Concierge にチャットでお問い合わせください。'},
+            directDebitRequired: {
+                headerTitle: '口座振替を承認する',
+                title: '口座振替を承認する',
+                subtitle: 'グローバル払い戻しのお支払い時にこの銀行口座から引き落としを行うため、決済パートナーがお客様の許可を必要としています。所要時間は1分ほどです。',
+                authorizationFailed: 'この銀行口座の認証を確認できませんでした。もう一度お試しください。',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'グローバル払い戻しの設定が進行中です。'},
