@@ -108,7 +108,8 @@ function MoneyRequestReportGroupHeader({
                             onPress={handleToggleSelection}
                             accessibilityLabel={translate('reportLayout.selectGroup', {groupName: displayName})}
                             containerStyle={!shouldUseNarrowLayout && styles.m0}
-                            style={!shouldUseNarrowLayout ? styles.mr3 : styles.mr2}
+                            // The click area's right padding keeps the 12px gap before the group name
+                            style={!shouldUseNarrowLayout ? [styles.checkboxTableHeaderHitArea, styles.mr0] : styles.mr2}
                         />
                     )}
                     <Text

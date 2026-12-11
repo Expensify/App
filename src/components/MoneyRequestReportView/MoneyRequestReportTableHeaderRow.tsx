@@ -124,7 +124,8 @@ function MoneyRequestReportTableHeaderRow({
                         isIndeterminate={selectedTransactionIDs.length > 0 && !isSelectAllChecked}
                         isChecked={isSelectAllChecked}
                         containerStyle={isDesktopTableLayout && styles.m0}
-                        style={isDesktopTableLayout && styles.mr3}
+                        // The click area's right padding keeps the 12px gap before the first heading
+                        style={isDesktopTableLayout && [styles.checkboxTableHeaderHitArea, styles.mr0]}
                     />
                     {isMediumScreenWidth && !shouldShowTableAtMediumWidth && <Text style={[styles.labelStrong]}>{translate('workspace.people.selectAll')}</Text>}
                 </View>
