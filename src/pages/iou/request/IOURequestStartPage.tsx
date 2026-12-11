@@ -9,6 +9,7 @@ import TabSelector from '@components/TabSelector/TabSelector';
 import type {TabSelectorProps} from '@components/TabSelector/types';
 
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
+import useCreateFlowDiscardGuard from '@hooks/useCreateFlowDiscardGuard';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -182,10 +183,12 @@ function IOURequestStartPage({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const navigateBack = () => {
-        // The confirmation is embedded with its header hidden,
-        // so this back button is the only way to abandon the flow. Cancel any active span
-        // unconditionally (mirrors IOURequestStepConfirmation.navigateBack). No-op when no
+    /**
+     * Cleans up before the flow closes. Returns whether a tab had been opened early under the RHP and was just removed.
+     */
+    const prepareToCloseFlow = () => {
+        // The confirmation is embedded with its header hidden, so it can't cancel the span on its own way out.
+        // Cancel any active span unconditionally (mirrors IOURequestStepConfirmation.navigateBack). No-op when no
         // tracking session is active.
         cancelTracking();
 
@@ -195,7 +198,41 @@ function IOURequestStartPage({
         // pre-inserted Search/Spend tab. This is a no-op when nothing was pre-inserted.
         const hadPreInsertedFullscreen = Navigation.getIsFullscreenPreInsertedUnderRHP();
         Navigation.removePreInsertedFullscreenIfNeeded();
-        if (!hadPreInsertedFullscreen) {
+        return hadPreInsertedFullscreen;
+    };
+
+    // Every flow that reaches this page embeds the confirmation as its landing step except INVOICE, which stays on the
+    // amount-first flow. (`shouldUseTab` also excludes the deprecated SEND type, but nothing builds a create route with
+    // it, so PAY is the only type this has to add back.)
+    // The pay quick action still writes SKIP_CONFIRMATION, but IOURequestStepAmount is its only reader and no longer
+    // mounts for PAY - the embedded confirmation carries the amount inline, so there is no separate step left to skip.
+    const shouldEmbedConfirmation = shouldUseTab || iouType === CONST.IOU.TYPE.PAY;
+
+    // This page is the first screen of the flow, so closing the RHP from any step asks first when the flow holds user input.
+    // INVOICE doesn't use it: its first screen is the embedded amount step, which has its own guard.
+    const {isFlowDirty} = useCreateFlowDiscardGuard({
+        isEnabled: shouldEmbedConfirmation,
+        requestType: transactionRequestType,
+        // Runs only after the user picks Discard, so Cancel leaves the tracking and the tab under the RHP as they were.
+        // When a tab was removed, close the RHP a frame later, for the same reason as in navigateBack below.
+        onBeforeClose: () => {
+            if (!prepareToCloseFlow()) {
+                return;
+            }
+            return new Promise<void>((resolve) => {
+                requestAnimationFrame(() => resolve());
+            });
+        },
+    });
+
+    const navigateBack = () => {
+        if (isFlowDirty) {
+            // The guard asks first, and cleans up only if the user picks Discard
+            Navigation.closeRHPFlow();
+            return;
+        }
+
+        if (!prepareToCloseFlow()) {
             Navigation.closeRHPFlow();
             return;
         }
@@ -219,13 +256,6 @@ function IOURequestStartPage({
     useAndroidBackButtonHandler(onBackButtonPress);
 
     const shouldShowWorkspaceSelectForPerDiem = moreThanOnePerDiemExist && !hasCurrentPolicyPerDiemEnabled;
-
-    // Every flow that reaches this page embeds the confirmation as its landing step except INVOICE, which stays on the
-    // amount-first flow. (`shouldUseTab` also excludes the deprecated SEND type, but nothing builds a create route with
-    // it, so PAY is the only type this has to add back.)
-    // The pay quick action still writes SKIP_CONFIRMATION, but IOURequestStepAmount is its only reader and no longer
-    // mounts for PAY - the embedded confirmation carries the amount inline, so there is no separate step left to skip.
-    const shouldEmbedConfirmation = shouldUseTab || iouType === CONST.IOU.TYPE.PAY;
 
     // The embedded confirmation renders its body without a ScreenWrapper of its own, so that this page's focus trap
     // stays the sole owner of the header + tab bar + content Tab cycle. Its viewport sizing has to move here with it:
