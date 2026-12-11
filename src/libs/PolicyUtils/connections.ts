@@ -9,7 +9,7 @@ import {isAuthenticationError, isConnectionUnverified} from '@libs/actions/conne
 
 import CONST from '@src/CONST';
 import type {OnyxInputOrEntry, Policy} from '@src/types/onyx';
-import type {ConnectionLastSync, ConnectionName, Connections, NetSuiteConnection, PolicyConnectionSyncProgress} from '@src/types/onyx/Policy';
+import type {ConnectionName, Connections, PolicyConnectionSyncProgress} from '@src/types/onyx/Policy';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
@@ -36,10 +36,6 @@ const autoExportConnectionNames = new Set<string>([
     CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
     CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
 ]);
-
-type ConnectionWithLastSyncData = {
-    lastSync?: ConnectionLastSync;
-};
 
 function getUberConnectionErrorDirectlyFromPolicy(policy: OnyxEntry<Policy>) {
     const receiptUber = policy?.receiptPartners?.uber;
@@ -69,10 +65,11 @@ function getIntegrationLastSuccessfulDate(
     if (!connection) {
         return undefined;
     }
-    if ((connection as NetSuiteConnection)?.lastSyncDate) {
-        syncSuccessfulDate = (connection as NetSuiteConnection)?.lastSyncDate;
+    // Only NetSuite stores its last successful sync as lastSyncDate; the other integrations keep it in lastSync
+    if ('lastSyncDate' in connection && connection.lastSyncDate) {
+        syncSuccessfulDate = connection.lastSyncDate;
     } else {
-        syncSuccessfulDate = (connection as ConnectionWithLastSyncData)?.lastSync?.successfulDate;
+        syncSuccessfulDate = connection.lastSync?.successfulDate;
     }
 
     const connectionSyncTimeStamp = getLocalDateFromDatetime(connectionSyncProgress?.timestamp).toISOString();
@@ -171,13 +168,16 @@ function hasIntegrationAutoSync(policy: Policy | undefined, connectedIntegration
 }
 
 function hasUnsupportedIntegration(policy: Policy | undefined) {
-    return Object.values(CONST.POLICY.CONNECTIONS.UNSUPPORTED_NAMES).some((integration) => !!(policy?.connections as Record<string, unknown>)?.[integration]);
+    // Unsupported integrations are not part of the Connections type, so connections are looked up by any name here.
+    // Adding generic_indirect_connection to Policy.connections reaches 6 files, including the Home time-sensitive selector and the copy-policy flow, so it is a separate change.
+    const connections: Record<string, unknown> | undefined = policy?.connections;
+    return Object.values(CONST.POLICY.CONNECTIONS.UNSUPPORTED_NAMES).some((integration) => !!connections?.[integration]);
 }
 
 function hasSupportedOnlyOnOldDotIntegration(policy: Policy | undefined) {
-    return Object.values(CONST.POLICY.CONNECTIONS.SUPPORTED_ONLY_ON_OLDDOT as Record<string, string>).some(
-        (integration) => !!(policy?.connections as Record<string, unknown>)?.[integration],
-    );
+    // OldDot-only integrations are not part of the Connections type, so connections are looked up by any name here
+    const connections: Record<string, unknown> | undefined = policy?.connections;
+    return Object.values(CONST.POLICY.CONNECTIONS.SUPPORTED_ONLY_ON_OLDDOT as Record<string, string>).some((integration) => !!connections?.[integration]);
 }
 
 function getCurrentConnectionName(policy: Policy | undefined): string | undefined {

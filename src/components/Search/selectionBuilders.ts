@@ -664,18 +664,29 @@ function mergeRowsIntoPartlyLoadedGroups(
             partlyLoadedGroups.set(groupKey, {group, rowKeys});
         }
     }
-    // A group checked while collapsed counts every row it holds through its own entry, including one stored under another group
-    const isCountedByCheckedGroupEntry = (key: string, transaction: SelectedTransactionInfo) =>
-        !isGroupEntry(key) && getClaimedGroupKeys(transaction).some((claimedGroupKey) => !!selectedTransactions[claimedGroupKey]?.isSelected);
+    // A group checked while collapsed counts every row it holds through its own entry, including one stored under another group. A partly loaded group's entry
+    // below also counts a row checked on its own under another group that lists this group's check. A row stored with its own group's header check stays, since
+    // it is that check's record.
+    const isCountedByCheckedGroupEntry = (key: string, transaction: SelectedTransactionInfo) => {
+        if (isGroupEntry(key)) {
+            return false;
+        }
+        const isCheckedOnItsOwn = !getClaimedGroupKey(transaction);
+        return getClaimedGroupKeys(transaction).some(
+            (claimedGroupKey) => !!selectedTransactions[claimedGroupKey]?.isSelected || (isCheckedOnItsOwn && partlyLoadedGroups.has(claimedGroupKey)),
+        );
+    };
     if (partlyLoadedGroups.size === 0 && !Object.entries(selectedTransactions).some(([key, transaction]) => isCountedByCheckedGroupEntry(key, transaction))) {
         return selectedTransactions;
     }
 
     // The group's entry stands for every row in it, so a row of the group checked one by one would otherwise be counted a second time.
     const merged: SelectedTransactions = {};
+    const rowsCountedByGroupEntry: SelectedTransactionInfo[] = [];
     for (const [key, transaction] of Object.entries(selectedTransactions)) {
         const groupKey = transaction.groupKey;
         if (isCountedByCheckedGroupEntry(key, transaction)) {
+            rowsCountedByGroupEntry.push(transaction);
             continue;
         }
         if (!groupKey || !isGroupEntry(groupKey) || !partlyLoadedGroups.has(groupKey)) {
@@ -692,7 +703,10 @@ function mergeRowsIntoPartlyLoadedGroups(
                 otherGroupChecks[otherGroupKey] = getClaimedGroupCountField(getLowerCount(otherGroupChecks[otherGroupKey]?.claimedGroupCount, claimedGroupCount));
             }
         }
-        // The Export menu reads the workspace, and whether every expense is from a one-expense report, to decide which options apply.
+        // The Export menu reads the workspace, and whether every expense is from a one-expense report, to decide which options apply. That includes an expense
+        // checked on its own that this entry counts in place of its own entry, whose amount the entry's total already holds.
+        const heldRows = rowsCountedByGroupEntry.filter((transaction) => getClaimedGroupKeys(transaction).includes(groupKey));
+        const exportedRows = [...rows, ...heldRows];
         merged[groupKey] = {
             ...buildGroupSelectedEntry({
                 amount: group.total,
@@ -700,9 +714,9 @@ function mergeRowsIntoPartlyLoadedGroups(
                 currency: group.currency,
                 action: CONST.SEARCH.ACTION_TYPES.VIEW,
                 reportID: undefined,
-                policyID: rows.every((row) => row.policyID === firstRowPolicyID) ? firstRowPolicyID : undefined,
+                policyID: exportedRows.every((row) => row.policyID === firstRowPolicyID) ? firstRowPolicyID : undefined,
             }),
-            isFromOneTransactionReport: rows.every((row) => row.isFromOneTransactionReport),
+            isFromOneTransactionReport: exportedRows.every((row) => row.isFromOneTransactionReport),
             groupTotalsByBreakdown: getGroupTotalsByBreakdown(group),
             ...getOtherGroupChecksField(otherGroupChecks),
         };

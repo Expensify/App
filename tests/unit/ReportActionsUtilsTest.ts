@@ -1721,6 +1721,19 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says a Mark as exported queued offline already marked the report', () => {
+            // Given a Mark as exported to Odoo made offline, so its action is still pending
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, []);
+            action.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), markedManually: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it says the report was marked as exported, because marking doesn't start an export in Odoo
+            expect(fragments).toEqual([{text: `marked this report as manually exported to ${CONST.EXPORT_LABELS.ODOO}.`, url: ''}]);
+        });
+
         it.each([CONST.EXPORT_LABELS.INTACCT, CONST.EXPORT_LABELS.SAGE_INTACCT, CONST.EXPORT_LABELS.QBD])('does not link ID-based %s company card export records', (label) => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, buildExportedToIntegrationAction(label, ['SI-123', 'SI-456']));
 
