@@ -2,6 +2,7 @@
 title: Book a Flight in Expensify Travel
 description: Learn how to book flights using Expensify’s integrated travel tool, from trip search to payment and confirmation.
 keywords: [New Expensify, book flight, flight search, travel booking, out of policy flight, travel approval, Expensify travel, create trip, travel receipt, travel tool, itinerary]
+internalScope: Audience is travelers and travel arrangers. Covers booking a flight in Expensify Travel, does not cover travel policy configuration.
 ---
 
 
@@ -24,7 +25,7 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
    - Trip type: one-way, round-trip, or multi-city
    - Origin and destination
    - Travel dates
-3. Select **Searchs**.
+3. Select **Search**.
    - Use filters at the top (e.g., number of stops, airline, fare class) to refine results.
 4. Select a fare to view available fare options and amenities.
    - If a red **Out of policy** alert appears, click the red exclamation icon to see why.
@@ -32,7 +33,7 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
 6. On the checkout screen, review:
    - Flight details
    - Traveler information
-5. Choose your fare by selecting **Select**. For round-trip or multi-city bookings, repeat this process for each flight segment.
+   - Loyalty programs
    - Seat selection (if applicable)
    Then click **Next**.
 7. Review the automatically assigned trip, if applicable, or select an existing trip or create a new one.

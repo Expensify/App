@@ -33,7 +33,7 @@ Note: Only Travel Admins can create or manage travel policies in Expensify Trave
 
 - **Parent Policy**: Select a parent policy to inherit approval and restriction settings.
 - **Policy Name**: Choose a clear, easily identifiable name.
-- **Policy group actions** (for Air, Hotel, Car, Rail): Choose a separate approval action for in-policy and out-of-policy bookings. To use different actions for domestic and international flights, click **Custom**.
+- **Policy group actions** (for Air, Hotel, Car, Rail): Choose a separate approval action for in-policy and out-of-policy bookings. To use different actions for domestic and international flights, select **Custom**.
   - **No action**: Bookings proceed with no approval.
   - **Passive approval**: No approval required, but the approver receives an email.
   - **Soft approval** (Recommended): Booking proceeds unless declined. Not available for Rail.

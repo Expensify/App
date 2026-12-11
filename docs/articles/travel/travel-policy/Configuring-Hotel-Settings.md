@@ -77,7 +77,7 @@ Flags the lowest-priced rate at each hotel as **in policy**.
 Set a nightly price cap for hotel stays under the policy.
 - **Default rate cap amount**: Applies to all hotel bookings under the policy. If you add location-specific caps, the default applies only to locations without their own cap.
 - **Including taxes and fees**: Choose whether the cap includes or excludes taxes and fees.
-- **Location-specific customizations**: Click **Add location** to set a separate cap for a city, country, or region. If caps overlap, the most specific location applies: city first, then country, then region.
+- **Location-specific customizations**: Select **Add location** to set a separate cap for a city, country, or region. If caps overlap, the most specific location applies: city first, then country, then region.
 
 ---
 
@@ -104,7 +104,7 @@ Set minimum and maximum star ratings to define acceptable hotel experiences.
 
 ---
 
-## Recommended maximum rate
+## How to set a recommended maximum rate
 
 Calculate a recommended maximum nightly rate from comparable hotels in the traveler's search results. When this setting is enabled, hotels priced above the recommended maximum rate are out of policy.
 
@@ -125,7 +125,7 @@ To configure:
 
 ---
 
-## Rule exception by hotel tier
+## How to set a rule exception by hotel tier
 
 Let properties in preferred hotel tiers stay in policy even when they would break certain hotel rules. Exempt properties aren't subject to out-of-policy actions, such as approvals, for those rules. In-policy actions still apply.
 

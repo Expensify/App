@@ -2,6 +2,7 @@
 title: Traveler Safety
 description: Understand how Expensify Travel helps businesses meet their duty of care obligations and support traveler safety using the Safety map.
 keywords: [duty of care, employee safety, travel tracking, risk management, travel map, Safety map]
+internalScope: Audience is travel admins. Covers using the Safety map under Duty of Care in Expensify Travel, does not cover travel policy configuration.
 ---
 
 Travel admins can use the **Safety** map under **Duty of Care** in Expensify Travel to support their company’s duty of care obligations. The map uses booked itineraries to show where employees are expected to be, helping you identify who may be affected by an emergency and coordinate support.
@@ -9,7 +10,7 @@ Travel admins can use the **Safety** map under **Duty of Care** in Expensify Tra
 ## How to access Expensify Travel
 
 - **In New Expensify:** Click the **+** button in the bottom-left corner of your screen, then select **Book travel**.
-- **In Expensify Classic:** Click **Travel** in the left-hand menu, then select **Book or manage travel**.
+- **In Expensify Classic:** Select **Travel** in the left-hand menu, then select **Book or manage travel**.
 
 **Note:** Only travel admins can access the **Duty of Care** section and **Safety** map. 
 

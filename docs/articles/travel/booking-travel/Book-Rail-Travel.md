@@ -24,7 +24,7 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
    - Departure and destination stations  
    - Travel dates  
    - Railcard (if applicable). You may need to show the physical railcard during your journey.  
-3. Click **Search**.  
+3. Select **Search**.
    - Use filters for time, class, or duration.  
 4. Click **Select** on your preferred ticket, then click **Continue**.  
 5. On the first checkout screen, review:  
@@ -35,8 +35,8 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
 6. Click **Next**.  
 7. Choose an existing trip or create a new one.  
 8. Confirm trip details, payment method, and ticket delivery.  
-9. Check the box to accept the rail carrier's conditions of travel.  
-10. Click **Confirm and Pay** to finalize your booking.
+9. Select the checkbox to accept the rail carrier's conditions of travel.
+10. Select **Confirm and Pay** to finalize your booking.
 
 ## What happens after booking with Expensify Travel 
 
