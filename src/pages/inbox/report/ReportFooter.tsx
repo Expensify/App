@@ -75,7 +75,7 @@ function ReportFooter() {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
     const shouldUseCompactChrome = useIsMobileWebLandscape();
-    const {collapseStyle, onFooterLayout, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard();
+    const {collapseStyle, storeFooterHeight, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -148,7 +148,7 @@ function ReportFooter() {
         return (
             <Animated.View
                 style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose, collapseStyle]}
-                onLayout={onFooterLayout}
+                onLayout={storeFooterHeight}
                 aria-hidden={isComposerCollapsed}
             >
                 {merchantRuleBanner}

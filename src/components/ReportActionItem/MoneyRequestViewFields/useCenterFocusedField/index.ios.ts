@@ -132,6 +132,7 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
             onStart: (event) => {
                 'worklet';
 
+                // The start event already carries where the keyboard will end up, so 1 means it opens or stays open
                 if (event.progress !== 1 || !isFollowingKeyboard.get()) {
                     return;
                 }
@@ -180,10 +181,14 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
         [finishFollowingKeyboard, clearStopTimeout, stopFollowingKeyboard],
     );
 
-    const followKeyboard = () => {
+    const takeOverCentering = () => {
         stopCenteringPreviousField?.();
         stopFollowingKeyboard();
         stopCenteringPreviousField = stopFollowingKeyboard;
+    };
+
+    const followKeyboard = () => {
+        takeOverCentering();
 
         const targets = getScrollTargets();
         if (!targets) {
@@ -221,9 +226,7 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
         // The keyboard is already up when focus moves here from another input. If that was the composer, it collapses as
         // soon as the keyboard moves to this field, which is before the focus reaches JS, so the list has its final size.
         if (isKeyboardShownRef.current) {
-            stopCenteringPreviousField?.();
-            stopFollowingKeyboard();
-            stopCenteringPreviousField = stopFollowingKeyboard;
+            takeOverCentering();
             timeoutRef.current = setTimeout(scrollFieldToCenter, CONST.ANIMATION_IN_TIMING);
             return;
         }

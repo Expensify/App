@@ -125,7 +125,7 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
     }));
 
     // The negative margin doesn't change the footer's own size, so this always reads the composer's full height
-    const onFooterLayout = (event: LayoutChangeEvent) => {
+    const storeFooterHeight = (event: LayoutChangeEvent) => {
         const measuredHeight = event.nativeEvent.layout.height;
         // The margin moves the footer, and for the same content Yoga reports one of two pixel heights next to each other
         // depending on where the footer sits, so a change of one pixel is not a real change and must not move it again
@@ -136,7 +136,7 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
         footerHeight.set(measuredHeight);
     };
 
-    return {collapseStyle, onFooterLayout, isCollapsed};
+    return {collapseStyle, storeFooterHeight, isCollapsed};
 };
 
 export default useCollapseComposerBehindKeyboard;
