@@ -3,6 +3,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import {ChartCaptureContext} from '@components/Charts/context/ChartCaptureContext';
+import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import TabRootScrollViewMarker from '@components/Navigation/TabBarBottomContent/TabRootScrollViewMarker';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
@@ -60,6 +61,8 @@ import InsightsAICardRow from './ai/InsightsAICardRow';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
+import InsightsFlatNavControls from './controls/InsightsFlatNavControls';
+import InsightsMobileControls from './controls/InsightsMobileControls';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
@@ -74,6 +77,7 @@ import INSIGHTS_DASHBOARD_SPECS, {
 } from './dashboardSpecs';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
+import InsightsMobileTopBar from './InsightsMobileTopBar';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
@@ -86,6 +90,7 @@ import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
+import useShouldUseInsightsMobileChrome from './useShouldUseInsightsMobileChrome';
 
 const INSIGHTS_ROW_LAYOUT_TRANSITION = LinearTransition.duration(CONST.ANIMATED_TRANSITION);
 // Fades in while the charts slide down, so they don't cover the row as it appears.
@@ -646,28 +651,50 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         }));
     };
 
+    // The flat navigation bar lists the dashboards and Reports-style controls replace the page's own, so the page carries neither tabs nor the right-hand controls there.
+    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
+    // The title lists the dashboards on mobile, so the tabs go there too, and the controls become chips with an icon-only Filters button.
+    const shouldUseMobileChrome = useShouldUseInsightsMobileChrome();
+
     const tabSelector =
-        accessibleDashboards.length > 1 ? (
+        !shouldUseFlatNavigationBar && !shouldUseMobileChrome && accessibleDashboards.length > 1 ? (
             <InsightsTabSelector
                 activeDashboardID={dashboardID}
                 dashboardIDs={accessibleDashboards}
             />
         ) : null;
 
-    const pageControls =
-        state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING ? (
-            <InsightsPageControls
+    const shouldShowPageControls = state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING;
+    const pageControlsProps = {
+        filters,
+        defaultFilters,
+        onChange: updateFilters,
+        isPolicyAvailable,
+        captureRef: controlsRef,
+        onExport: exportDashboard,
+        isExporting,
+        isExportDisabled: isChartLoading,
+    };
+    let pageControls: React.ReactNode = null;
+    if (shouldShowPageControls && shouldUseFlatNavigationBar) {
+        pageControls = <InsightsFlatNavControls {...pageControlsProps} />;
+    } else if (shouldShowPageControls && shouldUseMobileChrome) {
+        pageControls = (
+            <InsightsMobileControls
                 filters={filters}
                 defaultFilters={defaultFilters}
                 onChange={updateFilters}
                 isPolicyAvailable={isPolicyAvailable}
-                shouldShowWorkspaceControl={shouldShowWorkspaceControl}
-                captureRef={controlsRef}
-                onExport={exportDashboard}
-                isExporting={isExporting}
-                isExportDisabled={isChartLoading}
             />
-        ) : null;
+        );
+    } else if (shouldShowPageControls) {
+        pageControls = (
+            <InsightsPageControls
+                {...pageControlsProps}
+                shouldShowWorkspaceControl={shouldShowWorkspaceControl}
+            />
+        );
+    }
 
     const dashboardControls = shouldUseNarrowLayout ? (
         <>
@@ -706,10 +733,17 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     ref={viewRef(headerRef)}
                     collapsable={false}
                 >
-                    <TopBar
-                        breadcrumbLabel={translate('common.insights')}
-                        shouldDisplayHelpButton
-                    />
+                    {shouldUseMobileChrome ? (
+                        <InsightsMobileTopBar
+                            activeDashboardID={dashboardID}
+                            dashboardIDs={accessibleDashboards}
+                        />
+                    ) : (
+                        <TopBar
+                            breadcrumbLabel={translate(shouldUseFlatNavigationBar ? INSIGHTS_DASHBOARD_SPECS[dashboardID].labelKey : 'common.insights')}
+                            shouldDisplayHelpButton
+                        />
+                    )}
                 </View>
                 {!shouldUseNarrowLayout && dashboardControls}
                 <ChartTooltipPortalHost style={styles.flex1}>

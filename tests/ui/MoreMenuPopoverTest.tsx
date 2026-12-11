@@ -1,6 +1,7 @@
 import {render} from '@testing-library/react-native';
 
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
+import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 
@@ -12,6 +13,7 @@ import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
 
+import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
@@ -28,7 +30,9 @@ jest.mock('@libs/Navigation/FlatNav/useActiveFlatNavItem', () =>
     jest.fn((sections: unknown, isSearchFocused: boolean) => (isSearchFocused ? {sectionID: 'accounting', itemKey: undefined} : undefined)),
 );
 jest.mock('@libs/Navigation/FlatNav/useFlatNavNavigation', () => () => ({navigateToSection: mockNavigateToSection}));
-jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => () => mockNavigateToInsights);
+jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => jest.fn(() => mockNavigateToInsights));
+let mockActiveInsightsDashboardID: string | undefined;
+jest.mock('@components/Navigation/NavigationTabBar/useActiveInsightsDashboard', () => () => mockActiveInsightsDashboardID);
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({startNavigateToReportsTabSpans: jest.fn()}));
@@ -80,6 +84,7 @@ function getMenuItem(key: string) {
 describe('MoreMenuPopover', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockActiveInsightsDashboardID = undefined;
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
     });
 
@@ -120,11 +125,27 @@ describe('MoreMenuPopover', () => {
         getMenuItem(MORE_MENU.ITEM.INSIGHTS).onSelected?.();
         getMenuItem(MORE_MENU.ITEM.WORKSPACES).onSelected?.();
 
-        // Then Saved opens its section in Search with the Spend spans, Insights its last dashboard and Workspaces what
+        // Then Saved opens its section in Search with the Spend spans, Insights the way its tab does and Workspaces what
         // the Workspaces tab restores
         expect(mockNavigateToSection).toHaveBeenCalledWith(expect.objectContaining({id: FLAT_NAV.SECTION.SAVED}));
         expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        {focusedTabRouteName: SCREENS.HOME, activeDashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, isAlreadyOpen: false},
+        {focusedTabRouteName: SCREENS.INSIGHTS, activeDashboardID: CONST.INSIGHTS.DASHBOARD.EFFICIENCY, isAlreadyOpen: false},
+        {focusedTabRouteName: SCREENS.INSIGHTS, activeDashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, isAlreadyOpen: true},
+    ])('opens Spend from the Insights entry over $focusedTabRouteName on $activeDashboardID', ({focusedTabRouteName, activeDashboardID, isAlreadyOpen}) => {
+        // Given the last Insights dashboard the user saw, with the Insights tab focused or not
+        mockActiveInsightsDashboardID = activeDashboardID;
+
+        // When the menu is shown
+        renderMenu(true, focusedTabRouteName);
+
+        // Then the Insights entry always targets Spend, like the Insights row of the wide flat bar, and it does nothing
+        // only when Spend is already on screen, since from anywhere else the press must still open Spend
+        expect(useInsightsTabNavigation).toHaveBeenLastCalledWith(isAlreadyOpen, CONST.INSIGHTS.DASHBOARD.SPEND);
     });
 });

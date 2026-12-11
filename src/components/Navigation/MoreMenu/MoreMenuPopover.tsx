@@ -3,6 +3,7 @@
  * user is on highlighted.
  */
 import Icon from '@components/Icon';
+import useActiveInsightsDashboard from '@components/Navigation/NavigationTabBar/useActiveInsightsDashboard';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
@@ -66,7 +67,12 @@ function MoreMenuPopover({isVisible, onClose, onModalHide, focusedTabRouteName}:
     const activeFlatNavSectionID = useActiveFlatNavItem(sections, isSearchFocused)?.sectionID;
     const {indicatorColor: workspacesIndicatorColor, status: workspacesIndicatorStatus} = useWorkspacesTabIndicatorStatus();
     const {navigateToSection} = useFlatNavNavigation();
-    const navigateToInsights = useInsightsTabNavigation(focusedTabRouteName === SCREENS.INSIGHTS);
+    const activeInsightsDashboardID = useActiveInsightsDashboard();
+    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen.
+    const navigateToInsights = useInsightsTabNavigation(
+        focusedTabRouteName === SCREENS.INSIGHTS && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND,
+        CONST.INSIGHTS.DASHBOARD.SPEND,
+    );
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
     const items = getMoreMenuItems({

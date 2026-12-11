@@ -361,7 +361,7 @@ function getFlatNavSubnavItems(items: FlatNavItem[], isOffline: boolean): FlatNa
  * Where the marker of the active row starts, counted from the top of the subnav. Undefined when no row is active.
  * Rows have fixed heights, so this is a sum rather than a measurement.
  */
-function getFlatNavSubnavMarkerTop(items: FlatNavItem[], activeItemKey: SearchKey | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
+function getFlatNavSubnavMarkerTop(items: ReadonlyArray<{key: string}>, activeItemKey: string | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
     const activeIndex = activeItemKey ? items.findIndex((item) => item.key === activeItemKey) : -1;
     if (activeIndex === -1) {
         return undefined;
