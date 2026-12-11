@@ -1,5 +1,4 @@
 /** A pane size that a drag paints straight onto the DOM, ahead of React, as a CSS variable that styles fall back from. Web only. */
-import {toDimensionValue} from '@libs/WebOnlyStyleUtils';
 
 import type {DimensionValue} from 'react-native';
 
@@ -8,6 +7,9 @@ type LiveSizeVariable = {
     write: (size: number) => void;
 
     clear: () => void;
+
+    /** The size painted ahead of React, `undefined` when none is. */
+    read: () => number | undefined;
 
     /** A CSS reference to the live size mid-drag and to the committed `size` otherwise, for composing into a larger CSS expression. */
     getReference: (size: number) => string;
@@ -22,8 +24,12 @@ function createLiveSizeVariable(name: `--${string}`): LiveSizeVariable {
     return {
         write: (size) => document.documentElement.style.setProperty(name, `${size}px`),
         clear: () => document.documentElement.style.removeProperty(name),
+        read: () => {
+            const size = parseFloat(document.documentElement.style.getPropertyValue(name));
+            return Number.isNaN(size) ? undefined : size;
+        },
         getReference,
-        getStyleValue: (size, offset = 0) => toDimensionValue(offset === 0 ? getReference(size) : `calc(${getReference(size)} + ${offset}px)`),
+        getStyleValue: (size, offset = 0) => (offset === 0 ? getReference(size) : `calc(${getReference(size)} + ${offset}px)`),
     };
 }
 
