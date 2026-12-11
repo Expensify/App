@@ -4562,6 +4562,46 @@ function isEmptyValue(value: unknown): boolean {
     return value === undefined || value === null || value === '';
 }
 
+/** Fixed-format dates: `YYYY-MM-DD`, optionally with ` HH:mm:ss` and `.SSS`. */
+const FIXED_FORMAT_DATE_REGEX = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2}(?:\.\d{3})?)?$/;
+
+/** Integers without leading zeros, up to 19 digits (64-bit IDs). Hermes on iOS orders longer digit runs differently, so those go through the collator. */
+const PLAIN_INTEGER_REGEX = /^(?:0|[1-9]\d{0,18})$/;
+
+function comparePlainStrings(a: string, b: string): number {
+    if (a === b) {
+        return 0;
+    }
+    return a < b ? -1 : 1;
+}
+
+/** The collator's `numeric: true` orders integers by value, which for integers without leading zeros is by length and then digit by digit. */
+function compareIntegerStrings(a: string, b: string): number {
+    if (a.length !== b.length) {
+        return a.length - b.length;
+    }
+    return comparePlainStrings(a, b);
+}
+
+/**
+ * Returns the string comparison to sort one column with. When every non-empty string in the column is a fixed-format
+ * date, or every one is an integer, plain comparison gives the collator's order, so the sort skips the collator.
+ */
+function getStringComparer<T>(rows: T[], localeCompare: LocaleContextProps['localeCompare'], getValue: (row: T) => unknown): LocaleContextProps['localeCompare'] {
+    const isEveryStringMatching = (pattern: RegExp) =>
+        rows.every((row) => {
+            const value = getValue(row);
+            return typeof value !== 'string' || value === '' || pattern.test(value);
+        });
+    if (isEveryStringMatching(FIXED_FORMAT_DATE_REGEX)) {
+        return comparePlainStrings;
+    }
+    if (isEveryStringMatching(PLAIN_INTEGER_REGEX)) {
+        return compareIntegerStrings;
+    }
+    return localeCompare;
+}
+
 function compareValues(a: unknown, b: unknown, sortOrder: SortOrder, sortBy: string, localeCompare: LocaleContextProps['localeCompare'], shouldCompareOriginalValue = false): number {
     const isAsc = sortOrder === CONST.SEARCH.SORT_ORDER.ASC;
     const aIsEmpty = isEmptyValue(a);
@@ -4821,11 +4861,16 @@ function getSortedTransactionData(
         return data;
     }
 
+    // Each column is checked once here, so the comparisons below skip the collator for date and ID columns
+    const compareSortValues = getStringComparer(data, localeCompare, (row) => getTransactionSortValue(row, sortKey));
+    const compareInserted = getStringComparer(data, localeCompare, (row) => row.inserted);
+    const compareTransactionIDs = getStringComparer(data, localeCompare, (row) => row.transactionID);
+
     return data.sort((a, b) => {
         const aValue = getTransactionSortValue(a, sortKey);
         const bValue = getTransactionSortValue(b, sortKey);
 
-        const primaryComparison = compareValues(aValue, bValue, sortOrder, sortKey, localeCompare);
+        const primaryComparison = compareValues(aValue, bValue, sortOrder, sortKey, compareSortValues);
 
         if (primaryComparison !== 0) {
             return primaryComparison;
@@ -4839,13 +4884,13 @@ function getSortedTransactionData(
 
         // Values are present but equal (e.g. the boolean Reimbursable/Billable columns), so we add tiebreakers on
         // inserted and transactionID as a last resort to make the sort deterministic.
-        const insertedComparison = compareValues(a.inserted, b.inserted, sortOrder, 'inserted', localeCompare);
+        const insertedComparison = compareValues(a.inserted, b.inserted, sortOrder, 'inserted', compareInserted);
 
         if (insertedComparison !== 0) {
             return insertedComparison;
         }
 
-        return compareValues(a.transactionID, b.transactionID, sortOrder, 'transactionID', localeCompare);
+        return compareValues(a.transactionID, b.transactionID, sortOrder, 'transactionID', compareTransactionIDs);
     });
 }
 
@@ -4907,12 +4952,13 @@ function getSortedReportData(
     }
 
     if (!sortBy || !sortOrder) {
+        const compareCreated = getStringComparer(data, localeCompare, (report) => report.created);
         return data.sort((a, b) => {
             if (!a.created || !b.created) {
                 return 0;
             }
 
-            return localeCompare(b.created.toLowerCase(), a.created.toLowerCase());
+            return compareCreated(b.created.toLowerCase(), a.created.toLowerCase());
         });
     }
 
