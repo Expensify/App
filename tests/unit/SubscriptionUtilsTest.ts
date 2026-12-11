@@ -10,6 +10,8 @@ import {
     doesUserHavePaymentCardAdded,
     getEarlyDiscountInfo,
     getFreeTrialText,
+    getSubscriptionPlanInfo,
+    getSubscriptionPrice,
     getSubscriptionStatus,
     hasCardAuthenticatedError,
     hasGracePeriodOverdue,
@@ -28,6 +30,8 @@ import {
 
 import {getPrivatePromoDiscountInfo} from '@pages/settings/Subscription/utils';
 
+import {defaultIllustrations} from '@styles/theme/illustrations';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {BillingGraceEndPeriod, BillingStatus, FundList, IntroSelected, PrivateSubscription, StripeCustomerID} from '@src/types/onyx';
@@ -39,7 +43,7 @@ import {addDays, addMinutes, addMonths, format as formatDate, getUnixTime, subDa
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
-import {STRIPE_CUSTOMER_ID} from '../utils/TestHelper';
+import {STRIPE_CUSTOMER_ID, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const billingGraceEndPeriod: BillingGraceEndPeriod = {
@@ -79,6 +83,57 @@ const FUND_LIST: FundList = {
 Onyx.init({keys: ONYXKEYS});
 
 describe('SubscriptionUtils', () => {
+    describe('getSubscriptionPlanInfo', () => {
+        it.each(Object.values(CONST.SUBSCRIPTION.TYPE))('advertises the lowest USD Control price for %s subscriptions', (subscriptionType) => {
+            // Given a USD subscriber whose current billing cadence must not determine the advertised minimum
+            const currency = CONST.PAYMENT_CARD_CURRENCY.USD;
+
+            // When they compare the Control plan with their current plan
+            const planInfo = getSubscriptionPlanInfo(translateLocal, CONST.POLICY.TYPE.CORPORATE, subscriptionType, currency, true, false, defaultIllustrations);
+
+            // Then the tile advertises the annual minimum, without changing the actual pay-per-use price
+            expect(planInfo.subtitle).toBe('Custom pricing');
+            expect(planInfo.note).toBe('as low as $9 per active member/month');
+            expect(getSubscriptionPrice(CONST.POLICY.TYPE.CORPORATE, currency, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, false)).toBe(1800);
+        });
+
+        it.each([
+            [CONST.PAYMENT_CARD_CURRENCY.AUD, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, 'A$30'],
+            [CONST.PAYMENT_CARD_CURRENCY.AUD, CONST.SUBSCRIPTION.TYPE.ANNUAL, 'A$15'],
+            [CONST.PAYMENT_CARD_CURRENCY.GBP, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, '£14'],
+            [CONST.PAYMENT_CARD_CURRENCY.GBP, CONST.SUBSCRIPTION.TYPE.ANNUAL, '£7'],
+            [CONST.PAYMENT_CARD_CURRENCY.NZD, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, 'NZ$32'],
+            [CONST.PAYMENT_CARD_CURRENCY.NZD, CONST.SUBSCRIPTION.TYPE.ANNUAL, 'NZ$16'],
+            [CONST.PAYMENT_CARD_CURRENCY.EUR, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, '€16'],
+            [CONST.PAYMENT_CARD_CURRENCY.EUR, CONST.SUBSCRIPTION.TYPE.ANNUAL, '€8'],
+        ] as const)('preserves the %s Control comparison price for %s subscriptions', (currency, subscriptionType, price) => {
+            // Given a non-USD subscriber whose advertised pricing is not being changed
+            const plan = CONST.POLICY.TYPE.CORPORATE;
+
+            // When they compare plans
+            const planInfo = getSubscriptionPlanInfo(translateLocal, plan, subscriptionType, currency, true, false, defaultIllustrations);
+
+            // Then their existing cadence-specific price remains visible
+            expect(planInfo.note).toBe(`as low as ${price} per active member/month`);
+        });
+
+        it.each([
+            [CONST.POLICY.TYPE.CORPORATE, false, false, 'Custom pricing', 'as low as $18 per active member/month'],
+            [CONST.POLICY.TYPE.TEAM, true, false, 'Custom pricing', 'as low as $10 per active member/month'],
+            [CONST.POLICY.TYPE.TEAM, true, true, '$5', 'per member/month'],
+        ] as const)('preserves other USD plan displays for %s (comparison: %s, new Collect pricing: %s)', (plan, isComparison, hasTeam2025Pricing, subtitle, note) => {
+            // Given a plan display outside the USD Control comparison tile
+            const currency = CONST.PAYMENT_CARD_CURRENCY.USD;
+
+            // When a pay-per-use subscriber views the plan
+            const planInfo = getSubscriptionPlanInfo(translateLocal, plan, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, currency, isComparison, hasTeam2025Pricing, defaultIllustrations);
+
+            // Then its existing subtitle and pricing note are unchanged
+            expect(planInfo.subtitle).toBe(subtitle);
+            expect(planInfo.note).toBe(note);
+        });
+    });
+
     describe('getPrivatePromoDiscountInfo', () => {
         it('returns number promo discount value for numeric private promo discount', () => {
             const result = getPrivatePromoDiscountInfo(3, false);
