@@ -9470,6 +9470,7 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
         },
         payAndDowngrade: {
             title: 'Paga e declassa',
+            payAndCloseAccount: 'Paga e chiudi account',
             headline: 'Il tuo pagamento finale',
             description1: (formattedAmount: string) => `L’importo finale per questo abbonamento sarà di <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Vedi il tuo dettaglio qui sotto per il ${date}:`,

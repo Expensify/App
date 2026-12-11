@@ -9815,6 +9815,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: 'Πληρωμή & υποβιβασμός',
+            payAndCloseAccount: 'Πληρωμή & κλείσιμο λογαριασμού',
             headline: 'Η τελική σας πληρωμή',
             description1: (formattedAmount: string) => `Ο τελικός λογαριασμός σας για αυτήν τη συνδρομή θα είναι <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Δείτε την ανάλυσή σας παρακάτω για τις ${date}:`,

@@ -9538,6 +9538,7 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
         },
         payAndDowngrade: {
             title: 'Zapłać i zdegraduj',
+            payAndCloseAccount: 'Zapłać i zamknij konto',
             headline: 'Twoja ostatnia płatność',
             description1: (formattedAmount: string) => `Twój końcowy rachunek za tę subskrypcję wyniesie <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Zobacz swoje podsumowanie poniżej dla ${date}:`,

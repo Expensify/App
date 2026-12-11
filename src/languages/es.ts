@@ -9625,6 +9625,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: 'Pagar y bajar de categoría',
+            payAndCloseAccount: 'Pagar y cerrar cuenta',
             headline: 'Tu pago final',
             description1: (formattedAmount) => `Tu factura final por esta suscripción será <strong>${formattedAmount}</strong>`,
             description2: (date) => `Consulta el desglose a continuación para ${date}:`,
