@@ -53,9 +53,9 @@ For more information about groups and roles in Expensify Travel, see [Managing G
 2. Click **Program** in the top navigation bar.
 3. Navigate to **Company** > **People** > **Users**.
 
-The Users page lists travelers who have been provisioned to your company in Expensify Travel.
+The Users page lists travelers who have been provisioned to your company in Expensify Travel. To find a specific traveler, search by email or use the filters, such as tier or legal entity.
 
-Click a user's name to open their traveler profile and manage their settings.
+Click a user's name to open their traveler profile and manage their settings. After you edit a traveler's details on the **General** tab, click **Save**.
 
 ---
 

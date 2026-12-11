@@ -122,10 +122,10 @@ Baseline captured 2026-12-10. **Modified on** is the exact text of the "Created 
 | 72000614482 | Loyalty programs | Mon, 6 Oct, 2025 at 5:26 PM | Live |
 | 72000623434 | Add a payment method | Fri, 4 Sep at 2:46 PM | Live |
 | 72000621207 | Set personal preferences | Thu, 22 Oct at 3:47 PM | Live |
-| 72000623378 | Assign travel arrangers to your profile | Fri, 11 Sep at 5:47 PM | Live |
-| 72000633554 | Approvers | Tue, 4 Aug at 5:08 PM | Live |
-| 72000607778 | Edit a user profile | Thu, 9 Jul at 10:41 AM | Stored copy, 2026-09-24 |
-| 72000659674 | Role, group, and permissions management and access controls (RBAC) | Thu, 28 May at 5:26 PM | Stored copy, 2026-09-27 |
+| 72000623378 | Assign travel arrangers to your profile | Fri, 11 Sep at 5:47 PM | Stored copy, 2026-12-03 |
+| 72000633554 | Approvers | Tue, 4 Aug at 5:08 PM | Stored copy, 2026-09-27 |
+| 72000607778 | Edit a user profile | Wed, 21 Oct at 3:28 PM | Live |
+| 72000659674 | Role, group, and permissions management and access controls (RBAC) | Thu, 29 Oct at 3:34 PM | Live |
 | 72000628852 | Restrict users from booking | Wed, 21 Oct at 3:55 PM | Live |
 | 72000604673 | Restrict travel bookings by location | Mon, 12 Oct at 4:18 PM | Live |
 | 72000642102 | Set company notifications (renamed from Set email preferences) | Fri, 9 Oct at 2:25 PM | Live |
