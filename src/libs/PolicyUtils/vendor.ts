@@ -163,13 +163,7 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
         isDigitsVendorMatchingActive(policy) ||
         isCertiniaVendorMatchingActive(policy) ||
         isBusinessCentralVendorMatchingActive(policy) ||
-        !!getConnectedIntegration(policy, [
-            CONST.POLICY.CONNECTIONS.NAME.ODOO,
-            CONST.POLICY.CONNECTIONS.NAME.COUNT,
-            CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE,
-            CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING,
-            CONST.POLICY.CONNECTIONS.NAME.ACUMATICA,
-        ])
+        !!getConnectedIntegration(policy, [CONST.POLICY.CONNECTIONS.NAME.ODOO, CONST.POLICY.CONNECTIONS.NAME.COUNT])
     ) {
         return true;
     }
