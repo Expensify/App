@@ -1,3 +1,4 @@
+import type {KeyboardResizeInputProps} from '@components/ResizeHandle/useKeyboardResize';
 import type {ColumnWidthTarget} from '@components/Table/columnResize/getResizableColumnLayout';
 
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
@@ -38,12 +39,20 @@ type UseColumnResizeParams = {
 
 type ColumnResizeHandleDOMProps = React.ComponentPropsWithRef<'div'>;
 
+type ColumnResizeHandleParts = {
+    /** Position and pointer handlers for the handle. */
+    handleProps: ColumnResizeHandleDOMProps;
+
+    /** Props for the range input inside the handle, which takes its keyboard focus. */
+    inputProps: KeyboardResizeInputProps;
+};
+
 type ColumnResizeController = {
     /** Element holding the width custom properties. The header and rows inherit them, so one write repaints all. */
     setScopeElement: (element: HTMLElement | null) => void;
 
-    /** Position and handlers for a column's handle, or `undefined` when its edge doesn't drag. */
-    getHandleProps: (columnKey: string) => ColumnResizeHandleDOMProps | undefined;
+    /** Props for a column's handle and the range input inside it, or `undefined` when its edge doesn't drag. */
+    getHandleParts: (columnKey: string) => ColumnResizeHandleParts | undefined;
 
     /** Whether the column has a resize handle. */
     hasHandle: (columnKey: string) => boolean;
@@ -52,4 +61,4 @@ type ColumnResizeController = {
     resetColumnWidths: (() => void) | undefined;
 };
 
-export type {ColumnResizeController, ColumnResizeHandleDOMProps, UseColumnResizeParams};
+export type {ColumnResizeController, ColumnResizeHandleParts, UseColumnResizeParams};
