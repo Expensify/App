@@ -2179,6 +2179,29 @@ type DualEntryAutoSync = {
     jobID?: string | null;
 };
 
+/** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
+type DualEntrySettlementStreamKey = ValueOf<typeof CONST.DUALENTRY_SETTLEMENT_STREAM>;
+
+/** Currency a UK/EU settlement stream settles in. */
+type DualEntrySettlementStreamCurrency = keyof typeof CONST.DUALENTRY_SETTLEMENT_STREAM;
+
+/** The two account settings of a settlement stream that an admin picks from the DualEntry accounts. */
+type DualEntrySettlementStreamAccountSetting = typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
+
+/**
+ * Settings of one UK/EU Expensify Card settlement stream in DualEntry.
+ */
+type DualEntrySettlementStream = {
+    /** Whether the stream's settlements are synced. The backend only accepts true once both accounts are selected. */
+    enabled?: boolean;
+
+    /** Bank account the stream's settlements are paid from. It must be in the stream's currency. */
+    bankAccountID?: string;
+
+    /** Account that tracks the Expensify Card balance the stream's settlements clear. It must be in the stream's currency. */
+    cardAccountID?: string;
+};
+
 /**
  * Synchronization settings for importing and updating data in DualEntry.
  */
@@ -2203,7 +2226,13 @@ type DualEntrySync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<DualEntrySettlementStreamKey, DualEntrySettlementStream>>;
 };
+
+/** Offline feedback key for one setting of a settlement stream */
+type DualEntrySettlementStreamOfflineFeedbackKey = `${typeof CONST.DUALENTRY_CONFIG.SETTLEMENT_STREAM_PREFIX}${DualEntrySettlementStreamKey}_${keyof DualEntrySettlementStream}`;
 
 /**
  * Connection config for DualEntry.
@@ -2236,7 +2265,11 @@ type DualEntryConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    DualEntryCodingOfflineFeedbackKeys | DualEntryExportOfflineFeedbackKeys | keyof DualEntryAutoSync | keyof DualEntrySync
+    | DualEntryCodingOfflineFeedbackKeys
+    | DualEntryExportOfflineFeedbackKeys
+    | keyof DualEntryAutoSync
+    | keyof Omit<DualEntrySync, 'settlementStreams'>
+    | DualEntrySettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -2468,6 +2501,9 @@ type CampfireExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether missing submitter vendors are automatically created in Campfire during export. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -3661,6 +3697,45 @@ type OdooTaxRate = {
 };
 
 /**
+ * Account from the chart of accounts of the selected Odoo company.
+ */
+type OdooAccount = {
+    id: string;
+
+    /** Account number, such as 111 */
+    code: string;
+
+    name: string;
+
+    /** Code and name together, as Odoo shows them, such as 111 Cash */
+    displayName: string;
+
+    /** Odoo's account type, such as asset_cash. The values the export uses are in `CONST.ODOO_ACCOUNT_TYPE`. */
+    type: string;
+
+    /** Whether Odoo can reconcile entries on the account, which a current liability needs to work as a company card clearing account */
+    isReconcilable: boolean;
+};
+
+/**
+ * Vendor (an Odoo contact used on purchases) that bills and journal entries can be exported to.
+ */
+type OdooVendor = {
+    id: string;
+
+    name: string;
+
+    /** Name as Odoo shows it, which puts the parent company first for a contact that belongs to a company, such as Acme, John Doe */
+    displayName: string;
+
+    /** The backend matches a report submitter to the vendor with the same email when exporting reimbursable expenses */
+    email?: string;
+
+    /** Odoo's contact type, such as contact */
+    type: string;
+};
+
+/**
  * Connection data retrieved from Odoo.
  */
 type OdooConnectionData = {
@@ -3672,6 +3747,32 @@ type OdooConnectionData = {
 
     /** Purchase taxes of the selected company. Odoo can return none, in which case the Import page hides the Taxes row. */
     taxRates?: OdooTaxRate[];
+
+    /** Chart of accounts of the selected company */
+    accounts?: OdooAccount[];
+
+    vendors?: OdooVendor[];
+};
+
+/**
+ * Export settings for Odoo. Reimbursable expenses always export as vendor bills and company card expenses as journal entries.
+ */
+type OdooExport = {
+    /** Email of the admin who gets export errors, defaulting to the workspace owner */
+    exporter: string;
+
+    /** Date the exported vendor bills use */
+    exportDate: ValueOf<typeof CONST.ODOO_EXPORT_DATE>;
+
+    reimbursable: ValueOf<typeof CONST.ODOO_EXPORT_REIMBURSABLE>;
+
+    nonReimbursable: ValueOf<typeof CONST.ODOO_EXPORT_NON_REIMBURSABLE>;
+
+    /** Account the company card journal entries credit */
+    creditCardAccountID: string;
+
+    /** Vendor for company card expenses without a matching vendor. When empty, the backend creates a Credit Card Misc vendor once and saves it here. */
+    defaultVendorID: string;
 };
 
 /**
@@ -3715,6 +3816,8 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         coding?: OdooCoding;
 
+        export?: OdooExport;
+
         /** Auto-sync settings, which the Advanced page adds in a later release */
         autoSync?: OdooAutoSync;
 
@@ -3723,7 +3826,11 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID | typeof CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES | OdooCodingFieldMappingsOfflineFeedbackKey
+    | typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID
+    | typeof CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES
+    | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES
+    | OdooCodingFieldMappingsOfflineFeedbackKey
+    | keyof OdooExport
 >;
 
 /**
@@ -3951,6 +4058,9 @@ type ReimbursementCountryInfo = OnyxCommon.OnyxValueWithOfflineFeedback<{
     state?: string;
 
     additionalData?: {
+        /** Whether the account is only used to pay with ABA files */
+        isForABA?: boolean;
+
         verifications?: {
             /** Only set on accounts set up through Corpay */
             corpay?: Record<string, unknown>;
@@ -4645,6 +4755,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether receipts are publicly viewable via URL without report access */
         isReceiptVisibilityPublic?: boolean;
 
+        /** Validated users at the owner's email domain can join without admin approval. Undefined until loaded from the server. */
+        automaticJoiningEnabled?: boolean;
+
         /** Whether the policy requires purchases to be on a company card */
         requireCompanyCardsEnabled?: boolean;
 
@@ -4789,6 +4902,12 @@ export type {
     DualEntryExportDate,
     DualEntryVendor,
     DualEntryAccount,
+    DualEntryConnectionData,
+    DualEntrySettlementStream,
+    DualEntrySettlementStreamAccountSetting,
+    DualEntrySettlementStreamCurrency,
+    DualEntrySettlementStreamKey,
+    DualEntrySettlementStreamOfflineFeedbackKey,
     DualEntryExport,
     DualEntryAutoSync,
     DualEntrySync,
@@ -4819,6 +4938,7 @@ export type {
     BusinessCentralCodingOfflineFeedbackKeys,
     CountConnectionsConfig,
     CountMappingValue,
+    CountTagGroup,
 };
 
 /**
@@ -4835,4 +4955,4 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
 
-export type {OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooSubsidiary};
+export type {OdooAccount, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooSubsidiary, OdooVendor};

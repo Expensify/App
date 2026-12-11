@@ -134,18 +134,25 @@ function createBackButtonItem(bar: VerticalBar, appearance: VerticalBarBackButto
 }
 
 /**
- * Hands a press on the back button to the header whose screen is shown. UIKit draws the button, so the press skips what
- * a pressable does: it is reported under the label of a header's back button here, and a second press is ignored until
- * the transition of the first ends, as the screen of another header with a back button is shown before that.
+ * Reports a press on a back button UIKit draws under the label of a header's back button, as the press skips what a
+ * pressable does.
+ */
+function reportBackButtonPress() {
+    recordPress(CONST.SENTRY_LABEL.HEADER.BACK_BUTTON);
+    // The same breadcrumb Sentry adds for a tap on a React Native view with a label.
+    Sentry.addBreadcrumb({category: 'touch', type: 'user', level: 'info', message: `Touch event within element: ${CONST.SENTRY_LABEL.HEADER.BACK_BUTTON}`});
+}
+
+/**
+ * Hands a press on the back button to the header whose screen is shown. A second press is ignored until the transition
+ * of the first ends, as the screen of another header with a back button is shown before that.
  */
 function pressBackButton(bar: VerticalBar) {
     if (barsWithPendingBackPress.has(bar)) {
         return;
     }
     barsWithPendingBackPress.add(bar);
-    recordPress(CONST.SENTRY_LABEL.HEADER.BACK_BUTTON);
-    // The same breadcrumb Sentry adds for a tap on a React Native view with a label.
-    Sentry.addBreadcrumb({category: 'touch', type: 'user', level: 'info', message: `Touch event within element: ${CONST.SENTRY_LABEL.HEADER.BACK_BUTTON}`});
+    reportBackButtonPress();
     getShownOwner(bar)?.onPress();
     runAfterPredictedTransition(() => {
         barsWithPendingBackPress.delete(bar);
@@ -180,12 +187,13 @@ function updateVerticalBar(barNavigation: ScreenNavigation) {
     bar.rightItems = rightItems;
     const isBarShown = !!leftItem || !!rightItems;
     // With no title the bar has nothing to draw along the top, and a transparent one takes no room from the screen. The
-    // native back button would pop the screen itself and skip what a header does on a press.
+    // title stays empty for a hidden bar too, as UIKit fades the bar out and would draw the name of the screen in it
+    // meanwhile. The native back button would pop the screen itself and skip what a header does on a press.
     barNavigation.setOptions({
         headerShown: isBarShown,
         headerTransparent: isBarShown || undefined,
         headerBackVisible: isBarShown ? false : undefined,
-        title: isBarShown ? '' : undefined,
+        title: '',
         // eslint-disable-next-line @typescript-eslint/naming-convention -- React Navigation names the option this way.
         unstable_headerLeftItems: leftItem ? () => [leftItem] : undefined,
         // eslint-disable-next-line @typescript-eslint/naming-convention -- React Navigation names the option this way.
@@ -228,4 +236,5 @@ function addVerticalBarBackButton(screenNavigation: ScreenNavigation, onPress: (
     };
 }
 
-export {setVerticalBarActionItems, addVerticalBarBackButton};
+export {setVerticalBarActionItems, addVerticalBarBackButton, reportBackButtonPress};
+export type {VerticalBarBackButtonAppearance};

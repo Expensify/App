@@ -1,5 +1,6 @@
 ---
 name: babysit
+disable-model-invocation: true
 description: Drive an open Expensify/App PR through conflicts, CI and review bots until it is green with every thread handled, then hand it to the human. Drafts every reply for the human to approve, and never merges, approves, marks ready or posts on its own. Use after opening a PR, or when asked to babysit, watch, monitor, check on, or get a PR green.
 ---
 
