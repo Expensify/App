@@ -6692,6 +6692,8 @@ const CONST = {
         },
     },
     PERSONAL_CARDS: {
+        // These persisted names keep the same numbering sequence across languages.
+        DEFAULT_UPLOAD_NAME_PREFIX: 'Personal Card Upload',
         STEP: {
             SELECT_BANK: 'SelectBank',
             BANK_CONNECTION: 'BankConnection',
@@ -6733,6 +6735,8 @@ const CONST = {
         },
     },
     COMPANY_CARDS: {
+        // These persisted names keep the same numbering sequence across languages.
+        DEFAULT_UPLOAD_NAME_PREFIX: 'Company Card Upload',
         CONSENT_EXPIRY_WARNING_DAYS: {
             ONE_MONTH: 30,
             TWO_WEEKS: 14,
