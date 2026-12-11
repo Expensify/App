@@ -29,7 +29,7 @@ type WideRHPStateContextType = {
     // Whether the currently focused route is inside the super wide RHP set
     isSuperWideRHPFocused: boolean;
 
-    // Number of wide and super wide RHP screens stacked on a narrow one, so dismissing them should reveal that screen
+    // Number of RHP screens covered by the focused wide or super wide one, so dismissing them reveals the nearest narrow or wider one
     wideRHPCountAboveNarrowRHP: number;
 };
 

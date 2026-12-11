@@ -182,7 +182,7 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
     const isSuperWideRHPFocused = !!focusedRoute?.key && allSuperWideRHPRouteKeys.includes(focusedRoute.key);
 
     const isRHPFocused = focusedNavigator === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
-    const wideRHPCountAboveNarrowRHP = getWideRHPCountAboveNarrowRHP(rootNavigationState, focusedRoute?.key, registeredRouteKeys);
+    const wideRHPCountAboveNarrowRHP = getWideRHPCountAboveNarrowRHP(rootNavigationState, focusedRoute?.key, registeredRouteKeys, new Set(allSuperWideRHPRouteKeys));
 
     // Whether Wide RHP is displayed below the currently displayed screen. From the displayed keys, since a leaving screen is below nothing.
     const {isWideRHPBelow, isSuperWideRHPBelow} = getIsRHPDisplayedBelow(focusedRoute?.key, displayedSuperWideRHPRouteKeys, displayedWideRHPRouteKeys);
