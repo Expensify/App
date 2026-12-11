@@ -180,6 +180,7 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                             onFocus={scrollToInput}
                             onBlur={() => {
                                 isPromptFocusedRef.current = false;
+                                resetScrollOnKeyboardReopen();
                             }}
                         />
                     </View>

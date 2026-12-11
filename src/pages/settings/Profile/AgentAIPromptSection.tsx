@@ -219,6 +219,7 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
                     containerStyles={[styles.mb3]}
                     testID="ai-prompt-input"
                     onFocus={scrollInputIntoView}
+                    onBlur={resetScrollOnKeyboardReopen}
                 />
             </OfflineWithFeedback>
             <Text style={[styles.textMicroSupporting, styles.mt1, styles.mb5]}>{translate('workspace.rules.agentRules.disclaimer')}</Text>

@@ -355,6 +355,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 onFocus={handleInputFocus}
                                 onBlur={() => {
                                     isPromptFocusedRef.current = false;
+                                    resetScrollOnKeyboardReopen();
                                 }}
                             />
                         </View>

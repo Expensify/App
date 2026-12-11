@@ -230,6 +230,12 @@ describe('EditPromptPage', () => {
 
         // Then the prompt top goes to the keyboard-driven scroll again, so Save is back above the keyboard
         expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(120, {shouldIgnoreEarlierDrag: true});
+
+        // When editing ends
+        act(() => mockPromptProps.mock.lastCall?.[0].onBlur?.());
+
+        // Then a pending reopen scroll is dropped, like DescribeRuleForm does on blur
+        expect(mockResetScrollOnKeyboardReopen).toHaveBeenCalledTimes(2);
     });
 
     it('leaves the scroll to the prompt so Android does not move the page a second time', () => {

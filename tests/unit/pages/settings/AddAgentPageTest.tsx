@@ -184,10 +184,12 @@ jest.mock('@components/Form/FormProvider', () => {
 });
 
 const mockInputWrapperProps = jest.fn<void, [{inputID: string; maxLength?: number}]>();
+const mockInputRefs: Record<string, unknown> = {};
 
 jest.mock('@components/Form/InputWrapper', () => {
-    function MockInputWrapper({inputID, defaultValue, maxLength}: {inputID: string; defaultValue?: string; maxLength?: number}) {
+    function MockInputWrapper({inputID, defaultValue, maxLength, ref}: {inputID: string; defaultValue?: string; maxLength?: number; ref?: unknown}) {
         mockInputWrapperProps({inputID, maxLength});
+        mockInputRefs[inputID] = ref;
         return `${inputID}::${defaultValue ?? ''}`;
     }
     return MockInputWrapper;
@@ -262,7 +264,7 @@ describe('AddAgentPage', () => {
 
         // Then the prompt's own ref is watched, and the prompt goes to the keyboard-driven scroll again so Create agent is back above the keyboard
         expect(isActive).toBe(true);
-        expect(promptRef).toEqual({current: null});
+        expect(promptRef).toBe(mockInputRefs.prompt);
         expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldIgnoreEarlierDrag: true});
     });
 
