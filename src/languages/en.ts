@@ -1496,6 +1496,11 @@ const translations = {
             farBelow: 'Far below',
             // @context Text after the "Far above" or "Far below" chip, completing "Far above average". A noun, not an adjective.
             average: 'average',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} flagged expense`,
+                other: (count: number) => `${formattedCount ?? count} flagged expenses`,
+            }),
+            violationRate: (percentage: string) => `${percentage} violation rate`,
         },
         recentHistory: {
             title: 'Recent history',

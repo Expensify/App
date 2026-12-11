@@ -1383,6 +1383,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Weit über',
             farBelow: 'Weit unter',
             average: 'dem Durchschnitt',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} markierte Ausgabe`,
+                other: (count: number) => `${formattedCount ?? count} markierte Ausgaben`,
+            }),
+            violationRate: (percentage: string) => `${percentage} Verstoßquote`,
         },
         generatingAIInsights: 'KI-Einblicke werden erzeugt ...',
         generatingAIInsightsSubtitle: 'Das sollte nicht länger als eine Minute dauern',
