@@ -7828,6 +7828,9 @@ ${amount} para ${merchant} - ${date}`,
                 subtitle: 'Establecer una tarifa por hora facturable para el seguimiento de tiempo.',
                 defaultHourlyRate: 'Tarifa por hora predeterminada',
             },
+            hr: {
+                subtitle: 'Conecta herramientas de HR y mantén sincronizadas las aprobaciones de empleados.',
+            },
         },
         reports: {
             reportsCustomTitleExamples: 'Ejemplos:',
