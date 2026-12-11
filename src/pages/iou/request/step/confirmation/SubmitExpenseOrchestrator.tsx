@@ -4,6 +4,7 @@ import type {AfterTransition} from '@hooks/usePreMountDestination';
 import {armTransitionBarrier} from '@libs/API';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import {suppressFlowDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
 import isReportOpenInRHP from '@libs/Navigation/helpers/isReportOpenInRHP';
 import isReportOpenInSuperWideRHP from '@libs/Navigation/helpers/isReportOpenInSuperWideRHP';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
@@ -225,10 +226,13 @@ function SubmitExpenseOrchestrator({
     // Fast-path handlers defer createTransaction until after the dismiss animation completes
     // via dismissModal's afterTransition callback (backed by TransitionTracker). This prevents
     // heavy optimistic Onyx writes from blocking the JS thread during the RHP slide-out animation.
+    // Each one mutes the flow's discard prompt right before it closes the RHP, since the expense is being created. The
+    // default submit leaves that to the helper that closes the RHP after the write, so a write that stops early keeps it on.
     const handleSearchPreInsert = (locationPermissionGranted: boolean) => {
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.SEARCH_PRE_INSERT, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.PRE_INSERT, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.DISMISS_FIRST);
         setPendingSubmitFollowUpAction(CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.NAVIGATE_TO_SEARCH);
         markPendingSearchWrite();
+        suppressFlowDiscardPrompt();
         revealPreMountDestination(() => {
             // The Search screen was pre-inserted before the modal opened, so the nav stack is already correct and
             // createTransaction's post-create cleanup (navigateAfterExpenseCreate) finishes the flow.
@@ -254,6 +258,7 @@ function SubmitExpenseOrchestrator({
         // No duplicate-route guard is needed here: getSubmitExpensePreMountDestinationRoute only yields a report route (and thus
         // getSubmitHandler only selects REPORT_PRE_INSERT) when the report is NOT already the topmost fullscreen, so reveal()
         // dismisses over this hook's own pre-inserted route rather than pushing a second copy.
+        suppressFlowDiscardPrompt();
         revealPreMountDestination(afterTransition);
     };
 
@@ -283,6 +288,7 @@ function SubmitExpenseOrchestrator({
             setIsConfirming(false);
         };
 
+        suppressFlowDiscardPrompt();
         if (isSearchTopmostFullScreenRoute()) {
             dismissOnly(runAfterDismiss);
             return;
@@ -334,6 +340,7 @@ function SubmitExpenseOrchestrator({
             });
         };
 
+        suppressFlowDiscardPrompt();
         if (shouldNavigateToSearch && !isNarrow) {
             dismissWideToNewSearchType(searchType, runAfterDismiss);
             return;
@@ -392,6 +399,7 @@ function SubmitExpenseOrchestrator({
             markBarrierAsImmediate(pendingWrite.barrier);
         }
 
+        suppressFlowDiscardPrompt();
         Navigation.revealRouteBeforeDismissingModal(ROUTES.REPORT_WITH_ID.getRoute(destinationReportID), {
             afterTransition: () => {
                 const isWriteStillComing = createTransaction({locationPermissionGranted, shouldHandleNavigation: false, writeBarrier: pendingWrite?.barrier});
@@ -439,11 +447,13 @@ function SubmitExpenseOrchestrator({
         };
 
         if (isReportOpenInSuperWideRHP(rootState)) {
+            suppressFlowDiscardPrompt();
             dismissSuperWideRHP(destinationReportID, runAfterDismiss);
             return;
         }
 
         if (destinationReportID) {
+            suppressFlowDiscardPrompt();
             dismissRHPToReport(destinationReportID, runAfterDismiss, destinationReportDraft ?? {});
             return;
         }
