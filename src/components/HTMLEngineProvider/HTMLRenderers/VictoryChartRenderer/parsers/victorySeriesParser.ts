@@ -6,15 +6,12 @@ import {parseAttributeAsStringArray} from '@components/HTMLEngineProvider/HTMLRe
 import parseRawChartData from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseRawChartData';
 
 import type {TNode} from '@native-html/render';
-import type {SkTypeface} from 'react-native-skia';
 
 /**
  * Parse data points from a `<victorybar>` or `<victoryline>` node.
  * Both series types share the same data structure: an array of {x, y} points.
  */
-function parseVictorySeriesNode(tnode: TNode, typeface: SkTypeface | null, rootProcessedResult: ProcessNodeResult | null): PartialProcessNodeResult {
-    const isHorizontal = rootProcessedResult?.isHorizontal;
-    const categories = rootProcessedResult?.categories;
+function parseVictorySeriesNode(tnode: TNode): PartialProcessNodeResult {
     const points = parseRawChartData(tnode.attributes.data);
     const yKey = getYKey(tnode);
     const data: Record<string, CartesianChartData> = {};
