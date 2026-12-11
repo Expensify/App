@@ -820,10 +820,6 @@ const staticStyles = (theme: ThemeColors) =>
             marginHorizontal: -variables.floatingTabBarSelectedOverhang,
         },
 
-        androidNativeTabBarSpacer: {
-            height: variables.androidNativeTabBarHeight,
-        },
-
         // The gap between the floating bar and the bottom edge of the screen.
         floatingTabBarBottomInset: {
             paddingBottom: variables.floatingTabBarBottomInset,
@@ -7389,6 +7385,15 @@ const dynamicStyles = (theme: ThemeColors) =>
                 bottom,
                 left,
                 height: 0,
+            }) satisfies ViewStyle,
+
+        // Lays the debug mode banner over the bottom of the screen, right above the native tab bar.
+        nativeTabBarDebugBanner: (bottom: number, left: number, right: number) =>
+            ({
+                position: 'absolute',
+                right,
+                bottom,
+                left,
             }) satisfies ViewStyle,
 
         // Covers Material's bar and the gesture inset under it, and casts the shadow up over the screen content.

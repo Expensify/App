@@ -20,9 +20,11 @@ import {useNavigationState, useRoute} from '@react-navigation/native';
 import {isAnonymousSessionSelector} from '@selectors/Session';
 import {useEffect} from 'react';
 
+import doesTabBarJoinStackTransitions from './doesTabBarJoinStackTransitions';
 import getActiveTabRoute from './getActiveTabRoute';
 import {isNavigationToNativeTabItem} from './nativeTabItemUtils';
 import {isInboxTabAtChatList, isNativeTabSelectionEnabled} from './tabScreenListeners';
+import useIsTabRootRevealing from './useIsTabRootRevealing';
 import useIsWorkspacesTabRestored from './useIsWorkspacesTabRestored';
 
 /** stale === false distinguishes a fully realized NavigationState from a PartialState. */
@@ -48,7 +50,15 @@ function useNativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNaviga
     // mounts, so the nearest navigation listener context is still the parent stack's.
     const tabState = useNavigationState((parentState) => parentState.routes.find((parentRoute) => parentRoute.key === route.key)?.state);
     const activeTabRoute = getActiveTabRoute(tabState);
-    const shouldShowNativeTabBar = shouldUseNarrowLayout && isTabRouteAtRoot(activeTabRoute) && !isBlockingViewVisible;
+    const isAtTabRoot = isTabRouteAtRoot(activeTabRoute);
+    const [isTabRootRevealing, setIsTabRootRevealing] = useIsTabRootRevealing(isAtTabRoot, activeTabRoute?.key);
+    // `tabState` above reaches this hook one commit after the tab navigator rendered it, and by then a stack inside a tab
+    // may already have pushed its screen. A bar that joins that push has to be told to hide before the push starts, so
+    // the tab navigator asks with the state it is rendering.
+    const getShouldShowNativeTabBar = (renderingTabState: NavigationState) => {
+        const isRenderingTabRoot = doesTabBarJoinStackTransitions ? isTabRouteAtRoot(getActiveTabRoute(renderingTabState)) : isAtTabRoot;
+        return shouldUseNarrowLayout && (isRenderingTabRoot || isTabRootRevealing) && !isBlockingViewVisible;
+    };
     const getTabRoute = (tabName: string) => (isRealizedNavigationState(tabState) ? tabState.routes.find((tabRoute) => tabRoute.name === tabName) : undefined);
     const isInboxAtChatList = isInboxTabAtChatList(getTabRoute(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR));
     const isWorkspacesTabRestored = useIsWorkspacesTabRestored(getTabRoute(NAVIGATORS.WORKSPACE_NAVIGATOR));
@@ -101,7 +111,7 @@ function useNativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNaviga
 
     const isTabSelectionEnabled = (routeName: string) => isNativeTabSelectionEnabled(routeName, {isAnonymousUser, isInboxAtChatList, isWorkspacesTabRestored});
 
-    return {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled};
+    return {getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, setIsTabRootRevealing};
 }
 
 export default useNativeTabNavigator;
