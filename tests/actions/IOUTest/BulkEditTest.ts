@@ -1,4 +1,5 @@
 import {clearBulkEditDraftTransaction, initBulkEditDraftTransaction, updateBulkEditDraftTransaction, updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
+import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
 import CONST from '@src/CONST';
 import * as API from '@src/libs/API';
@@ -16,7 +17,7 @@ import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {getCurrencyDecimalsLocal, getCurrencySymbolLocal, getRequiredOnyxUpdates, getRequiredWriteCall} from '../../utils/TestHelper';
+import {getCurrencyDecimalsLocal, getCurrencySymbolLocal, getRequiredOnyxUpdates, getRequiredWriteCall, translateLocal} from '../../utils/TestHelper';
 import {isObject, parseJSONRecord} from '../../utils/typeGuards';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
@@ -46,9 +47,116 @@ function getOptimisticReportNamesFromWriteSpy(writeSpy: jest.SpiedFunction<typeo
     });
 }
 
+type OptimisticExpenseMessage = {
+    actionsKey: string;
+    actionID: string;
+    created: unknown;
+    originalMessage: Record<PropertyKey, unknown>;
+};
+
+/** Collects the optimistic MODIFIED_EXPENSE messages (merchant or attendees) a write call puts into any report actions key. */
+function getOptimisticExpenseMessages(writeSpy: jest.SpiedFunction<typeof API.write>, callIndex: number): OptimisticExpenseMessage[] {
+    const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, callIndex);
+    return getRequiredOnyxUpdates(onyxData, 'optimisticData').flatMap((update) => {
+        if (!isObject(update) || typeof update.key !== 'string' || !update.key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS) || !isObject(update.value)) {
+            return [];
+        }
+        const actionsKey = update.key;
+        return Object.entries(update.value).flatMap(([actionID, action]) => {
+            if (!isObject(action) || !isObject(action.originalMessage)) {
+                return [];
+            }
+            const originalMessage = action.originalMessage;
+            return 'merchant' in originalMessage || 'newAttendees' in originalMessage ? [{actionsKey, actionID, created: action.created, originalMessage}] : [];
+        });
+    });
+}
+
 describe('actions/IOU/BulkEdit', () => {
     describe('updateMultipleMoneyRequests', () => {
+        const attendee = {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'};
+
+        it.each([
+            {
+                name: 'sends zero when confirming a failed-scan placeholder',
+                transactionOverrides: {
+                    amount: 0,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {source: 'failed.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                    isAmountSet: false,
+                },
+                changes: {amount: 0},
+                expectedUpdates: {amount: 0},
+            },
+            {
+                name: 'sends only the merchant when the attendees have equal contents',
+                transactionOverrides: {comment: {attendees: [attendee]}},
+                changes: {merchant: 'New merchant', attendees: [{...attendee}]},
+                expectedUpdates: {merchant: 'New merchant'},
+            },
+            {
+                name: 'recalculates tax when the tax code changes and the amount stays the same',
+                transactionOverrides: {taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0},
+                changes: {taxCode: 'id_TAX_RATE_1', amount: 1000},
+                // Extracting 5% inclusive tax from $10.00 gives $0.48 after rounding.
+                expectedUpdates: {taxCode: 'id_TAX_RATE_1', taxValue: '5%', taxAmount: 48},
+            },
+        ])('$name', ({transactionOverrides, changes, expectedUpdates}) => {
+            // Given an editable expense whose current values determine which proposed edits need to be sent
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+                taxRates: CONST.DEFAULT_TAX,
+            };
+            const report: Report = {...createRandomReport(2, undefined), type: CONST.REPORT.TYPE.EXPENSE, policyID: policy.id};
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                reportID: report.reportID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                modifiedMerchant: '',
+                merchant: 'Original merchant',
+                ...transactionOverrides,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When a bulk edit includes a value that could be mistaken for an ordinary no-op or a changed field
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transaction.transactionID],
+                changes,
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then unchanged fields cannot trigger extra writes, while failed-scan confirmations and recalculated tax still reach the server
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            expect(writeSpy.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.UPDATE_MONEY_REQUEST);
+            expect(getBulkEditUpdates(writeSpy)).toEqual(expectedUpdates);
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
         it('applies expense report sign to amount updates', () => {
+            // Given a caller translator that must reach the optimistic transaction helper
+            const translate = jest.fn(() => 'Bulk translation');
+            const updateTransactionSpy = jest.spyOn(TransactionUtils, 'getUpdatedTransaction');
             const transactionID = 'transaction-1';
             const transactionThreadReportID = 'thread-1';
             const iouReportID = 'iou-1';
@@ -87,9 +195,11 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             const buildOptimisticSpy = jest.spyOn(require('@libs/ReportUtils'), 'buildOptimisticModifiedExpenseReportAction');
 
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to inspect the request without sending it.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -110,6 +220,8 @@ describe('actions/IOU/BulkEdit', () => {
             });
 
             const updates = getBulkEditUpdates(writeSpy);
+            // Then the bulk edit preserves the injected translator as well as the expense sign
+            expect(updateTransactionSpy).toHaveBeenCalledWith(expect.objectContaining({translate}));
             expect(updates.amount).toBe(1000);
             expect(buildOptimisticSpy).toHaveBeenCalledWith(
                 transactionThread,
@@ -124,6 +236,7 @@ describe('actions/IOU/BulkEdit', () => {
             writeSpy.mockRestore();
             buildOptimisticSpy.mockRestore();
             canEditFieldSpy.mockRestore();
+            updateTransactionSpy.mockRestore();
         });
 
         it('skips updates when bulk edit value matches the current transaction field', () => {
@@ -167,6 +280,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -233,6 +347,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [firstTransactionID, secondTransactionID],
@@ -308,6 +423,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -387,6 +503,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -456,6 +573,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -524,6 +642,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // No canEditFieldOfMoneyRequest mock — unreported expenses must bypass that check
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -595,6 +714,7 @@ describe('actions/IOU/BulkEdit', () => {
             try {
                 // When the merchant is bulk edited
                 updateMultipleMoneyRequests({
+                    translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     personalDetailsList: undefined,
                     transactionIDs: [transactionID],
@@ -655,6 +775,7 @@ describe('actions/IOU/BulkEdit', () => {
             await waitForBatchedUpdates();
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -732,6 +853,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -796,6 +918,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -865,6 +988,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -935,6 +1059,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1008,6 +1133,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // Pass categories for BOTH policies — "Engineering" only exists in the transaction's policy
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1085,6 +1211,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1170,6 +1297,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1262,6 +1390,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [firstTransactionID, secondTransactionID],
@@ -1335,6 +1464,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1424,6 +1554,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1516,6 +1647,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [firstTransactionID, secondTransactionID],
@@ -1605,6 +1737,7 @@ describe('actions/IOU/BulkEdit', () => {
                 const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
                 updateMultipleMoneyRequests({
+                    translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     personalDetailsList: undefined,
                     transactionIDs: [firstTransactionID, secondTransactionID],
@@ -1710,6 +1843,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1776,6 +1910,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1846,6 +1981,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1937,6 +2073,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // When: bulk-editing reimbursable with the shared policy (different from transaction's policy)
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -1973,6 +2110,148 @@ describe('actions/IOU/BulkEdit', () => {
             writeSpy.mockRestore();
             buildOptimisticSpy.mockRestore();
             canEditFieldSpy.mockRestore();
+        });
+
+        it.each([
+            {
+                scenario: 'sends the picked rate with a new currency, even when the expense already has it',
+                currency: CONST.CURRENCY.EUR,
+                isTaxRatePicked: true,
+                canEditTaxRate: true,
+                shouldSendTaxRate: true,
+            },
+            {scenario: 'leaves out an unchanged rate when the currency stays the same', currency: CONST.CURRENCY.USD, isTaxRatePicked: true, canEditTaxRate: true, shouldSendTaxRate: false},
+            {scenario: 'sends no rate with a new currency when no rate was picked', currency: CONST.CURRENCY.EUR, isTaxRatePicked: false, canEditTaxRate: true, shouldSendTaxRate: false},
+            {
+                scenario: 'sends no rate with a new currency when the rate cannot be edited',
+                currency: CONST.CURRENCY.EUR,
+                isTaxRatePicked: true,
+                canEditTaxRate: false,
+                shouldSendTaxRate: false,
+            },
+        ])('$scenario', ({currency, isTaxRatePicked, canEditTaxRate, shouldSendTaxRate}) => {
+            // Given a USD expense that is already tax exempt, in a workspace whose new-currency default rate is another rate,
+            // so the server would replace the exemption if a currency change reached it without a rate
+            const transactionID = 'transaction-tax-with-currency';
+            const iouReportID = 'iou-tax-with-currency';
+            const taxCode = 'id_TAX_EXEMPT';
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                taxRates: {...CONST.DEFAULT_TAX, foreignTaxDefault: 'id_TAX_RATE_1'},
+            };
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                taxCode,
+                taxValue: '0%',
+                taxAmount: 0,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockImplementation((...args: unknown[]) => {
+                const [options] = args;
+                return canEditTaxRate || !isObject(options) || options.fieldToEdit !== CONST.EDIT_REQUEST_FIELD.TAX_RATE;
+            });
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the expense is bulk edited with a currency and, in some cases, the exempt rate it already has
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'Updated merchant', currency, ...(isTaxRatePicked ? {taxCode} : {})},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the whole picked rate, zero amount included, goes with the currency only when the currency changes and
+            // the rate was picked and can be edited, so the server keeps it instead of applying its default
+            const updates = getBulkEditUpdates(writeSpy);
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            expect(updates.currency).toBe(currency === CONST.CURRENCY.USD ? undefined : currency);
+            expect(updates.taxCode).toBe(shouldSendTaxRate ? taxCode : undefined);
+            expect(updates.taxAmount).toBe(shouldSendTaxRate ? 0 : undefined);
+            expect(updates.taxValue).toBe(shouldSendTaxRate ? '0%' : undefined);
+        });
+
+        it('rounds the tax amount to the new currency when a rate is picked with a currency change', () => {
+            // Given a $1,000.00 expense at 5% tax, where USD keeps two decimals and JPY keeps none
+            const transactionID = 'transaction-tax-new-currency-decimals';
+            const iouReportID = 'iou-tax-new-currency-decimals';
+            const taxCode = 'id_TAX_RATE_1';
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                taxRates: CONST.DEFAULT_TAX,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                amount: -100000,
+                currency: CONST.CURRENCY.USD,
+                taxCode,
+                taxValue: '5%',
+                taxAmount: 4762,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the expense is bulk edited to JPY with the rate it already has
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {currency: 'JPY', taxCode},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the tax amount is rounded to whole yen, because it is saved in the new currency
+            const updates = getBulkEditUpdates(writeSpy);
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            expect(updates.currency).toBe('JPY');
+            expect(updates.taxAmount).toBe(4800);
         });
 
         it('recalculates taxAmount when bulk-editing only amount on a taxed expense', () => {
@@ -2013,6 +2292,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -2088,6 +2368,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -2156,6 +2437,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -2218,6 +2500,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -2335,6 +2618,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -2373,6 +2657,81 @@ describe('actions/IOU/BulkEdit', () => {
             // No report action should be written to the transactionThreadReportID thread
             const wrongThreadReportAction = optimisticData.find((entry) => isObject(entry) && entry.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadID}`);
             expect(wrongThreadReportAction).toBeUndefined();
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('resolves each expense thread from its first IOU action when several expenses share a report', () => {
+            // Given two expenses on one report, where the first expense has two IOU actions pointing at different threads
+            const iouReportID = 'iou-shared';
+            const policy = createRandomPolicy(31, CONST.POLICY.TYPE.TEAM);
+            const iouReport: Report = {...createRandomReport(31, undefined), reportID: iouReportID, policyID: policy.id, type: CONST.REPORT.TYPE.EXPENSE};
+            const buildThread = (reportID: string, index: number): Report => ({...createRandomReport(index, undefined), reportID, parentReportID: iouReportID, policyID: policy.id});
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport,
+                [`${ONYXKEYS.COLLECTION.REPORT}thread-first`]: buildThread('thread-first', 32),
+                [`${ONYXKEYS.COLLECTION.REPORT}thread-second`]: buildThread('thread-second', 33),
+                [`${ONYXKEYS.COLLECTION.REPORT}thread-other`]: buildThread('thread-other', 34),
+            };
+            const buildTransaction = (transactionID: string, index: number): Transaction => ({
+                ...createRandomTransaction(index),
+                transactionID,
+                reportID: iouReportID,
+                transactionThreadReportID: undefined,
+                amount: 500,
+                currency: CONST.CURRENCY.USD,
+            });
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}txn-shared-1`]: buildTransaction('txn-shared-1', 31),
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}txn-shared-2`]: buildTransaction('txn-shared-2', 32),
+            };
+            const buildIOUAction = (reportActionID: string, transactionID: string, childReportID: string) => ({
+                reportActionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID},
+                childReportID,
+                created: '2026-01-01 00:00:00',
+            });
+            const reportActions = createMock<OnyxCollection<ReportActions>>({
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`]: {
+                    actionFirst: buildIOUAction('actionFirst', 'txn-shared-1', 'thread-first'),
+                    actionSecond: buildIOUAction('actionSecond', 'txn-shared-1', 'thread-second'),
+                    actionOther: buildIOUAction('actionOther', 'txn-shared-2', 'thread-other'),
+                },
+            });
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When both expenses are edited in bulk
+            updateMultipleMoneyRequests({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: ['txn-shared-1', 'txn-shared-2'],
+                changes: {merchant: 'Shared Report Test'},
+                translate: translateLocal,
+                policy,
+                reports,
+                transactions,
+                reportActions,
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the first expense uses the thread of its first IOU action, like the single-transaction lookup, and the second uses its own thread
+            const threadReportIDs = writeSpy.mock.calls.map((_, callIndex) => {
+                const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, callIndex);
+                return isObject(onyxData.bulkEditActionContext) ? onyxData.bulkEditActionContext.threadReportID : undefined;
+            });
+            expect(threadReportIDs).toEqual(['thread-first', 'thread-other']);
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
@@ -2431,6 +2790,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [txn1ID, txn2ID],
                 changes: {created: '2025-01-15'},
@@ -2522,6 +2882,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [txnID],
                 changes: {currency: CONST.CURRENCY.EUR},
@@ -2622,6 +2983,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // Iter 1 (currency) → indeterminate. Iter 2 (same-currency amount) must inherit the sticky flag.
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [currencyTxnID, amountTxnID],
                 changes: {amount: 3000},
@@ -2709,6 +3071,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // `transactions` carries both (mirrors mergedTransactions in SearchEditMultiplePage).
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [onyxTxnID],
                 changes: {created: '2025-01-15'},
@@ -2792,6 +3155,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [txnID],
                 changes: {created: '2025-01-15'},
@@ -2874,6 +3238,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // Merchant edit leaves totals untouched, so the gate lets the recompute through.
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [txnID],
                 changes: {merchant: 'New Merchant'},
@@ -2955,6 +3320,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -3047,6 +3413,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -3142,6 +3509,7 @@ describe('actions/IOU/BulkEdit', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],
@@ -3212,8 +3580,8 @@ describe('actions/IOU/BulkEdit', () => {
                             }),
                         }),
                     ]),
-                    successData: [expect.objectContaining({key: transactionKey, value: {pendingFields: {attendees: null}}})],
-                    failureData: [
+                    successData: expect.arrayContaining([expect.objectContaining({key: transactionKey, value: {pendingFields: {attendees: null}}})]),
+                    failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: transactionKey,
                             value: expect.objectContaining({
@@ -3222,9 +3590,350 @@ describe('actions/IOU/BulkEdit', () => {
                                 errorFields: expect.objectContaining({attendees: anyError}),
                             }),
                         }),
-                    ],
+                    ]),
                 }),
             );
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('keeps attendees out of the generic history message and gives the attendees command its own', () => {
+            // Given an expense whose merchant and attendees are both bulk edited, so the two changes
+            // are persisted by UpdateMoneyRequest and UpdateMoneyRequestAttendees separately
+            const transactionID = 'transaction-attendees-message-1';
+            const transactionThreadReportID = 'thread-attendees-message-1';
+            const iouReportID = 'iou-attendees-message-1';
+            const policy = {
+                ...createRandomPolicy(104, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const transactionThread: Report = {
+                ...createRandomReport(105, undefined),
+                reportID: transactionThreadReportID,
+                parentReportID: iouReportID,
+                policyID: policy.id,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(106, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`]: transactionThread,
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(104),
+                transactionID,
+                reportID: iouReportID,
+                transactionThreadReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [
+                {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
+                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+            ];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the message each command writes.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When both fields are saved in the same bulk edit
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then UpdateMoneyRequest's optimistic message describes the merchant only, and the attendees
+            // command carries its own action ID plus a message that only mentions the attendees
+            expect(writeSpy.mock.calls.at(0)?.[0]).toBe('UpdateMoneyRequest');
+            const [genericAction] = getOptimisticExpenseMessages(writeSpy, 0);
+            expect(genericAction?.originalMessage).toEqual(expect.objectContaining({merchant: 'New merchant'}));
+            expect(genericAction?.originalMessage).not.toHaveProperty('newAttendees');
+            expect(genericAction?.originalMessage).not.toHaveProperty('oldAttendees');
+
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const [attendeesAction] = getOptimisticExpenseMessages(writeSpy, 1);
+            expect(attendeesAction?.actionsKey).toBe(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`);
+            expect(attendeesAction?.originalMessage).toEqual(expect.objectContaining({newAttendees: nextAttendees}));
+            expect(attendeesAction?.originalMessage).not.toHaveProperty('merchant');
+            expect(attendeesAction?.actionID).toBeTruthy();
+            expect(attendeesAction?.actionID).not.toBe(genericAction?.actionID);
+            expect(writeSpy.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({reportActionID: attendeesAction?.actionID}));
+            // and the attendees message sorts after the merchant one, the order the server saves them in
+            expect(String(attendeesAction?.created) > String(genericAction?.created)).toBe(true);
+            // and the thread is read up to that last message, so the user's own edit never reads as unread
+            const [, , genericOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+            const threadUpdate = getRequiredOnyxUpdates(genericOnyxData, 'optimisticData').find(
+                (update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+            );
+            expect(isObject(threadUpdate) && isObject(threadUpdate.value) ? threadUpdate.value.lastReadTime : undefined).toBe(attendeesAction?.created);
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('keeps the attendees in the single history message when the bulk edit seeds the transaction thread', () => {
+            // Given a workspace expense that has no transaction thread yet, so the bulk edit seeds one locally
+            const transactionID = 'transaction-attendees-seeded-thread-1';
+            const iouReportID = 'iou-attendees-seeded-thread-1';
+            const policy = {
+                ...createRandomPolicy(107, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(108, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(107),
+                transactionID,
+                reportID: iouReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [
+                {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
+                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+            ];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to collect the history messages both commands write.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When merchant and attendees are saved in the same bulk edit
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then, before the server answers (or while offline), there is exactly one history message, it still
+            // describes the attendees change, and the attendees command sends no action ID for the seeded thread
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const messages = [...getOptimisticExpenseMessages(writeSpy, 0), ...getOptimisticExpenseMessages(writeSpy, 1)];
+            expect(messages).toHaveLength(1);
+            expect(messages.at(0)?.originalMessage).toEqual(expect.objectContaining({merchant: 'New merchant', newAttendees: nextAttendees}));
+            expect(writeSpy.mock.calls.at(1)?.[1]).not.toHaveProperty('reportActionID');
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('splits the history messages on a Self DM thread that came back from the server with ownerAccountID 0', () => {
+            // Given an unreported Self DM expense whose thread exists and has ownerAccountID 0, as the server sends it
+            const transactionID = 'transaction-attendees-self-dm-1';
+            const transactionThreadReportID = 'thread-attendees-self-dm-1';
+            const policy = {
+                ...createRandomPolicy(109, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const transactionThread: Report = {
+                ...createRandomReport(110, undefined),
+                reportID: transactionThreadReportID,
+                ownerAccountID: CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
+                policyID: policy.id,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`]: transactionThread,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(109),
+                transactionID,
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                transactionThreadReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [{avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'}];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the message each command writes.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When merchant and attendees are saved in the same bulk edit
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then the merchant message leaves the attendees out, and the attendees command owns the only attendees message
+            const [genericAction] = getOptimisticExpenseMessages(writeSpy, 0);
+            expect(genericAction?.originalMessage).not.toHaveProperty('newAttendees');
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const attendeesMessages = getOptimisticExpenseMessages(writeSpy, 1);
+            expect(attendeesMessages).toHaveLength(1);
+            expect(writeSpy.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({reportActionID: attendeesMessages.at(0)?.actionID}));
+            const [, , attendeesOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 1);
+            expect(attendeesOnyxData.bulkEditActionContext).toEqual(expect.objectContaining({actionID: attendeesMessages.at(0)?.actionID, threadReportID: transactionThreadReportID}));
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+        it('lets the reconcile middleware retire the attendees action on a thread seeded by an earlier offline edit', () => {
+            // Given a workspace expense whose thread was seeded locally by an earlier offline bulk edit
+            const transactionID = 'transaction-attendees-earlier-seed-1';
+            const transactionThreadReportID = 'thread-attendees-earlier-seed-1';
+            const iouReportID = 'iou-attendees-earlier-seed-1';
+            const policy = {
+                ...createRandomPolicy(111, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const transactionThread: Report = {
+                ...createRandomReport(112, undefined),
+                reportID: transactionThreadReportID,
+                parentReportID: iouReportID,
+                ownerAccountID: CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
+                policyID: policy.id,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(113, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`]: transactionThread,
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(111),
+                transactionID,
+                reportID: iouReportID,
+                transactionThreadReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [{avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'}];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the reconcile context each command carries.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When merchant and attendees are saved in a second bulk edit
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then the attendees command carries a reconcile context for its own action that marks the thread
+            // as optimistic, the same way the generic command does, so neither action outlives the local thread
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const [attendeesAction] = getOptimisticExpenseMessages(writeSpy, 1);
+            const [, , genericOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+            const [, attendeesParams, attendeesOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 1);
+            expect(attendeesParams.reportActionID).toBe(attendeesAction?.actionID);
+            expect(attendeesOnyxData.bulkEditActionContext).toEqual({
+                actionID: attendeesAction?.actionID,
+                threadReportID: transactionThreadReportID,
+                parentReportID: iouReportID,
+                parentActionID: undefined,
+                isOptimisticThread: true,
+            });
+            expect(genericOnyxData.bulkEditActionContext).toEqual(expect.objectContaining({isOptimisticThread: true}));
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();

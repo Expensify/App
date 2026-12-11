@@ -30,7 +30,7 @@ import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {IntroSelected, PersonalDetailsList, Policy, Report} from '@src/types/onyx';
+import type {IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
 import type {Accountant} from '@src/types/onyx/IOU';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
@@ -3067,6 +3067,7 @@ describe('actions/IOU/TrackExpense', () => {
             const result = deleteTrackExpense({
                 isArchivedIOUReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
                 transactionThreadReportActions: undefined,
                 chatReportID: selfDMReport.reportID,
                 chatReport: selfDMReport,
@@ -3100,6 +3101,68 @@ describe('actions/IOU/TrackExpense', () => {
                     failureData: expect.any(Array),
                 }),
             );
+
+            // Then: the passed thread is cleared on success and restored on failure, so a failed delete doesn't lose it
+            const [, , onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
+            expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
+            expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
+            writeSpy.mockRestore();
+        });
+
+        it('should use the passed transaction thread for non-selfDM track expenses and return the IOU report route in single transaction view', () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.write once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // Given: a policy expense chat (not a self DM) with an expense report holding two expenses, so the report itself is kept.
+            // The thread is only passed as a param, which is the branch where getNavigationUrlAfterTrackExpenseDelete used to look it up itself.
+            const policyExpenseChat: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: '30',
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(3, undefined),
+                reportID: '31',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: policyExpenseChat.reportID,
+            };
+            const otherTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'otherTransaction', reportID: expenseReport.reportID};
+
+            // When: the track expense is deleted from the single transaction view
+            const result = deleteTrackExpense({
+                isArchivedIOUReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
+                transactionThreadReportActions: undefined,
+                chatReportID: policyExpenseChat.reportID,
+                chatReport: policyExpenseChat,
+                chatReportActions: undefined,
+                transactionID: transaction?.transactionID,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                reportAction: iouReportAction!,
+                iouReport: expenseReport,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                iouReportTransactions: [transaction!, otherTransaction],
+                chatIOUReport: policyExpenseChat,
+                transactions: {},
+                violations: {},
+                isSingleTransactionView: true,
+                isChatReportArchived: false,
+                isChatIOUReportArchived: false,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+            });
+
+            // Then: the user goes back to the expense report, which only happens when the thread is known to be deleted
+            expect(result).toBe(ROUTES.REPORT_WITH_ID.getRoute(expenseReport.reportID));
+
+            // Then: the passed thread is cleared on success and restored on failure
+            const [, , onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
+            expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
+            expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
+            writeSpy.mockRestore();
         });
     });
 
@@ -3204,6 +3267,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3282,6 +3346,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3330,6 +3395,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3378,6 +3444,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3483,6 +3550,7 @@ describe('actions/IOU/TrackExpense', () => {
                 formatPhoneNumber,
                 rules: undefined,
                 chatReportActions,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
             });
 
             await waitForBatchedUpdates();
@@ -3493,6 +3561,117 @@ describe('actions/IOU/TrackExpense', () => {
             const reportPreviewActions = Object.values(updatedChatReportActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW);
             expect(reportPreviewActions).toHaveLength(1);
             expect(reportPreviewActions.at(0)?.reportActionID).toBe(reportPreviewActionID);
+        });
+
+        it('writes the given current user details as the sender of the moved expense in the expense search snapshot', async () => {
+            // Given a tracked expense in the self DM, a target IOU report, and current user details with a display name and avatar
+            const currentUserAccountID = 50;
+            const currentUserEmail = 'user5@test.com';
+            const payerAccountID = 51;
+            const payerEmail = 'payer5@test.com';
+            const selfDMReportID = 'selfDM500';
+            const targetReportID = 'iouReport500';
+            const chatReportID = 'chatReport500';
+            const transactionID = 'transaction500';
+            const trackExpenseActionID = 'trackExpenseAction500';
+
+            const currentUserPersonalDetails = {accountID: currentUserAccountID, login: currentUserEmail, displayName: 'Current Mover', avatar: 'https://example.com/mover.png'};
+
+            const participants = {
+                [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [payerAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            };
+            const selfDMReport: Report = {
+                reportID: selfDMReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: currentUserAccountID,
+                participants: {
+                    [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                },
+            };
+            const iouReport: Report = {
+                reportID: targetReportID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID,
+                ownerAccountID: currentUserAccountID,
+                managerID: payerAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: 'USD',
+                total: 0,
+                participants,
+            };
+            const chatReport: Report = {
+                reportID: chatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                iouReportID: targetReportID,
+                participants,
+            };
+            const transaction: Transaction = {
+                transactionID,
+                reportID: selfDMReportID,
+                amount: 1000,
+                currency: 'USD',
+                merchant: 'Test Merchant',
+                created: DateUtils.getDBTime(),
+                comment: {comment: 'Test expense'},
+            };
+            const selfDMReportActions: ReportActions = {
+                [trackExpenseActionID]: {
+                    reportActionID: trackExpenseActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: DateUtils.getDBTime(),
+                    childReportID: 'transactionThread500',
+                    originalMessage: {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 1000, currency: 'USD'},
+                },
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, selfDMReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${targetReportID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When the tracked expense is moved to the IOU report.
+            convertBulkTrackedExpensesToIOU({
+                isVendorMatchingBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactions: [transaction],
+                iouReport,
+                chatReport,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: currentUserAccountID,
+                currentUserEmailParam: currentUserEmail,
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                quickAction: undefined,
+                personalDetails: {[payerAccountID]: {accountID: payerAccountID, login: payerEmail}},
+                policyTagList: undefined,
+                selfDMReportActions,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                chatReportActions: undefined,
+                currentUserPersonalDetails,
+            });
+
+            await waitForBatchedUpdates();
+
+            // Then the expense search snapshots list the current user with the given display name, avatar and login
+            let snapshots: OnyxCollection<SearchResults>;
+            await getOnyxData({key: ONYXKEYS.COLLECTION.SNAPSHOT, callback: (value) => (snapshots = value)});
+            const senders = Object.values(snapshots ?? {}).map((snapshot) => snapshot?.data?.[ONYXKEYS.PERSONAL_DETAILS_LIST]?.[currentUserAccountID]);
+            expect(senders.length).toBeGreaterThan(0);
+            for (const sender of senders) {
+                expect(sender).toEqual({
+                    accountID: currentUserAccountID,
+                    avatar: 'https://example.com/mover.png',
+                    displayName: 'Current Mover',
+                    login: currentUserEmail,
+                });
+            }
         });
     });
 

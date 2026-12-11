@@ -1,6 +1,7 @@
 import {addMiddleware} from '@libs/Request';
 
 import {
+    DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
     FailureTracking,
@@ -96,6 +97,9 @@ function registerMiddlewares() {
 
     // DiscardStaleSearchSnapshot - Drops snapshots explicitly invalidated before inline edits. Must run before SaveResponseInOnyx.
     addMiddleware(DiscardStaleSearchSnapshot);
+
+    // DiscardStaleReadUpdates - Drops READ updates for keys that a WRITE changed while the READ was in flight. Must run before SaveResponseInOnyx.
+    addMiddleware(DiscardStaleReadUpdates);
 
     // Reconcile bulk-edit actions before successData can reinsert an action Auth skipped.
     addMiddleware(ReconcileBulkEditReportAction);

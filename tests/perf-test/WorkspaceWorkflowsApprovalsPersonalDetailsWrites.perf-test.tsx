@@ -17,6 +17,7 @@ import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 import WorkspaceWorkflowsPageRevamp from '@pages/workspace/workflows/WorkspaceWorkflowsPageRevamp';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
@@ -37,7 +38,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@src/libs/Log');
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     const {View: MockView} = jest.requireActual<typeof ReactNative>('react-native');
     return {
         RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
@@ -147,8 +148,11 @@ const renameUnrelatedUser = async () => {
     run++;
 };
 
+// Load the translations before the first render. Otherwise the first run loads them, and the page can commit after
+// the scenario finds the label. The commit count then includes a commit that the writes did not cause.
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
+    return IntlStore.load(CONST.LOCALES.EN);
 });
 
 beforeEach(async () => {
@@ -186,6 +190,9 @@ test('[Workflows] should not re-render the approvals tab when a user outside the
         // Given the approvals tab of a workspace with 50 approval workflows has rendered
         await waitForBatchedUpdatesWithAct();
         await screen.findByLabelText(TestHelper.translateLocal('workflowsPage.findWorkflow'));
+
+        // And the list has finished its follow-up commits, so they don't count as caused by the writes
+        await waitForBatchedUpdatesWithAct();
 
         // When a user who is not in the workspace is renamed 10 times
         const pageCommitCountBeforeWrites = pageCommitCount;

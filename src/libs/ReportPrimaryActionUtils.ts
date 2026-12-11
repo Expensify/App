@@ -30,6 +30,7 @@ import {getAllReportActions, getOneTransactionThreadReportID, getOriginalMessage
 import {
     canApproveExpenseReport,
     canHoldUnholdReportAction,
+    canPayBill,
     getMoneyRequestSpendBreakdown,
     getParentReport,
     hasExportError as hasExportErrorUtil,
@@ -57,6 +58,7 @@ import {
 } from './ReportUtils';
 import {
     allHavePendingRTERViolation,
+    getTransactionsByID,
     getTransactionViolations,
     hasPendingRTERViolation as hasPendingRTERViolationTransactionUtils,
     isDuplicate,
@@ -181,9 +183,8 @@ function isPrimaryPayAction({
     isSecondaryAction,
     canNonPayerAdminPay,
 }: IsPrimaryPayActionParams) {
-    // Bills can't be paid in NewDot yet.
     if (isBillReport(report)) {
-        return false;
+        return canPayBill(report, policy, currentUserLogin);
     }
 
     const isExpenseReport = isExpenseReportUtils(report);
@@ -455,15 +456,18 @@ function getAllExpensesToHoldIfApplicable(
         return [];
     }
 
+    const reportTransactionsByID = getTransactionsByID(reportTransactions);
+
     return reportActions?.filter((action) => {
         if (!isMoneyRequestAction(action) || action.childType !== CONST.REPORT.TYPE.CHAT) {
             return false;
         }
 
         const transactionID = getOriginalMessage(action)?.IOUTransactionID;
-        const transaction = reportTransactions.find((reportTransaction) => reportTransaction.transactionID === transactionID);
+        const transaction = transactionID ? reportTransactionsByID.get(transactionID) : undefined;
         const holdReportAction = getReportAction(action?.childReportID, `${transaction?.comment?.hold ?? ''}`);
-        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin).canUnholdRequest;
+        // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
+        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin, undefined, reportActions).canUnholdRequest;
     });
 }
 
@@ -494,6 +498,13 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
 
     if (!report) {
         return '';
+    }
+
+    // Only BillPaymentButton pays a bill, and the More menu has no Pay on bills, so Pay comes first on a bill the user can
+    // pay. Auth pays a bill in full, held expenses included, so a hold doesn't stop the payment. Remove hold, Mark as cash
+    // and Mark as resolved stay available on the expense itself.
+    if (isBillReport(report) && canPayBill(report, policy, currentUserLogin)) {
+        return CONST.REPORT.PRIMARY_ACTIONS.PAY;
     }
 
     const allExpensesHeld = hasOnlyHeldExpenses(reportTransactions);

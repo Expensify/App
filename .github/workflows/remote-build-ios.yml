@@ -69,14 +69,22 @@ jobs:
           ref: ${{ needs.resolveRefs.outputs.APP_REF }}
           submodules: ${{ matrix.is_hybrid_build || false }}
           token: ${{ secrets.OS_BOTIFY_TOKEN }}
+          # Later steps run code from the checked-out ref, so the token must not stay in the git config
+          persist-credentials: false
 
       - name: Checkout Mobile-Expensify to specified branch or commit
         if: ${{ matrix.is_hybrid_build && needs.resolveRefs.outputs.MOBILE_EXPENSIFY_REF != '' }}
+        env:
+          MOBILE_EXPENSIFY_REF: ${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_REF }}
+          MOBILE_EXPENSIFY_PR: ${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_PR }}
+          OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
         run: |
           cd Mobile-Expensify
-          git fetch origin ${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_REF }}
-          git checkout ${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_REF }}
-          echo "Checked out Mobile-Expensify PR #${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_PR }} (${{ needs.resolveRefs.outputs.MOBILE_EXPENSIFY_REF }})"
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$OS_BOTIFY_TOKEN" | base64 | tr -d '\n')"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="$AUTH_HEADER" \
+            git fetch https://github.com/Expensify/Mobile-Expensify.git "$MOBILE_EXPENSIFY_REF"
+          git checkout FETCH_HEAD
+          echo "Checked out Mobile-Expensify PR #$MOBILE_EXPENSIFY_PR ($MOBILE_EXPENSIFY_REF)"
 
       - name: Set up Xcode version
         uses: ./.github/actions/composite/getXcodeVersion
