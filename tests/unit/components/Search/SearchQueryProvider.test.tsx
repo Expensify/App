@@ -19,7 +19,14 @@ import {useContext} from 'react';
 import createRandomPolicy from '../../../utils/collections/policies';
 
 let mockAccountID = 1;
+let mockEmail = '';
+// `undefined` stands for betas that are not loaded yet
+let mockIsFlatNavEnabled: boolean | undefined = false;
 let mockPolicies: OnyxCollection<Policy>;
+// The policies not read from storage yet, when the real hook returns undefined without running the selector
+let mockArePoliciesLoading = false;
+// Whether OpenSearchPage has returned in this session
+let mockHasFreshSearchPageData = false;
 let mockRootState: unknown;
 let mockFocusedScreen: {name: string; params: {q: string; rawQuery?: string}} | undefined;
 const mockNavigationListeners = new Set<() => void>();
@@ -49,15 +56,31 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
-    default: () => ({accountID: mockAccountID, email: ''}),
+    default: () => ({accountID: mockAccountID, email: mockEmail}),
 }));
 
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: (key: string, options?: {selector?: (value: unknown) => unknown}) => {
-        const value = key === jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default.COLLECTION.POLICY ? mockPolicies : undefined;
+        const isPolicyKey = key === jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default.COLLECTION.POLICY;
+        if (isPolicyKey && mockArePoliciesLoading) {
+            return [undefined];
+        }
+        if (key === jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA) {
+            return [mockHasFreshSearchPageData];
+        }
+        const value = isPolicyKey ? mockPolicies : undefined;
         return [options?.selector ? options.selector(value) : value];
     },
+}));
+// One object for every render, as the real hook returns, so an unrelated render does not look like a permission change
+const mockPermissions = {
+    isBetaEnabled: (beta: string) => !!mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV,
+    isBetaEnabledOrUnknown: (beta: string) => (mockIsFlatNavEnabled === undefined ? undefined : mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV),
+};
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    default: () => mockPermissions,
 }));
 jest.mock('@hooks/useCardFeedsForDisplay', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useLoadSearchCategoryData', () => ({__esModule: true, default: jest.fn()}));
@@ -107,6 +130,8 @@ function buildPolicies(policy: Partial<Policy>): OnyxCollection<Policy> {
 describe('SearchQueryProvider policy updates', () => {
     beforeEach(() => {
         mockAccountID = 1;
+        mockEmail = '';
+        mockIsFlatNavEnabled = false;
         mockNavigationListeners.clear();
         mockRootState = undefined;
     });
@@ -140,7 +165,7 @@ describe('SearchQueryProvider policy updates', () => {
         // Then the reconciliation search switches to Expensify Card withdrawals
         const reconciliationKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
         expect(result.current.suggestedSearches).not.toBe(firstSuggestedSearches);
-        expect(result.current.suggestedSearches[reconciliationKey].searchQuery).toBe(getSuggestedSearches(mockAccountID, undefined, true)[reconciliationKey].searchQuery);
+        expect(result.current.suggestedSearches[reconciliationKey]?.searchQuery).toBe(getSuggestedSearches(mockAccountID, undefined, true)[reconciliationKey].searchQuery);
     });
 });
 
@@ -196,5 +221,221 @@ describe('SearchQueryProvider account-scoped retention', () => {
 
         // Then only that account's newly observed query is retained
         expect(result.current.currentSearchQueryJSON).toEqual(buildSearchQueryJSON(newQuery, newQuery));
+    });
+});
+
+describe('My expenses', () => {
+    const APPROVER_EMAIL = 'approver@test.com';
+
+    beforeEach(() => {
+        mockEmail = '';
+        mockIsFlatNavEnabled = false;
+        mockArePoliciesLoading = false;
+        mockHasFreshSearchPageData = false;
+    });
+
+    const dualRolePolicies = () => buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: APPROVER_EMAIL});
+    const submitOnlyPolicies = () => buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: undefined});
+
+    function renderSuggestedSearches() {
+        setSearchRoute(buildSearchQueryString());
+        const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+        return result.current.suggestedSearches;
+    }
+
+    it('offers My expenses to a user who both submits and approves when flat nav is on', () => {
+        // Given the flatNav beta and a user who is the approver of a workspace with an approval flow
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = dualRolePolicies();
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then My expenses is one of them, so a query of the user's own expenses can resolve to it
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+    });
+
+    it('does not offer My expenses without the flatNav beta', () => {
+        // Given a user who both submits and approves, with the beta off
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = dualRolePolicies();
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then My expenses is left out, so the seeded saved search keeps resolving to itself, and so is Invoices, the other flatNav only search
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
+    });
+
+    it('does not offer My expenses to a user who only submits', () => {
+        // Given the beta, a user in a workspace without an approval flow, and this session's Search page data, so the role is final
+        mockIsFlatNavEnabled = true;
+        mockHasFreshSearchPageData = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = submitOnlyPolicies();
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then My expenses is left out, as the saved search was never seeded for them
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+    });
+
+    it('offers My expenses to a user who only submits until the Search page data arrives', () => {
+        // Given the beta and cached policies that show no approval flow, while this session's Search page data has not arrived yet
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = submitOnlyPolicies();
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then My expenses stays, as the cached policies may predate the user becoming an approver and the server may say otherwise
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+    });
+
+    it('offers My expenses on a fresh sign-in until the Search page data arrives', () => {
+        // Given the beta and no policies at all, as on a fresh sign-in, so the role reads as false while OpenSearchPage has not returned
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = undefined;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then My expenses stays, so a My expenses link opened by then keeps its key instead of being moved to Expenses for good
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+    });
+
+    it('removes My expenses once the Search page data arrives and the user still lacks the dual role', () => {
+        // Given the beta and submit-only policies, while this session's Search page data has not arrived yet
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = submitOnlyPolicies();
+        setSearchRoute(buildSearchQueryString());
+        const {result, rerender} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+        expect(result.current.suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+
+        // When OpenSearchPage returns and the role is still not dual
+        mockHasFreshSearchPageData = true;
+        rerender({});
+
+        // Then My expenses is removed, as the server has now confirmed the user never had the role
+        expect(result.current.suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+    });
+
+    it('offers My expenses while a workspace with an approval flow lacks its members, also after they arrive', () => {
+        // Given the beta, no Search page data yet, and a workspace as OpenApp sends it right after sign-in: an approval flow, but no members or approver
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: undefined, employeeList: {}});
+        setSearchRoute(buildSearchQueryString());
+        const {result, rerender} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+
+        // Then My expenses stays, so a My expenses link opened on sign-in keeps its key instead of moving to another search for good
+        expect(result.current.suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+
+        // When the members arrive and show the user as the approver
+        mockPolicies = buildPolicies({
+            type: CONST.POLICY.TYPE.TEAM,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            approver: APPROVER_EMAIL,
+            employeeList: {[APPROVER_EMAIL]: {email: APPROVER_EMAIL, submitsTo: APPROVER_EMAIL}},
+        });
+        rerender({});
+
+        // Then My expenses is still offered, as the user does have the dual role
+        expect(result.current.suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+    });
+
+    it('removes My expenses once the Search page data arrives even if a workspace still does not list the user', () => {
+        // Given the beta and a workspace with an approval flow that does not list the user, with no Search page data yet
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: undefined, employeeList: {}});
+        setSearchRoute(buildSearchQueryString());
+        const {result, rerender} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+        expect(result.current.suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+
+        // When OpenSearchPage returns, which holds every workspace of the user with its members
+        mockHasFreshSearchPageData = true;
+        rerender({});
+
+        // Then the missing role is final, so a workspace that never lists the user can't keep My expenses offered for good
+        expect(result.current.suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+    });
+
+    it('does not resolve the query of the user to My expenses while a workspace still lacks its members', () => {
+        // Given the beta, no Search page data yet, and a workspace with an approval flow that does not list its members, so My expenses is still offered
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: undefined, employeeList: {}});
+        const myExpensesQuery = getSuggestedSearches(mockAccountID)[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES].searchQuery;
+        setSearchRoute(myExpensesQuery);
+
+        // When the user's own expenses query is the current search, without a search key param
+        const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+
+        // Then it is not given My expenses, as the user may turn out not to have the search and it would store their query and show its tab
+        expect(result.current.currentSearchKey).not.toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+    });
+
+    it('offers My expenses while the betas are still loading', () => {
+        // Given a user who both submits and approves, and betas that are not loaded yet, so it isn't known whether flat nav is on
+        mockIsFlatNavEnabled = undefined;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = dualRolePolicies();
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then My expenses stays, so a My expenses link opened by then keeps its key instead of being moved to Expenses for good
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+    });
+
+    it('offers My expenses while the role of the user is still loading', () => {
+        // Given the flatNav beta and policies that are not loaded yet, so it isn't known whether the user both submits and approves
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockArePoliciesLoading = true;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then My expenses stays, so the user's own query opened by then resolves to it instead of being kept on Expenses
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+    });
+
+    it('does not resolve the query of the user to My expenses while a missing role may be stale', () => {
+        // Given the beta, submit-only policies and no Search page data, so My expenses is offered but the role may be out of date
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = submitOnlyPolicies();
+        const myExpensesQuery = getSuggestedSearches(mockAccountID)[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES].searchQuery;
+        setSearchRoute(myExpensesQuery);
+
+        // When the user's own expenses query is the current search, without a search key param
+        const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+
+        // Then it is not given My expenses, as the user may not have the search and it would store their query and show its tab
+        expect(result.current.currentSearchKey).not.toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+    });
+
+    it('resolves the query of the user to My expenses for a user who both submits and approves', () => {
+        // Given the beta and a user who is the approver of a workspace with an approval flow
+        mockIsFlatNavEnabled = true;
+        mockEmail = APPROVER_EMAIL;
+        mockPolicies = dualRolePolicies();
+        const myExpensesQuery = getSuggestedSearches(mockAccountID)[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES].searchQuery;
+        setSearchRoute(myExpensesQuery);
+
+        // When the user's own expenses query is the current search, without a search key param
+        const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+
+        // Then it resolves to My expenses, because the role is confirmed
+        expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
     });
 });

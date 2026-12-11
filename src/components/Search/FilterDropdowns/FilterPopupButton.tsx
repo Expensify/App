@@ -186,7 +186,7 @@ function FilterPopupButton({
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
-                    <Animated.View style={[containerStyles, shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</Animated.View>
+                    <Animated.View style={[containerStyles, styles.flexShrink1, shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</Animated.View>
                 </PopoverWithMeasuredContent>
             )}
         </View>

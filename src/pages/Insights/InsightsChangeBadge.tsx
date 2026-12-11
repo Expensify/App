@@ -12,28 +12,41 @@ import {View} from 'react-native';
 type InsightsChangeBadgeProps = {
     text: string;
 
-    isIncrease: boolean;
+    /** Undefined when the value didn't change, which shows a gray badge without an arrow */
+    isIncrease?: boolean;
+
+    /** Read instead of the default Up or Down label */
+    accessibilityLabel?: string;
 
     style?: StyleProp<ViewStyle>;
 };
 
 /** Badge showing how a value changed, with an arrow when it went up or down */
-function InsightsChangeBadge({text, isIncrease, style}: InsightsChangeBadgeProps) {
+function InsightsChangeBadge({text, isIncrease, accessibilityLabel, style}: InsightsChangeBadgeProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong']);
+    const hasChanged = isIncrease !== undefined;
+    const arrowIcon = isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong;
+
+    const getDefaultAccessibilityLabel = () => {
+        if (!hasChanged) {
+            return text;
+        }
+        return translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', text);
+    };
 
     return (
         <View
             style={style}
             accessible
-            accessibilityLabel={translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', text)}
+            accessibilityLabel={accessibilityLabel ?? getDefaultAccessibilityLabel()}
         >
             <Badge
                 text={text}
-                icon={isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
-                error={isIncrease}
-                success={!isIncrease}
+                icon={hasChanged ? arrowIcon : undefined}
+                error={isIncrease === true}
+                success={isIncrease === false}
                 badgeStyles={styles.ml0}
             />
         </View>

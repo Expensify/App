@@ -17,6 +17,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {resetSplitExpensesByDateRange} from '@libs/actions/IOU/SplitExpenseItems';
@@ -63,6 +64,8 @@ function DynamicSplitExpenseCreateDateRangePage({route}: DynamicSplitExpenseCrea
     const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
     const [currentReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.ownerAccountID));
+    const [currentReportManagerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.managerID));
+    const currentReportSubmittedAndForwardedActions = useSubmittedAndForwardedReportActions(currentReport?.reportID);
 
     const personalPolicy = usePersonalPolicy();
     const effectivePolicy = useSplitEffectivePolicy(currentReport, draftTransaction, transaction);
@@ -89,7 +92,19 @@ function DynamicSplitExpenseCreateDateRangePage({route}: DynamicSplitExpenseCrea
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(currentReport, [transaction], originalTransaction, login ?? '', currentUserAccountID, rules, currentReportOwnerLogin, effectivePolicy, parentReport);
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
+            originalTransaction,
+            currentUserLogin: login ?? '',
+            currentUserAccountID,
+            rules,
+            reportOwnerLogin: currentReportOwnerLogin,
+            reportManagerLogin: currentReportManagerLogin,
+            policy: effectivePolicy,
+            parentReport,
+            reportActions: currentReportSubmittedAndForwardedActions,
+        });
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SPLIT_EXPENSE_EDIT_DATES>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.SPLIT_EXPENSE_EDIT_DATES> = {};

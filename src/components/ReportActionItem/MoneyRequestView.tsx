@@ -249,6 +249,7 @@ function MoneyRequestView({
     const [parentReportFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
     const parentReport = parentReportFromOnyx ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`];
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
+    const [iouReportManagerLogin] = usePersonalDetail(parentReport?.managerID, loginSelector);
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
 
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`);
@@ -444,16 +445,18 @@ function MoneyRequestView({
     const isSplitAvailable =
         moneyRequestReport &&
         transaction &&
-        isSplitAction(
-            moneyRequestReport,
-            [transaction],
+        isSplitAction({
+            report: moneyRequestReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            currentUserPersonalDetails.login ?? '',
-            currentUserPersonalDetails.accountID,
+            currentUserLogin: currentUserPersonalDetails.login ?? '',
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             rules,
-            iouReportOwnerLogin,
+            reportOwnerLogin: iouReportOwnerLogin,
+            reportManagerLogin: iouReportManagerLogin,
             policy,
-        );
+            reportActions: parentReportActions,
+        });
 
     const canEditTaxFields = canEdit && !isDistanceRequest;
     const canEditAmount =
@@ -964,6 +967,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1006,6 +1010,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1052,6 +1057,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };

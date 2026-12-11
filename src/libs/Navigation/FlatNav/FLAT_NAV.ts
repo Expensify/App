@@ -2,9 +2,13 @@ const FLAT_NAV = {
     SECTION: {
         EXPENSES: 'expenses',
         REPORTS: 'reports',
+        INVOICES: 'invoices',
         ACCOUNTING: 'accounting',
         TRAVEL: 'travel',
         SAVED: 'saved',
+    },
+    ACCOUNTING_SUBTAB: {
+        MONTH_END_CLOSE: 'monthEndClose',
     },
     ITEM_TYPE: {
         CANNED_SEARCH: 'cannedSearch',

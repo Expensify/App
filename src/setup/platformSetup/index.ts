@@ -13,6 +13,7 @@ import CONST from '@src/CONST';
 
 import type {AppRegistry as WebAppRegistry} from 'react-native-web';
 
+import {setWasmUrl} from '@lottiefiles/dotlottie-react';
 import {AppRegistry} from 'react-native';
 
 import type PlatformSpecificUpdater from './types';
@@ -125,8 +126,11 @@ export default function () {
     // Initialize Cache API
     CacheAPI.init();
 
-    // react-native-web renders into a DOM node, which React Native's types describe as a native root tag.
-    (AppRegistry.runApplication as WebAppRegistry['runApplication'])(Config.APP_NAME, {
+    // dotlottie-web loads its WASM binary from a third-party CDN that our Content Security Policy blocks, so it must point at the Expensify CDN proxy before the app renders
+    setWasmUrl(CONST.DOTLOTTIE_WASM_URL);
+
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- on web `react-native` resolves to react-native-web, whose AppRegistry takes a DOM node
+    (AppRegistry.runApplication as unknown as WebAppRegistry['runApplication'])(Config.APP_NAME, {
         rootTag,
     });
 

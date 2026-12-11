@@ -1,5 +1,6 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import useCanSendInvoice from '@hooks/useCanSendInvoice';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import usePreviousDefined from '@hooks/usePreviousDefined';
@@ -8,10 +9,11 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 import Navigation, {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON, doesQueryMatchSearchContext, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, doesQueryMatchSearchContext, haveSameFromFilter, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -46,7 +48,11 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
  * Owns the search key of the current search: resolves it from the `searchKey` route param (or from the query
  * itself when the param can't be trusted), and writes the resolved key back onto the focused search screen.
  */
-function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, suggestedSearches: Record<SearchKey, SearchTypeMenuItem>) {
+function useSearchKeyParam(
+    currentSearchQueryJSON: SearchQueryJSON | undefined,
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
+    {shouldResolveMyExpensesFromQuery = true}: {shouldResolveMyExpensesFromQuery?: boolean} = {},
+) {
     const navigation = useNavigation();
     const {accountID} = useCurrentUserPersonalDetails();
     const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
@@ -56,15 +62,41 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches);
+    const canSendInvoices = useCanSendInvoice();
+
+    // The provider already leaves out the searches that exist only for the flatNav beta. Invoices is also only for users who see
+    // its section. Without it such a search stays keyless, as it was before, so its last query and column widths are not stored
+    // under a search the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
+    // Whether the query is the default of the search, or the one the user last left it with, ignoring what its filters hold
+    const hasSameSimilarSearchHashAsSearch = (searchKey: SearchKey, queryJSON: SearchQueryJSON | undefined) => {
+        const lastSearchFilterQuery = getLastSearchQuery(searchFilters, searchKey);
+        const lastSearchFilter = lastSearchFilterQuery ? buildSearchQueryJSON(lastSearchFilterQuery) : undefined;
+        return suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
+    };
+
+    // Its similarSearchHash ignores whose expenses the From filter holds, so a plain hash match would take another person's expenses for the user's own.
+    // It is also tested before the other searches, because an Expenses last query with a From filter has the same hash.
+    // When the caller isn't sure the user has My expenses, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
+    const isMyExpensesQuery = (queryJSON: SearchQueryJSON | undefined) => {
+        if (!shouldResolveMyExpensesFromQuery) {
+            return false;
+        }
+        const myExpensesSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES];
+        if (!myExpensesSearch || !queryJSON) {
+            return false;
+        }
+        return hasSameSimilarSearchHashAsSearch(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, queryJSON) && haveSameFromFilter(queryJSON, myExpensesSearch.searchQueryJSON);
+    };
+
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
-        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => {
-            const lastSearchFilterQuery = getLastSearchQuery(searchFilters, searchKey);
-            const lastSearchFilter = lastSearchFilterQuery ? buildSearchQueryJSON(lastSearchFilterQuery) : undefined;
-            return suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
-        });
+        if (isMyExpensesQuery(queryJSON)) {
+            return CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
+        }
+
+        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => searchKey !== CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES && hasSameSimilarSearchHashAsSearch(searchKey, queryJSON));
         if (suggestedSearchKey) {
             return suggestedSearchKey;
         }
@@ -83,7 +115,8 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
             return savedSearchIDToSearchKey(savedSearchID);
         }
 
-        return getSearchKeyForDataType(queryJSON?.type);
+        const dataTypeSearchKey = getSearchKeyForDataType(queryJSON?.type);
+        return dataTypeSearchKey && suggestedSearchKeys.includes(dataTypeSearchKey) ? dataTypeSearchKey : undefined;
     };
 
     const getDefaultSearchQueryJSON = (searchKey: SearchKey | undefined) => {

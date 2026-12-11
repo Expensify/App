@@ -75,6 +75,8 @@ type UseLifecycleActionsResult = {
     actions: Record<string, SecondaryActionEntry>;
     confirmApproval: (skipAnimation?: boolean) => void;
     handleSubmitReport: (skipAnimation?: boolean) => void;
+    /** Unapproves the report after any export warning is confirmed, clearing the expense selection when it proceeds if shouldClearSelection is true */
+    handleUnapproveReport: (shouldClearSelection?: boolean) => Promise<void>;
     shouldBlockSubmit: boolean;
     isBlockSubmitDueToPreventSelfApproval: boolean;
     /** Approve submenu options (partial/full) for selection-mode dropdowns when the report has held expenses; undefined otherwise */
@@ -215,7 +217,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             showLockedAccountModal();
             return;
         }
-        // Bills don't show Pay, so nothing would end the approved animation on a bill.
+        // Bills show BillPaymentButton, which doesn't end the approved animation, so the animation would never end on a bill.
         const shouldAnimateApproval = !skipAnimation && !isBillReport(moneyRequestReport);
         confirmApproveReportViolations(() => {
             if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
@@ -372,6 +374,52 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         });
     };
 
+    const handleUnapproveReport = async (shouldClearSelection = false) => {
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
+        if (isExported) {
+            const unapproveWarningText = (
+                <Text>
+                    <Text style={[styles.textStrong, styles.noWrap]}>{translate('iou.headsUp')}</Text>{' '}
+                    <Text>{translate('iou.unapproveWithIntegrationWarning', connectedIntegrationName)}</Text>
+                </Text>
+            );
+
+            const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
+                title: translate('iou.unapproveReport'),
+                prompt: unapproveWarningText,
+                confirmText: translate('iou.unapproveReport'),
+                cancelText: translate('common.cancel'),
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            });
+
+            if (result.action !== ModalActions.CONFIRM) {
+                return;
+            }
+        }
+
+        unapproveExpenseReport({
+            expenseReport: moneyRequestReport,
+            policy,
+            currentUserAccountIDParam: accountID,
+            currentUserEmailParam: email ?? '',
+            hasViolations,
+            isASAPSubmitBetaEnabled,
+            delegateEmail,
+            isTrackIntentUser,
+            getCurrencyDecimals,
+            rules,
+        });
+
+        if (shouldClearSelection) {
+            clearSelectedTransactions(true);
+            onCleanup?.();
+        }
+    };
+
     const actions: Record<string, SecondaryActionEntry> = {
         [CONST.REPORT.SECONDARY_ACTIONS.SUBMIT]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.SUBMIT,
@@ -458,52 +506,16 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: translate('iou.unapprove'),
             icon: expensifyIcons.CircularArrowBackwards,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.UNAPPROVE,
-            onSelected: async () => {
-                if (isDelegateAccessRestricted) {
-                    showDelegateNoAccessModal();
-                    return;
-                }
-
-                if (isExported) {
-                    const unapproveWarningText = (
-                        <Text>
-                            <Text style={[styles.textStrong, styles.noWrap]}>{translate('iou.headsUp')}</Text>{' '}
-                            <Text>{translate('iou.unapproveWithIntegrationWarning', connectedIntegrationName)}</Text>
-                        </Text>
-                    );
-
-                    const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
-                        title: translate('iou.unapproveReport'),
-                        prompt: unapproveWarningText,
-                        confirmText: translate('iou.unapproveReport'),
-                        cancelText: translate('common.cancel'),
-                        buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                    });
-
-                    if (result.action !== ModalActions.CONFIRM) {
-                        return;
-                    }
-                }
-
-                unapproveExpenseReport(
-                    moneyRequestReport,
-                    policy,
-                    accountID,
-                    email ?? '',
-                    hasViolations,
-                    isASAPSubmitBetaEnabled,
-                    delegateEmail,
-                    isTrackIntentUser,
-                    getCurrencyDecimals,
-                    rules,
-                );
-            },
+            onSelected: () => handleUnapproveReport(),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT,
             text: translate('iou.cancelPayment'),
             icon: expensifyIcons.Clear,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.CANCEL_PAYMENT,
+            // Only bills clear this flag when a request fails, so an expense report whose payment failed would stay disabled.
+            // Disable while a payment or cancellation is pending so another request cannot roll the bill back to an optimistic state.
+            disabled: isBillReport(moneyRequestReport) && !!moneyRequestReport?.pendingFields?.reimbursed,
             onSelected: async () => {
                 const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                     title: translate('iou.cancelPayment'),
@@ -513,11 +525,12 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                 });
 
-                if (result.action !== ModalActions.CONFIRM || !chatReport) {
+                // A bill has no parent chat, so its payment is canceled without one.
+                if (result.action !== ModalActions.CONFIRM || (!chatReport && !isBillReport(moneyRequestReport))) {
                     return;
                 }
 
-                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules);
+                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules, getPersonalDetailsByLogin());
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RETRACT]: {
@@ -594,6 +607,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         actions,
         confirmApproval,
         handleSubmitReport,
+        handleUnapproveReport,
         shouldBlockSubmit,
         isBlockSubmitDueToPreventSelfApproval,
         approveSubMenuItems,

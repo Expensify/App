@@ -127,6 +127,9 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: ReusableDistanceRoute[];
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
+    existingTransactionDraft: OnyxEntry<Transaction>;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -237,6 +240,7 @@ function handleMoneyRequestStepDistanceNavigation({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     reusableDistanceRoutes,
+    existingTransactionDraft,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -470,6 +474,7 @@ function handleMoneyRequestStepDistanceNavigation({
                         rules,
                         personalDetailsByLogins,
                         reusableDistanceRoutes,
+                        existingTransactionDraft,
                     });
                     commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

@@ -1,6 +1,4 @@
 /** Scrolls a scroll view with the keyboard, frame by frame on the UI thread. */
-import type {ComponentRef} from 'react';
-import type {View} from 'react-native';
 import type {ScrollEvent} from 'react-native-reanimated';
 
 import {useEffect, useRef} from 'react';
@@ -37,17 +35,10 @@ type ViewEventHandler = {
     };
 };
 
-/**
- * ScrollView has getInnerViewRef at runtime, but only React Native's strict API types (opted into with the
- * react-native-strict-api custom condition) declare it. The app uses the hand-written types, which don't.
- */
-type ScrollViewWithInnerView = KeyboardScrollable & {getInnerViewRef?: () => ComponentRef<typeof View> | null};
-
 /** Scroll events miss content that was never scrolled or grew since. measure is synchronous on the new architecture. */
 function measureContentHeight(scrollView: KeyboardScrollable): number | null {
     let contentHeight: number | null = null;
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- see ScrollViewWithInnerView
-    (scrollView as ScrollViewWithInnerView).getInnerViewRef?.()?.measure((_x, _y, _width, height) => {
+    scrollView.getInnerViewRef?.()?.measure((_x, _y, _width, height) => {
         contentHeight = height;
     });
     return contentHeight;

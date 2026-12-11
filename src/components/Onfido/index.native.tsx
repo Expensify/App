@@ -9,6 +9,7 @@ import getPlatform from '@libs/getPlatform';
 import goToSettings from '@libs/goToSettings';
 import isNativeOnfidoPermissionError, {getNativeOnfidoErrorType} from '@libs/isNativeOnfidoPermissionError';
 import Log from '@libs/Log';
+import NativeModules from '@libs/NativeModules';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -21,7 +22,7 @@ import {FaceVideo} from '@entrust.corporation/idvsdk-reactnative/steps/Face';
 import {Welcome} from '@entrust.corporation/idvsdk-reactnative/steps/Welcome';
 import {ThemeMode} from '@entrust.corporation/idvsdk-reactnative/theming/Theme';
 import React, {useEffect} from 'react';
-import {Alert, NativeModules} from 'react-native';
+import {Alert} from 'react-native';
 import {checkMultiple, PERMISSIONS, RESULTS} from 'react-native-permissions';
 
 import type {OnfidoProps} from './types';

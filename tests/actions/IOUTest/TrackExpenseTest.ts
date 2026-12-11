@@ -30,7 +30,7 @@ import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {IntroSelected, PersonalDetailsList, Policy, Report} from '@src/types/onyx';
+import type {IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
 import type {Accountant} from '@src/types/onyx/IOU';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
@@ -3267,6 +3267,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3345,6 +3346,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3393,6 +3395,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3441,6 +3444,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3546,6 +3550,7 @@ describe('actions/IOU/TrackExpense', () => {
                 formatPhoneNumber,
                 rules: undefined,
                 chatReportActions,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
             });
 
             await waitForBatchedUpdates();
@@ -3556,6 +3561,117 @@ describe('actions/IOU/TrackExpense', () => {
             const reportPreviewActions = Object.values(updatedChatReportActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW);
             expect(reportPreviewActions).toHaveLength(1);
             expect(reportPreviewActions.at(0)?.reportActionID).toBe(reportPreviewActionID);
+        });
+
+        it('writes the given current user details as the sender of the moved expense in the expense search snapshot', async () => {
+            // Given a tracked expense in the self DM, a target IOU report, and current user details with a display name and avatar
+            const currentUserAccountID = 50;
+            const currentUserEmail = 'user5@test.com';
+            const payerAccountID = 51;
+            const payerEmail = 'payer5@test.com';
+            const selfDMReportID = 'selfDM500';
+            const targetReportID = 'iouReport500';
+            const chatReportID = 'chatReport500';
+            const transactionID = 'transaction500';
+            const trackExpenseActionID = 'trackExpenseAction500';
+
+            const currentUserPersonalDetails = {accountID: currentUserAccountID, login: currentUserEmail, displayName: 'Current Mover', avatar: 'https://example.com/mover.png'};
+
+            const participants = {
+                [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [payerAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            };
+            const selfDMReport: Report = {
+                reportID: selfDMReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: currentUserAccountID,
+                participants: {
+                    [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                },
+            };
+            const iouReport: Report = {
+                reportID: targetReportID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID,
+                ownerAccountID: currentUserAccountID,
+                managerID: payerAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: 'USD',
+                total: 0,
+                participants,
+            };
+            const chatReport: Report = {
+                reportID: chatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                iouReportID: targetReportID,
+                participants,
+            };
+            const transaction: Transaction = {
+                transactionID,
+                reportID: selfDMReportID,
+                amount: 1000,
+                currency: 'USD',
+                merchant: 'Test Merchant',
+                created: DateUtils.getDBTime(),
+                comment: {comment: 'Test expense'},
+            };
+            const selfDMReportActions: ReportActions = {
+                [trackExpenseActionID]: {
+                    reportActionID: trackExpenseActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: DateUtils.getDBTime(),
+                    childReportID: 'transactionThread500',
+                    originalMessage: {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 1000, currency: 'USD'},
+                },
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, selfDMReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${targetReportID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When the tracked expense is moved to the IOU report.
+            convertBulkTrackedExpensesToIOU({
+                isVendorMatchingBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactions: [transaction],
+                iouReport,
+                chatReport,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: currentUserAccountID,
+                currentUserEmailParam: currentUserEmail,
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                quickAction: undefined,
+                personalDetails: {[payerAccountID]: {accountID: payerAccountID, login: payerEmail}},
+                policyTagList: undefined,
+                selfDMReportActions,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                chatReportActions: undefined,
+                currentUserPersonalDetails,
+            });
+
+            await waitForBatchedUpdates();
+
+            // Then the expense search snapshots list the current user with the given display name, avatar and login
+            let snapshots: OnyxCollection<SearchResults>;
+            await getOnyxData({key: ONYXKEYS.COLLECTION.SNAPSHOT, callback: (value) => (snapshots = value)});
+            const senders = Object.values(snapshots ?? {}).map((snapshot) => snapshot?.data?.[ONYXKEYS.PERSONAL_DETAILS_LIST]?.[currentUserAccountID]);
+            expect(senders.length).toBeGreaterThan(0);
+            for (const sender of senders) {
+                expect(sender).toEqual({
+                    accountID: currentUserAccountID,
+                    avatar: 'https://example.com/mover.png',
+                    displayName: 'Current Mover',
+                    login: currentUserEmail,
+                });
+            }
         });
     });
 
