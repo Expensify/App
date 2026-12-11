@@ -13,7 +13,7 @@ type MergeATSProviderEntry = {
     /** The ATS fields the provider exposes that a candidate's default approver can be read from, in display order */
     approverFields: ReadonlyArray<ValueOf<typeof CONST.MERGE.ATS_APPROVER_FIELD>>;
 
-    /** Set while the provider is unreleased. Only users on this beta, or workspaces already connected to the provider, can connect it. Everyone else gets a waitlist row. */
+    /** Set while the provider is unreleased. Only users on this beta, or workspaces already connected to the provider, can connect it. Everyone else gets its waitlist row, or no card if it has no waitlist. */
     beta?: ValueOf<typeof CONST.BETAS>;
 };
 
@@ -34,11 +34,13 @@ const MERGE_ATS_PROVIDERS = {
         displayName: 'Lever',
         iconUrl: 'https://merge-api-public.s3.amazonaws.com/media/Lever_Square_Logo_oYg8yBW.jpg',
         approverFields: [],
+        beta: CONST.BETAS.MERGE_ATS_LEVER,
     },
     workable: {
         displayName: 'Workable',
         iconUrl: 'https://merge-api-public.s3.amazonaws.com/media/Workable_Square_Logo_OvllNl9.jpg',
         approverFields: [],
+        beta: CONST.BETAS.MERGE_ATS_WORKABLE,
     },
 } as const satisfies Record<string, MergeATSProviderEntry>;
 
