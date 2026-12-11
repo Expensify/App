@@ -1154,7 +1154,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
             value: {[mergeRequestID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null}},
         },
     ];
-    // The backend fans out the removal of both the requester entry and this review entry, so success clears the pending action and
+    // The backend removes both the requester entry and this review entry, so success clears the pending action and
     // records a denial marker on the pending-actions key, which the backend never touches, so the row can be gone before the growl fires.
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW | typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS>> = [
         {

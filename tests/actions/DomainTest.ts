@@ -481,9 +481,9 @@ describe('actions/Domain', () => {
 
             // Failure clears the pending action and surfaces an error on the same entry, keeping it retryable
             const failure = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', reviewKey, Onyx.METHOD.MERGE, true);
-            expect(failure.value[mergeRequestID]).toEqual({pendingAction: null, errors: expect.any(Object)});
+            expect(failure.value[mergeRequestID]).toEqual({pendingAction: null, errors: expect.any(Object) as unknown});
 
-            // Success clears the pending action on the entry, which the backend fan-out then removes
+            // Success clears the pending action on the entry, which the backend removal then clears
             const successReview = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', reviewKey, Onyx.METHOD.MERGE, true);
             expect(successReview.value[mergeRequestID]).toEqual({pendingAction: null});
 

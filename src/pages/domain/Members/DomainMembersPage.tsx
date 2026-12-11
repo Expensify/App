@@ -110,16 +110,15 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
     const [deniedMergeRequests] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestDeniedSelector});
-    const submittingMergeRequests = useRef(new Set<string>());
-    const handledDenials = useRef(new Set<string>());
+    const handledDenialsRef = useRef(new Set<string>());
 
     // The marker is set only by a confirmed denial, so the danger growl fires once per request even after the row is gone.
     useEffect(() => {
         for (const [requestID, isDenied] of Object.entries(deniedMergeRequests ?? {})) {
-            if (!isDenied || handledDenials.current.has(requestID)) {
+            if (!isDenied || handledDenialsRef.current.has(requestID)) {
                 continue;
             }
-            handledDenials.current.add(requestID);
+            handledDenialsRef.current.add(requestID);
             clearDomainAccountMergeRequestDenied(domainAccountID, requestID);
             if (canUseMergeDomainAccounts) {
                 Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
@@ -149,14 +148,6 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
-    const denyMergeRequest = (requestID: string) => {
-        if (!canUseMergeDomainAccounts || submittingMergeRequests.current.has(requestID) || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
-            return;
-        }
-        submittingMergeRequests.current.add(requestID);
-        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingMergeRequests.current.delete(requestID));
-    };
-
     // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
     const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
     const isLoadingMergeRequests = canUseMergeDomainAccounts && isLoadingMembers && hasRequestMissingDetails;
@@ -164,6 +155,14 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     if (isLoadingMergeRequests) {
         return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
+
+    const denyMergeRequest = (requestID: string) => {
+        // The action sets pendingAction optimistically and the row's deny button disables while pending, so this guard blocks a re-tap before the next render.
+        if (!canUseMergeDomainAccounts || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
+            return;
+        }
+        denyDomainAccountMergeRequest(domainAccountID, requestID);
+    };
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
         // A failed denial merges feedback back onto the entry, so a concurrently removed request can leave a partial object without requestID. Drop it.
