@@ -9066,6 +9066,13 @@ const translations = {
             },
             officeLocation: 'Office location',
             officeLocationWithAddress: ({name, address}: {name: string; address: string}) => `${name} (${address})`,
+            memberDetailsPage: {
+                memberDetails: 'Member details',
+                workflow: 'Workflow',
+                expenseDetails: 'Expense details',
+                addAName: 'Add a name',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Ending in ${lastFour}`,
+            },
             categoryVisibility: 'Category visibility',
             allCategories: 'All categories',
             categoriesCount: ({count}: {count: number}) => ({

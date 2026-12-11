@@ -8374,6 +8374,13 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 subtitle:
                     '<label-text>Donnez aux membres uniquement l’accès dont ils ont besoin grâce aux nouveaux rôles <strong>Approbation uniquement</strong> et <strong>Invité</strong>.</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'Détails du membre',
+                workflow: 'Workflow',
+                expenseDetails: 'Détails de la dépense',
+                addAName: 'Ajouter un nom',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Se terminant par ${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'Commencez par émettre votre première carte virtuelle ou physique.',

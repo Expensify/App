@@ -8296,6 +8296,13 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 title: 'Novos cargos disponíveis',
                 subtitle: '<label-text>Dê aos membros apenas o acesso de que precisam com os novos papéis <strong>Apenas aprovar</strong> e <strong>Convidado</strong>.</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'Detalhes do membro',
+                workflow: 'Fluxo de trabalho',
+                expenseDetails: 'Detalhes da despesa',
+                addAName: 'Adicionar um nome',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Termina em ${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'Comece emitindo seu primeiro cartão virtual ou físico.',

@@ -8285,6 +8285,13 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 title: 'Nieuwe rollen beschikbaar',
                 subtitle: '<label-text>Geef leden precies de toegang die ze nodig hebben met de nieuwe rollen <strong>Alleen goedkeuren</strong> en <strong>Gast</strong>.</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'Lidgegevens',
+                workflow: 'Workflow',
+                expenseDetails: 'Declaratiegegevens',
+                addAName: 'Voeg een naam toe',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Eindigend op ${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'Begin met het uitgeven van je eerste virtuele of fysieke kaart.',
