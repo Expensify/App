@@ -8,6 +8,7 @@ import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
+import useIsTransactionThreadMissingOffline from '@hooks/useIsTransactionThreadMissingOffline';
 import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleton';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -166,16 +167,13 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowOpenReportLoadingSkeleton = !!(isReportLoadPending && reportActions.length === 0 && !isOffline) || shouldWaitForTransactions;
 
-    const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
-
-    // The single-expense layout reads the expense's thread report, which an offline report can lack after the cache is
-    // cleared. The table shows the expense from its own data instead of an empty report until the thread loads.
-    const isTransactionThreadMissingOffline =
-        isOffline && visibleTransactions.length === 1 && !!transactionThreadReportID && transactionThreadReportID !== CONST.FAKE_REPORT_ID && !transactionThreadReport;
+    const isTransactionThreadMissingOffline = useIsTransactionThreadMissingOffline(transactionThreadReportID);
 
     const isEmptyTransactionReport = visibleTransactions?.length === 0 && transactionThreadReportID === undefined;
     const shouldDisplayMoneyRequestActionsList =
-        !!isEmptyTransactionReport || shouldDisplayReportTableView(report, visibleTransactions ?? [], shouldUseSingleExpenseTableView, reportActions) || isTransactionThreadMissingOffline;
+        !!isEmptyTransactionReport || shouldDisplayReportTableView(report, visibleTransactions ?? [], shouldUseSingleExpenseTableView, reportActions, isTransactionThreadMissingOffline);
+
+    const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
     const shouldShowWideRHPReceipt = !shouldDisplayMoneyRequestActionsList && visibleTransactions.length === 1 && !isSmallScreenWidth && !!transactionThreadReport;
 
     const reportHeaderView = isTransactionThreadView ? (

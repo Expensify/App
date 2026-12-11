@@ -32,6 +32,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const REPORT_ID = '777';
 
+const {shouldDisplayReportTableView: actualShouldDisplayReportTableView} = jest.requireActual<typeof MoneyRequestReportUtils>('@libs/MoneyRequestReportUtils');
+
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
@@ -251,6 +253,7 @@ describe('MoneyRequestReportView', () => {
         // Given an offline report with one expense whose thread report isn't in Onyx, as after clearing the cache
         mockUseNetwork.mockReturnValue({isOffline: true});
         jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([{transactionID: 't1', reportID: REPORT_ID} as OnyxTypes.Transaction]);
+        jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockImplementation(actualShouldDisplayReportTableView);
 
         // When the report renders
         renderMoneyRequestReportView(jest.fn());
@@ -264,6 +267,7 @@ describe('MoneyRequestReportView', () => {
         // Given an offline report with one expense whose thread report is in Onyx
         mockUseNetwork.mockReturnValue({isOffline: true});
         jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([{transactionID: 't1', reportID: REPORT_ID} as OnyxTypes.Transaction]);
+        jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockImplementation(actualShouldDisplayReportTableView);
         mockUseOnyx.mockImplementation((key: string) => {
             if (key === ONYXKEYS.IS_LOADING_APP) {
                 return [false, {status: 'loaded'}];
@@ -284,6 +288,7 @@ describe('MoneyRequestReportView', () => {
     it('keeps the single-expense layout online while the thread report is missing', () => {
         // Given an online report with one expense whose thread report hasn't arrived yet
         jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([{transactionID: 't1', reportID: REPORT_ID} as OnyxTypes.Transaction]);
+        jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockImplementation(actualShouldDisplayReportTableView);
 
         // When the report renders
         renderMoneyRequestReportView(jest.fn());
@@ -297,6 +302,7 @@ describe('MoneyRequestReportView', () => {
         // Given an offline report with one expense that has no thread at all, which the report page creates optimistically
         mockUseNetwork.mockReturnValue({isOffline: true});
         jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([{transactionID: 't1', reportID: REPORT_ID} as OnyxTypes.Transaction]);
+        jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockImplementation(actualShouldDisplayReportTableView);
         jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValue(CONST.FAKE_REPORT_ID);
 
         // When the report renders

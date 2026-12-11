@@ -4,6 +4,7 @@ import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, 
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import useIsTransactionThreadMissingOffline from './useIsTransactionThreadMissingOffline';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePaginatedReportActions from './usePaginatedReportActions';
@@ -30,7 +31,8 @@ function useTransactionThreadReportID(reportID: string | undefined) {
 
     const transactionThreadReportID = getOneTransactionThreadReportID(moneyRequestReport, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const isSentMoneyReport = reportActions.some((action) => isSentMoneyReportAction(action));
-    const isTableView = shouldDisplayReportTableView(moneyRequestReport, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
+    const isTransactionThreadMissingOffline = useIsTransactionThreadMissingOffline(transactionThreadReportID);
+    const isTableView = shouldDisplayReportTableView(moneyRequestReport, visibleTransactions, shouldUseSingleExpenseTableView, reportActions, isTransactionThreadMissingOffline);
     const isSingleExpenseTableView = isTableView && isSingleTransactionReport(moneyRequestReport, visibleTransactions);
     const effectiveTransactionThreadReportID = isSentMoneyReport || isTableView ? undefined : transactionThreadReportID;
 
