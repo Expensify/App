@@ -1,15 +1,5 @@
 /* eslint-disable @typescript-eslint/consistent-type-definitions */
-import type {TargetedEvent} from 'react-native';
-
 declare module 'react-native' {
-    interface TextInputFocusEventData extends TargetedEvent {
-        text: string;
-        eventCount: number;
-        relatedTarget?: {
-            id?: string;
-        };
-    }
-
     interface PressableStateCallbackType {
         readonly isScreenReaderActive: boolean;
         readonly isDisabled: boolean;
@@ -23,3 +13,5 @@ declare module 'react-native' {
         }
     }
 }
+
+export {};
