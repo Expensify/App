@@ -139,7 +139,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
     };
 
     // ACH payments are only in USD, so bills in other currencies can only be marked as paid.
-    let options: Array<DropdownOption<string>> = [markAsPaidOption];
+    const options = [markAsPaidOption];
     if (report?.currency === CONST.CURRENCY.USD) {
         const bankAccounts = formatPaymentMethods(payableBankAccounts ?? {}, {}, styles, translate);
 
@@ -171,7 +171,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
                               ),
                       },
                   ];
-        options = [...businessBankAccountOptions, markAsPaidOption];
+        options.unshift(...businessBankAccountOptions);
     }
 
     return (
