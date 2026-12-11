@@ -41,6 +41,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `将此账单发送给 ${receiver}`,
         invoiceCreated: ({sender}) => `代表 ${sender} 创建了此发票`,
         invoiceSubmitted: ({receiver}) => `将此发票发送给 ${receiver}`,
+        paymentFailed: '无法支付此账单。请重试。',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1335,6 +1336,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: '远高于',
             farBelow: '远低于',
             average: '平均值',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} 笔被标记的报销`,
+                other: (count: number) => `${formattedCount ?? count} 笔被标记的报销`,
+            }),
+            violationRate: (percentage: string) => `违规率：${percentage}`,
         },
         generatingAIInsights: '正在生成 AI 洞察…',
         generatingAIInsightsSubtitle: '这不会花费超过一分钟',
@@ -1814,7 +1820,8 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `已批准${memo ? `，备注为 ${memo}` : ''}`,
         rejectedThisReport: '已拒绝',
         waitingOnBankAccount: (submitterDisplayName: string) => `已开始付款，但正在等待 ${submitterDisplayName} 添加个人银行账户。`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `已开始付款，但正在等待 ${vendorDisplayName} 添加银行账户。`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName ? `已开始付款，但正在等待 ${vendorDisplayName} 添加银行账户。` : '已开始付款，但正在等待供应商添加银行账户。',
         adminCanceledRequest: '已取消付款',
         canceledRequest: (amount: string, submitterDisplayName: string) => `已取消金额为 ${amount} 的付款，因为 ${submitterDisplayName} 未在 30 天内启用其 Expensify 钱包`,
         settledAfterAddedBankAccount: (submitterDisplayName: string, amount: string) => `${submitterDisplayName} 已添加了一个银行账户。已完成 ${amount} 付款。`,
@@ -5460,6 +5467,11 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             hotelBlockCard:
                 '你知道吗？你可以直接在 Expensify 中预订和管理像这样的团队行程。下次就不用再费心了，试试我们的 <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> 工具吧。',
         },
+        memberAccessDisabledModal: {
+            title: '差旅功能已为你关闭',
+            message: '您的工作区管理员已为您关闭 Expensify Travel。请联系管理员以获取访问权限。',
+            adminMessage: '此工作区已为你关闭 Expensify Travel。你可以前往“成员”>“差旅权限”中将其开启。',
+        },
         defaultWorkspaceTravelDisabled: {
             title: '你目前还不能预订行程',
             message: '您是已启用差旅功能的工作区成员，但该工作区不是您的默认工作区。要预订，请在您的默认工作区启用差旅功能，或将默认工作区切换为已启用差旅功能的工作区。',
@@ -5582,6 +5594,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             topLevel: '顶级',
             appliedOnExport: '未导入 Expensify，在导出时应用',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `预先批准来自 <strong>${domain}</strong> 的加入请求`,
                 header: '与其他成员共享你的工作区',
                 content: (adminsRoomLink: string) =>
                     `将此二维码分享给他人或复制下方链接，方便成员请求访问你的工作区。所有加入工作区的请求都会显示在 <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> 聊天室中，供你审核。`,
@@ -5867,7 +5880,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify 将每天自动与 QuickBooks Desktop 同步。',
                 createEntities: '自动创建实体',
-                createEntitiesDescription: '如果供应商尚未在 QuickBooks Desktop 中存在，Expensify 将自动创建这些供应商。',
+                createEntitiesDescription: '如果员工的供应商记录尚未在 QuickBooks Desktop 中存在，则自动创建。',
                 fxExpenseAccount: '货币兑换费用科目',
                 fxExpenseAccountDescription: '当您的公司承担一笔支付到海外的报销所产生的货币兑换费用时，我们会在导出内容中额外添加一行，将其归入此科目。',
             },
@@ -5957,7 +5970,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
                 inviteEmployees: '邀请员工',
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `导入 ${integrationName} 员工记录并邀请员工加入此工作区。`,
                 createEntities: '自动创建实体',
-                createEntitiesDescription: (integrationName = 'QuickBooks Online') => `如果供应商在 ${integrationName} 中尚不存在，Expensify 会自动创建供应商，并在导出发票时自动创建客户。`,
+                createEntitiesDescription: (integrationName = 'QuickBooks Online') => `如果员工的供应商记录尚未在 ${integrationName} 中存在，则自动创建，并在导出发票时自动创建客户。`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') => `每当使用 Expensify ACH 支付报表时，下方 ${integrationName} 账户中将会创建相应的账单付款。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 账单付款账户`,
                 qboInvoiceCollectionAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 发票收款账户`,
@@ -6778,7 +6791,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             fxExpenseAccount: {label: 'Rillet 货币转换手续费科目', description: '当您的公司承担一笔境外付款的货币兑换成本时，我们会在 Rillet 中将该成本作为一条日记账分录记入此科目。'},
             reimbursementAccount: {label: '报销账户', description: '选择可报销费用的导出位置。', accountRequiredError: '请选择一个 Rillet 报销账户。'},
             autoCreateVendor: '自动创建供应商',
-            autoCreateVendorDescription: '如果供应商尚未在 Rillet 中存在，Expensify 将自动创建这些供应商。',
+            autoCreateVendorDescription: '如果员工的供应商记录尚未在 Rillet 中存在，则自动创建。',
             achPaymentAccount: {label: 'ACH 付款账户', description: '请选择用于支付报表的来源，我们会在 Rillet 中创建付款。'},
         },
         dualEntry: {
@@ -6884,7 +6897,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 },
             },
             autoCreateVendor: '自动创建供应商',
-            autoCreateVendorDescription: '如果供应商尚未在 DualEntry 中存在，Expensify 将自动创建这些供应商。',
+            autoCreateVendorDescription: '如果员工的供应商记录尚未在 DualEntry 中存在，则自动创建。',
             syncReimbursedReports: '同步已报销报表',
             syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
             billPaymentAccount: {label: '账单付款账户', description: '选择从哪里支付账单，我们会在 DualEntry 中创建该付款。'},
@@ -7208,6 +7221,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             csvColumnLimit: '限额',
             noCardFeedsAvailable: '没有可用的卡片流水',
             noCardFeedsAvailableDescription: '此工作区暂无可用的卡片流水。',
+            addCardFeed: '添加卡片流水',
+            shareCardFeedPrompt: '确认要将此卡片流水和交易共享给此工作区的管理员。',
         },
         categories: {
             deleteCategories: '删除类别',
@@ -7325,6 +7340,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                     autoAddTripName: {title: '将行程名称添加到报销单', subtitle: '为在 Expensify 中预订的行程，自动将行程名称添加到报销事由描述中。'},
                     codingSync: {title: '将编码同步到 Expensify Travel', subtitle: '将此工作区的类别、标签和报表字段推送到 Expensify Travel，以便出行人能在预订时填写。'},
                 },
+                members: {offDescription: '无法预订差旅', onDescription: '可以预订差旅', travelAccess: '差旅访问权限'},
                 travelBilling: {
                     travelBookingSection: {
                         title: '差旅预订',
@@ -9120,6 +9136,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: '支付并降级',
+            payAndCloseAccount: '支付并关闭账户',
             headline: '您的最终付款',
             description1: (formattedAmount: string) => `此订阅的最终账单金额为 <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `查看 ${date} 的明细如下：`,
@@ -10206,7 +10223,7 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
-                description: '为未自动匹配的费用选择默认的 Dynamics 365 Business Central 供应商。',
+                description: '为未能自动匹配的报销选择一个默认的 Dynamics 365 Business Central 供应商。当已设置公司卡账户时，导出到总帐分录可不指定供应商。',
             },
             companyCardAccount: {
                 label: '公司卡账户',
@@ -10297,6 +10314,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: '无法启用项目和客户',
             projectsAndCustomersCannotBeEnabledDescription: '仅当导出选项为“采购发票”时，才能启用项目和客户',
             enableNewCategoriesDescription: '新的 Dynamics 365 Business Central 科目将可作为类别使用。',
+        },
+        count: {
+            importDescription: '选择要从 COUNT 导入的编码配置。',
+            accountTypesDescription: '您在 COUNT 中的有效费用账户将作为类别导入。',
+            enableNewAccountsTitle: '启用新导入的账户',
+            enableNewAccountsDescription: '新的 COUNT 账户将可用作类别。',
+            tagGroupsImport: '启用的 COUNT 标签组将作为标签导入',
         },
     },
     getAssistancePage: {
@@ -11012,6 +11036,8 @@ ${reportName}`,
                 : `已更改 ${member} 的审批流程，停止转发超过 ${previousLimit} 的报销报告`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `已将 ${member} 的审批流程更改为：转交超过 ${limit} 的报销单（之前为 ${previousLimit}）`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `已为 ${displayName} 启用差旅预订` : `已为 ${displayName} 关闭差旅预订`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `已将 ${displayName} 的工作安排更改为 ${newArrangement}（之前为 ${oldArrangement}）`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11524,9 +11550,11 @@ ${reportName}`,
         refresh: '刷新',
     },
     fileDownload: {
+        inProgress: '正在下载...',
         success: {
             title: '已下载！',
             message: '附件已成功下载！',
+            open: '打开',
             qrMessage: '请在相册或下载文件夹中查找你的二维码副本。专业提示：将它添加到演示文稿中，方便观众扫描并直接与你建立联系。',
         },
         generalError: {

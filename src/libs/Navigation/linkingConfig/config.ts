@@ -912,6 +912,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.ACCOUNTING.ODOO_COMPANY_CARD_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.COUNT_OAUTH]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_OAUTH.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXISTING_CONNECTIONS]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_IMPORT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_IMPORT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_EXPORT]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.route},
@@ -1221,6 +1222,9 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         },
                         [SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT]: {
                             path: ROUTES.WORKSPACE_MEMBER_WORK_ARRANGEMENT.route,
+                        },
+                        [SCREENS.WORKSPACE.MEMBER_TRAVEL_ACCESS]: {
+                            path: ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.route,
                         },
                         [SCREENS.WORKSPACE.MEMBER_OFFICE_LOCATION]: {
                             path: ROUTES.WORKSPACE_MEMBER_OFFICE_LOCATION.route,

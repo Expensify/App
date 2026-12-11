@@ -4808,6 +4808,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether receipts are publicly viewable via URL without report access */
         isReceiptVisibilityPublic?: boolean;
 
+        /** Validated users at the owner's email domain can join without admin approval. Undefined until loaded from the server. */
+        automaticJoiningEnabled?: boolean;
+
         /** Whether the policy requires purchases to be on a company card */
         requireCompanyCardsEnabled?: boolean;
 
@@ -4990,6 +4993,7 @@ export type {
     BusinessCentralCodingOfflineFeedbackKeys,
     CountConnectionsConfig,
     CountMappingValue,
+    CountTagGroup,
 };
 
 /**

@@ -1480,7 +1480,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
 
         if (!iouReport && isPolicyExpenseChat) {
-            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, rules, getAllReportNameValuePairs(), allReports);
+            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, rules, personalDetails, getAllReportNameValuePairs(), allReports);
         }
     }
 
@@ -1518,6 +1518,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
                   isASAPSubmitBetaEnabled,
                   getCurrencyDecimals,
                   rules,
+                  personalDetailsByLogins,
                   shouldDeferAutoSubmit,
               })
             : buildOptimisticIOUReport(payeeAccountID, payerAccountID, reportAmount, chatReport.reportID, currency, getCurrencyDecimals, undefined, undefined, optimisticReportID);

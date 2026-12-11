@@ -1371,7 +1371,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_PAY_AND_DOWNGRADE: {
         path: 'pay-and-downgrade',
-        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE],
+        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE, SCREENS.SETTINGS.CLOSE],
     },
     WORKSPACE_DOWNGRADE: {
         path: 'downgrade',
@@ -4166,6 +4166,10 @@ const ROUTES = {
         route: 'workspaces/:policyID/members/:accountID/office-location',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/office-location` as const,
     },
+    WORKSPACE_MEMBER_TRAVEL_ACCESS: {
+        route: 'workspaces/:policyID/members/:accountID/travel-access',
+        getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/travel-access` as const,
+    },
     WORKSPACE_CUSTOM_FIELDS: {
         route: 'workspaces/:policyID/members/:accountID/:customFieldType',
         getRoute: (policyID: string, accountID: number, customFieldType: CustomFieldType) => `/workspaces/${policyID}/members/${accountID}/${customFieldType}` as const,
@@ -5985,6 +5989,10 @@ const ROUTES = {
     POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS: {
         route: 'workspaces/:policyID/accounting/count/existing-connections',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/existing-connections` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_IMPORT: {
+        route: 'workspaces/:policyID/accounting/count/import',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/import` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',

@@ -562,14 +562,14 @@ describe('useConnectedAccountingIntegration', () => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.COUNT;
         });
 
-        it('should show none of the Import, Export and Advanced rows', () => {
-            // Given a workspace connected to COUNT, whose Import, Export and Advanced pages all come in later releases
+        it('should show the Import row but not the Export and Advanced rows', () => {
+            // Given a workspace connected to COUNT, whose Export and Advanced pages come in later releases
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then no row shows, so admins never open a page that doesn't exist yet
-            expect(titles).toEqual([]);
+            // Then only Import shows, so admins never open a page that doesn't exist yet
+            expect(titles).toEqual(['workspace.accounting.import']);
         });
 
         it('should say Reconnect when the COUNT sign-in has expired', () => {

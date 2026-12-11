@@ -57,6 +57,9 @@ type ConfirmContentProps = {
     shouldDisableConfirmButtonWhenOffline?: boolean;
     shouldShowCancelButton?: boolean;
 
+    /** Allow Enter to confirm even when the confirm button is not focused. Defaults to true. */
+    shouldEnableConfirmShortcut?: boolean;
+
     /** Icon to display above the title */
     iconSource?: IconAsset;
 
@@ -119,6 +122,7 @@ function ConfirmContent({
     buttonVariant = CONST.BUTTON_VARIANT.SUCCESS,
     shouldDisableConfirmButtonWhenOffline = false,
     shouldShowCancelButton = false,
+    shouldEnableConfirmShortcut = true,
     iconSource,
     iconFill,
     shouldCenterContent = false,
@@ -299,7 +303,7 @@ function ConfirmContent({
                             isLoading={isConfirmLoading}
                             sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
                         >
-                            <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />
+                            {shouldEnableConfirmShortcut && <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />}
                             <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
                         </Button>
                         {shouldShowCancelButton && !shouldReverseStackedButtons && (
@@ -333,7 +337,7 @@ function ConfirmContent({
                             isLoading={isConfirmLoading}
                             sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
                         >
-                            <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />
+                            {shouldEnableConfirmShortcut && <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />}
                             <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
                         </Button>
                     </View>
