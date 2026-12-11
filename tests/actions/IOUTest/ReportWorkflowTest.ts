@@ -23,7 +23,6 @@ import {
     getBadgeFromIOUReport,
     getIOUReportActionWithBadge,
     getInvoiceReceiverPolicyID,
-    hasOutstandingChildRequest,
     isPayer,
     reasonForReportToBeInOptionList,
     requiresAttentionFromCurrentUser,
@@ -291,7 +290,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                     if (expenseReport) {
                         const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                         submitReport({
-                            allTransactionViolations: undefined,
                             rules: undefined,
                             getCurrencyDecimals: getCurrencyDecimalsLocal,
                             submitterLogin: undefined,
@@ -433,7 +431,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             const freshExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             const expenseReportTransactions = await getReportTransactionsFromOnyx(freshExpenseReport?.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: CARLOS_EMAIL,
@@ -583,7 +580,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             const freshExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             const expenseReportTransactions = await getReportTransactionsFromOnyx(freshExpenseReport?.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: CARLOS_EMAIL,
@@ -716,7 +712,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             const freshExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             const expenseReportTransactions = await getReportTransactionsFromOnyx(freshExpenseReport?.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: CARLOS_EMAIL,
@@ -852,7 +847,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             const freshExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             const expenseReportTransactions = await getReportTransactionsFromOnyx(freshExpenseReport?.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: CARLOS_EMAIL,
@@ -1212,7 +1206,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                         if (expenseReport) {
                             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                             submitReport({
-                                allTransactionViolations: undefined,
                                 rules: undefined,
                                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                                 submitterLogin: undefined,
@@ -1541,7 +1534,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                         if (expenseReport) {
                             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                             submitReport({
-                                allTransactionViolations: undefined,
                                 rules: undefined,
                                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                                 submitterLogin: undefined,
@@ -1732,7 +1724,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                     if (expenseReport) {
                         const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                         submitReport({
-                            allTransactionViolations: undefined,
                             rules: undefined,
                             getCurrencyDecimals: getCurrencyDecimalsLocal,
                             submitterLogin: undefined,
@@ -1814,7 +1805,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             // Submit with amountOwed > 0 should trigger restriction
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: undefined,
@@ -1954,7 +1944,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 const ownerBillingGracePeriodEnd = Math.floor(Date.now() / 1000) - 86400 * 30;
                 const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                 submitReport({
-                    allTransactionViolations: undefined,
                     rules: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     submitterLogin: undefined,
@@ -2021,7 +2010,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -2111,7 +2099,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -2188,7 +2175,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -2245,7 +2231,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
@@ -2305,7 +2290,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
@@ -2380,7 +2364,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -2477,7 +2460,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
@@ -2574,7 +2556,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -2654,7 +2635,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             mockFetch?.pause?.();
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -2768,7 +2748,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             mockFetch?.pause?.();
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -2792,132 +2771,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             // Then the empty report keeps the chat flagged, so the Add chip is not cleared with the submitted expense
             const optimisticParentReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChatReportID}`);
             expect(optimisticParentReport?.hasOutstandingChildRequest).toBe(true);
-        });
-
-        it('clears the workspace chat outstanding flag when the open sibling is auto-rejected', async () => {
-            // Given an expense about to be submitted to someone else, and an open sibling the submitter owns and manages whose only expense was auto-rejected
-            const policyID = '1';
-            const workspaceChatReportID = '2';
-            const expenseReportID = '1';
-            const siblingReportID = '3';
-            const submitterAccountID = 100;
-            const approverAccountID = 101;
-            const submitterEmail = 'submitter@example.com';
-            const approverEmail = 'approver@example.com';
-
-            const personalDetailsByLogins: PersonalDetailsByLogin = {
-                [submitterEmail]: {accountID: submitterAccountID, login: submitterEmail},
-                [approverEmail]: {accountID: approverAccountID, login: approverEmail},
-            };
-
-            const policy: Policy = {
-                ...createRandomPolicy(Number(policyID)),
-                id: policyID,
-                type: CONST.POLICY.TYPE.TEAM,
-                role: CONST.POLICY.ROLE.USER,
-                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
-                approver: approverEmail,
-                owner: approverEmail,
-                harvesting: {enabled: false},
-                employeeList: {
-                    [submitterEmail]: {
-                        email: submitterEmail,
-                        submitsTo: approverEmail,
-                    },
-                },
-            };
-            const parentReport: Report = {
-                ...createRandomReport(Number(workspaceChatReportID), CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
-                reportID: workspaceChatReportID,
-                policyID,
-                ownerAccountID: submitterAccountID,
-                isOwnPolicyExpenseChat: true,
-                iouReportID: siblingReportID,
-                hasOutstandingChildRequest: true,
-            };
-            const siblingReport: Report = {
-                ...createRandomReport(Number(siblingReportID), undefined),
-                reportID: siblingReportID,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                policyID,
-                ownerAccountID: submitterAccountID,
-                managerID: submitterAccountID,
-                parentReportID: workspaceChatReportID,
-                chatReportID: workspaceChatReportID,
-                stateNum: CONST.REPORT.STATE_NUM.OPEN,
-                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            };
-            const siblingPreview: ReportAction = {
-                ...createRandomReportAction(3),
-                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
-                childReportID: siblingReportID,
-                // eslint-disable-next-line @typescript-eslint/no-deprecated -- hasOutstandingChildRequest reads linkedReportID from the stored preview action.
-                originalMessage: {linkedReportID: siblingReportID},
-            };
-            const siblingTransaction: Transaction = {
-                ...createRandomTransaction(1),
-                reportID: siblingReportID,
-            };
-            const autoRejectedViolation: TransactionViolation = {
-                name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE,
-                type: CONST.VIOLATION_TYPES.VIOLATION,
-            };
-            const allTransactionViolations: OnyxCollection<TransactionViolations> = {
-                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${siblingTransaction.transactionID}`]: [autoRejectedViolation],
-            };
-            const expenseReport: Report = {
-                ...createRandomReport(Number(expenseReportID), undefined),
-                reportID: expenseReportID,
-                policyID,
-                parentReportID: workspaceChatReportID,
-                chatReportID: workspaceChatReportID,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                ownerAccountID: submitterAccountID,
-                managerID: approverAccountID,
-                stateNum: CONST.REPORT.STATE_NUM.OPEN,
-                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                total: 1000,
-                currency: CONST.CURRENCY.USD,
-            };
-
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: submitterAccountID, email: submitterEmail});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChatReportID}`, parentReport);
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${siblingReportID}`, siblingReport);
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceChatReportID}`, {[siblingPreview.reportActionID]: siblingPreview});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${siblingTransaction.transactionID}`, siblingTransaction);
-            await waitForBatchedUpdates();
-            // Without the violation collection this sibling still looks submittable, which is what used to keep the dot.
-            expect(hasOutstandingChildRequest(parentReport, expenseReport.reportID, submitterEmail, submitterAccountID, undefined, undefined, false)).toBe(true);
-
-            // When the submitter submits the other expense while offline, passing the sibling's auto-rejected violation
-            mockFetch?.pause?.();
-            const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
-            submitReport({
-                allTransactionViolations,
-                rules: undefined,
-                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                submitterLogin: submitterEmail,
-                personalDetailsByLogins,
-                expenseReport,
-                expenseReportTransactions,
-                policy,
-                currentUserAccountIDParam: submitterAccountID,
-                currentUserEmailParam: submitterEmail,
-                hasViolations: false,
-                isASAPSubmitBetaEnabled: false,
-                userBillingGracePeriodEnds: undefined,
-                amountOwed: 0,
-                ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
-                delegateAccountID: undefined,
-                isTrackIntentUser: false,
-            });
-            await waitForBatchedUpdates();
-
-            // Then the auto-rejected sibling does not keep the dot, so the chat is not left with a bare green dot
-            const optimisticParentReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChatReportID}`);
-            expect(optimisticParentReport?.hasOutstandingChildRequest).toBe(false);
         });
 
         it('recomputes the submit approver for a retracted forwarded report', async () => {
@@ -2967,7 +2820,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: submitterEmail,
@@ -3041,7 +2893,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(canSubmitReport(report, submitterEmail, policy, [transaction], undefined, false, submitterEmail, submitterAccountID)).toBe(true);
 
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: undefined,
@@ -3109,7 +2960,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(canSubmitReport(report, submitterEmail, policy, [transaction], undefined, false, submitterEmail, submitterAccountID)).toBe(true);
 
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: undefined,
@@ -3152,7 +3002,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             };
 
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: undefined,
@@ -3600,7 +3449,6 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When the user submits it from the report again
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: undefined,
@@ -3661,7 +3509,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             };
 
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: undefined,
@@ -3703,7 +3550,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             };
 
             submitReport({
-                allTransactionViolations: undefined,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 submitterLogin: undefined,

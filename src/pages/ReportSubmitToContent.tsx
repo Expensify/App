@@ -305,7 +305,6 @@ function ReportSubmitToContent({
             currentUserAccountIDParam: currentUserDetails.accountID,
             currentUserEmailParam: currentUserDetails.email ?? '',
             hasViolations,
-            allTransactionViolations: transactionViolations,
             isASAPSubmitBetaEnabled,
             userBillingGracePeriodEnds,
             amountOwed,
