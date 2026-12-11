@@ -6,7 +6,6 @@ import Section from '@components/Section';
 import SpacerView from '@components/SpacerView';
 import StatusBadge from '@components/StatusBadge';
 import Text from '@components/Text';
-import TravelDeadlineLine from '@components/TravelDeadlineLine';
 
 import useAlertModals from '@hooks/useAlertModals';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -66,10 +65,23 @@ type ReservationViewProps = {
     sequenceIndex: number;
     shouldShowArrowIcon?: boolean;
     shouldCenterIcon?: boolean;
+
+    /** Shows only the route or name with the date under it and no type icon, as on booking cards with an approval */
+    shouldUseSimpleRow?: boolean;
+
     isCancelled?: boolean;
 };
 
-function ReservationView({reservation, transactionID, tripRoomReportID, sequenceIndex, shouldShowArrowIcon = true, shouldCenterIcon = false, isCancelled}: ReservationViewProps) {
+function ReservationView({
+    reservation,
+    transactionID,
+    tripRoomReportID,
+    sequenceIndex,
+    shouldShowArrowIcon = true,
+    shouldCenterIcon = false,
+    shouldUseSimpleRow = false,
+    isCancelled,
+}: ReservationViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -172,17 +184,31 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
 
     const descriptionWithStatus = formatCancelledDescription(translate('iou.canceled'), formattedDate, isCancelled);
 
+    const getSimpleTitle = () => {
+        if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT || reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
+            return `${formatTransitLocationLabel(reservation.start)} ${translate('common.to').toLowerCase()} ${formatTransitLocationLabel(reservation.end)}`;
+        }
+        return reservation.type === CONST.RESERVATION_TYPE.CAR ? reservation.carInfo?.name : Str.recapitalize(reservation.start.longName ?? '');
+    };
+
+    const simpleTitleComponent = (
+        <View style={styles.gap1}>
+            <Text style={[styles.lh20, isCancelled && styles.textSupporting]}>{getSimpleTitle()}</Text>
+            <Text style={[styles.textLabelSupporting, styles.lh16]}>{descriptionWithStatus}</Text>
+        </View>
+    );
+
     return (
         <MenuItemWithTopDescription
             sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.RESERVATION}
-            description={descriptionWithStatus}
+            description={shouldUseSimpleRow ? undefined : descriptionWithStatus}
             descriptionTextStyle={[styles.textLabelSupporting, styles.lh16]}
-            titleComponent={titleComponent()}
+            titleComponent={shouldUseSimpleRow ? simpleTitleComponent : titleComponent()}
             accessibilityLabel={isCancelled ? descriptionWithStatus : undefined}
-            secondaryIcon={reservationIcon}
+            secondaryIcon={shouldUseSimpleRow ? undefined : reservationIcon}
             isSecondaryIconHoverable
             shouldShowRightIcon
-            wrapperStyle={[styles.taskDescriptionMenuItem]}
+            wrapperStyle={[styles.taskDescriptionMenuItem, shouldUseSimpleRow && [styles.ph4, styles.pv4]]}
             shouldGreyOutWhenDisabled={false}
             numberOfLinesTitle={0}
             interactive
@@ -291,25 +317,29 @@ function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoo
             <Section
                 title={getBookingTitle(translate, reservations)}
                 subtitle={statusBadge ? undefined : subtitle}
-                containerStyles={[styles.ph0, styles.mh0, styles.mb0, styles.w100, StyleUtils.getMaximumWidth(CONST.REPORT.CAROUSEL_MAX_WIDTH_WIDE)]}
-                titleStyles={[styles.textStrong, styles.textNormal, styles.ph5]}
+                containerStyles={[styles.ph0, styles.mh0, styles.mb0, styles.w100, StyleUtils.getMaximumWidth(CONST.REPORT.CAROUSEL_MAX_WIDTH_WIDE), !!statusBadge && styles.pv4]}
+                titleStyles={[styles.textStrong, styles.textNormal, statusBadge ? styles.ph4 : styles.ph5]}
                 subtitleStyles={[styles.ph5, styles.pb1, styles.mt1]}
                 subtitleTextStyles={[styles.textLabelSupporting, styles.textLineHeightNormal]}
                 subtitleMuted
             >
                 {!!statusBadge && (
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.ph5, styles.pb1, styles.mt1]}>
+                    <View style={[!shouldStackDecisionRow && [styles.flexRow, styles.alignItemsCenter], styles.gap1, styles.ph4, styles.pb4, styles.mt1]}>
                         <StatusBadge
                             text={statusBadge.text}
                             backgroundColor={statusBadge.backgroundColor}
                             textColor={statusBadge.textColor}
+                            badgeStyles={shouldStackDecisionRow && styles.alignSelfStart}
                         />
-                        <Text style={[styles.textLabelSupporting, styles.textLineHeightNormal, styles.flexShrink1]}>{subtitle}</Text>
+                        {!!deadlineText && <Text style={[styles.textLabelSupporting, styles.lh16, styles.flexShrink1]}>{deadlineText}</Text>}
                     </View>
                 )}
                 {reservations.map(({reservation, transactionID, sequenceIndex, isCancelled}) => {
                     return (
-                        <OfflineWithFeedback key={`${pnrID}-${sequenceIndex}`}>
+                        <OfflineWithFeedback
+                            key={`${pnrID}-${sequenceIndex}`}
+                            style={!!statusBadge && styles.borderTop}
+                        >
                             <ReservationView
                                 reservation={reservation}
                                 transactionID={transactionID}
@@ -317,43 +347,47 @@ function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoo
                                 sequenceIndex={sequenceIndex}
                                 shouldShowArrowIcon={false}
                                 shouldCenterIcon
+                                shouldUseSimpleRow={!!statusBadge}
                                 isCancelled={isCancelled}
                             />
                         </OfflineWithFeedback>
                     );
                 })}
-                {canDecide && (
-                    // Narrow layouts put the total above two half-width buttons, wide ones keep small buttons and the total on one row
-                    <View style={[shouldStackDecisionRow ? styles.gap4 : [styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.gap2], styles.ph5, styles.pt3]}>
+                {!!statusBadge && (
+                    // Narrow layouts put the total above two half-width buttons, wide ones keep small buttons on the left and the total on the right
+                    <View
+                        style={[
+                            shouldStackDecisionRow ? styles.gap4 : [styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.gap2],
+                            styles.borderTop,
+                            styles.ph4,
+                            styles.pt4,
+                        ]}
+                    >
                         {shouldStackDecisionRow && totalRow}
-                        <View style={[styles.flexRow, styles.gap2]}>
-                            <Button
-                                variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                size={shouldStackDecisionRow ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.SMALL}
-                                onPress={() => approveBookings([pnrID])}
-                                style={shouldStackDecisionRow && styles.flex1}
-                                sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.APPROVE_BOOKING}
-                            >
-                                <Button.Text>{translate('common.approve')}</Button.Text>
-                            </Button>
-                            <Button
-                                variant={CONST.BUTTON_VARIANT.DANGER}
-                                size={shouldStackDecisionRow ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.SMALL}
-                                onPress={openRejectPage}
-                                style={shouldStackDecisionRow && styles.flex1}
-                                sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.REJECT_BOOKING}
-                            >
-                                <Button.Text>{translate('common.reject')}</Button.Text>
-                            </Button>
-                        </View>
-                        {!shouldStackDecisionRow && totalRow}
+                        {canDecide && (
+                            <View style={[styles.flexRow, styles.gap2]}>
+                                <Button
+                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                    size={shouldStackDecisionRow ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.SMALL}
+                                    onPress={() => approveBookings([pnrID])}
+                                    style={shouldStackDecisionRow && styles.flex1}
+                                    sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.APPROVE_BOOKING}
+                                >
+                                    <Button.Text>{translate('common.approve')}</Button.Text>
+                                </Button>
+                                <Button
+                                    variant={CONST.BUTTON_VARIANT.DANGER}
+                                    size={shouldStackDecisionRow ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.SMALL}
+                                    onPress={openRejectPage}
+                                    style={shouldStackDecisionRow && styles.flex1}
+                                    sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.REJECT_BOOKING}
+                                >
+                                    <Button.Text>{translate('common.reject')}</Button.Text>
+                                </Button>
+                            </View>
+                        )}
+                        {!shouldStackDecisionRow && <View style={[styles.flex1, styles.alignItemsEnd]}>{totalRow}</View>}
                     </View>
-                )}
-                {!!deadlineText && (
-                    <TravelDeadlineLine
-                        text={deadlineText}
-                        style={styles.pt3}
-                    />
                 )}
             </Section>
         </OfflineWithFeedback>
