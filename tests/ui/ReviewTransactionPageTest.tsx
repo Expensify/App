@@ -307,8 +307,9 @@ describe('ReviewTransactionPage', () => {
     });
 
     it('warns about termination and shows the terminated card when backing out with the flag set', async () => {
-        // Given the server says this report would terminate the card
+        // Given the server says this report would terminate the open card
         await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW, {[TRANSACTION_ID]: {willTerminateIfNotRecognized: true}});
+        await Onyx.merge(ONYXKEYS.CARD_LIST, {[CARD_ID]: {cardID: CARD_ID, state: CONST.EXPENSIFY_CARD.STATE.OPEN}});
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
@@ -316,8 +317,8 @@ describe('ReviewTransactionPage', () => {
         fireEvent.press(screen.getByTestId('back'));
         fireEvent.press(screen.getByTestId('confirm-terminate'));
 
-        // Then the terminate drawer was used and the terminated result shows right away
-        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID});
+        // Then the terminate drawer was used, the card isn't frozen locally since it gets terminated, and the terminated result shows right away
+        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, card: undefined});
         expect(screen.getByText('terminated-outcome')).toBeOnTheScreen();
     });
 });
