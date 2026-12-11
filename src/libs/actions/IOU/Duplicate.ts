@@ -815,8 +815,8 @@ function createExpenseByType({
     policyTags: OnyxTypes.PolicyTagLists;
     rules: OnyxCollection<OnyxTypes.Rule>;
     accountIDToName?: Record<string, string>;
-    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
-    optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 }) {
     switch (transactionType) {
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
@@ -1130,6 +1130,8 @@ type DuplicateReportParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
+    optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 /**
@@ -1232,6 +1234,7 @@ function duplicateReport({
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
     accountIDToName,
+    optimisticTransactionDraft,
 }: DuplicateReportParams) {
     if (!targetPolicy || !parentChatReport) {
         return;
@@ -1385,6 +1388,7 @@ function duplicateReport({
             policyTags: targetPolicyTags ?? {},
             rules,
             accountIDToName,
+            optimisticTransactionDraft,
         });
 
         if (result?.iouReport) {
