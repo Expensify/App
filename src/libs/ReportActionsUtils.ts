@@ -3779,6 +3779,35 @@ function getExportIntegrationLastMessageText(translate: LocalizedTranslate, repo
     return fragments.reduce((acc, fragment) => `${acc} ${fragment.text}`, '');
 }
 
+const NETSUITE_FIELD_DISPLAY_NAMES: Record<string, string> = {
+    location: 'Location',
+    department: 'Department',
+    class: 'Class',
+    isBillable: 'Billable',
+    memo: 'Description',
+    customer: 'Customer',
+    subsidiary: 'Subsidiary',
+    currency: 'Currency',
+};
+
+/**
+ * Extracts field names from a NetSuite X-NetSuite-PropertyValidation header value.
+ * The header repeats "Unknown field name X. The field does not exist on this record instance."
+ * for each dropped field. Known internal field names are mapped to their Expensify display
+ * label. Custom segment names (custbody_*, custcol_*) and any unrecognised name are shown
+ * as-is. Returns the raw string when no names can be parsed, with a count of zero.
+ */
+function parseDroppedFieldNames(raw: string): {names: string; count: number} {
+    const matches = [...raw.matchAll(/Unknown field name (\S+?)\./g)];
+    if (matches.length === 0) {
+        return {names: raw, count: 0};
+    }
+    return {
+        names: matches.map((m) => NETSUITE_FIELD_DISPLAY_NAMES[m[1]] ?? m[1]).join(', '),
+        count: matches.length,
+    };
+}
+
 function getExportIntegrationMessageHTML(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, shouldOmitTrailingPeriod = false): string {
     const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod);
     const htmlFragments = fragments.map((fragment) => (fragment.url ? `<a href="${fragment.url}">${fragment.text}</a>` : fragment.text));
@@ -3931,6 +3960,16 @@ function getExportIntegrationActionFragments(
         }
 
         result.push({text, url});
+    }
+
+    const droppedFields = originalMessage.droppedFields;
+    if (!isPending && droppedFields && label === CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite) {
+        const {names, count} = parseDroppedFieldNames(droppedFields);
+        const translationKey = count === 1 ? 'report.actions.type.exportedToIntegration.droppedField' : 'report.actions.type.exportedToIntegration.droppedFields';
+        result.push({
+            text: translate(translationKey, names),
+            url: '',
+        });
     }
 
     return result;
@@ -6759,6 +6798,7 @@ export {
     getExportIntegrationActionFragments,
     getExportIntegrationLastMessageText,
     getExportIntegrationMessageHTML,
+    parseDroppedFieldNames,
     getUpdateRoomDescriptionMessage,
     getRoomAvatarUpdatedMessage,
     didMessageMentionCurrentUser,

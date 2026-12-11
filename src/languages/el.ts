@@ -12361,6 +12361,8 @@ ${reportName}`,
                     nonReimbursableLink: 'έξοδα εταιρικής κάρτας',
                     travelCardLink: 'έξοδα κάρτας ταξιδιού',
                     pending: (label: string) => `ξεκίνησε την εξαγωγή αυτής της αναφοράς στο ${label}...`,
+                    droppedFields: (fields: string) => `Το NetSuite αγνόησε αυτά τα πεδία επειδή δεν υπάρχουν στη φόρμα συναλλαγής σας: ${fields}.`,
+                    droppedField: (field: string) => `Το NetSuite αγνόησε αυτό το πεδίο επειδή δεν υπάρχει στη φόρμα συναλλαγής σας: ${field}.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `αποτυχία εξαγωγής αυτής της αναφοράς σε ${label} ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,

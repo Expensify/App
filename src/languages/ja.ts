@@ -11917,6 +11917,8 @@ ${reportName}`,
                     nonReimbursableLink: '会社カード経費',
                     pending: (label: string) => `このレポートの${label}へのエクスポートを開始しました…`,
                     travelCardLink: 'トラベルカード経費',
+                    droppedFields: (fields: string) => `NetSuite は、これらの項目が取引フォームに含まれていないため、次の項目を無視しました: ${fields}`,
+                    droppedField: (field: string) => `NetSuite は、このフィールドが取引フォームに含まれていないため無視しました: ${field}。`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `このレポートを${label}にエクスポートできませんでした（"${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}"）`,
