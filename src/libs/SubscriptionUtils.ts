@@ -405,20 +405,18 @@ function calculateRemainingFreeTrialDays(lastDayFreeTrial: string | undefined): 
 }
 
 /**
- * @param policies - The policies collection.
+ * @param hasOwnedPaidPolicy - Whether the current user owns a paid workspace. Only owners see the badge.
  * @returns The free trial badge text .
  */
 function getFreeTrialText(
-    currentUserAccountID: number | undefined,
+    hasOwnedPaidPolicy: boolean,
     translate: LocalizedTranslate,
-    policies: OnyxCollection<Policy> | null,
     introSelected: OnyxEntry<IntroSelected>,
     firstDayFreeTrial: string | undefined,
     lastDayFreeTrial: string | undefined,
     privateSubscription: OnyxEntry<PrivateSubscription>,
 ): string | undefined {
-    const ownedPaidPolicies = getOwnedPaidPolicies(policies, currentUserAccountID);
-    if (isEmptyObject(ownedPaidPolicies)) {
+    if (!hasOwnedPaidPolicy) {
         return undefined;
     }
 
