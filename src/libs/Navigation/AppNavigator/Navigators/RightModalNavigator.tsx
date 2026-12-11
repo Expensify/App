@@ -197,7 +197,9 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         isWideRHPFocused,
         isSuperWideRHPFocused,
+        wideRHPCountAboveNarrowRHP,
     } = useWideRHPState();
+    const isWideRHPOnNarrowRHP = wideRHPCountAboveNarrowRHP > 0;
     const {windowWidth} = useWindowDimensions();
     const modalStackScreenOptions = useModalStackScreenOptions();
     const styles = useThemeStyles();
@@ -296,7 +298,11 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         // We need to block overlay press function in such case because it would go back from the currently active full screen.
         // Without this, the bug described in https://github.com/Expensify/App/issues/78440 would occur.
         if (currentState.routes.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR) {
-            navigation.goBack();
+            if (isWideRHPOnNarrowRHP) {
+                Navigation.closeRHPFlow(wideRHPCountAboveNarrowRHP);
+            } else {
+                navigation.goBack();
+            }
             setTimeout(() => {
                 isExecutingRef.current = false;
             }, CONST.ANIMATED_TRANSITION);
@@ -305,9 +311,12 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         }
     };
 
+    // Wide RHP screens on a narrow one go back to that narrow screen, which dismissToPreviousRHP would skip to reach the wide screen under it.
+    const dismissToScreenBelow = isWideRHPOnNarrowRHP ? () => Navigation.closeRHPFlow(wideRHPCountAboveNarrowRHP) : Navigation.dismissToPreviousRHP;
+
     // Pressing the dimmed gap around the focused card goes back one level when a card is stacked below, and closes the RHP when it is not.
     const floatingCardGapProgress = shouldRenderTertiaryOverlay ? thirdOverlayProgress : undefined;
-    const handleFloatingCardGapPress = shouldRenderTertiaryOverlay ? Navigation.dismissToPreviousRHP : handleOverlayPress;
+    const handleFloatingCardGapPress = shouldRenderTertiaryOverlay ? dismissToScreenBelow : handleOverlayPress;
     // The gap on the right stops before the Side Panel, which shares that edge.
     const floatingCardGapRightBandLeft = Animated.subtract(Animated.subtract(windowWidth, sidePanelOffset.current), variables.rhpFloatingCardMargin);
 
@@ -611,7 +620,7 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                         <RHPOverlay
                             progress={thirdOverlayProgress}
                             positionRightValue={tertiaryOverlayColumn}
-                            onPress={Navigation.dismissToPreviousRHP}
+                            onPress={dismissToScreenBelow}
                             transparent
                         />
                     )}

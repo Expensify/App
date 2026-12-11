@@ -20,6 +20,7 @@ import type {RHPWidth, RHPWidthHint, WideRHPActionsContextType, WideRHPStateCont
 import {defaultWideRHPActionsContextValue, defaultWideRHPStateContextValue} from './default';
 import getIsRHPDisplayedBelow from './getIsRHPDisplayedBelow';
 import getVisibleRHPKeys, {emptyRHPKeysState} from './getVisibleRHPRouteKeys';
+import getWideRHPCountAboveNarrowRHP from './getWideRHPCountAboveNarrowRHP';
 import {markPendingRHPWidth} from './pendingRHPWidths';
 import useShouldRenderOverlay from './useShouldRenderOverlay';
 
@@ -181,6 +182,7 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
     const isSuperWideRHPFocused = !!focusedRoute?.key && allSuperWideRHPRouteKeys.includes(focusedRoute.key);
 
     const isRHPFocused = focusedNavigator === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
+    const wideRHPCountAboveNarrowRHP = getWideRHPCountAboveNarrowRHP(rootNavigationState, focusedRoute?.key, registeredRouteKeys, new Set(allSuperWideRHPRouteKeys));
 
     // Whether Wide RHP is displayed below the currently displayed screen. From the displayed keys, since a leaving screen is below nothing.
     const {isWideRHPBelow, isSuperWideRHPBelow} = getIsRHPDisplayedBelow(focusedRoute?.key, displayedSuperWideRHPRouteKeys, displayedWideRHPRouteKeys);
@@ -288,6 +290,7 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
         shouldRenderTertiaryOverlay,
         isWideRHPFocused,
         isSuperWideRHPFocused,
+        wideRHPCountAboveNarrowRHP,
     };
 
     // Because of the React Compiler we don't need to memoize it manually

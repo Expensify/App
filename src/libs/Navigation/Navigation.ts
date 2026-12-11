@@ -226,7 +226,7 @@ const getTopmostReportActionId = (state = navigationRef.getState()) => getTopmos
 /**
  * Re-exporting the closeRHPFlow here to fill in default value for navigationRef. The closeRHPFlow isn't defined in this file to avoid cyclic dependencies.
  */
-const closeRHPFlow = (ref = navigationRef) => originalCloseRHPFlow(ref);
+const closeRHPFlow = (flowCount?: number) => originalCloseRHPFlow(navigationRef, flowCount);
 
 /**
  * Close the side panel on narrow layout when navigating to a different screen.
