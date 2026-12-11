@@ -1290,6 +1290,27 @@ describe('MoneyRequest', () => {
             expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
         });
 
+        it('plans the skip-confirm distance request with the given current user details', () => {
+            // Given current user details with a display name and avatar, and a submit distance expense that skips confirmation
+            const currentUserPersonalDetails = {...baseParams.currentUserPersonalDetails, displayName: 'Distance User', avatar: 'https://example.com/distance-user.png'};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                currentUserPersonalDetails,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the distance request is planned with those current user details
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
         it('should plan a distance request for non-TRACK iouType when from manual distance step and skipping confirmation', async () => {
             // Given a manual distance of 20 entered on the distance step for a non-track expense that skips confirmation
             // When the distance step submits it, which writes the expense without a confirmation page
