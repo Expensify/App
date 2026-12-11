@@ -9,6 +9,7 @@ import type {Policy} from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import React from 'react';
+import {Platform} from 'react-native';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
@@ -43,6 +44,14 @@ function renderIdentifiers(connectionName: ConnectionName, connections: Record<s
 }
 
 describe('ConnectionIdentifiers', () => {
+    beforeEach(() => {
+        jest.replaceProperty(Platform, 'OS', 'android');
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     it.each([
         [
             CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
@@ -73,6 +82,7 @@ describe('ConnectionIdentifiers', () => {
         // Then each identifier shows as a trimmed "Label: value" line and secrets never show
         for (const line of lines) {
             expect(screen.getByText(line)).toBeOnTheScreen();
+            expect(screen.getByText(line).props.accessibilityLabel).toBe('');
         }
         if (secret) {
             expect(screen.queryByText(secret, {exact: false})).not.toBeOnTheScreen();
@@ -115,6 +125,30 @@ describe('ConnectionIdentifiers', () => {
         // Then both lines show, since they describe different fields
         expect(screen.getByText('common.companyID: admin')).toBeOnTheScreen();
         expect(screen.getByText('common.userID: admin')).toBeOnTheScreen();
+    });
+
+    it('keeps identifier labels masked when an optional value appears and disappears', () => {
+        // Given a mounted Intacct footer with a company ID and no user ID
+        const renderPanel = (userID: string) => (
+            <ConnectionIdentifiers
+                policy={{...policy, connections: createMock<Policy['connections']>({intacct: {config: {credentials: {companyID: 'company-1', userID}}}})}}
+                connectionName={CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT}
+            />
+        );
+        const {rerender} = render(renderPanel(''));
+
+        // When a user ID arrives without unmounting the footer
+        rerender(renderPanel('sync-user'));
+
+        // Then its text is visible but its Android accessibility label contains no identifier
+        expect(screen.getByText('common.userID: sync-user').props.accessibilityLabel).toBe('');
+
+        // When the optional value is cleared again
+        rerender(renderPanel(''));
+
+        // Then the user ID disappears and the remaining company ID stays masked
+        expect(screen.queryByText('common.userID', {exact: false})).not.toBeOnTheScreen();
+        expect(screen.getByText('common.companyID: company-1').props.accessibilityLabel).toBe('');
     });
 
     it('marks an unsaved QBO company change as pending', () => {

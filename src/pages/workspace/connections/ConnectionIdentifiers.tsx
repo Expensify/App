@@ -1,8 +1,10 @@
+/** Read-only connection identifiers displayed in accounting integration panels. */
 import FSClassView from '@components/FSClassView';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
+import useRecordableAccessibilityLabel from '@hooks/useRecordableAccessibilityLabel';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -47,6 +49,8 @@ function Identifier({label, value, pendingAction}: IdentifierProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const trimmedValue = value?.trim();
+    const identifierText = trimmedValue ? translate('workspace.connections.connectionIdentifier', {label, value: trimmedValue}) : '';
+    const accessibilityLabel = useRecordableAccessibilityLabel(identifierText);
     if (!trimmedValue) {
         return null;
     }
@@ -58,8 +62,9 @@ function Identifier({label, value, pendingAction}: IdentifierProps) {
             <Text
                 variant="label"
                 style={[styles.textSupporting, styles.breakWord]}
+                accessibilityLabel={accessibilityLabel}
             >
-                {translate('workspace.connections.connectionIdentifier', {label, value: trimmedValue})}
+                {identifierText}
             </Text>
         </OfflineWithFeedback>
     );
