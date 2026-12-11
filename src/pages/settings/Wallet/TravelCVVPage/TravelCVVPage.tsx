@@ -93,8 +93,7 @@ function TravelCVVPage() {
             return;
         }
         hasAutoNavigatedRef.current = true;
-        // Navigate after this RHP finishes mounting so that the new page is added to its stack instead of opening in a new RHP.
-        Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.navigate(ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT));
+        Navigation.navigate(ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT);
     }, [cvv, isSignedInAsDelegate, isOffline, isAccountLocked, isVerifyAccountInStack]);
 
     const handleRevealDetailsPress = () => {

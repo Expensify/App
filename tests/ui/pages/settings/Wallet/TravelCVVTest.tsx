@@ -71,11 +71,38 @@ describe('Travel CVV', () => {
         });
     });
 
-    it('goes back from the security code page when opened in the app', async () => {
+    it('goes back from the security code page when opened from Wallet', async () => {
         // Given a signed-in user with a Travel card
         await signInWithTravelCard();
 
-        // When the user opens Travel CVV
+        // When the user opens Travel CVV from the Wallet page
+        Navigation.navigate(ROUTES.SETTINGS_WALLET);
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('walletPage.travelCVV.title')), {preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the security code page opens
+        expect(getFocusedScreen()).toBe(SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT);
+
+        // When the user goes back
+        await pressBack();
+
+        // Then the Travel CVV page shows
+        expect(getFocusedScreen()).toBe(SCREENS.SETTINGS.WALLET.TRAVEL_CVV);
+
+        // When the user goes back again
+        await pressBack();
+
+        // Then the Travel CVV pages are closed
+        expect(getFocusedScreen()).not.toBe(SCREENS.SETTINGS.WALLET.TRAVEL_CVV);
+        expect(getFocusedScreen()).not.toBe(SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT);
+    });
+
+    it('goes back from the security code page when opened from a link in the app', async () => {
+        // Given a signed-in user with a Travel card
+        await signInWithTravelCard();
+
+        // When the user opens a link to the Travel CVV page in the app
         Navigation.navigate(ROUTES.SETTINGS_WALLET_TRAVEL_CVV);
         await waitForBatchedUpdatesWithAct();
 
