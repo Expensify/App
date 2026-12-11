@@ -41,6 +41,9 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
         invoiceCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
         invoiceSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
+        bill: 'Eingangsrechnung',
+        bills: 'Eingangsrechnungen',
+        markAsPaid: 'Als bezahlt markieren',
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
     },
     common: {

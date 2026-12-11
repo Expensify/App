@@ -1,5 +1,6 @@
 import {act, render, waitFor} from '@testing-library/react-native';
 
+import type * as SearchContextModule from '@components/Search/SearchContext';
 import PayActionCell from '@components/Search/SearchList/ListItem/ActionCell/PayActionCell';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 
@@ -8,6 +9,8 @@ import type * as UseOnyxModule from '@hooks/useOnyx';
 import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport';
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
 
+import type AdditionalPayOnyxData from '@libs/actions/IOU/types/AdditionalPayOnyxData';
+import {getSearchPayOnyxData} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import {isInvoiceReport} from '@libs/ReportUtils';
 
@@ -57,6 +60,21 @@ jest.mock('@components/SettlementButton', () => ({
         mockOnPressHolder.current = props.onPress;
         return null;
     },
+}));
+
+// Capture the props PayActionCell passes to the bill payment button, so a test can build the Search updates of a bill row.
+const mockBillPaymentButtonProps: {current?: {report?: Report; getAdditionalOnyxData?: () => AdditionalPayOnyxData}} = {current: undefined};
+jest.mock('@components/BillPaymentButton', () => ({
+    __esModule: true,
+    default: (props: {report?: Report; getAdditionalOnyxData?: () => AdditionalPayOnyxData}) => {
+        mockBillPaymentButtonProps.current = props;
+        return null;
+    },
+}));
+
+jest.mock('@components/Search/SearchContext', () => ({
+    ...jest.requireActual<typeof SearchContextModule>('@components/Search/SearchContext'),
+    useSearchQueryContext: jest.fn(() => ({currentSearchKey: 'billsPay'})),
 }));
 
 jest.mock('@userActions/IOU/PayMoneyRequest', () => ({
@@ -163,6 +181,7 @@ describe('PayActionCell', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockOnPressHolder.current = undefined;
+        mockBillPaymentButtonProps.current = undefined;
         mockedIsInvoiceReport.mockReturnValue(true);
         mockedUseReportWithTransactionsAndViolations.mockReturnValue([invoiceReport, [], undefined]);
         mockedUseOnyx.mockImplementation(() => createOnyxResult(undefined));
@@ -436,5 +455,30 @@ describe('PayActionCell', () => {
 
         // Then the payment should get the snapshot room, so paying as a business does not turn the individual room into a business room locally
         await waitFor(() => expect(mockedPayInvoice).toHaveBeenCalledWith(expect.objectContaining({existingB2BInvoiceReport: businessInvoiceRoom})));
+    });
+    it('pays a bill row with the bill payment button and updates the Search snapshot', () => {
+        // Given a bill row, which has no parent chat for the settlement button to use
+        const bill = {...expenseReport, type: CONST.REPORT.TYPE.BILL, chatReportID: undefined} as Report;
+        mockedIsInvoiceReport.mockReturnValue(false);
+        mockedUseReportWithTransactionsAndViolations.mockReturnValue([bill, [], undefined]);
+
+        render(
+            <PayActionCell
+                isLoading={false}
+                policyID="policy1"
+                reportID={TEST_EXPENSE_REPORT_ID}
+                hash={TEST_HASH}
+                amount={5000}
+                chatReport={undefined}
+            />,
+        );
+
+        // When the bill payment button builds the extra Onyx updates for the payment
+        mockBillPaymentButtonProps.current?.getAdditionalOnyxData?.();
+
+        // Then the row renders the bill payment button instead of the settlement button, and the payment updates this Search, so Ready to pay drops the paid bill
+        expect(mockBillPaymentButtonProps.current?.report).toBe(bill);
+        expect(mockOnPressHolder.current).toBeUndefined();
+        expect(getSearchPayOnyxData).toHaveBeenCalledWith(TEST_HASH, TEST_EXPENSE_REPORT_ID, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY);
     });
 });

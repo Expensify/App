@@ -3,7 +3,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isCreatedDateType} from '@libs/SearchUIUtils';
+import {isCreatedDateType, isReportSearchType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -716,6 +716,7 @@ function getSearchColumns(
         case CONST.SEARCH.DATA_TYPES.TASK:
             return taskHeaders;
         case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
+        case CONST.SEARCH.DATA_TYPES.BILL:
             return getExpenseReportHeaders(icons.Profile);
         case CONST.SEARCH.DATA_TYPES.CHAT:
         default:
@@ -786,10 +787,8 @@ function SearchTableHeader({
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
-    // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT type or grouped transactions
-    const icons = useMemoizedLazyExpensifyIcons(
-        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || !!groupBy ? ['Profile', 'Bank', 'CreditCard', 'Receipt'] : ['Receipt'],
-    ) satisfies SearchHeaderIcons;
+    // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT or BILL type or grouped transactions
+    const icons = useMemoizedLazyExpensifyIcons(isReportSearchType(type) || !!groupBy ? ['Profile', 'Bank', 'CreditCard', 'Receipt'] : ['Receipt']) satisfies SearchHeaderIcons;
 
     const shouldShowColumn = (columnName: SearchColumnType) => {
         return columns.includes(columnName);

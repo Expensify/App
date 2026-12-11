@@ -17,7 +17,7 @@ import useStableReference from '@hooks/useStableReference';
 
 import {isReportEntry} from '@libs/SearchKeyUtils';
 import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
-import {getSections, getSortedSections, getSortedTransactionData, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
+import {getSections, getSortedSections, getSortedTransactionData, isReportSearchType, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
 import {shouldShowAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -242,7 +242,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const validGroupBy = getValidGroupBy(groupBy);
     const isChat = type === CONST.SEARCH.DATA_TYPES.CHAT;
     const isTask = type === CONST.SEARCH.DATA_TYPES.TASK;
-    const isExpenseReportType = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(type);
 
     // Only CHAT/TASK sections read report attributes, and only TASK sections read name-value pairs (parent archived state).
     // Both change on almost every report write, so other types select nothing and aren't re-rendered by them.

@@ -132,6 +132,7 @@ jest.mock('@libs/SearchUIUtils', () => ({
     isTransactionGroupListItemType: (item: Record<string, unknown>) => 'transactions' in item,
     getSortedTransactionData: (transactions: unknown) => transactions,
     isTransactionEntry: (key: string) => key.startsWith('transactions_'),
+    isReportSearchType: (type: string) => type === 'expense-report' || type === 'bill',
 }));
 
 // The optimistic-tracking hooks are mocked so this suite exercises the hook's WIRING (correct inputs in,

@@ -343,7 +343,8 @@ function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
     const shouldDisplayWorkspaceFilter = workspaces.some((section) => section.data.length > 1);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
-    let currentType = type ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
+    // Bills are received invoices, so they show the same filters as invoices
+    let currentType = type === CONST.SEARCH.DATA_TYPES.BILL ? CONST.SEARCH.DATA_TYPES.INVOICE : (type ?? CONST.SEARCH.DATA_TYPES.EXPENSE);
 
     if (!(currentType in typeFiltersKeys)) {
         currentType = CONST.SEARCH.DATA_TYPES.EXPENSE;
