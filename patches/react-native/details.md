@@ -339,3 +339,11 @@
 - E/App issue: https://github.com/Expensify/App/issues/101427
 - PR introducing patch: https://github.com/Expensify/App/pull/101739
 - Removal: drop this patch once the adopted React Native release contains `f754dbd20a` and `eb90a8d251`.
+
+### [react-native+0.88.1+040+fix-mvcp-one-frame-jump-android.patch](react-native+0.88.1+040+fix-mvcp-one-frame-jump-android.patch)
+
+- Reason: On Android, a scroll view with `maintainVisibleContentPosition` draws one stale frame when rows above the visible content are added or resized in a mount that does not also change the content size. The visible rows jump by the height of the change for one frame and then move back. In a chat this happens on incoming messages and when rows above a linked message finish measuring. `MaintainVisibleScrollPositionHelper` corrects the scroll offset in `didMountItems` with `scrollToPreservingMomentum`, but `View.scrollTo` only schedules the scroll view's redraw for the next frame, so the current frame draws the moved rows with the old offset. The patch calls `invalidate()` on the scroll view after both the horizontal and the vertical correction, so the current frame uses the corrected offset. It applies the change proposed upstream, which is not merged and not in any React Native release yet.
+- Upstream PR/issue: [react-native#58187](https://github.com/react/react-native/pull/58187) (open), issue [react-native#58186](https://github.com/react/react-native/issues/58186)
+- E/App issue: 🛑 (found while migrating the report actions list in https://github.com/Expensify/App/pull/100733)
+- PR introducing patch: https://github.com/Expensify/App/pull/109517
+- Removal: drop this patch once the adopted React Native release contains the change from [react-native#58187](https://github.com/react/react-native/pull/58187).

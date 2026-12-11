@@ -137,7 +137,7 @@ import Parser from './Parser';
 import {getParsedMessageWithShortMentions} from './ParsingUtils';
 import {getAllPersonalDetailLogins, getAllPersonalDetails, getPersonalDetail} from './PersonalDetailsStore';
 import {buildPersonalDetailsUpdate, getAccountIDsByLogins, getLoginByAccountID, getPersonalDetailByEmail, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
-import {getPolicyReimburserAccountID} from './PolicyPaymentUtils';
+import {getPolicyReimburserAccountID, getPolicyReimburserEmail} from './PolicyPaymentUtils';
 import {
     arePaymentsEnabled,
     canMemberRead as canMemberReadPolicyUtils,
@@ -1071,6 +1071,7 @@ type GetReportStatusParams = {
     stateNum?: number;
     statusNum?: number;
     isDeleted?: boolean;
+    reportType?: string;
     translate: LocaleContextProps['translate'];
 };
 
@@ -3578,6 +3579,32 @@ function canApproveBill(
     return isBillReport(report) && canApproveExpenseReport(report, reportTransactions, currentUserAccountID, reportMetadata, policy);
 }
 
+/** As in Auth's PayMoneyRequest, the policy's reimburser and the policy's admins and payments admins pay the bill. */
+function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+    const reimburser = getPolicyReimburserEmail(policy);
+    return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
+}
+
+/** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
+function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+    // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
+    if (!report || !isBillReport(report) || report.isWaitingOnBankAccount || getReimbursableTotal(report) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
+        return false;
+    }
+
+    const isFinallyApproved =
+        report.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
+
+    // Canceling a payment on a policy with approvals turned off leaves the bill submitted and closed, and it can be paid again.
+    const isCanceledWithoutApproval =
+        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED && policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+    if (!isFinallyApproved && !isCanceledWithoutApproval) {
+        return false;
+    }
+
+    return isBillPayer(policy, currentUserLogin);
+}
+
 function canIOUBePaid(
     iouReport: OnyxInputOrEntry<Report>,
     chatReport: OnyxInputOrEntry<Report>,
@@ -3593,9 +3620,12 @@ function canIOUBePaid(
     const iouSettled = isSettled(iouReport);
 
     // The receiver of an invoice with a linked bill pays the bill, as in Classic, so the invoice offers no Pay.
-    // Bills can't be paid in NewDot yet.
-    if (isEmptyObject(iouReport) || iouReport.isWaitingForCancelledReimbursement || iouReport.isHiddenForBillReceiver || isBillReport(iouReport)) {
+    if (isEmptyObject(iouReport) || iouReport.isWaitingForCancelledReimbursement || iouReport.isHiddenForBillReceiver) {
         return false;
+    }
+
+    if (isBillReport(iouReport)) {
+        return canPayBill(iouReport, policy, currentUserLogin);
     }
 
     if (isInvoiceReport(iouReport)) {
@@ -5183,7 +5213,19 @@ function getDeletedParentActionMessageForChatReport(reportAction: OnyxEntry<Repo
 }
 
 /**
- * Returns the message for a queued payment. An invoice sender needs a business deposit account, so the message on an
+ * Returns the account that must add a bank account before a queued payment can finish. A bill pays the vendor who sent
+ * its invoice, so the vendor adds the bank account. The bill's owner is the payer, so a bill without a known vendor
+ * returns undefined.
+ */
+function getQueuedPaymentPayeeAccountID(report: OnyxEntry<Report>): number | undefined {
+    if (isBillReport(report)) {
+        return report?.billSenderAccountID;
+    }
+    return report?.ownerAccountID;
+}
+
+/**
+ * Returns the message for a queued payment. A vendor needs a business deposit account, so the message on a bill or an
  * invoice doesn't ask for a personal bank account.
  */
 function getReimbursementQueuedMessageKey(
@@ -5193,7 +5235,15 @@ function getReimbursementQueuedMessageKey(
     if (paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY) {
         return 'iou.waitingOnEnabledWallet';
     }
-    return isInvoiceReport(report) ? 'iou.waitingOnVendorBankAccount' : 'iou.waitingOnBankAccount';
+    return isBillReport(report) || isInvoiceReport(report) ? 'iou.waitingOnVendorBankAccount' : 'iou.waitingOnBankAccount';
+}
+
+/** Returns the message for a queued payment, naming the payee who must add a bank account when the payee is known. */
+function getReimbursementQueuedMessage(translate: LocalizedTranslate, report: OnyxEntry<Report>, paymentType: string | undefined, payeeDisplayName: string): string {
+    if (isBillReport(report) && !getQueuedPaymentPayeeAccountID(report)) {
+        return translate('iou.waitingOnVendorBankAccount');
+    }
+    return translate(getReimbursementQueuedMessageKey(report, paymentType), payeeDisplayName);
 }
 
 /**
@@ -5214,15 +5264,15 @@ function getReimbursementQueuedActionMessage({
     shouldUseShortDisplayName?: boolean;
     personalDetails?: Partial<PersonalDetailsList>;
 }): string {
-    const submitterDisplayName =
+    const payeeDisplayName =
         getDisplayNameForParticipant({
-            accountID: report?.ownerAccountID,
+            accountID: getQueuedPaymentPayeeAccountID(report),
             shouldUseShortForm: shouldUseShortDisplayName,
             personalDetailsData: personalDetails,
             formatPhoneNumber,
             hiddenTranslation: translate('common.hidden'),
         }) ?? '';
-    return translate(getReimbursementQueuedMessageKey(report, getOriginalMessage(reportAction)?.paymentType), submitterDisplayName);
+    return getReimbursementQueuedMessage(translate, report, getOriginalMessage(reportAction)?.paymentType, payeeDisplayName);
 }
 
 /**
@@ -5559,6 +5609,15 @@ function getReasonAndReportActionThatRequiresAttention({
     // Onyx.connect and can still be stale/missing a policy that's already present in the caller's own snapshot.
     const resolvePolicy = (policyID: string | undefined) => (policiesParam ? policiesParam[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] : getPolicy(policyID));
     const policy = resolvePolicy(optionOrReport.policyID);
+
+    // Bills have no parent chat to show a report preview badge, so the payer's green dot goes on the bill itself.
+    if (canPayBill(optionOrReport, policy, currentUserLogin)) {
+        return {
+            reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
+            actionBadge: CONST.REPORT.ACTION_BADGE.PAY,
+        };
+    }
+
     const invoiceReceiverPolicyID = optionOrReport?.invoiceReceiver && 'policyID' in optionOrReport.invoiceReceiver ? optionOrReport.invoiceReceiver.policyID : undefined;
     const invoiceReceiverPolicy = invoiceReceiverPolicyID ? resolvePolicy(invoiceReceiverPolicyID) : undefined;
     const actionTypeForAssigneeToComplete = getActionTypeForAssigneeToComplete(optionOrReport, parentReportAction);
@@ -13937,7 +13996,14 @@ function getIndicatedMissingPaymentMethod(
     reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED>,
     bankAccountList: OnyxEntry<BankAccountList>,
 ): MissingPaymentMethod | undefined {
-    const isSubmitterOfUnsettledReport = !!reportId && isCurrentUserSubmitter(getReport(reportId, deprecatedAllReports)) && !isSettled(reportId);
+    const report = reportId ? getReport(reportId, deprecatedAllReports) : undefined;
+
+    // The bill's owner pays the vendor, so the owner has no bank account to add.
+    if (isBillReport(report)) {
+        return undefined;
+    }
+
+    const isSubmitterOfUnsettledReport = !!reportId && isCurrentUserSubmitter(report) && !isSettled(reportId);
     if (!isSubmitterOfUnsettledReport) {
         return undefined;
     }
@@ -15950,7 +16016,7 @@ function canRejectReportAction(report: Report, currentUserAccountID: number | un
  * IOU and invoice reports have no policy archived state, so the passed report/chat archived flag blocks instead.
  */
 function isPayBlockedByArchivedState(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, isReportOrChatArchived: boolean): boolean {
-    return isExpenseReport(report) ? isArchivedOrPendingDeletePolicy(policy) : isReportOrChatArchived;
+    return isExpenseOrBillReport(report) ? isArchivedOrPendingDeletePolicy(policy) : isReportOrChatArchived;
 }
 
 /**
@@ -16220,6 +16286,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * State  |  Status  |  What to display?  |
  * 0	  |  0	     |  Draft             |
  * 1	  |  1	     |  Outstanding       |
+ * 1	  |  2	     |  Done (bills only) |
  * 2	  |  2	     |  Done              |
  * 2	  |  3	     |  Approved          |
  * 2	  |  4	     |  Paid              |
@@ -16228,7 +16295,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-function getReportStatusTranslation({stateNum, statusNum, isDeleted, translate}: GetReportStatusParams): string {
+function getReportStatusTranslation({stateNum, statusNum, isDeleted, reportType, translate}: GetReportStatusParams): string {
     if (isDeleted) {
         return translate('iou.deleted');
     }
@@ -16242,7 +16309,7 @@ function getReportStatusTranslation({stateNum, statusNum, isDeleted, translate}:
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
         return translate('common.outstanding');
     }
-    if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) {
+    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
         return translate('common.done');
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
@@ -16281,7 +16348,18 @@ function getReportStatusTooltipTranslation({stateNum, statusNum, isDeleted, tran
     return '';
 }
 
-function getReportStatusColorStyle(theme: ThemeColors, stateNum?: number, statusNum?: number, isDeleted?: boolean): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
+/** Canceling the payment of a bill on a policy with approvals turned off leaves the bill submitted and closed. */
+function isSubmittedAndClosedBill(reportType: string | undefined, stateNum: number | undefined, statusNum: number | undefined): boolean {
+    return reportType === CONST.REPORT.TYPE.BILL && stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
+}
+
+function getReportStatusColorStyle(
+    theme: ThemeColors,
+    stateNum?: number,
+    statusNum?: number,
+    isDeleted?: boolean,
+    reportType?: string,
+): {backgroundColor?: ColorValue; textColor?: ColorValue} | undefined {
     if (isDeleted) {
         return theme.reportStatusBadge.deleted;
     }
@@ -16295,7 +16373,7 @@ function getReportStatusColorStyle(theme: ThemeColors, stateNum?: number, status
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
         return theme.reportStatusBadge.outstanding;
     }
-    if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) {
+    if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
         return theme.reportStatusBadge.closed;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
@@ -16774,6 +16852,8 @@ export {
     canApproveIOU,
     canApproveBill,
     canApproveExpenseReport,
+    canPayBill,
+    isBillPayer,
     canIOUBePaid,
     canSubmitReport,
     canCreateRequest,
@@ -16875,6 +16955,8 @@ export {
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getReimbursementQueuedMessageKey,
+    getQueuedPaymentPayeeAccountID,
+    getReimbursementQueuedMessage,
     getReportDescription,
     getReportFieldKey,
     getReportFieldMaps,

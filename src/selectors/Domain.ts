@@ -43,6 +43,8 @@ const domainNameSelector = (domain: OnyxEntry<Domain>) => (domain?.email ? Str.e
 
 const domainValidatedSelector = (domain: OnyxEntry<Domain>) => !!domain?.validated;
 
+const domainIsLoadingMembersSelector = (domain: OnyxEntry<Domain>) => !!domain?.isLoadingMembers;
+
 const domainSettingsPrimaryContactSelector = (domainSettings: OnyxEntry<DomainSettings>) => domainSettings?.settings?.technicalContactEmail;
 
 const metaIdentitySelector = (samlMetadata: OnyxEntry<SamlMetadata>) => samlMetadata?.metaIdentity;
@@ -382,6 +384,7 @@ export {
     domainSamlSettingsStateSelector,
     domainNameSelector,
     domainValidatedSelector,
+    domainIsLoadingMembersSelector,
     metaIdentitySelector,
     adminAccountIDsSelector,
     memberAccountIDsSelector,
