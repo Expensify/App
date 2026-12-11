@@ -5908,6 +5908,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
             await waitForBatchedUpdates();
 
