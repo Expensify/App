@@ -1,8 +1,6 @@
 /** Left-pinned Spend columns and how rows group them. */
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
-
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 import variables from '@styles/variables';
 
@@ -12,11 +10,9 @@ import React, {createContext, useContext} from 'react';
 
 import type {SearchColumnType} from './types';
 
+import {PinnedColumnsContext, useLeftPinnedColumns, useShouldHoldPins} from './LeftPinnedColumnsContext';
 import {getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
-import {useIsListScrollingBothAxes} from './primitives/ListScrollAxesContext';
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
-
-const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS.left);
 
 /** Group background, provided by each part of a table that holds pins: a row its state color, the header its own background. Context, so rows don't pass it down. */
 const PinnedGroupBackgroundContext = createContext<ColorValue | undefined>(undefined);
@@ -37,17 +33,6 @@ type PinnedColumnSplit<Column> = {
     /** Group size, `undefined` without pins. */
     pinnedGroupFlexStyle: ViewStyle | undefined;
 };
-
-function useLeftPinnedColumns(): SearchColumnType[] {
-    return useContext(PinnedColumnsContext);
-}
-
-/** Pins stick to the nearest scroller, so they hold only in a two-axis list. */
-function useShouldHoldPins(): boolean {
-    const leftPinned = useLeftPinnedColumns();
-    const isListScrollingBothAxes = useIsListScrollingBothAxes();
-    return leftPinned.length > 0 && isListScrollingBothAxes;
-}
 
 type PinnedColumnSplitOptions<Column> = {
     /** Shown columns, in order. */
