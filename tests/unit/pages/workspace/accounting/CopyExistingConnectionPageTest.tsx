@@ -5,6 +5,8 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type * as NativeSingleExecution from '@hooks/useSingleExecution/index.native';
+
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDefaultWorkspaceAvatarTestID} from '@libs/ReportUtils';
@@ -33,7 +35,7 @@ import {translateLocal} from '../../../../utils/TestHelper';
 
 let mockReusablePolicies: Policy[] = [];
 jest.mock('@react-navigation/native');
-jest.mock('@hooks/useSingleExecution', () => jest.requireActual<typeof import('@hooks/useSingleExecution/index.native')>('@hooks/useSingleExecution/index.native'));
+jest.mock('@hooks/useSingleExecution', () => jest.requireActual<typeof NativeSingleExecution>('@hooks/useSingleExecution/index.native'));
 // Hold the native guard through the assertions, as during a modal dismissal.
 jest.mock('@libs/Navigation/runAfterPredictedTransition', () => () => ({cancel: jest.fn()}));
 jest.mock('@hooks/useReusablePoliciesConnectedTo', () => () => ({reusablePoliciesConnectedTo: mockReusablePolicies}));
@@ -129,7 +131,7 @@ describe('Accounting existing connection rows', () => {
         fireEvent.press(screen.getByText('Acme'), {nativeEvent: {}});
         expect(copyExistingPolicyConnection).toHaveBeenCalledTimes(1);
         const copyRow = screen.UNSAFE_getByType(CopyExistingConnectionRow);
-        expect(copyRow.findByType(MenuItem.Root).props.isDisabled).not.toBe(true);
+        expect(copyRow.find((node) => node.type === MenuItem.Root).props.isDisabled).not.toBe(true);
         expect(copyRow.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(connection === CONST.POLICY.CONNECTIONS.NAME.NETSUITE ? 0 : 1);
         if (connection === CONST.POLICY.CONNECTIONS.NAME.NETSUITE) {
             expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID));
@@ -181,7 +183,7 @@ describe('Accounting existing connection rows', () => {
         // When a copy starts and either source is pressed again before dismissal finishes.
         fireEvent.press(screen.getByText('Acme'), {nativeEvent: {}});
         for (const copyRow of screen.UNSAFE_getAllByType(CopyExistingConnectionRow)) {
-            expect(copyRow.findByType(MenuItem.Root).props.isDisabled).not.toBe(true);
+            expect(copyRow.find((node) => node.type === MenuItem.Root).props.isDisabled).not.toBe(true);
         }
         fireEvent.press(screen.getByText('Acme'), {nativeEvent: {}});
         fireEvent.press(screen.getByText('Other workspace'), {nativeEvent: {}});

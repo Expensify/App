@@ -5,6 +5,8 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type * as NativeSingleExecution from '@hooks/useSingleExecution/index.native';
+
 import {openExternalLink} from '@libs/actions/Link';
 import fileDownload from '@libs/fileDownload';
 
@@ -23,7 +25,7 @@ import createMock from '../../../../utils/createMock';
 import {translateLocal} from '../../../../utils/TestHelper';
 
 jest.mock('@react-navigation/native');
-jest.mock('@hooks/useSingleExecution', () => jest.requireActual<typeof import('@hooks/useSingleExecution/index.native')>('@hooks/useSingleExecution/index.native'));
+jest.mock('@hooks/useSingleExecution', () => jest.requireActual<typeof NativeSingleExecution>('@hooks/useSingleExecution/index.native'));
 // Keep execution pending to verify appearance and repeated presses independently.
 jest.mock('@libs/Navigation/runAfterPredictedTransition', () => () => ({cancel: jest.fn()}));
 jest.mock('@hooks/useDynamicBackPath', () => () => undefined);
