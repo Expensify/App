@@ -73,6 +73,9 @@ import Onyx from 'react-native-onyx';
 
 type DomainMembersPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS>;
 
+// Denials in flight, keyed by `${domainAccountID}-${requestID}`. The optimistic pendingAction that normally blocks a re-tap only lands on the next render, so this guards two presses in the same tick. Kept at module scope so reading it inside the row handlers does not opt the page out of React Compiler memoization.
+const submittingDenials = new Set<string>();
+
 function DomainMembersPage({route}: DomainMembersPageProps) {
     const {domainAccountID} = route.params;
     const {translate, formatPhoneNumber} = useLocalize();
@@ -157,11 +160,12 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     }
 
     const denyMergeRequest = (requestID: string) => {
-        // The action sets pendingAction optimistically and the row's deny button disables while pending, so this guard blocks a re-tap before the next render.
-        if (!canUseMergeDomainAccounts || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
+        const submissionKey = `${domainAccountID}-${requestID}`;
+        if (!canUseMergeDomainAccounts || submittingDenials.has(submissionKey) || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
             return;
         }
-        denyDomainAccountMergeRequest(domainAccountID, requestID);
+        submittingDenials.add(submissionKey);
+        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})

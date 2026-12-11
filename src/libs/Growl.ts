@@ -62,10 +62,11 @@ function setIsReady() {
  * Show the growl notification
  * @returns the nonce of the growl, to pass to `hide`. It resolves once the growl is shown, and to undefined if there is no growl to show it.
  */
-function show({bodyText, type, duration, action, position, icon, shouldShowSpinner, title}: GrowlShowOptions): Promise<number | undefined> {
+async function show({bodyText, type, duration, action, position, icon, shouldShowSpinner, title}: GrowlShowOptions): Promise<number | undefined> {
     // Default to a longer duration when there's an action button so users have time to tap it.
     const resolvedDuration = duration ?? (action ? CONST.GROWL.DURATION_WITH_ACTION : CONST.GROWL.DURATION);
-    return isReadyPromise.then(() => growlRef.current?.show?.({bodyText, type, duration: resolvedDuration, action, position, icon, shouldShowSpinner, title}));
+    await isReadyPromise;
+    return growlRef.current?.show?.({bodyText, type, duration: resolvedDuration, action, position, icon, shouldShowSpinner, title});
 }
 
 /**
