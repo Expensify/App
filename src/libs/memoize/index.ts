@@ -57,6 +57,15 @@ function memoize<Fn extends IsomorphicFn, MaxArgs extends number = NonPartial<Is
 
     const stats = new MemoizeStats(options.monitor || Memoize.isMonitoringEnabled);
 
+    /**
+     * Calls the original function, as a constructor when the memoized function was called with `new`.
+     */
+    const callFn = (isConstructorCall: boolean, args: IsomorphicParameters<Fn>): IsomorphicReturnType<Fn> => {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Fn is a function or a class, and TypeScript cannot narrow it from `new.target`, so it cannot type this call or its result
+        return (isConstructorCall ? new (fn as Constructable)(...args) : (fn as Callable)(...args)) as IsomorphicReturnType<Fn>;
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the wrapper takes Fn's arguments and returns its result, and gets the cache and stats API below; TypeScript cannot prove a wrapper is an Fn
     const memoized = function memoized(...args: IsomorphicParameters<Fn>): IsomorphicReturnType<Fn> {
         const statsEntry = stats.createEntry();
         const retrievalTimeStart = performance.now();
@@ -67,7 +76,7 @@ function memoize<Fn extends IsomorphicFn, MaxArgs extends number = NonPartial<Is
         // If skipCache is set, check if we should skip the cache
         if (options.skipCache?.(args)) {
             const fnTimeStart = performance.now();
-            const result = (constructable ? new (fn as Constructable)(...args) : (fn as Callable)(...args)) as IsomorphicReturnType<Fn>;
+            const result = callFn(constructable, args);
 
             statsEntry.trackTime('processingTime', fnTimeStart);
             statsEntry.track('didHit', false);
@@ -77,11 +86,12 @@ function memoize<Fn extends IsomorphicFn, MaxArgs extends number = NonPartial<Is
 
         const truncatedArgs = truncateArgs(args, options.maxArgs);
 
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- without transformKey the key is the truncated arguments, which is Key's default; no caller sets Key without transformKey
         const key = options.transformKey ? options.transformKey(truncatedArgs) : (truncatedArgs as Key);
 
         const cached = cache.getSet(key, () => {
             const fnTimeStart = performance.now();
-            const result = (constructable ? new (fn as Constructable)(...args) : (fn as Callable)(...args)) as IsomorphicReturnType<Fn>;
+            const result = callFn(constructable, args);
 
             // Track processing time
             statsEntry.trackTime('processingTime', fnTimeStart);
