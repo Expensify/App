@@ -102,6 +102,7 @@ function buildInsightsDetailsQueries({
                   topExpensesSnapshotHash,
                   lastDay,
                   violationStage,
+                  compliancePolicyIDs,
               });
 
     const detailsQuery = buildDetailsQuery(chartSpec.detailsSections);

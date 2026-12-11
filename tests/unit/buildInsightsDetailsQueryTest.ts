@@ -226,6 +226,28 @@ describe('buildInsightsDetailsQuery', () => {
         expect(JSON.parse(approvedQuery?.jsonQuery ?? '{}')).toMatchObject({violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED});
     });
 
+    it('stores each set of Compliance workspaces under its own hash, without sending it', () => {
+        // Given the same Violations by submitter point before and after the user loses access to a workspace
+        const params = {
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
+            sections: COMPLIANCE_SECTIONS,
+            filters: FILTERS,
+            itemGroupBy: CONST.SEARCH.GROUP_BY.FROM,
+            itemKey: '1234',
+            periodEnd: undefined,
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+            lastDay: LAST_DAY,
+        };
+
+        // When the Details panel builds a request for each set of workspaces
+        const beforeQuery = buildInsightsDetailsQuery({...params, compliancePolicyIDs: ['A', 'B']});
+        const afterQuery = buildInsightsDetailsQuery({...params, compliancePolicyIDs: ['A']});
+
+        // Then the hashes differ, so the cached summary of the lost workspace isn't shown, and the backend still works out the workspaces itself
+        expect(beforeQuery?.hash).not.toBe(afterQuery?.hash);
+        expect(JSON.parse(afterQuery?.jsonQuery ?? '{}')).not.toHaveProperty('compliancePolicyIDs');
+    });
+
     it('marks whether the request loads the Top expenses', () => {
         // Given the same point requested with and without the Top expenses section
         const params = {

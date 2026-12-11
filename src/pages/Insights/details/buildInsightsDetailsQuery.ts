@@ -73,6 +73,9 @@ type BuildInsightsDetailsQueryParams = {
 
     /** Whether a Compliance graph counts violations at submission or approval */
     violationStage?: InsightsViolationStage;
+
+    /** Workspaces a Compliance graph covers, kept out of the payload since the backend works them out itself */
+    compliancePolicyIDs?: string[];
 };
 
 /** Returns the period the panel summarizes: the clicked one on graphs over time, the last one in the Date range on ranking graphs. */
@@ -114,6 +117,7 @@ function buildInsightsDetailsQuery({
     topExpensesSnapshotHash,
     lastDay,
     violationStage,
+    compliancePolicyIDs,
 }: BuildInsightsDetailsQueryParams): InsightsDetailsQuery | undefined {
     if (!sections?.length) {
         return undefined;
@@ -132,7 +136,7 @@ function buildInsightsDetailsQuery({
     const item = itemGroupBy ? {groupBy: itemGroupBy, value: isMemberItem ? Number(itemKey) : itemKey} : undefined;
     // The sections and the Biggest changes grouping stay out of the hash, so a response for one of them merges into the same panel
     const hashedFields = {graphKey, filters: filtersQueryJSON.filters, targetCurrency: filters.groupCurrency, groupBy: summarizedPeriodGroupBy, period, item, violationStage};
-    const hash = hashText(JSON.stringify(hashedFields), 2 ** 32);
+    const hash = hashText(JSON.stringify({...hashedFields, compliancePolicyIDs}), 2 ** 32);
 
     return {
         jsonQuery: JSON.stringify({
