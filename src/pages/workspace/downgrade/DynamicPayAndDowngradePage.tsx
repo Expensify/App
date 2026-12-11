@@ -21,7 +21,10 @@ import CONST from '@src/CONST';
 import {clearBillingReceiptDetailsErrors, payAndDowngrade} from '@src/libs/actions/Policy/Policy';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {BillingReceiptDetails} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -31,6 +34,14 @@ type BillingItem = {
     value: string;
     isTotal: boolean;
 };
+
+/** The server's reason when it sent one, otherwise the fallback when the payment failed without one */
+function getPaymentErrorMessage(billingDetails: OnyxEntry<BillingReceiptDetails>, genericFailureMessage: string): string | undefined {
+    if (billingDetails?.errors) {
+        return billingDetails.errors;
+    }
+    return billingDetails?.hasPaymentFailed ? genericFailureMessage : undefined;
+}
 
 function DynamicPayAndDowngradePage() {
     const styles = useThemeStyles();
@@ -45,7 +56,7 @@ function DynamicPayAndDowngradePage() {
     const [billingDetails] = useOnyx(ONYXKEYS.BILLING_RECEIPT_DETAILS);
     const prevIsLoading = usePrevious(billingDetails?.isLoading);
 
-    const errorMessage = billingDetails?.errors;
+    const errorMessage = getPaymentErrorMessage(billingDetails, translate('workspace.payAndDowngrade.genericFailureMessage'));
 
     let items: BillingItem[];
     if (isEmptyObject(billingDetails)) {
@@ -67,7 +78,7 @@ function DynamicPayAndDowngradePage() {
     }
 
     useEffect(() => {
-        if (billingDetails?.isLoading || !prevIsLoading || billingDetails?.errors) {
+        if (billingDetails?.isLoading || !prevIsLoading || errorMessage) {
             return;
         }
         if (isClosingAccount) {
@@ -75,7 +86,7 @@ function DynamicPayAndDowngradePage() {
             return;
         }
         Navigation.dismissModal();
-    }, [billingDetails?.isLoading, prevIsLoading, billingDetails?.errors, isClosingAccount]);
+    }, [billingDetails?.isLoading, prevIsLoading, errorMessage, isClosingAccount]);
 
     useEffect(() => {
         clearBillingReceiptDetailsErrors();
