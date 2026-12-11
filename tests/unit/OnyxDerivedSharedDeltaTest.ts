@@ -187,7 +187,7 @@ describe('OnyxDerived shared collection delta', () => {
         expect(mockLastTriggeredKeys).toEqual([ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
     });
 
-    it('writes a derived key back when a clear that kept its dependencies is followed by an unchanged rewrite', async () => {
+    it('writes a derived key back when a clear that kept its dependencies is followed by a write that leaves the derived value as it was', async () => {
         // Given a clear that keeps the dependencies but drops the derived key, so the derived value isn't notified
         const transactions = createValueCheckedTransactions();
         await Onyx.multiSet(toMultiSetInput(transactions));
@@ -195,8 +195,11 @@ describe('OnyxDerived shared collection delta', () => {
         await Onyx.clear([ONYXKEYS.COLLECTION.TRANSACTION, ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
         await waitForBatchedUpdates();
 
-        // When a full-dataset write sets every expense again unchanged
-        await Onyx.multiSet(toMultiSetInput(transactions));
+        // When a full-dataset write sets every expense again unchanged, plus one that is on no report, so the compute runs but hands back the value it already had
+        await Onyx.multiSet({
+            ...toMultiSetInput(transactions),
+            [transactionKey('9999')]: {...createRandomTransaction(9999), transactionID: '9999', reportID: undefined, rejectFailedFromReportID: undefined},
+        });
         await waitForBatchedUpdates();
 
         // Then the derived key is written back

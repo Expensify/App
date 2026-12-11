@@ -229,6 +229,36 @@ describe('PersistedRequests persistence guarantees', () => {
         });
     });
 
+    it('rollbackOngoingRequest should put the ongoing request back at the front of a new queue and persist it', async () => {
+        // Given a queue with two requests where the first one was moved to the ongoing slot, so the remaining queue array was handed to Onyx
+        const requestB: Request<'reportMetadata_3' | 'reportMetadata_4'> = {
+            command: 'AddComment',
+            successData: [{key: 'reportMetadata_3', onyxMethod: 'merge', value: {}}],
+            failureData: [{key: 'reportMetadata_4', onyxMethod: 'merge', value: {}}],
+            requestIndex: 2,
+        };
+        PersistedRequests.save(requestB);
+        await waitForBatchedUpdates();
+        PersistedRequests.processNextRequest();
+        await waitForBatchedUpdates();
+        const queueBeforeRollback = PersistedRequests.getAll();
+
+        // When the ongoing request is rolled back
+        PersistedRequests.rollbackOngoingRequest();
+        await waitForBatchedUpdates();
+
+        // Then the queue is a new array with the rolled-back request first, and the array Onyx already held is left as it was
+        const expectedQueue = [{...request, isRollback: true}, requestB];
+        expect(PersistedRequests.getAll()).not.toBe(queueBeforeRollback);
+        expect(queueBeforeRollback).toEqual([requestB]);
+        expect(PersistedRequests.getAll()).toEqual(expectedQueue);
+        expect(PersistedRequests.getOngoingRequest()).toBeNull();
+
+        // Then storage holds the same queue and no ongoing request, so a restart resumes from the rolled-back request
+        expect(await OnyxUtils.get(ONYXKEYS.PERSISTED_REQUESTS)).toEqual(expectedQueue);
+        expect((await OnyxUtils.get(ONYXKEYS.PERSISTED_ONGOING_REQUESTS)) == null).toBe(true);
+    });
+
     it('processNextRequest should keep the in-memory ongoing request when data contains a File/Blob', async () => {
         PersistedRequests.clear();
         await waitForBatchedUpdates();
