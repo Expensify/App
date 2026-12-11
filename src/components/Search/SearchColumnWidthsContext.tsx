@@ -11,6 +11,9 @@ import React, {createContext, useContext} from 'react';
 import type {SearchColumnSizing} from './hooks/useSearchColumnWidths';
 import type {SearchColumnType} from './types';
 
+import {useLeftPinnedColumns, useShouldHoldPins} from './LeftPinnedColumnsContext';
+import {getScaledPinnedColumnStyle} from './pinnedCellStyles';
+
 /**
  * How the Search table's dynamically sized columns share its free space. Columns absent from this map keep the flex or
  * fixed width they are styled with, which is also the whole map's state when dynamic sizing doesn't apply.
@@ -62,10 +65,12 @@ function SearchColumnWidthsProvider({columnWidths, sizedColumns, columnOptions, 
 function useSearchColumnStyles(): (columnName: SearchColumnType, options?: GetReportTableColumnStylesParams) => ViewStyle {
     const StyleUtils = useStyleUtils();
     const {columnWidths, sizedColumns, columnOptions, resizableColumnWidths} = useContext(SearchColumnWidthsContext);
+    const leftPinned = useLeftPinnedColumns();
+    const shouldHoldPins = useShouldHoldPins();
 
     const isSizingColumns = Object.keys(columnWidths).length > 0;
 
-    return (columnName, options = {}) => {
+    const getColumnStyles = (columnName: SearchColumnType, options: GetReportTableColumnStylesParams = {}): ViewStyle => {
         // Only for the table's own columns, and only where the caller didn't answer: an inner table rendered below this
         // one sizes its columns from its own rows, and a caller that names a variant knows something this doesn't.
         //
@@ -121,6 +126,18 @@ function useSearchColumnStyles(): (columnName: SearchColumnType, options?: GetRe
         // being readable. `flex` is cleared because the base style sets it on exactly these columns, and leaving both
         // it and the properties below would make which one wins depend on emission order.
         return {...columnStyles, flex: undefined, flexGrow: 1, flexShrink: 1, flexBasis: sizing.width ?? 0, minWidth: sizing.minWidth, width: undefined};
+    };
+
+    return (columnName, options) => {
+        const columnStyles = getColumnStyles(columnName, options);
+
+        // Narrowed here, where the heading, every row and the pinned group's size all read their widths, so they narrow together.
+        // Only the sized table's own columns, the same ones the widths above apply to.
+        if (shouldHoldPins && sizedColumns.has(columnName) && leftPinned.includes(columnName)) {
+            return getScaledPinnedColumnStyle(columnStyles);
+        }
+
+        return columnStyles;
     };
 }
 

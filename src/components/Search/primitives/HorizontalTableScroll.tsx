@@ -2,6 +2,7 @@ import ScrollView from '@components/ScrollView';
 import usePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
 import useTableScrollOffset from '@components/Search/hooks/useTableScrollOffset';
 import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
+import {getPinnedScrollWidth} from '@components/Search/pinnedCellStyles';
 import {PINNED_TABLE_SCROLLER_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import type {SearchQueryJSON, SearchTableColumn} from '@components/Search/types';
 import {TABLE_COLUMN_SCROLLER_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
@@ -148,7 +149,9 @@ function HorizontalTableScroll({
     }
 
     // A table that fits sets no width, so the list's content fills the list and never scrolls sideways.
-    const contentWidthStyle = shouldScrollHorizontally ? StyleUtils.getWidthStyle(resizableScrollWidth ?? contentTableWidth) : undefined;
+    const scrollWidth = resizableScrollWidth ?? contentTableWidth;
+    // Pinned columns narrow only in a list that scrolls both ways, the only one they hold in.
+    const contentWidthStyle = shouldScrollHorizontally ? StyleUtils.getWidthStyle(isListScrollingBothAxes ? getPinnedScrollWidth(scrollWidth) : scrollWidth) : undefined;
 
     if (isListScrollingBothAxes) {
         return (

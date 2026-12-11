@@ -2,9 +2,11 @@ import {renderHook} from '@testing-library/react-native';
 
 import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
 import {
+    PINNED_COLUMN_SCALE_VARIABLE,
     PINNED_GROUP_DATA_SET,
     PINNED_HEADER_ROW_DATA_SET,
     PINNED_LINE_WIDTH_VARIABLE,
+    PINNED_SHRINK_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
     PINNED_TABLE_SCROLLER_DATA_SET,
     STICKY_HEADER_HEIGHT_VARIABLE,
@@ -130,6 +132,24 @@ function buildTable() {
     return {container, scroller, headerRow, group, containerRef};
 }
 
+/**
+ * Lays a header group out with a 20px checkbox and two headings of `headingWidth`, plus the absolutely positioned border
+ * drawn over them, the way the header renders it. 60px of padding and gaps sit around them.
+ */
+function layOutHeaderGroup(group: HTMLElement, headingWidth: number) {
+    group.replaceChildren();
+    const border = document.createElement('div');
+    border.style.position = 'absolute';
+    setReportedSize(border, {width: 60 + 20 + headingWidth * 2});
+    group.append(border);
+    for (const width of [20, headingWidth, headingWidth]) {
+        const child = document.createElement('div');
+        setReportedSize(child, {width});
+        group.append(child);
+    }
+    setReportedSize(group, {width: 60 + 20 + headingWidth * 2});
+}
+
 function readVariable(element: HTMLElement, name: string) {
     return element.style.getPropertyValue(name);
 }
@@ -204,6 +224,56 @@ describe('usePinnedScrollVariables', () => {
 
         // Then the error lines end at the group's new edge
         expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH + 50}px`);
+    });
+
+    it('narrows the pinned columns once their group covers more than two thirds of the table, and leaves the checkbox whole', () => {
+        // Given a 900px wide table that scrolls far, whose header group of two 300px headings is 680px wide, past the 600px it may cover
+        const {container, group, containerRef} = buildTable();
+        layOutHeaderGroup(group, 300);
+
+        // When the hook runs for it
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+
+        // Then the headings narrow by one factor to the 520px left after the padding, gaps and checkbox, so 80px of them go
+        expect(Number(readVariable(container, PINNED_COLUMN_SCALE_VARIABLE))).toBeCloseTo(520 / 600);
+        expect(readVariable(container, PINNED_SHRINK_VARIABLE)).toBe('80px');
+    });
+
+    it('clears the narrowing once the window is wide enough for the pinned columns', () => {
+        // Given a table whose pinned columns are narrowed
+        const {container, scroller, group, containerRef} = buildTable();
+        layOutHeaderGroup(group, 300);
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+
+        // When the window widens so the table is 1400px wide and no longer scrolls, which resizes the scroller
+        setProperty(scroller, 'clientWidth', 1400);
+        getGroupObserver(scroller)?.callback();
+
+        // Then the columns paint at their own widths again
+        expect(readVariable(container, PINNED_COLUMN_SCALE_VARIABLE)).toBe('');
+        expect(readVariable(container, PINNED_SHRINK_VARIABLE)).toBe('');
+    });
+
+    it('holds the narrowing while a press in the header lasts, so a dragged pinned edge stays under the pointer', () => {
+        // Given a table whose pinned columns are narrowed
+        const {container, group, containerRef} = buildTable();
+        layOutHeaderGroup(group, 300);
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+        const scaleBeforeDrag = readVariable(container, PINNED_COLUMN_SCALE_VARIABLE);
+
+        // When a heading's edge is pressed and the drag makes the headings wider
+        group.lastElementChild?.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+        layOutHeaderGroup(group, 400);
+        getGroupObserver(group)?.callback();
+
+        // Then the factor stays as the drag started with it
+        expect(readVariable(container, PINNED_COLUMN_SCALE_VARIABLE)).toBe(scaleBeforeDrag);
+
+        // When the pointer is released
+        window.dispatchEvent(new Event('pointerup'));
+
+        // Then the factor fits the new widths, so the group is back within its share
+        expect(Number(readVariable(container, PINNED_COLUMN_SCALE_VARIABLE))).toBeCloseTo(520 / 800);
     });
 
     it('writes only when a scroll flips the shadow, and never the scroll offset itself', () => {
