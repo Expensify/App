@@ -42,7 +42,7 @@ function useUpdateTransactionAmount({transaction, updateParams, duplicates, poli
         if (!transactionID) {
             return;
         }
-        const [{reportPolicyTags, isTrackIntentUser, rules}, policyRecentlyUsedCurrencies] = await Promise.all([
+        const [{reportPolicyTags, isTrackIntentUser, rules, iouReportTransactions}, policyRecentlyUsedCurrencies] = await Promise.all([
             updateParams.readSaveOnlyParams(),
             Onyx.get(ONYXKEYS.RECENTLY_USED_CURRENCIES),
         ]);
@@ -54,6 +54,7 @@ function useUpdateTransactionAmount({transaction, updateParams, duplicates, poli
             transactionThreadReport: updateParams.transactionThreadReport,
             parentReport: updateParams.parentReport,
             iouReportOwnerLogin: updateParams.iouReportOwnerLogin,
+            iouReportTransactions,
             amount,
             currency,
             duplicateTransactions: duplicates.duplicateTransactions,
