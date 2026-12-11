@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
-import {render, screen} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
 import MoneyRequestReportView from '@components/MoneyRequestReportView/MoneyRequestReportView';
@@ -13,7 +13,9 @@ import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {deletePendingNewTransactionFlags} from '@libs/actions/IOU/PendingNewTransactions';
 import * as MoneyRequestReportUtils from '@libs/MoneyRequestReportUtils';
+import {buildPendingNewTransactionFlagKey} from '@libs/PendingNewTransactionFlags';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 
 import ReportActionsList from '@pages/inbox/report/ReportActionsList';
@@ -25,6 +27,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LayoutChangeEvent} from 'react-native';
 
+import {pendingNewTransactionsSelector} from '@selectors/ReportMetaData';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -57,6 +60,10 @@ jest.mock('@pages/inbox/report/UserTypingEventListener', () => jest.fn(() => nul
 
 // Header / footer / receipt children are stubbed to keep the render lightweight; OfflineWithFeedback must
 // pass its children through because the chat body is mounted inside it.
+jest.mock('@libs/actions/IOU/PendingNewTransactions', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/PendingNewTransactions'),
+    deletePendingNewTransactionFlags: jest.fn(),
+}));
 jest.mock('@components/MoneyReportHeader', () => jest.fn(() => null));
 jest.mock('@components/MoneyRequestHeader', () => jest.fn(() => null));
 jest.mock('@components/CollapsibleHeaderOnKeyboard', () => jest.fn(() => null));
@@ -280,5 +287,54 @@ describe('MoneyRequestReportView', () => {
         // Then the table gets the second expense as new, since this view stayed mounted and already knew the first one
         const tableProps = mockMoneyRequestReportActionsList.mock.calls.at(-1)?.at(0);
         expect(tableProps?.newTransactions.map((transaction) => transaction.transactionID)).toEqual(['second']);
+    });
+
+    it('keeps the new expense flags until the table shows its rows', () => {
+        jest.useFakeTimers();
+        try {
+            // Given a report showing the single-expense view whose expense is still flagged as new
+            const transaction = {transactionID: 'flagged', reportID: REPORT_ID, amount: 100, currency: 'USD', created: '2024-01-01'} as OnyxTypes.Transaction;
+            const flagKey = buildPendingNewTransactionFlagKey('flagged', Date.now());
+            jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([transaction]);
+            mockUseReportTransactionsCollection.mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}flagged`]: transaction});
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: mockReportActions});
+            const pendingNewTransactions = pendingNewTransactionsSelector({pendingNewTransactionIDs: {[flagKey]: true}});
+            mockUseOnyx.mockImplementation((key) => {
+                if (key === `${ONYXKEYS.COLLECTION.REPORT_METADATA}${REPORT_ID}`) {
+                    return [pendingNewTransactions, {status: 'loaded'}];
+                }
+                return [key === ONYXKEYS.IS_LOADING_APP ? false : undefined, {status: 'loaded'}];
+            });
+            const {rerender} = renderMoneyRequestReportView(jest.fn());
+
+            // When the deletion delay passes while the table is hidden
+            act(() => {
+                jest.advanceTimersByTime(CONST.PENDING_TRANSACTION_DELETION_DELAY);
+            });
+
+            // Then the flag is kept, since no table row could show its highlight yet
+            expect(deletePendingNewTransactionFlags).not.toHaveBeenCalled();
+
+            // When the report switches to the table and the deletion delay passes
+            jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(true);
+            rerender(
+                <MoneyRequestReportView
+                    report={mockReport}
+                    reportIDFromRoute={mockReport.reportID}
+                    reportLoadingState={mockReportLoadingState}
+                    shouldDisplayReportFooter={false}
+                    backToRoute={undefined}
+                    onLayout={jest.fn()}
+                />,
+            );
+            act(() => {
+                jest.advanceTimersByTime(CONST.PENDING_TRANSACTION_DELETION_DELAY);
+            });
+
+            // Then the flag is deleted, since the table has shown the row it marks
+            expect(deletePendingNewTransactionFlags).toHaveBeenCalledWith(REPORT_ID, [flagKey]);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

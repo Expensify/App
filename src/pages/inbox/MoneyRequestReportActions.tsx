@@ -42,15 +42,17 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const {reportActions} = usePaginatedReportActions(report.reportID);
     const allReportTransactions = useReportTransactionsCollection(report.reportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
-    // Built from the actions the table shows, which this layout check does not filter.
+    const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
+    const shouldShowTable = !shouldWaitForTransactions && shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions);
+    // Filtered the way the table filters its actions, which this layout check does not do.
     const {reportTransactions: tableTransactions} = getMoneyRequestReportTransactions(allReportTransactions, reportActions, isOffline);
     const newTransactions = useReportNewTransactions({
         report,
         reportTransactions: tableTransactions,
         allReportTransactions,
         hasOnceLoadedReportActions: reportLoadingState.hasOnceLoadedReportActions,
+        isTableShown: shouldShowTable,
     });
-    const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
 
     if (shouldWaitForTransactions) {
         return (
@@ -61,7 +63,7 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
         );
     }
 
-    if (shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions)) {
+    if (shouldShowTable) {
         return <MoneyRequestReportActionsList newTransactions={newTransactions} />;
     }
 

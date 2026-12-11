@@ -19,10 +19,13 @@ type UseReportNewTransactionsParams = {
     allReportTransactions: OnyxCollection<Transaction>;
 
     hasOnceLoadedReportActions: boolean | undefined;
+
+    /** Whether the parent renders the table now, so flags are swept and highlights timed only once the rows can be seen */
+    isTableShown: boolean;
 };
 
-function useReportNewTransactions({report, reportTransactions, allReportTransactions, hasOnceLoadedReportActions}: UseReportNewTransactionsParams): Transaction[] {
-    const isReportVisible = useIsScreenVisible();
+function useReportNewTransactions({report, reportTransactions, allReportTransactions, hasOnceLoadedReportActions, isTableShown}: UseReportNewTransactionsParams): Transaction[] {
+    const isScreenVisible = useIsScreenVisible();
     const reportID = report?.reportID;
     const [pendingNewTransactions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingNewTransactionsSelector});
 
@@ -34,7 +37,7 @@ function useReportNewTransactions({report, reportTransactions, allReportTransact
         transactionsReportID: reportID,
         pendingNewTransactions,
         railReportID: reportID,
-        isReportVisible,
+        isReportVisible: isScreenVisible && isTableShown,
     });
 }
 

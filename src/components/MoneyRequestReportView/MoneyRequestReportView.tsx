@@ -138,12 +138,6 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const reportTransactions = useReportTransactionsCollection(reportID);
     const transactions = getAllNonDeletedTransactions(reportTransactions, reportActions, isOffline, true);
-    const newTransactions = useReportNewTransactions({
-        report,
-        reportTransactions: transactions,
-        allReportTransactions: reportTransactions,
-        hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
-    });
 
     // When there are no pending delete transactions, which is most of the time, return the same transactions to keep the same reference and avoid extra work.
     const hasPendingDelete = transactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
@@ -214,6 +208,13 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
+    const newTransactions = useReportNewTransactions({
+        report,
+        reportTransactions: transactions,
+        allReportTransactions: reportTransactions,
+        hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
+        isTableShown: shouldDisplayMoneyRequestActionsList && !shouldShowOpenReportLoadingSkeleton && !shouldShowEmptyActionsSkeleton && !!report && !shouldShowAppLoadSkeleton,
+    });
     // These skeletons render before the report lands in Onyx, so the mark uses the route id.
     useMarkOpenReportEndOnSkeleton(reportIDFromRoute, shouldShowOpenReportLoadingSkeleton || shouldShowEmptyActionsSkeleton || shouldShowAppLoadSkeleton);
 

@@ -8,7 +8,9 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 
+import {deletePendingNewTransactionFlags} from '@libs/actions/IOU/PendingNewTransactions';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {buildPendingNewTransactionFlagKey} from '@libs/PendingNewTransactionFlags';
 import markOpenReportEnd from '@libs/telemetry/markOpenReportEnd';
 
 import ReportActionsListBody from '@pages/inbox/report/ReportActionsList';
@@ -53,6 +55,10 @@ jest.mock('@components/MoneyRequestReportView/MoneyRequestReportActionsList', ()
 jest.mock('@pages/inbox/report/ReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/UserTypingEventListener', () => jest.fn(() => null));
 jest.mock('@libs/telemetry/markOpenReportEnd', () => jest.fn());
+jest.mock('@libs/actions/IOU/PendingNewTransactions', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/PendingNewTransactions'),
+    deletePendingNewTransactionFlags: jest.fn(),
+}));
 
 const mockUseNetwork = jest.mocked(useNetwork);
 const mockUseOnyx = jest.mocked(useOnyx);
@@ -95,6 +101,7 @@ function setupUseOnyx(
         isReportLoadPending?: boolean;
         loadingState?: ReportLoadingStateOverrides;
         conciergeReportID?: string;
+        pendingNewTransactionIDs?: Record<string, boolean>;
     } = {},
 ) {
     const report = 'report' in options ? options.report : mockReport;
@@ -116,6 +123,7 @@ function setupUseOnyx(
             ...options.loadingState,
         },
         [`${ONYXKEYS.COLLECTION.REPORT}${report?.reportID ?? REPORT_ID}`]: report,
+        [`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report?.reportID ?? REPORT_ID}`]: {pendingNewTransactionIDs: options.pendingNewTransactionIDs},
     };
 
     mockUseOnyx.mockImplementation((key, onyxOptions) => {
@@ -516,6 +524,66 @@ describe('ReportActions', () => {
         // Then the table gets the second expense as new, since the parent stayed mounted and already knew the first one
         const tableProps = mockMoneyRequestList.mock.calls.at(-1)?.at(0);
         expect(tableProps?.newTransactions.map((transaction) => transaction.transactionID)).toEqual(['2']);
+    });
+
+    it('passes the table no new expenses when a report opens with two expenses', () => {
+        // Given an expense report that already has two expenses when it opens
+        setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
+        setupTransactions(createTransactions(2));
+
+        // When the report renders its table
+        render(<ReportActions />);
+
+        // Then no expense counts as new, since both were there before the report was seen
+        expect(mockMoneyRequestList.mock.calls.at(-1)?.at(0)?.newTransactions).toEqual([]);
+    });
+
+    it('passes the table no new expenses when the route switches from a one-expense report to a report with more expenses', () => {
+        // Given a one-expense report, which shows the chat fallback instead of the table
+        setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
+        setupTransactions(createTransactions(1));
+        const {rerender} = render(<ReportActions />);
+        expect(mockMoneyRequestList).not.toHaveBeenCalled();
+
+        // When the same route opens another report that already has three expenses
+        mockUseRoute.mockReturnValue({key: 'report-route', name: 'Report', params: {reportID: OTHER_REPORT_ID}});
+        setupUseOnyx({report: {...mockReport, reportID: OTHER_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE}});
+        setupTransactions(createTransactions(3, OTHER_REPORT_ID));
+        rerender(<ReportActions />);
+
+        // Then none of them counts as new, since growth is only measured within one report
+        expect(mockMoneyRequestList.mock.calls.at(-1)?.at(0)?.newTransactions).toEqual([]);
+    });
+
+    it('keeps the new expense flags of a one-expense report until the table shows its rows', () => {
+        jest.useFakeTimers();
+        try {
+            // Given a one-expense report whose expense is still flagged as new, which shows the chat fallback instead of the table
+            const flagKey = buildPendingNewTransactionFlagKey('1', Date.now());
+            setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}, pendingNewTransactionIDs: {[flagKey]: true}});
+            setupTransactions(createTransactions(1));
+            const {rerender} = render(<ReportActions />);
+
+            // When the deletion delay passes while the table is hidden
+            act(() => {
+                jest.advanceTimersByTime(CONST.PENDING_TRANSACTION_DELETION_DELAY);
+            });
+
+            // Then the flag is kept, since no table row could show its highlight yet
+            expect(deletePendingNewTransactionFlags).not.toHaveBeenCalled();
+
+            // When a second expense switches the report to the table and the deletion delay passes
+            setupTransactions(createTransactions(2));
+            rerender(<ReportActions />);
+            act(() => {
+                jest.advanceTimersByTime(CONST.PENDING_TRANSACTION_DELETION_DELAY);
+            });
+
+            // Then the flag is deleted, since the table has shown the row it marks
+            expect(deletePendingNewTransactionFlags).toHaveBeenCalledWith(REPORT_ID, [flagKey]);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('changes reports on the same route without retaining the prior money layout', () => {
