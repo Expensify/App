@@ -155,7 +155,7 @@ export default {
     /** The stiffness of the spring the More menu card comes in on, which settles it with a slight overshoot, as iOS menus do. */
     moreMenuCardSpringStiffness: 900,
     /** The damping of the spring the More menu card comes in on. */
-    moreMenuCardSpringDamping: 43,
+    moreMenuCardSpringDamping: 35,
     /** How long the More menu card takes to animate out once the menu closes. */
     moreMenuCardOutDuration: 180,
     /** How far below its place the hidden More menu card sits, which it comes in from and goes back to. */
