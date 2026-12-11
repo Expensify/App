@@ -117,6 +117,7 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                                 shouldShowRightIcon={canWriteMoreFeatures}
                                 brickRoadIndicator={row.errors || row.hasInvalidValue ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
                                 onPress={() => Navigation.navigate(row.route)}
+                                linkRoute={canWriteMoreFeatures ? row.route : undefined}
                                 interactive={canWriteMoreFeatures}
                             />
                         </OfflineWithFeedback>

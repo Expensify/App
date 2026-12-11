@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@navigation/Navigation';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,6 +44,7 @@ function WorkspaceInvoicingDetailsSection({policyID, canWriteMoreFeatures}: Work
                 key={translate('workspace.invoices.companyName')}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.INVOICES.COMPANY_NAME}
                 onPress={canWriteMoreFeatures ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_INVOICES_COMPANY_NAME.getRoute(policyID)), session) : undefined}
+                linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_INVOICES_COMPANY_NAME.getRoute(policyID), session)}
             >
                 <MenuItemField.Row
                     name={translate('workspace.invoices.companyName')}
@@ -56,6 +57,7 @@ function WorkspaceInvoicingDetailsSection({policyID, canWriteMoreFeatures}: Work
                 key={translate('workspace.invoices.companyWebsite')}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.INVOICES.COMPANY_WEBSITE}
                 onPress={canWriteMoreFeatures ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_INVOICES_COMPANY_WEBSITE.getRoute(policyID)), session) : undefined}
+                linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_INVOICES_COMPANY_WEBSITE.getRoute(policyID), session)}
             >
                 <MenuItemField.Row
                     name={translate('workspace.invoices.companyWebsite')}

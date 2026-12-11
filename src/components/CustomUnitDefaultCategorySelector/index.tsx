@@ -3,12 +3,13 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -36,6 +37,7 @@ type CustomUnitDefaultCategorySelectorProps = {
 function CustomUnitDefaultCategorySelector({defaultValue = '', wrapperStyle, label, customUnitID, interactive = true}: CustomUnitDefaultCategorySelectorProps) {
     const {translate} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
 
     const decodedCategoryName = getDecodedCategoryName(defaultValue);
     const title = decodedCategoryName || translate('common.none');
@@ -47,6 +49,7 @@ function CustomUnitDefaultCategorySelector({defaultValue = '', wrapperStyle, lab
     return (
         <MenuItem.Root
             onPress={interactive ? callIfAuthenticated(onPress, session) : undefined}
+            linkRoute={interactive ? getLinkRouteIfAuthenticated(buildDynamicRoute(DYNAMIC_ROUTES.DEFAULT_CATEGORY_SELECTOR.getRoute(customUnitID)), session) : undefined}
             style={wrapperStyle}
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.CATEGORY_SELECTOR}
         >
