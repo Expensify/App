@@ -10088,6 +10088,7 @@ const CONST = {
             SPEND_OVER_TIME: 'spendOverTime',
             VIOLATIONS_BY_SUBMITTER: 'violationsBySubmitter',
             TRIPS: 'trips',
+            APPROVE_TRIPS: 'approveTrips',
             INVOICES: 'invoices',
         },
         SAVED_SEARCH_PREFIX: 'savedSearch_',

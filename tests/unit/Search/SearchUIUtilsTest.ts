@@ -12417,7 +12417,7 @@ describe('SearchUIUtils', () => {
         });
 
         describe('Travel section', () => {
-            const createSectionsForPolicy = (travelSettings: WorkspaceTravelSettings | undefined) =>
+            const createSectionsForPolicy = (travelSettings: WorkspaceTravelSettings | undefined, isTripApprover = false) =>
                 SearchUIUtils.createTypeMenuSections({
                     currentUserEmail: adminEmail,
                     currentUserAccountID: adminAccountID,
@@ -12435,6 +12435,7 @@ describe('SearchUIUtils', () => {
                     defaultExpensifyCard: undefined,
                     draftTransactionIDs: [],
                     isTrackIntentUser: false,
+                    isTripApprover,
                     session: undefined,
                 });
 
@@ -12455,6 +12456,47 @@ describe('SearchUIUtils', () => {
                         icon: 'Plane',
                     }),
                 );
+            });
+
+            it('should add Needs approval after Trips for a trip approver, with its own empty state', () => {
+                // Given a workspace set up for travel and a user Spotnana has named as a trip approver
+                const sections = createSectionsForPolicy({spotnanaCompanyID: 'spotnana-company-1', hasAcceptedTerms: true}, true);
+
+                // When looking for the Travel section in the Spend menu
+                const travelSection = sections.find((section) => section.translationPath === 'search.tabs.travel');
+
+                // Then it lists Needs approval after Trips, as the trips with an outstanding booking waiting on the user
+                expect(travelSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.TRIPS, CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]);
+                const needsApproval = travelSection?.menuItems.at(1);
+                expect(needsApproval).toEqual(
+                    expect.objectContaining({
+                        translationPath: 'search.tabs.approveTrips',
+                        type: CONST.SEARCH.DATA_TYPES.TRIP,
+                        emptyState: {title: 'search.searchResults.emptyApproveTripsResults.title', subtitle: 'search.searchResults.emptyApproveTripsResults.subtitle'},
+                    }),
+                );
+                expect(needsApproval?.searchQuery).toContain(`status:${CONST.SEARCH.TRIP_STATUS.OUTSTANDING}`);
+                expect(needsApproval?.searchQuery).toContain(`to:${adminAccountID}`);
+            });
+
+            it('should not show Needs approval to a user Spotnana has never named as a trip approver', () => {
+                // Given a workspace set up for travel and a user who has never approved a trip
+                const sections = createSectionsForPolicy({spotnanaCompanyID: 'spotnana-company-1', hasAcceptedTerms: true});
+
+                // When listing the Spend menu
+                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then Trips shows but Needs approval doesn't, like the expense Needs approval only shows for approvers
+                expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.TRIPS);
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS);
+            });
+
+            it('should count the trips waiting on the user in the Travel badge', () => {
+                // Given trips waiting on the user, counted per trip rather than per booking
+                // When the Travel section works out its badge
+                // Then it shows the trip count, and nothing when there's no count for Needs approval
+                expect(SearchUIUtils.getSectionBadgeText('search.tabs.travel', {[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: 2})).toBe('2');
+                expect(SearchUIUtils.getSectionBadgeText('search.tabs.travel', {})).toBeUndefined();
             });
 
             it('should show the Travel section when the travel domain is linked even without a Spotnana company', () => {

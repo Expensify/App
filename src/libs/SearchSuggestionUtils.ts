@@ -605,6 +605,29 @@ function getSuggestedSearches(
                 return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
             },
         },
+        [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: {
+            key: CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS,
+            translationPath: 'search.tabs.approveTrips',
+            type: CONST.SEARCH.DATA_TYPES.TRIP,
+            icon: 'ThumbsUp',
+            searchQuery: buildQueryStringFromFilterFormValues({
+                type: CONST.SEARCH.DATA_TYPES.TRIP,
+                status: [CONST.SEARCH.TRIP_STATUS.OUTSTANDING],
+                to: [`${accountID}`],
+            }),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
         [CONST.SEARCH.SEARCH_KEYS.INVOICES]: {
             key: CONST.SEARCH.SEARCH_KEYS.INVOICES,
             translationPath: 'search.tabs.invoices',

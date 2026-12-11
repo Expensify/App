@@ -870,6 +870,7 @@ function getSuggestedSearchesVisibility(
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
     shouldShowRejectedSuggestion = false,
     shouldShowHeldSuggestion = false,
+    isTripApprover = false,
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
@@ -990,6 +991,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: shouldShowViolationsBySubmitterSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: shouldShowSpendOverTimeSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.TRIPS]: shouldShowTripsSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: isTripApprover,
             // The Invoices search lists only invoices the current user sent, so a user who only receives them doesn't see it.
             [CONST.SEARCH.SEARCH_KEYS.INVOICES]: canSendInvoice(policies, currentUserEmail),
         },
@@ -5462,6 +5464,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.SPEND_OVER_TIME,
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TRIPS,
+    [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.APPROVE_TRIPS,
     [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.INVOICES,
 };
 
@@ -5494,6 +5497,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.SPEND_OVER_TIME,
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TRIPS,
+    [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.APPROVE_TRIPS,
     [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.INVOICES,
 };
 
@@ -5643,7 +5647,7 @@ const SPEND_INSIGHT_KEYS = [
 
 const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]);
 
-const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
+const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS, CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]);
 
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
@@ -5660,6 +5664,7 @@ type TypeMenuSectionsParams = {
     hasReportAwaitingApproval?: boolean;
     shouldShowRejectedSuggestion?: boolean;
     shouldShowHeldSuggestion?: boolean;
+    isTripApprover?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
 };
@@ -5680,6 +5685,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         hasReportAwaitingApproval = false,
         shouldShowRejectedSuggestion = false,
         shouldShowHeldSuggestion = false,
+        isTripApprover = false,
         policyCategories,
         session,
     } = params;
@@ -5699,6 +5705,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         policyCategories,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
+        isTripApprover,
     );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -5794,6 +5801,15 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
 
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.TRIPS]) {
             travelSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.TRIPS]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]) {
+            travelSection.menuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS],
+                emptyState: {
+                    title: 'search.searchResults.emptyApproveTripsResults.title',
+                    subtitle: 'search.searchResults.emptyApproveTripsResults.subtitle',
+                },
+            });
         }
 
         if (travelSection.menuItems.length > 0) {

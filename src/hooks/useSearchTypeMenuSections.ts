@@ -92,6 +92,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
+    const [isTripApprover = false] = useOnyx(ONYXKEYS.NVP_TRIP_APPROVER);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -134,6 +135,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         hasReportAwaitingApproval,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
+        isTripApprover,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
     });
