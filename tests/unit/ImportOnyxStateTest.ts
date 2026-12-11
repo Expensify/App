@@ -68,6 +68,15 @@ describe('cleanAndTransformState', () => {
         expect(() => cleanAndTransformState('invalid json')).toThrow();
     });
 
+    it.each(['null', '[1, 2]', '5', '"text"'])('throws when the file %s is valid JSON but not an object', (file) => {
+        // Given a file that parses but holds no Onyx state
+        // When it is cleaned
+        const clean = () => cleanAndTransformState(file);
+
+        // Then it throws before any key is read, so the import screens show the invalid-file message before Onyx is cleared
+        expect(clean).toThrow('Imported state is not an object');
+    });
+
     it('omits preserved session/account so an imported dump cannot clobber the local restoration state', () => {
         const input = JSON.stringify({
             [ONYXKEYS.PRESERVED_USER_SESSION]: {authToken: 'masked', email: 'user@example.com'},

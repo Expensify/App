@@ -55,8 +55,11 @@ function transformNumericKeysToArray<T>(data: T): T | Record<string, unknown> | 
 }
 
 function cleanAndTransformState(state: string): OnyxState {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the file is user-provided with no runtime schema; a file holding null must still fail in Object.keys so the import shows the invalid-file message before it clears anything
-    const parsedState = JSON.parse(state) as Record<string, unknown>;
+    const parsedState: unknown = JSON.parse(state);
+    if (!isRecord(parsedState)) {
+        // Thrown before anything is cleared, so the import shows the invalid-file message
+        throw new Error('Imported state is not an object');
+    }
 
     for (const key of Object.keys(parsedState)) {
         const shouldOmit = keysToOmit.some((onyxKey) => key.startsWith(onyxKey));

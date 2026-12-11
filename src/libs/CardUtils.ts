@@ -995,7 +995,8 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
             }
 
             // A direct feed is stale if it has no oAuthAccountDetails AND no assigned cards.
-            if (isDirectFeed(key) && !(oAuthAccountDetails && hasOwnKey(oAuthAccountDetails, key) && oAuthAccountDetails[key]) && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
+            const hasOAuthDetails = !!oAuthAccountDetails && hasOwnKey(oAuthAccountDetails, key) && !!oAuthAccountDetails[key];
+            if (isDirectFeed(key) && !hasOAuthDetails && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
                 return false;
             }
 
