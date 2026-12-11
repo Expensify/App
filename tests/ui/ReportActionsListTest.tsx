@@ -14,7 +14,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePrevious from '@hooks/usePrevious';
-import type useReportActionsScroll from '@hooks/useReportActionsScroll';
+import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 import * as ReportScrollManager from '@hooks/useReportScrollManager';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -175,11 +175,11 @@ const mockUseCurrentUserPersonalDetails = useCurrentUserPersonalDetails as jest.
 // feeds the list via InvertedFlashList's `data`. The heavy scroll/marker hooks have their own unit tests,
 // so they are stubbed here to isolate the skeleton logic. Because the guard only mounts the content when
 // the skeleton is not showing, these stubs double as a probe for dormancy: while a skeleton renders the
-// content is never mounted, so useMarkAsRead/useReportActionsScroll are never called.
+// content is never mounted, so useMarkAsRead/useReportActionsScrollBehavior are never called.
 jest.mock('@components/FlashList/InvertedFlashList', () => jest.fn(() => null));
 jest.mock('@hooks/useUnreadMarker', () => jest.fn(() => ({unreadMarkerReportActionID: null, unreadMarkerReportActionIndex: -1})));
 jest.mock('@hooks/useMarkAsRead', () => jest.fn(() => ({markNewestActionAsRead: jest.fn(), completeSkippedMarkAsRead: jest.fn()})));
-jest.mock('@hooks/useReportActionsScroll', () =>
+jest.mock('@hooks/useReportActionsScrollBehavior', () =>
     jest.fn(() => ({
         listRef: {current: null},
         trackVerticalScrolling: jest.fn(),
@@ -189,7 +189,6 @@ jest.mock('@hooks/useReportActionsScroll', () =>
         scrollToBottomAndMarkReportAsRead: jest.fn(),
         scrollToActionBadgeTarget: jest.fn(),
         flushPendingScrollToBottom: jest.fn(),
-        shouldBeAlignedToTop: false,
         shouldFocusToTopOnMount: false,
         initialScrollKey: undefined,
         shouldAutoscrollToBottom: false,
@@ -254,7 +253,7 @@ const getRenderedReportActionsListItemProps = (
 
 const mockUseMarkAsRead: jest.Mock = jest.requireMock('@hooks/useMarkAsRead');
 const mockUseUnreadMarker: jest.Mock = jest.requireMock('@hooks/useUnreadMarker');
-const mockUseReportActionsScroll: jest.MockedFunction<typeof useReportActionsScroll> = jest.requireMock('@hooks/useReportActionsScroll');
+const mockUseReportActionsScrollBehavior: jest.MockedFunction<typeof useReportActionsScrollBehavior> = jest.requireMock('@hooks/useReportActionsScrollBehavior');
 const mockMarkOpenReportEnd: jest.Mock = jest.requireMock('@libs/telemetry/markOpenReportEnd');
 
 jest.mock('@libs/actions/Report', () => ({
@@ -417,7 +416,7 @@ describe('ReportActionsList (body)', () => {
         expect(subscribedKeys).not.toContain(ONYXKEYS.COLLECTION.RULE);
         expect(subscribedKeys).not.toContain(ONYXKEYS.NVP_INTRO_SELECTED);
         const counterProps = jest.mocked(ReportActionsListFloatingMessageCounter).mock.lastCall?.[0];
-        const scrollResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScroll> | undefined;
+        const scrollResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior> | undefined;
         expect(counterProps?.report).toBe(reportWithPolicy);
         expect(counterProps?.hasNewMessages).toBe(true);
         expect(counterProps?.isActive).toBe(false);
@@ -462,13 +461,13 @@ describe('ReportActionsList (body)', () => {
             const liveTailSpy = jest
                 .spyOn(ReportActionsNewActionLiveTail, 'default')
                 .mockReturnValue(createMock<ReturnType<typeof ReportActionsNewActionLiveTail.default>>({openReportAtLiveTail}));
-            const defaultScrollImplementation = mockUseReportActionsScroll.getMockImplementation();
-            mockUseReportActionsScroll.mockImplementation(jest.requireActual<{default: typeof useReportActionsScroll}>('@hooks/useReportActionsScroll').default);
+            const defaultScrollImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+            mockUseReportActionsScrollBehavior.mockImplementation(jest.requireActual<{default: typeof useReportActionsScrollBehavior}>('@hooks/useReportActionsScrollBehavior').default);
 
             try {
                 // When the user clicks the counter or Latest with the actual scroll hook mounted
                 renderReportActionsList();
-                const scrollResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScroll> | undefined;
+                const scrollResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior> | undefined;
                 act(() => scrollResult?.scrollToBottomAndMarkReportAsRead());
 
                 // Then only a loaded latest page is marked read; a cached survey alone cannot prove freshness
@@ -486,9 +485,9 @@ describe('ReportActionsList (body)', () => {
                 liveTailSpy.mockRestore();
                 activeRouteSpy.mockRestore();
                 navigateSpy.mockRestore();
-                mockUseReportActionsScroll.mockReset();
+                mockUseReportActionsScrollBehavior.mockReset();
                 if (defaultScrollImplementation) {
-                    mockUseReportActionsScroll.mockImplementation(defaultScrollImplementation);
+                    mockUseReportActionsScrollBehavior.mockImplementation(defaultScrollImplementation);
                 }
             }
         });
@@ -528,8 +527,8 @@ describe('ReportActionsList (body)', () => {
 
                 // Then New belongs to the unread reply, not the older read comment
                 expect(getCapturedVisibleActions()).not.toContain(survey);
-                expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(offlineReply.reportActionID);
-                expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(0);
+                expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(offlineReply.reportActionID);
+                expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(0);
             } finally {
                 focusSpy.mockRestore();
                 networkSpy.mockRestore();
@@ -616,8 +615,8 @@ describe('ReportActionsList (body)', () => {
             const visibleActions = getCapturedVisibleActions();
             expect(visibleActions).not.toContain(obsoleteSurvey);
             expect(visibleActions?.includes(latestSurvey)).toBe(ticketState === 'resolved');
-            expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(unreadReply.reportActionID);
-            expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(unreadReply));
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(unreadReply.reportActionID);
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(unreadReply));
             const row = findRenderedElement<React.ComponentProps<typeof ReportActionsListItemRenderer>>(
                 getCapturedListProps()?.renderItem?.({
                     item: unreadReply,
@@ -743,8 +742,8 @@ describe('ReportActionsList (body)', () => {
             mockUseUnreadMarker.mockReturnValue({unreadMarkerReportActionID: 'system-older', unreadMarkerReportActionIndex: 1});
             renderSystemActions(CONST.REPORT.TYPE.EXPENSE);
 
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
             const collapsedAnchor = getCapturedListProps()?.renderItem?.({item: getSystemAction(0), index: 0});
             const summary = findRenderedElement<React.ComponentProps<typeof CollapsedSystemMessages>>(collapsedAnchor, CollapsedSystemMessages);
             expect(summary?.props.unreadMarkerReportActionID).toBe('system-older');
@@ -773,8 +772,8 @@ describe('ReportActionsList (body)', () => {
             // Then the visible CREATED header owns NEW in both cases, without changing the collapsed scroll target
             expect(summary).toBeDefined();
             expect(summary?.props.unreadMarkerReportActionID).toBeUndefined();
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 0});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(0);
             const headerAction = getCapturedVisibleActions()?.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
             expect(headerAction).toBeDefined();
             if (!headerAction) {
@@ -843,7 +842,7 @@ describe('ReportActionsList (body)', () => {
 
             // Then scrolling uses the rendered index rather than the canonical index from before the draft.
             expect(getCapturedVisibleActions()?.at(2)?.reportActionID).toBe('system-older');
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 2});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 2});
         });
     });
 
@@ -1120,7 +1119,7 @@ describe('ReportActionsList (body)', () => {
             // Then only the saved reply remains, and no synthetic autoscroll or retained reply is needed.
             expect(getCapturedVisibleActions()?.filter((action) => action.reportActionID === savedReply.reportActionID)).toHaveLength(1);
             expect(getCapturedVisibleActions()).not.toContain(survey);
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.draftAutoScrollKey).toBe('');
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.draftAutoScrollKey).toBe('');
             expect(clearDraft).toHaveBeenCalledTimes(1);
         });
 
@@ -1472,7 +1471,7 @@ describe('ReportActionsList (body)', () => {
             // The guard does not mount the content while the skeleton shows, so the UI-close hooks never
             // run and cannot consume unread state or open a new-action subscription.
             expect(mockUseMarkAsRead).not.toHaveBeenCalled();
-            expect(mockUseReportActionsScroll).not.toHaveBeenCalled();
+            expect(mockUseReportActionsScrollBehavior).not.toHaveBeenCalled();
         });
 
         it('should not show skeleton when shouldShowSkeletonForAppLoad is false (isLoadingApp is false and isOffline is false)', () => {
@@ -1507,7 +1506,7 @@ describe('ReportActionsList (body)', () => {
             expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
             // The list is visible, so the guard mounts the content and the UI-close hooks run.
             expect(mockUseMarkAsRead).toHaveBeenCalled();
-            expect(mockUseReportActionsScroll).toHaveBeenCalled();
+            expect(mockUseReportActionsScrollBehavior).toHaveBeenCalled();
         });
 
         it('should not show skeleton when shouldShowSkeletonForAppLoad is false (isLoadingApp is true and isOffline is true)', () => {
@@ -1636,7 +1635,7 @@ describe('ReportActionsList (body)', () => {
             getCapturedListProps()?.onContentSizeChange?.();
 
             // Then the pending scroll-to-bottom is flushed, so the list lands on the new comment
-            const scrollHookResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as {flushPendingScrollToBottom: jest.Mock};
+            const scrollHookResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as {flushPendingScrollToBottom: jest.Mock};
             expect(scrollHookResult.flushPendingScrollToBottom).toHaveBeenCalledTimes(1);
         });
     });

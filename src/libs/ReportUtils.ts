@@ -3005,14 +3005,6 @@ function isTripRoomTraveler(report: OnyxEntry<Report>, parentReport: OnyxInputOr
 }
 
 /**
- * Checks if a report aligns its action list to the top (transaction threads, money request / invoice reports).
- */
-function shouldReportAlignToTop(report: OnyxEntry<Report>, parentReportAction: OnyxEntry<ReportAction>): boolean {
-    const isTransactionThreadReport = isTransactionThread(parentReportAction) && !isSentMoneyReportAction(parentReportAction);
-    return isTransactionThreadReport || isMoneyRequestReport(report) || isInvoiceReport(report);
-}
-
-/**
  * Returns the passed transactions, falling back to the report's transactions from Onyx when none were passed
  */
 function resolveReportTransactions(iouReportID: string | undefined, transactionsParam?: Transaction[]): Transaction[] {
@@ -17062,7 +17054,6 @@ export {
     isMoneyRequest,
     isMoneyRequestReport,
     isMoneyRequestReportPendingDeletion,
-    shouldReportAlignToTop,
     isReportPendingDelete,
     isOneOnOneChat,
     isOneTransactionThread,

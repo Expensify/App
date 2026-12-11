@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import useReportActionsScroll from '@hooks/useReportActionsScroll';
+import useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
 import type Navigation from '@libs/Navigation/Navigation';
 
@@ -8,7 +8,7 @@ import {ActionListContext} from '@pages/inbox/ActionListContext';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 
@@ -16,7 +16,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 import {makeMutable} from 'react-native-reanimated';
 
-import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
+import {getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -73,16 +73,12 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
 }));
 
 // --- useReportActionsNewActionLiveTail ---
-const mockSetIsScrollToBottomEnabled = jest.fn();
-const mockCompleteLiveTailPrune = jest.fn();
+const mockFlushPendingScrollToBottom = jest.fn();
 const mockOpenReportAtLiveTail = jest.fn();
-let mockIsScrollToBottomEnabled = false;
 jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     __esModule: true,
     default: () => ({
-        isScrollToBottomEnabled: mockIsScrollToBottomEnabled,
-        setIsScrollToBottomEnabled: mockSetIsScrollToBottomEnabled,
-        completeLiveTailPruneAfterScrollToBottom: mockCompleteLiveTailPrune,
+        flushPendingScrollToBottom: mockFlushPendingScrollToBottom,
         openReportAtLiveTail: mockOpenReportAtLiveTail,
     }),
 }));
@@ -95,12 +91,13 @@ jest.mock('@hooks/useScrollToEndOnNewMessageReceived', () => ({
 
 // --- TransitionTracker ---
 const mockTransitionCallbacks: Array<() => void> = [];
+const mockCancelTransition = jest.fn();
 jest.mock('@libs/Navigation/TransitionTracker', () => ({
     __esModule: true,
     default: {
         runAfterTransitions: jest.fn(({callback}: {callback: () => void}) => {
             mockTransitionCallbacks.push(callback);
-            return {cancel: jest.fn()};
+            return {cancel: mockCancelTransition};
         }),
     },
 }));
@@ -147,14 +144,13 @@ jest.mock('@libs/ReportActionsUtils', () => ({
 
 // --- ReportUtils ---
 let mockIsMoneyRequestReport = false;
-let mockIsInvoiceReport = false;
 let mockLastVisibleActionCreated: string | undefined = NEWEST_CREATED;
+const mockInvoiceType = CONST.REPORT.TYPE.INVOICE;
 jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isMoneyRequestReport: () => mockIsMoneyRequestReport,
-    isInvoiceReport: () => mockIsInvoiceReport,
     getReportLastVisibleActionCreated: () => mockLastVisibleActionCreated,
-    shouldReportAlignToTop: () => (mockIsTransactionThread && !mockIsSentMoneyReportAction) || mockIsMoneyRequestReport || mockIsInvoiceReport,
+    isInvoiceReport: (report?: Report) => report?.type === mockInvoiceType,
 }));
 
 // --- Browser ---
@@ -164,7 +160,7 @@ jest.mock('@libs/Browser', () => ({
     isSafari: () => mockIsSafari,
 }));
 
-type ScrollParams = Parameters<typeof useReportActionsScroll>[0];
+type ScrollParams = Parameters<typeof useReportActionsScrollBehavior>[0];
 
 const mockMarkNewestActionAsRead = jest.fn();
 const mockCompleteSkippedMarkAsRead = jest.fn();
@@ -183,9 +179,7 @@ function makeAction(reportActionID: string, overrides: Partial<ReportAction> = {
 function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
     return {
         reportID: REPORT_ID,
-        report: createMockReport({reportID: REPORT_ID}),
         transactionThreadReport: undefined,
-        parentReportAction: undefined,
         sortedVisibleReportActions: [makeAction('1')],
         renderedVisibleReportActions: [makeAction('1')],
         keyExtractor: (item: ReportAction) => item.reportActionID,
@@ -222,7 +216,7 @@ function wrapper({children}: {children: ReactNode}) {
 }
 
 async function renderScroll(overrides: Partial<ScrollParams> = {}) {
-    const utils = renderHook((props: ScrollParams) => useReportActionsScroll(props), {initialProps: buildParams(overrides), wrapper});
+    const utils = renderHook((props: ScrollParams) => useReportActionsScrollBehavior(props), {initialProps: buildParams(overrides), wrapper});
     await waitForBatchedUpdatesWithAct();
     return utils;
 }
@@ -239,7 +233,7 @@ function setReportLoadingState(value: {isLoadingInitialReportActions?: boolean; 
     return Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, value);
 }
 
-describe('useReportActionsScroll', () => {
+describe('useReportActionsScrollBehavior', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -255,12 +249,10 @@ describe('useReportActionsScroll', () => {
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
-        mockIsScrollToBottomEnabled = false;
         mockIsTransactionThread = false;
         mockIsSentMoneyReportAction = false;
         mockIsReportPreviewAction = false;
         mockIsMoneyRequestReport = false;
-        mockIsInvoiceReport = false;
         mockLastVisibleActionCreated = NEWEST_CREATED;
         mockIsSafari = false;
         mockScrollOffsetRef.current = 0;
@@ -274,7 +266,6 @@ describe('useReportActionsScroll', () => {
         it('is not aligned to top for a regular chat report', async () => {
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(false);
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
             expect(result.current.maintainVisibleContentPosition.disabled).toBe(true);
             expect(result.current.maintainVisibleContentPosition.autoscrollToBottomThreshold).toBeUndefined();
@@ -314,25 +305,27 @@ describe('useReportActionsScroll', () => {
 
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
             expect(result.current.shouldFocusToTopOnMount).toBe(true);
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
         });
 
-        it('is aligned to top for a money request report', async () => {
+        it('opens at the top for a money request report', async () => {
             mockIsMoneyRequestReport = true;
 
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
+            expect(result.current.shouldFocusToTopOnMount).toBe(true);
         });
 
-        it('is aligned to top for an invoice report', async () => {
-            mockIsInvoiceReport = true;
+        it('opens at the top for an invoice report', async () => {
+            // Given the current report is an invoice in Onyx
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.INVOICE});
 
+            // When the list reads its scroll settings
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
+            // Then the list opens at the beginning of the report
+            expect(result.current.shouldFocusToTopOnMount).toBe(true);
         });
 
         it('positions a linked newest answer at its beginning, including index zero', async () => {
@@ -389,19 +382,19 @@ describe('useReportActionsScroll', () => {
 
             const {result} = await renderScroll();
 
-            // Still aligned to top so short reports keep their layout, but the mount position is the latest message.
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
             expect(result.current.initialScrollIndex).toBeUndefined();
         });
 
         it('does not focus to top for an invoice report opened from the X Replies link', async () => {
-            mockIsInvoiceReport = true;
-            mockRouteParams = {shouldScrollToLatest: 'true'};
+            // Given the current report is an invoice in Onyx
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.INVOICE});
 
+            // When it opens from the X Replies link
+            mockRouteParams = {shouldScrollToLatest: 'true'};
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
+            // Then it opens at the latest message
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
         });
     });
@@ -524,54 +517,6 @@ describe('useReportActionsScroll', () => {
         });
     });
 
-    describe('flushPendingScrollToBottom', () => {
-        it('does nothing when scroll-to-bottom is not enabled', async () => {
-            mockIsScrollToBottomEnabled = false;
-
-            const {result} = await renderScroll();
-            act(() => {
-                result.current.flushPendingScrollToBottom();
-            });
-
-            expect(mockScrollToBottom).not.toHaveBeenCalled();
-            expect(mockSetIsScrollToBottomEnabled).not.toHaveBeenCalled();
-            expect(mockCompleteLiveTailPrune).not.toHaveBeenCalled();
-        });
-
-        it('scrolls, disables itself and prunes when scroll-to-bottom is enabled', async () => {
-            mockIsScrollToBottomEnabled = true;
-
-            const {result} = await renderScroll();
-            act(() => {
-                result.current.flushPendingScrollToBottom();
-            });
-
-            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
-            expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
-        });
-
-        it('clears the stale linked-message offset and hides the pill when flushing', async () => {
-            // Given a live-tail jump with the offset and pill left over from a linked message
-            mockIsScrollToBottomEnabled = true;
-            mockScrollOffsetRef.current = CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD + 1;
-            mockIsFloatingMessageCounterVisible = true;
-            const {result} = await renderScroll();
-
-            // When the list flushes the jump without emitting another scroll event
-            act(() => {
-                result.current.flushPendingScrollToBottom();
-            });
-
-            // Then later content size changes cannot restore the pill from the historical offset
-            expect(mockScrollOffsetRef.current).toBe(0);
-            expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
-            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
-            expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
-        });
-    });
-
     describe('onLoad', () => {
         it('does nothing when the list is not configured to focus to top on mount', async () => {
             const {result} = await renderScroll();
@@ -613,20 +558,49 @@ describe('useReportActionsScroll', () => {
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
         });
 
-        it('disables autoscroll-to-top when report actions finish loading after the list has mounted', async () => {
+        it('releases autoscroll-to-top once when report actions finish loading after mount', async () => {
+            // Given a top-aligned list that mounts before its actions finish loading
             mockIsTransactionThread = true;
-
-            const {result} = await renderScroll();
+            const {result, rerender} = await renderScroll();
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
 
-            // Load completes after mount → companion effect turns autoscroll off.
+            // When the load finishes, onLoad fires, and the list rerenders before the frame
+            const requestFrame = jest.mocked(requestAnimationFrame);
+            const frameID = 123;
+            const cancelFrame = jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+            requestFrame.mockClear();
+            requestFrame.mockReturnValueOnce(frameID);
             await act(async () => {
                 await setReportLoadingState({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
                 await waitForBatchedUpdates();
             });
+            act(() => result.current.onLoad());
+            rerender(buildParams({hasScrolledOverThreshold: true}));
 
-            // The threshold must drop to 0 (not undefined) so FlashList keeps clearing its internal pending-autoscroll flag.
+            // Then both triggers share one frame, which still releases autoscroll after the rerender
+            expect(requestFrame).toHaveBeenCalledTimes(1);
+            expect(cancelFrame).not.toHaveBeenCalledWith(frameID);
+            act(() => requestFrame.mock.calls.at(0)?.[0](0));
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+            cancelFrame.mockRestore();
+        });
+
+        it('cancels a pending autoscroll-to-top release on unmount', async () => {
+            // Given a top-aligned list whose actions are already loaded
+            mockIsTransactionThread = true;
+            await setReportLoadingState({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+            const {result, unmount} = await renderScroll();
+            const frameID = 123;
+            jest.mocked(requestAnimationFrame).mockReturnValueOnce(frameID);
+            const cancelFrame = jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+
+            // When onLoad schedules the release and the list unmounts before the frame
+            act(() => result.current.onLoad());
+            unmount();
+
+            // Then no scheduled release is left for the unmounted list
+            expect(cancelFrame).toHaveBeenCalledWith(frameID);
+            cancelFrame.mockRestore();
         });
     });
 
@@ -708,18 +682,41 @@ describe('useReportActionsScroll', () => {
             expect(mockScrollToBottom).not.toHaveBeenCalled();
         });
 
-        it('scrolls to bottom on Safari when a new track-expense whisper action is added', async () => {
-            mockIsSafari = true;
+        it('keeps the pending draft scroll on rerender and cancels it on unmount', async () => {
+            // Given a draft arriving near the bottom schedules a scroll for the next frame
+            const {rerender, unmount} = await renderScroll();
+            const frameID = 123;
+            jest.mocked(requestAnimationFrame).mockReturnValueOnce(frameID);
+            const cancelFrame = jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+            rerender(buildParams({draftAutoScrollKey: 'draft-1'}));
 
-            // Whisper absent first, so the rerender adds it as new.
+            // When the list rerenders for an unrelated change
+            rerender(buildParams({draftAutoScrollKey: 'draft-1', hasScrolledOverThreshold: true}));
+
+            // Then the scroll remains pending until the list unmounts
+            expect(cancelFrame).not.toHaveBeenCalledWith(frameID);
+            unmount();
+            expect(cancelFrame).toHaveBeenCalledWith(frameID);
+            cancelFrame.mockRestore();
+        });
+
+        it('scrolls to bottom on Safari when a new track-expense whisper action is added', async () => {
+            // Given the whisper is not yet in the list
+            mockIsSafari = true;
             const {rerender} = await renderScroll({sortedVisibleReportActions: [makeAction('2')]});
             mockTransitionCallbacks.length = 0;
             mockScrollToBottom.mockClear();
 
-            rerender(buildParams({sortedVisibleReportActions: [makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER})]}));
+            // When the whisper arrives and older history loads before the scheduled scroll
+            const whisper = makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER});
+            rerender(buildParams({sortedVisibleReportActions: [whisper]}));
+            rerender(buildParams({sortedVisibleReportActions: [whisper, makeAction('2')]}));
+
+            // Then the history update leaves the pending scroll intact
+            expect(mockCancelTransition).not.toHaveBeenCalled();
             flushTransitions();
 
-            expect(mockScrollToBottom).toHaveBeenCalled();
+            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
         });
 
         it('does not scroll to bottom on Safari when the whisper action was already present', async () => {
