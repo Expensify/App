@@ -1,3 +1,4 @@
+/** The default More menu item icon: the destination's icon with its status dot ringed in the row's background color. */
 import IconWithStatusIndicator from '@components/Navigation/IconWithStatusIndicator';
 import StatusIndicator from '@components/Navigation/StatusIndicator';
 
