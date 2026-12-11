@@ -123,6 +123,53 @@ describe('actions/IOU', () => {
     });
 
     describe('shouldOptimisticallyUpdateSearch', () => {
+        it.each<[string, boolean]>([
+            ['from:200', true],
+            ['from:3', false],
+            ['from!=200', false],
+            ['from!=3', true],
+            ['from:200 from!=3', true],
+            ['from!=3 from:200', true],
+            ['from:200 from!=200', false],
+            ['from!=3,200', false],
+            ['from:3,200', true],
+            ['from:200 category:Travel', false],
+        ])('matches the report owner rather than the acting admin for %s', (filters, expected) => {
+            // Given an admin updating an employee's report, the displayed From user is the employee.
+            const report = {
+                ...createRandomReport(2),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 200,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const query = buildSearchQueryJSON(`type:expense-report ${filters}`);
+            if (!query) {
+                throw new Error('Expected a valid report query');
+            }
+
+            // When the admin's account differs from the report owner
+            const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+            // Then inclusions and exclusions describe the report owner without bypassing other filters.
+            expect(matches).toBe(expected);
+        });
+
+        it('does not guess an unknown report owner when matching From exclusions', () => {
+            // Given a partially loaded report, the acting admin is not proof of its owner.
+            const report = {...createRandomReport(2), type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: undefined};
+            const query = buildSearchQueryJSON('type:expense-report from!=200');
+            if (!query) {
+                throw new Error('Expected a valid report query');
+            }
+
+            // When an exclusion cannot be checked against an authoritative owner
+            const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+            // Then Search waits for server data rather than admitting an unknown owner.
+            expect(matches).toBe(false);
+        });
+
         describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE])('%s repeated status filters', (type) => {
             it.each<[string, boolean, boolean]>([
                 ['status:drafts,approved status!=drafts', false, true],
@@ -146,6 +193,7 @@ describe('actions/IOU', () => {
                 }
                 const draft = {
                     ...createRandomReport(2),
+                    ownerAccountID: RORY_ACCOUNT_ID,
                     type: type === CONST.SEARCH.DATA_TYPES.INVOICE ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE,
                     stateNum: CONST.REPORT.STATE_NUM.OPEN,
                     statusNum: CONST.REPORT.STATUS_NUM.OPEN,
@@ -222,6 +270,7 @@ describe('actions/IOU', () => {
                 }
                 const report = {
                     ...createRandomReport(2),
+                    ownerAccountID: RORY_ACCOUNT_ID,
                     type: type === CONST.SEARCH.DATA_TYPES.INVOICE ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE,
                     stateNum: CONST.REPORT.STATE_NUM.OPEN,
                     statusNum: CONST.REPORT.STATUS_NUM.OPEN,
@@ -1366,6 +1415,47 @@ describe('actions/IOU', () => {
             const groupedUpdate = result?.optimisticData?.find((update) => update.key === groupedSnapshotKey);
             expect(groupedUpdate?.value).toHaveProperty(['data', groupKey, 'count'], 2);
             expect(groupedUpdate?.value).toHaveProperty(['data', groupKey, 'total'], 20000);
+        });
+
+        it.each<[string, boolean]>([
+            ['from!=200', false],
+            ['from:200', true],
+            ['from!=3', true],
+            ['from:3', false],
+            ['from:200 from!=3', true],
+            ['from:200 from!=200', false],
+        ])('updates cached Reports snapshots by owner when an admin moves an expense: %s', async (filters, expected) => {
+            // Given a cached Reports search and an employee's destination report, the admin is only the actor.
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const queryText = `type:expense-report ${filters}`;
+            const query = buildSearchQueryJSON(queryText);
+            if (!query) {
+                throw new Error('Expected a valid cached report query');
+            }
+            const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+            await Onyx.merge(snapshotKey, {search: {hash: query.hash, type: query.type, inputQuery: queryText}});
+            await waitForBatchedUpdates();
+            const report: Report = {
+                ...createRandomReport(2),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 200,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+
+            // When the shared action builds updates using the admin's current session
+            const result = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), reportID: report.reportID},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: report,
+                transactionThreadReportID: undefined,
+            });
+
+            // Then the report is only inserted into matching snapshots, including any success updates.
+            expect(result?.optimisticData.some((update) => update.key === snapshotKey) ?? false).toBe(expected);
+            if (!expected) {
+                expect(result?.successData.some((update) => update.key === snapshotKey) ?? false).toBe(false);
+            }
         });
 
         it('patches a loaded snapshot that is not the active search using the query recorded on it', async () => {

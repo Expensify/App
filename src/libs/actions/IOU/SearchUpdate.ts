@@ -126,11 +126,14 @@ function shouldOptimisticallyUpdateSearch(
     );
     const hasNoFlatFilters = flatFilters.length === 0;
 
-    const currentUserAccountIDString = String(currentUserAccountID);
+    // Admins can update another employee's report, so Reports filters must use its owner rather than the acting user.
+    const fromAccountID = currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : currentUserAccountID;
+    const fromAccountIDString = String(fromAccountID);
     const matchesFromQuery: boolean =
+        fromAccountID !== undefined &&
         flatFilters.length > 0 &&
         flatFilters.every(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM) &&
-        matchesSearchFilterClauses(flatFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === currentUserAccountIDString);
+        matchesSearchFilterClauses(flatFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === fromAccountIDString);
 
     const matchesSubmitQuery =
         submitQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
