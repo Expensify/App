@@ -369,9 +369,8 @@ function isPolicyApprover(policy: OnyxInputOrEntry<Policy>, employeeLogin: strin
 /** Set of every approver login in the policy. Prefer over calling isPolicyApprover in a loop (scans employeeList once, not per candidate). */
 function getPolicyApproverLogins(policy: OnyxEntry<Policy>, rulesCollection?: OnyxCollection<Rule>): Set<string> {
     const approverLogins = new Set<string>();
-    const defaultApprover = policy?.approver || policy?.owner;
-    if (defaultApprover) {
-        approverLogins.add(defaultApprover);
+    if (policy?.approver) {
+        approverLogins.add(policy.approver);
     }
     for (const employee of Object.values(policy?.employeeList ?? {})) {
         if (employee?.submitsTo) {

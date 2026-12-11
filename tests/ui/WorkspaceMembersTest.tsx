@@ -716,9 +716,9 @@ describe('WorkspaceMembers', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, {
                     scope: CONST.RULES.SCOPE.POLICY,
                     scopeID: policy.id,
-                    triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
                     filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: userEmail},
-                    actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: auditorEmail}},
+                    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: auditorEmail}]]),
                 });
             });
             const showConfirmModal = jest.fn(() => Promise.resolve({action: ModalActions.CLOSE}));

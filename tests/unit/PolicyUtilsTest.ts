@@ -2264,10 +2264,9 @@ describe('PolicyUtils', () => {
                 expect(getPolicyApproverLogins(undefined).size).toBe(0);
             });
 
-            it('returns an empty set when there is no default approver and no employees route anywhere', () => {
+            it('returns an empty set when there is no approver and no employees route anywhere', () => {
                 const policy: Policy = {
                     ...createRandomPolicy(0),
-                    owner: '',
                     approver: undefined,
                     employeeList: {
                         'employee@test.com': {email: 'employee@test.com', submitsTo: '', forwardsTo: '', overLimitForwardsTo: ''},
@@ -2284,7 +2283,6 @@ describe('PolicyUtils', () => {
             it('collects submitsTo, forwardsTo and overLimitForwardsTo targets', () => {
                 const policy: Policy = {
                     ...createRandomPolicy(0),
-                    owner: '',
                     approver: undefined,
                     employeeList: {
                         'a@test.com': {email: 'a@test.com', submitsTo: 'manager@test.com'},
@@ -2310,7 +2308,6 @@ describe('PolicyUtils', () => {
             it('ignores empty-string routing fields', () => {
                 const policy: Policy = {
                     ...createRandomPolicy(0),
-                    owner: '',
                     approver: '',
                     employeeList: {
                         'a@test.com': {email: 'a@test.com', submitsTo: '', forwardsTo: 'director@test.com', overLimitForwardsTo: ''},
@@ -2319,15 +2316,15 @@ describe('PolicyUtils', () => {
                 expect([...getPolicyApproverLogins(policy)]).toEqual(['director@test.com']);
             });
 
-            it.each([undefined, ''])('includes the owner as default approver when approver is %p', (approver) => {
-                // Given a workspace without an explicit default approver, reports fall back to its owner
+            it.each([undefined, ''])('does not include the owner automatically when approver is %p', (approver) => {
+                // Given an owner who is not explicitly configured as an approver
                 const policy: Policy = {...createRandomPolicy(0), owner: 'owner@test.com', approver, employeeList: {}};
 
                 // When collecting approvers for the Members filter
                 const result = getPolicyApproverLogins(policy);
 
-                // Then the fallback approver is not hidden
-                expect([...result]).toEqual(['owner@test.com']);
+                // Then ownership alone does not make them an approver
+                expect([...result]).toEqual([]);
             });
 
             it('includes rules-only approvers alongside legacy approvers without duplicates', () => {
