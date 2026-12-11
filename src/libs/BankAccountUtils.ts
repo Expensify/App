@@ -269,32 +269,15 @@ function isGlobalReimbursementsEnabled(bankAccount: OnyxEntry<OnyxTypes.BankAcco
     return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.isGlobalReimbursementEnabled === true;
 }
 
-function isCorpayNonUSBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>): boolean {
-    if (!bankAccount || !('bankCountry' in bankAccount) || !('accountData' in bankAccount)) {
-        return false;
-    }
-    return bankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY && bankAccount.bankCountry !== CONST.COUNTRY.US;
-}
-
 function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>, isMismatchedReimbursementCurrencyBetaEnabled: boolean): boolean {
-    if (!isMismatchedReimbursementCurrencyBetaEnabled || !bankAccount || !('bankCountry' in bankAccount)) {
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !bankAccount || !('bankCountry' in bankAccount) || !('accountData' in bankAccount)) {
         return false;
     }
-    return isCorpayNonUSBankAccount(bankAccount) && bankAccount.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN;
-}
-
-/**
- * Whether an existing bank account is a non-USD account, judged by the account's own currency and provider.
- * The workspace currency can differ from the account currency, so it only serves as the answer when the account does not say.
- */
-function isNonUSDBankAccountData(achData: OnyxEntry<Pick<ACHData, 'currency' | 'globalReimbursementProvider'>>, fallback: boolean): boolean {
-    if (achData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY) {
-        return true;
-    }
-    if (achData?.currency) {
-        return achData.currency !== CONST.CURRENCY.USD;
-    }
-    return fallback;
+    return (
+        bankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY &&
+        bankAccount.bankCountry !== CONST.COUNTRY.US &&
+        bankAccount.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN
+    );
 }
 
 /**
@@ -327,7 +310,15 @@ function canUseMismatchedCurrencyPolicyBankAccount(
         return false;
     }
     const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount?.bankAccountID);
-    return !linkedBankAccount || isCorpayNonUSBankAccount(linkedBankAccount);
+    if (!linkedBankAccount) {
+        return true;
+    }
+    return (
+        'bankCountry' in linkedBankAccount &&
+        'accountData' in linkedBankAccount &&
+        linkedBankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY &&
+        linkedBankAccount.bankCountry !== CONST.COUNTRY.US
+    );
 }
 
 type WiseQuotePaymentParams = {
@@ -710,7 +701,6 @@ export {
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
     getPolicyBankAccountCurrency,
-    isNonUSDBankAccountData,
     PERSONAL_INFO_STEP,
 };
 export type {BankAccountConnectionStatus, KYBVerificationResponses};

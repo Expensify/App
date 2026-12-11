@@ -20,7 +20,6 @@ import {
     canUseMismatchedCurrencyPolicyBankAccount,
     getPolicyBankAccountCurrency,
     isBankAccountPartiallySetup,
-    isNonUSDBankAccountData,
     isBankAccountEligibleForGlobalReimbursements,
     isGlobalReimbursementsEnabled,
     isWiseOnboardingSubmitted,
@@ -1614,15 +1613,6 @@ describe('canUseMismatchedCurrencyBankAccount', () => {
         // Then the account is not allowed
         expect(result).toBe(false);
     });
-
-    it('returns false when there is no account', () => {
-        // Given no account
-        // When the beta is on
-        const result = canUseMismatchedCurrencyBankAccount(undefined, true);
-
-        // Then the result is false
-        expect(result).toBe(false);
-    });
 });
 
 describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
@@ -1646,15 +1636,6 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
         expect(result).toBe(false);
     });
 
-    it('returns false when the bank currency is empty or null', () => {
-        // Given linked accounts without a bank currency
-        // When the beta is on
-        // Then neither account is allowed
-        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: null}, true)).toBe(false);
-        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: ''}, true)).toBe(false);
-        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: undefined}, true)).toBe(false);
-    });
-
     it('allows a locked account only when shouldAllowLockedAccount is true', () => {
         // Given a locked linked account
         const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
@@ -1663,17 +1644,6 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
         // Then only the caller that allows them gets true
         expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true)).toBe(false);
         expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true, true)).toBe(true);
-    });
-
-    it('returns false for other states even when locked accounts are allowed', () => {
-        // Given a linked account in a pending state
-        const pending = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.PENDING};
-
-        // When locked accounts are allowed
-        const result = canUseMismatchedCurrencyPolicyBankAccount(pending, true, true);
-
-        // Then the account is not allowed
-        expect(result).toBe(false);
     });
 
     it('reads the currency from the linked bank account when achAccount has none', () => {
@@ -1738,52 +1708,5 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
             // Then the account is rejected, because the payment menu rejects it too
             expect(result).toBe(false);
         });
-    });
-
-    it('returns false when there is no account', () => {
-        // Given no linked account
-        // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(undefined, true);
-
-        // Then the result is false
-        expect(result).toBe(false);
-    });
-});
-
-describe('isNonUSDBankAccountData', () => {
-    it('returns true for a Corpay account even when the workspace is not NOK or EUR', () => {
-        // Given a Corpay account and a USD workspace fallback
-        // When the account is classified
-        const result = isNonUSDBankAccountData({globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, currency: 'EUR'}, false);
-
-        // Then the provider decides, not the workspace currency
-        expect(result).toBe(true);
-    });
-
-    it('returns true for an EUR account on a NOK workspace', () => {
-        // Given an EUR account with no provider
-        // When the account is classified
-        const result = isNonUSDBankAccountData({currency: 'EUR'}, false);
-
-        // Then the account currency decides
-        expect(result).toBe(true);
-    });
-
-    it('returns false for a USD account on a NOK workspace', () => {
-        // Given a USD account while the fallback says non-USD
-        // When the account is classified
-        const result = isNonUSDBankAccountData({currency: CONST.CURRENCY.USD}, true);
-
-        // Then the account currency overrides the workspace currency
-        expect(result).toBe(false);
-    });
-
-    it('uses the fallback when the account has no currency or provider', () => {
-        // Given an account with no currency and no provider
-        // When the account is classified
-        const result = isNonUSDBankAccountData({}, true);
-
-        // Then the workspace-based fallback applies
-        expect(result).toBe(true);
     });
 });

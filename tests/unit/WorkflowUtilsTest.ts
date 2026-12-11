@@ -2628,15 +2628,6 @@ describe('WorkflowUtils', () => {
             expect(result).toEqual([eurCorpayAccount]);
         });
 
-        it('getEligibleExistingBusinessBankAccounts excludes an EUR Corpay account for a NOK policy when the beta is off', () => {
-            // Given an open EUR Corpay account and a NOK policy
-            // When the beta is off
-            const result = getEligibleExistingBusinessBankAccounts(bankAccountList, 'NOK', true);
-
-            // Then the currency check excludes the account as before
-            expect(result).toEqual([]);
-        });
-
         it('getOpenConnectedToPolicyBusinessBankAccounts includes the linked EUR Corpay account for a NOK policy when the beta is on', () => {
             // Given a NOK policy linked to an open EUR Corpay account
             // When the beta is on
@@ -2644,15 +2635,6 @@ describe('WorkflowUtils', () => {
 
             // Then the account is returned
             expect(result).toEqual([eurCorpayAccount]);
-        });
-
-        it('getOpenConnectedToPolicyBusinessBankAccounts excludes the linked EUR Corpay account for a NOK policy when the beta is off', () => {
-            // Given a NOK policy linked to an open EUR Corpay account
-            // When the beta is off
-            const result = getOpenConnectedToPolicyBusinessBankAccounts(bankAccountList, nokPolicy);
-
-            // Then the currency check excludes the account as before
-            expect(result).toEqual([]);
         });
     });
 

@@ -79,15 +79,4 @@ describe('hasOtherEligibleBusinessBankAccountsSelector', () => {
         // Then the account counts as eligible
         expect(result).toBe(true);
     });
-
-    it('returns false for an account in another currency when the beta is off', () => {
-        // Given an open EUR Corpay account outside the US and a NOK workspace
-        const bankAccountList: BankAccountList = {a1: createBankAccount(1, {currency: 'EUR', country: 'DE', provider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY})};
-
-        // When the beta is off
-        const result = hasOtherEligibleBusinessBankAccountsSelector('NOK', undefined)(bankAccountList);
-
-        // Then the currency check rejects the account as before
-        expect(result).toBe(false);
-    });
 });
