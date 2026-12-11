@@ -88,7 +88,7 @@ function BulkActionBarContent<TValueType>({
     // Esc clears the selection, but not while something is open over the bar. An RHP the bar is rendered inside
     // reports itself visible too, and is told apart by the screen still being focused. The type is not worth reading
     // here, because a popover opened and closed over an RHP leaves it stale at `popover`.
-    const [modal] = useOnyx(ONYXKEYS.MODAL);
+    const [modal] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const isCoveredByModal = !!modal?.isVisible && !isFocused;
 
     const barElementRef = useRef<ComponentRef<typeof View> | null>(null);

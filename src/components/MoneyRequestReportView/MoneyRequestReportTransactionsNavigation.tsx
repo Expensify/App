@@ -186,7 +186,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     // The RHP itself marks the modal as visible, so only a popover or modal opened on top of it should take the arrow keys away.
-    const [isModalOpenOnTop] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
+    const [isModalOpenOnTop] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     const currentTransactionIndex = transactionIDsList.findIndex((id) => id === currentTransactionID);
 

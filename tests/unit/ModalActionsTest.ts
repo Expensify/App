@@ -50,7 +50,7 @@ describe('Modal actions', () => {
 
         willAlertModalBecomeVisible(true, true);
 
-        expect(mergeSpy).toHaveBeenLastCalledWith(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: true, isPopover: true});
+        expect(mergeSpy).toHaveBeenLastCalledWith(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: true, isPopover: true});
         expect(setSpy).not.toHaveBeenCalled();
 
         setModalCovering(1006, false);

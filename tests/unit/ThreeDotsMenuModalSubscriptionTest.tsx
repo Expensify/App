@@ -36,7 +36,7 @@ jest.mock('@components/PopoverMenu', () => {
 describe('ThreeDotsMenu modal subscription', () => {
     beforeAll(() => {
         // The same starting value the app gives the key at launch, so every write below lands on a key that already has a value
-        Onyx.init({keys: ONYXKEYS, initialKeyStates: {[ONYXKEYS.MODAL]: {isVisible: false, willAlertModalBecomeVisible: false}}});
+        Onyx.init({keys: ONYXKEYS, initialKeyStates: {[ONYXKEYS.RAM_ONLY_MODAL]: {isVisible: false, willAlertModalBecomeVisible: false}}});
         return waitForBatchedUpdates();
     });
 

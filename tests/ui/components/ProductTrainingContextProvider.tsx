@@ -548,7 +548,7 @@ describe('ProductTrainingContextProvider', () => {
             expect(mileageRef.current?.shouldShowProductTrainingTooltip).toBe(false);
 
             // When the popover closes but leaves its popover flag behind
-            Onyx.merge(ONYXKEYS.MODAL, {isVisible: false, willAlertModalBecomeVisible: false, isPopover: true});
+            Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: false, willAlertModalBecomeVisible: false, isPopover: true});
             await waitForBatchedUpdatesWithAct();
 
             // Then the tooltip shows again, because a popover flag alone does not mean anything covers the field

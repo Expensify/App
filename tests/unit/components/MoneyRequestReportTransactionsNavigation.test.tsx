@@ -244,7 +244,7 @@ const setupUseOnyx = () => {
         if (key === ONYXKEYS.COLLECTION.REPORT_ACTIONS) {
             return loaded(selector ? selector(mockState.reportActionsCollection) : undefined);
         }
-        if (key === ONYXKEYS.MODAL) {
+        if (key === ONYXKEYS.RAM_ONLY_MODAL) {
             return loaded(selector ? selector(mockState.modal) : mockState.modal);
         }
         if (key === ONYXKEYS.NVP_ONBOARDING) {

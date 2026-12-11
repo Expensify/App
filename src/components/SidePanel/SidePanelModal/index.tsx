@@ -34,7 +34,7 @@ function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHi
     const {paddingTop, paddingBottom, paddingLeft, paddingRight} = useSafeAreaPaddings();
     const {sidePanelWidth} = useSidePanelState();
 
-    const [isRHPVisible = false] = useOnyx(ONYXKEYS.MODAL, {selector: isRHPVisibleSelector});
+    const [isRHPVisible = false] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isRHPVisibleSelector});
     const uniqueModalId = ComposerFocusManager.getId();
 
     const {wideRHPRouteKeys, isWideRHPFocused, superWideRHPRouteKeys, isSuperWideRHPFocused} = useWideRHPState();
