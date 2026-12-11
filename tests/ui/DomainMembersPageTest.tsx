@@ -213,7 +213,9 @@ describe('DomainMembersPage', () => {
 
         // When the same control is pressed twice before the next render
         await act(async () => {
-            await Promise.all([deny?.(), deny?.()]);
+            deny?.();
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
         });
 
         // Then only one denial is submitted and queue insertion alone shows no growl
@@ -252,7 +254,8 @@ describe('DomainMembersPage', () => {
         // When its deny control is pressed
         const deny = getTableProps().mergeRequests?.[0]?.deny;
         await act(async () => {
-            await deny?.();
+            deny?.();
+            await waitForBatchedUpdatesWithAct();
         });
 
         // Then no duplicate write is emitted

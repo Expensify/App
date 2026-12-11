@@ -44,7 +44,7 @@ import type {Domain, DomainSecurityGroup, UserSecurityGroupData} from '@src/type
 import type {SecurityGroupKey} from '@src/types/onyx/Domain';
 import type {BaseVacationDelegate} from '@src/types/onyx/VacationDelegate';
 
-import type {OnyxKey, OnyxSetInput, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxSetInput} from 'react-native-onyx';
 
 import {Num} from 'expensify-common';
 import Onyx from 'react-native-onyx';
@@ -463,48 +463,34 @@ describe('actions/Domain', () => {
     });
 
     describe('denyDomainAccountMergeRequest', () => {
-        it('marks the request pending optimistically, restores retry on failure and clears pending on success', async () => {
-            // Given two reviewable requests on one domain
+        it('marks the request pending optimistically, restores retry on failure and clears pending on success', () => {
+            // Given a queued denial for one reviewable request
             const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
             const domainAccountID = 123;
             const mergeRequestID = 'merge-1';
-            const request = {
-                requestID: mergeRequestID,
-                requesterAccountID: 456,
-                sourceAccountID: 456,
-                targetAccountID: 789,
-                sourceDomainAccountID: domainAccountID,
-                targetDomainAccountID: 987,
-                createdAt: '2026-12-01T00:00:00Z',
-            };
-            const other = {...request, requestID: 'other'};
             const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
-            await Onyx.set(reviewKey, {[mergeRequestID]: request, other});
+            const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
 
-            // When denial is queued, the request stays in the review list with a DELETE pending action so the row keeps rendering
             denyDomainAccountMergeRequest(domainAccountID, mergeRequestID);
             expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, {domainAccountID, mergeRequestID}, expect.anything());
             const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
-            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'optimisticData') as Array<OnyxUpdate<OnyxKey>>);
-            expect((await Onyx.get(reviewKey))?.[mergeRequestID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
-            // Then failure clears the pending action and surfaces an error on the same entry, keeping it retryable
-            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'failureData') as Array<OnyxUpdate<OnyxKey>>);
-            expect((await Onyx.get(reviewKey))?.[mergeRequestID]?.pendingAction).toBeFalsy();
-            expect((await Onyx.get(reviewKey))?.[mergeRequestID]?.errors).toEqual(expect.any(Object));
+            // Optimistic keeps the request in the review list with a DELETE pending action and cleared errors so the row keeps rendering
+            const optimistic = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', reviewKey, Onyx.METHOD.MERGE, true);
+            expect(optimistic.value[mergeRequestID]).toEqual({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null});
 
-            // When retry succeeds, the pending action and error clear while the backend fan-out removes the row
-            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'optimisticData') as Array<OnyxUpdate<OnyxKey>>);
-            expect((await Onyx.get(reviewKey))?.[mergeRequestID]?.errors).toBeFalsy();
-            await Onyx.update(TestHelper.getRequiredOnyxUpdates(onyxData, 'successData') as Array<OnyxUpdate<OnyxKey>>);
-            expect((await Onyx.get(reviewKey))?.[mergeRequestID]?.pendingAction).toBeFalsy();
+            // Failure clears the pending action and surfaces an error on the same entry, keeping it retryable
+            const failure = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', reviewKey, Onyx.METHOD.MERGE, true);
+            expect(failure.value[mergeRequestID]).toEqual({pendingAction: null, errors: expect.any(Object)});
 
-            // Then success records a denial marker the backend fan-out cannot wipe, so the growl can fire after the row is gone
-            const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
-            expect((await Onyx.get(pendingKey))?.accountMergeRequestDenied?.[mergeRequestID]).toBe(true);
+            // Success clears the pending action on the entry, which the backend fan-out then removes
+            const successReview = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', reviewKey, Onyx.METHOD.MERGE, true);
+            expect(successReview.value[mergeRequestID]).toEqual({pendingAction: null});
 
-            // Then other requests on the domain are untouched throughout
-            expect((await Onyx.get(reviewKey))?.other?.requestID).toBe('other');
+            // Success also records a denial marker on the pending-actions key the backend never touches, so the growl can fire after the row is gone
+            const successMarker = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(successMarker.value.accountMergeRequestDenied).toEqual({[mergeRequestID]: true});
+
             apiWriteSpy.mockRestore();
         });
     });

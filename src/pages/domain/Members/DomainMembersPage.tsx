@@ -113,15 +113,6 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const submittingMergeRequests = useRef(new Set<string>());
     const handledDenials = useRef(new Set<string>());
 
-    const denyMergeRequest = (requestID: string) => {
-        // The pending action guards re-submits across renders, the ref guards two presses within the same render.
-        if (!canUseMergeDomainAccounts || submittingMergeRequests.current.has(requestID) || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
-            return;
-        }
-        submittingMergeRequests.current.add(requestID);
-        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingMergeRequests.current.delete(requestID));
-    };
-
     // The marker is set only by a confirmed denial, so the danger growl fires once per request even after the row is gone.
     useEffect(() => {
         for (const [requestID, isDenied] of Object.entries(deniedMergeRequests ?? {})) {
@@ -157,6 +148,14 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onClearSelection: clearSelectedMembers,
         onNavigationCallBack: () => Navigation.goBack(),
     });
+
+    const denyMergeRequest = (requestID: string) => {
+        if (!canUseMergeDomainAccounts || submittingMergeRequests.current.has(requestID) || !!mergeRequestsToReview?.[requestID]?.pendingAction) {
+            return;
+        }
+        submittingMergeRequests.current.add(requestID);
+        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingMergeRequests.current.delete(requestID));
+    };
 
     // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
     const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);

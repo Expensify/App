@@ -1,4 +1,4 @@
-import type * as OnyxCommon from './OnyxCommon';
+import type {Errors, PendingAction} from './OnyxCommon';
 
 /** A pending request from a domain-controlled account owner to merge their account into a target account. */
 type DomainAccountMergeRequest = {
@@ -19,10 +19,10 @@ type DomainAccountMergeRequest = {
     createdAt: string;
 
     /** Pending action set while a denial is in flight, so the row renders greyed out and offline-retryable. */
-    pendingAction?: OnyxCommon.PendingAction;
+    pendingAction?: PendingAction;
 
     /** Denial errors shown on the row when the request fails to submit. */
-    errors?: OnyxCommon.Errors;
+    errors?: Errors;
 };
 
 export default DomainAccountMergeRequest;
