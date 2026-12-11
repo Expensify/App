@@ -1,57 +1,7 @@
 /* cspell:disable -- the corpus is deliberately non-English: it holds the strings that have broken matching before */
 import filterArrayByMatch, {doesPreparedValueMatch, prepareRankingValue} from '@libs/filterArrayByMatch';
-import StringUtils from '@libs/StringUtils';
 
-/**
- * A frozen copy of getMatchRanking and of the filter threshold as they were before the prepared forms existed.
- * It is the oracle: the prepared matcher has to agree with it for every pair, whatever the strings contain.
- */
-const LEGACY_RANK = {CASE_SENSITIVE_EQUAL: 6, EQUAL: 5, STARTS_WITH: 4, WORD_STARTS_WITH: 3, CONTAINS: 2, MATCHES: 1, NO_MATCH: 0} as const;
-
-function legacyGetMatchRanking(testStringParam: string, stringToRankParam: string): number {
-    const testString = StringUtils.normalizeForMatch(testStringParam);
-    const stringToRank = StringUtils.normalizeForMatch(stringToRankParam);
-    if (stringToRank.length > testString.length) {
-        return LEGACY_RANK.NO_MATCH;
-    }
-    if (testString === stringToRank) {
-        return LEGACY_RANK.CASE_SENSITIVE_EQUAL;
-    }
-    const lowercaseTestString = testString.toLowerCase();
-    const lowercaseStringToRank = stringToRank.toLowerCase();
-    if (lowercaseTestString === lowercaseStringToRank) {
-        return LEGACY_RANK.EQUAL;
-    }
-    if (lowercaseTestString.startsWith(lowercaseStringToRank)) {
-        return LEGACY_RANK.STARTS_WITH;
-    }
-    if (lowercaseTestString.includes(` ${lowercaseStringToRank}`)) {
-        return LEGACY_RANK.WORD_STARTS_WITH;
-    }
-    if (lowercaseTestString.includes(lowercaseStringToRank)) {
-        return LEGACY_RANK.CONTAINS;
-    }
-    if (lowercaseStringToRank.length === 1) {
-        return LEGACY_RANK.NO_MATCH;
-    }
-    let matchingInOrderCharCount = 0;
-    let charNumber = 0;
-    for (const char of stringToRank) {
-        charNumber = lowercaseTestString.indexOf(char, charNumber) + 1;
-        if (!charNumber) {
-            return LEGACY_RANK.NO_MATCH;
-        }
-        matchingInOrderCharCount++;
-    }
-    const spread = charNumber - lowercaseTestString.indexOf(stringToRank[0]);
-    const spreadPercentage = 1 / spread;
-    const inOrderPercentage = matchingInOrderCharCount / stringToRank.length;
-    return LEGACY_RANK.MATCHES + inOrderPercentage * spreadPercentage;
-}
-
-function doesLegacyMatch(value: string, term: string): boolean {
-    return legacyGetMatchRanking(value, term) >= LEGACY_RANK.MATCHES + 1;
-}
+import {doesLegacyMatch} from '../utils/legacyFilterArrayByMatch';
 
 // Strings that have broken matching before: diacritics, case folding that changes the length, invisible characters,
 // separators inside a word, astral characters and empty or one-character input.
@@ -64,7 +14,7 @@ const CORPUS = [
     'vit',
     'VIT',
     'İsmail',
-    'i̇smail',
+    'i\u0307smail',
     'ısmail',
     'ISMAIL',
     'Straße',
@@ -77,15 +27,15 @@ const CORPUS = [
     "Mary-Jane O'Brien",
     'maryjane obrien',
     'obrien',
-    'a​b',
+    'a\u200Bb',
     'ab',
-    'a‍b',
-    'éclair',
+    'a\u200Db',
+    'e\u0301clair',
     'éclair',
-    'ZWJ 👨‍👩‍👧 family',
-    '👨‍👩‍👧',
+    'ZWJ 👨\u200D👩\u200D👧 family',
+    '👨\u200D👩\u200D👧',
     '😀',
-    'a b',
+    'a\u00A0b',
     'a b',
     'john.doe@example.com',
     'johndoe@example.com',
@@ -105,7 +55,7 @@ function createRandom(seed: number) {
     };
 }
 
-const ALPHABET = ['a', 'b', 'A', 'B', 'i', 'I', 'İ', 'ı', 'é', 'e', '́', ' ', '-', "'", '@', '.', '​', '‍', ' ', 'ß', '😀', 'ø', 'x'];
+const ALPHABET = ['a', 'b', 'A', 'B', 'i', 'I', 'İ', 'ı', 'é', 'e', '\u0301', ' ', '-', "'", '@', '.', '\u200B', '\u200D', '\u00A0', 'ß', '😀', 'ø', 'x'];
 
 function randomString(random: () => number): string {
     const length = Math.floor(random() * 8);
@@ -165,7 +115,7 @@ describe('filterArrayByMatch prepared forms', () => {
 
     it('prepares the normalized and the lowercase form of a value', () => {
         // Given a value with a diacritic, an invisible character and capitals
-        const value = 'Ví​t Ü';
+        const value = 'Ví\u200Bt Ü';
 
         // When it is prepared
         const prepared = prepareRankingValue(value);

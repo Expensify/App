@@ -1,9 +1,7 @@
 /* cspell:disable -- the names and queries are deliberately non-English: they are the strings that have broken matching before */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import filterArrayByMatch from '@libs/filterArrayByMatch';
 import {translate as translateWithLocale} from '@libs/Localize';
-import {doesPersonalDetailMatchSearchTerm, getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
 import {
     doesPersonalDetailMatchPreparedTerms,
     doesReportMatchPreparedTerms,
@@ -21,6 +19,8 @@ import type {PersonalDetails, Report} from '@src/types/onyx';
 
 import deburr from 'lodash/deburr';
 
+import {legacyFilterArrayByMatch} from '../utils/legacyFilterArrayByMatch';
+
 const CURRENT_USER_ACCOUNT_ID = 7;
 
 const translateEnglish: LocalizedTranslate = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
@@ -36,7 +36,7 @@ function legacyFilterReports(reports: SearchOptionData[], searchTerms: string[],
     const normalizedSearchTerms = searchTerms.map((term) => StringUtils.normalizeForMatch(term));
     return normalizedSearchTerms.reduceRight(
         (items, term) =>
-            filterArrayByMatch(items, term, (item) => {
+            legacyFilterArrayByMatch(items, term, (item) => {
                 const values: string[] = [];
                 if (item.text) {
                     values.push(StringUtils.normalizeForMatch(item.text));
@@ -85,9 +85,16 @@ function legacyDoesReportMatch(report: SearchOption<Report>, searchTerms: string
     return normalizedSearchTerms.every((term) => searchText.includes(term)) || legacyFilterReports([report], normalizedSearchTerms, translate).length > 0;
 }
 
+function legacyGetPersonalDetailSearchTerms(item: PersonalDetailFilterRankFields, currentUserAccountID: number, translate: LocalizedTranslate): string[] {
+    if (item.accountID === currentUserAccountID) {
+        return [item.text ?? item.displayName ?? '', item.login ?? '', item.login?.replace(CONST.EMAIL_SEARCH_REGEX, '') ?? '', translate('common.you'), translate('common.me')];
+    }
+    return [item.participantsList?.[0]?.displayName ?? item.displayName ?? '', item.login ?? '', item.login?.replace(CONST.EMAIL_SEARCH_REGEX, '') ?? ''];
+}
+
 function legacyFilterPersonalDetails<T extends PersonalDetailFilterRankFields>(items: T[], searchTerms: string[], currentUserAccountID: number, translate: LocalizedTranslate): T[] {
     return searchTerms.reduceRight(
-        (remaining, term) => filterArrayByMatch(remaining, term, (item) => [...new Set(getPersonalDetailSearchTerms(item, currentUserAccountID, translate))]),
+        (remaining, term) => legacyFilterArrayByMatch(remaining, term, (item) => [...new Set(legacyGetPersonalDetailSearchTerms(item, currentUserAccountID, translate))]),
         items,
     );
 }
@@ -96,12 +103,9 @@ function legacyDoesContactMatch(item: PersonalDetailFilterRankFields, searchTerm
     if (searchTerms.length > 0 && legacyFilterPersonalDetails([item], searchTerms, currentUserAccountID, translate).length > 0) {
         return true;
     }
-    return searchTerms.every((term) =>
-        doesPersonalDetailMatchSearchTerm(item, currentUserAccountID, term, translate, {
-            useLocaleLowerCase: true,
-            transformSearchText: (concatenatedSearchTerms) => deburr(`${concatenatedSearchTerms} ${(item.text ?? '').toLocaleLowerCase()}`),
-        }),
-    );
+    const terms = legacyGetPersonalDetailSearchTerms(item, currentUserAccountID, translate).join(' ');
+    const searchText = deburr(`${terms.toLocaleLowerCase()} ${(item.text ?? '').toLocaleLowerCase()}`);
+    return searchTerms.every((term) => searchText.includes(term));
 }
 
 type ReportOverrides = Partial<SearchOptionData> & {item?: Partial<Report>};
@@ -132,14 +136,28 @@ function createRandom(seed: number) {
 }
 
 // Names that have broken matching before: diacritics, a dotted capital I, apostrophes and hyphens, zero-width characters and non-breaking spaces.
-const NAMES = ['Vít Novak', 'İsmail Çelik', 'Zoë Øster', "Mary-Jane O'Brien", 'José Núñez', 'ZWJ 👨‍👩‍👧 family', 'a​b c', 'non breaking', 'Ana', 'ana', 'You', 'Straße', ''];
+const NAMES = [
+    'Vít Novak',
+    'İsmail Çelik',
+    'Zoë Øster',
+    "Mary-Jane O'Brien",
+    'José Núñez',
+    'ZWJ 👨\u200D👩\u200D👧 family',
+    'a\u200Bb c',
+    'non\u00A0breaking',
+    'Ana',
+    'ana',
+    'You',
+    'Straße',
+    '',
+];
 const LOGINS = ['vit.novak@example.com', 'ismail+tag@example.com', 'josenunez@example.com', 'jose.nunez@example.com', '+15550006@expensify.sms', 'ana@x.io', ''];
 const SUBTITLES = ['Acme Workspace', 'İstanbul room', '', 'submits to Vít'];
 const QUERIES = [
     'vit',
     'víT',
     'ismail',
-    'i̇smail',
+    'i\u0307smail',
     'obrien',
     "o'brien",
     'maryjane',
@@ -205,6 +223,11 @@ describe('searchTextCache', () => {
 
     beforeEach(() => {
         clearSearchTextCache();
+    });
+
+    afterEach(() => {
+        // Restored here and not at the end of a test, so a failing expect does not leave a spy on for the rest of the file
+        jest.restoreAllMocks();
     });
 
     it('matches the original report matchers for every row and query, cold, warm and after the row changed in place', () => {
@@ -280,7 +303,7 @@ describe('searchTextCache', () => {
         compareAll(translateEnglish, 'mutated');
         compareAll(translateOther, 'other locale');
 
-        // Then the answers never changed, and the current user is found by the word of the active locale only
+        // Then the answers never changed
         expect(mismatches).toEqual([]);
     });
 
@@ -291,7 +314,8 @@ describe('searchTextCache', () => {
         expect(doesReportMatchPreparedTerms(report, prepareSearchTerms(['alice']), translateEnglish)).toBe(true);
 
         // When the participant is renamed. Onyx did not touch the report, but the option was rebuilt with the new name
-        const rebuilt = createReportOption({text: 'Team', participantsList: [{accountID: 1, displayName: 'Bob', login: 'bob@example.com'}], item});
+        const rebuilt: SearchOption<Report> = {...report, participantsList: [{accountID: 1, displayName: 'Bob', login: 'bob@example.com'}]};
+        expect(rebuilt.item).toBe(report.item);
 
         // Then the new name is found and the old one is not, because the cache is checked against the raw fields and not trusted by identity
         expect(doesReportMatchPreparedTerms(rebuilt, prepareSearchTerms(['bob']), translateEnglish)).toBe(true);
@@ -332,7 +356,7 @@ describe('searchTextCache', () => {
 
     it('finds the self DM by the word of the active locale after the locale changed', () => {
         // Given a self DM that was searched under the first locale
-        const selfDM = createReportOption({text: 'Alex (you)', isSelfDM: true});
+        const selfDM = createReportOption({text: 'Alex', isSelfDM: true});
         expect(doesReportMatchPreparedTerms(selfDM, prepareSearchTerms(['yo']), translateOther)).toBe(true);
 
         // When the same option is searched under the other locale
@@ -371,8 +395,13 @@ describe('searchTextCache', () => {
     });
 
     it('normalizes a row once and not again for later keystrokes', () => {
-        // Given rows that were searched once
+        // Given the number of normalizations that preparing a query costs on its own
         const spy = jest.spyOn(StringUtils, 'normalizeForMatch');
+        prepareSearchTerms(['zzzz']);
+        const callsForTermsAlone = spy.mock.calls.length;
+        spy.mockClear();
+
+        // And rows that were searched once
         const reports = Array.from({length: 20}, (_, index) => createReportOption({text: `Name ${index}`, login: `name${index}@example.com`}));
         const firstKeystrokeTerms = prepareSearchTerms(['zzz']);
         for (const report of reports) {
@@ -389,7 +418,6 @@ describe('searchTextCache', () => {
 
         // Then only the term is normalized again, which is what makes the later keystrokes cheaper
         expect(callsForFirstKeystroke).toBeGreaterThan(reports.length * 4);
-        expect(spy.mock.calls.length).toBeLessThanOrEqual(6);
-        spy.mockRestore();
+        expect(spy.mock.calls.length).toBe(callsForTermsAlone);
     });
 });
