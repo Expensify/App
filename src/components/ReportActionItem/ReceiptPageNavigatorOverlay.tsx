@@ -80,6 +80,7 @@ function ReceiptPageNavigatorOverlay({imageUri, page, pageCount, isLoading, onCh
                     pageCount={pageCount}
                     isLoading={isLoading}
                     onChangePage={onChangePage}
+                    isPhotoReceipt
                 />
             </View>
         </View>

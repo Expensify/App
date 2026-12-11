@@ -39,4 +39,25 @@ describe('ReceiptPageNavigator', () => {
         expect(screen.getByText('Page 8 of 7', {includeHiddenElements: true})).toBeTruthy();
         expect(screen.getByText('Page 6 of 7')).toBeTruthy();
     });
+
+    it('counts photo pages without the word "Page"', async () => {
+        // Given a receipt made of 3 photos, which aren't pages of a document
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <ReceiptPageNavigator
+                    page={2}
+                    pageCount={3}
+                    isLoading={false}
+                    onChangePage={jest.fn()}
+                    isPhotoReceipt
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the pill is drawn
+        // Then it reads "2 of 3", as design asked for photos
+        expect(screen.getByText('2 of 3')).toBeTruthy();
+        expect(screen.queryByText('Page 2 of 3')).toBeNull();
+    });
 });

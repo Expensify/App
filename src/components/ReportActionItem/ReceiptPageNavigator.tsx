@@ -83,14 +83,18 @@ type ReceiptPageNavigatorProps = {
 
     /** Called with the page to show when a navigation button is pressed */
     onChangePage: (page: number) => void;
+
+    /** Whether the pages are photos, which are counted as "X of N" since they aren't pages of a document */
+    isPhotoReceipt?: boolean;
 };
 
-/** "Page X of N" pill with previous/next buttons for flipping through a multi-page PDF receipt. */
-function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage}: ReceiptPageNavigatorProps) {
+/** "Page X of N" pill with previous/next buttons for flipping through a multi-page receipt. */
+function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage, isPhotoReceipt = false}: ReceiptPageNavigatorProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'BackArrow']);
     const labelStyle = [styles.badgeText, styles.textStrong, styles.badgeDefaultText, styles.textNoWrap];
+    const getLabel = (current: number) => (isPhotoReceipt ? translate('common.currentOfTotal', {current, total: pageCount}) : translate('receipt.pageCount', {page: current, pageCount}));
 
     return (
         <View
@@ -111,14 +115,14 @@ function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage}: Receip
                     style={[labelStyle, styles.opacity0]}
                     aria-hidden
                 >
-                    {translate('receipt.pageCount', {page: getWidestNumberWithSameDigitCount(pageCount), pageCount})}
+                    {getLabel(getWidestNumberWithSameDigitCount(pageCount))}
                 </Text>
                 <View
                     style={styles.receiptPageNavigatorCurrentLabel}
                     accessibilityLiveRegion="polite"
                     role={CONST.ROLE.STATUS}
                 >
-                    <Text style={labelStyle}>{translate('receipt.pageCount', {page, pageCount})}</Text>
+                    <Text style={labelStyle}>{getLabel(page)}</Text>
                 </View>
             </View>
             <PageButton
