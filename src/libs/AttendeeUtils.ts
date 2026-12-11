@@ -1,7 +1,7 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {PolicyCategories} from '@src/types/onyx';
+import type {PolicyCategories, TransactionViolation} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 
 import type {PersonalDetailsForLogin} from '@selectors/PersonalDetails';
@@ -38,13 +38,12 @@ function normalizeAttendees(attendees: Attendee[] | undefined): Attendee[] {
  * Onyx may deserialize arrays as plain objects, so both shapes are handled.
  */
 function convertAttendeesToArray(rawAttendees: unknown): Attendee[] {
-    if (Array.isArray(rawAttendees)) {
-        return rawAttendees as Attendee[];
+    if (!rawAttendees || typeof rawAttendees !== 'object') {
+        return [];
     }
-    if (rawAttendees && typeof rawAttendees === 'object') {
-        return Object.values(rawAttendees as Record<string, Attendee>);
-    }
-    return [];
+    // Attendees are stored without a runtime shape check, and checking each one here would copy or drop entries that callers read today.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return (Array.isArray(rawAttendees) ? rawAttendees : Object.values(rawAttendees)) as Attendee[];
 }
 
 /**
@@ -92,8 +91,8 @@ function getIsMissingAttendeesViolation(
  * - Adds the violation when it should show but isn't present from BE
  * - Removes stale BE violation when policy settings changed (e.g., category no longer requires attendees)
  */
-function syncMissingAttendeesViolation<T extends {name: string}>(
-    violations: T[],
+function syncMissingAttendeesViolation(
+    violations: TransactionViolation[],
     policyCategories: PolicyCategories | undefined,
     category: string,
     attendees: Attendee[] | undefined,
@@ -101,7 +100,7 @@ function syncMissingAttendeesViolation<T extends {name: string}>(
     isAttendeeTrackingEnabled: boolean,
     isControlPolicy: boolean,
     isInvoice = false,
-): T[] {
+): TransactionViolation[] {
     // Don't show missingAttendees violation on invoices
     if (isInvoice) {
         return violations.filter((violation) => violation.name !== CONST.VIOLATIONS.MISSING_ATTENDEES);
@@ -119,7 +118,7 @@ function syncMissingAttendeesViolation<T extends {name: string}>(
                 name: CONST.VIOLATIONS.MISSING_ATTENDEES,
                 type: CONST.VIOLATION_TYPES.VIOLATION,
                 showInReview: true,
-            } as unknown as T,
+            },
         ];
     }
     if (hasMissingAttendeesViolation && !shouldShowMissingAttendees) {
