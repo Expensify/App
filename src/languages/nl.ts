@@ -11564,6 +11564,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             unsupportedGrouping: 'Deze zoekopdracht ondersteunt geen groepering of grafiekweergave. Verwijder de groepering en gebruik de tabelweergave.',
             invalidReportID: 'Voer een geldige rapport-ID in. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
             unsupportedFilter: 'Het filter "is:" wordt niet ondersteund voor deze zoekopdracht. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
+            unsupportedFilterForType: 'Een of meer filters worden niet ondersteund voor deze zoekopdracht.',
             emptyResults: {
                 title: 'Niets om weer te geven',
                 subtitle: `Probeer je zoekcriteria aan te passen of iets te maken met de knop +.`,

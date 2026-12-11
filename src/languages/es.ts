@@ -11572,6 +11572,7 @@ ${reportName}`,
             unsupportedGrouping: 'Esta búsqueda no admite agrupaciones ni vistas de gráficos. Quita la agrupación y usa la vista de tabla.',
             invalidReportID: 'Introduce un ID de informe válido. Para buscar gastos sin reportar, usa status:unreported.',
             unsupportedFilter: 'El filtro "is:" no es compatible con esta búsqueda. Para buscar gastos sin reportar, usa status:unreported.',
+            unsupportedFilterForType: 'Uno o más filtros no son compatibles con esta búsqueda.',
             emptyResults: {
                 title: 'No hay nada que ver aquí',
                 subtitle: `Intenta ajustar tus criterios de búsqueda o crear algo con el botón +.`,
