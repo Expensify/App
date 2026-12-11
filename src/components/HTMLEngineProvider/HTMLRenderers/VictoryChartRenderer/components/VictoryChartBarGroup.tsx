@@ -11,7 +11,7 @@ import scalePixels from '@components/HTMLEngineProvider/HTMLRenderers/VictoryCha
 import type {TNode} from '@native-html/render';
 
 import React from 'react';
-import {BarGroup} from 'victory-native';
+import {BarGroup, HorizontalBarGroup} from 'victory-native';
 
 type VictoryChartBarGroupProps = {
     tnode: TNode;
@@ -27,6 +27,7 @@ function VictoryChartBarGroup({tnode, isHorizontal}: VictoryChartBarGroupProps) 
         return null;
     }
 
+    const BarGroupComponent = isHorizontal ? HorizontalBarGroup : BarGroup;
     const roundedCorners = parseCornerRadius(firstBarChild?.attributes?.cornerradius ?? '', pixelScale);
     const rawBarWidth = parseAttributeAsNumber(firstBarChild.attributes.barwidth);
     const barWidth = scalePixels(rawBarWidth, pixelScale);
@@ -35,26 +36,25 @@ function VictoryChartBarGroup({tnode, isHorizontal}: VictoryChartBarGroupProps) 
         : undefined;
 
     return (
-        <BarGroup
+        <BarGroupComponent
             chartBounds={chartBounds}
             betweenGroupPadding={betweenGroupPadding}
             withinGroupPadding={BAR_INNER_PADDING}
             roundedCorners={roundedCorners}
             barWidth={barWidth}
-            isHorizontal={isHorizontal}
         >
             {barChildren.map((child) => {
                 const yKey = getYKey(child);
                 const {nodeStyles} = parseStyles(child);
                 return (
-                    <BarGroup.Bar
+                    <BarGroupComponent.Bar
                         key={`${child.tagName ?? 'node'}-${yKey}`}
                         color={nodeStyles.fill ?? VictoryTheme.colors.default}
                         points={points[yKey]}
                     />
                 );
             })}
-        </BarGroup>
+        </BarGroupComponent>
     );
 }
 
