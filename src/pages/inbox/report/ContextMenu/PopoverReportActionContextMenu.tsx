@@ -25,7 +25,7 @@ import type {ReportAction} from '@src/types/onyx';
 import type {Location} from '@src/types/utils/Layout';
 
 import type {ComponentRef, ForwardedRef} from 'react';
-import type {EmitterSubscription, GestureResponderEvent, NativeTouchEvent, View} from 'react-native';
+import type {EventSubscription, GestureResponderEvent, NativeTouchEvent, View} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
@@ -130,15 +130,16 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const [deleteModalTarget, setDeleteModalTarget] = useState<{reportID: string; reportAction: ReportAction | null} | null>(null);
 
     const [isThreadReportParentAction, setIsThreadReportParentAction] = useState(false);
+    const [isInSidePanel, setIsInSidePanel] = useState(false);
     const [disabledActions, setDisabledActions] = useState<ContextMenuAction[]>([]);
     const [shouldSwitchPositionIfOverflow, setShouldSwitchPositionIfOverflow] = useState(false);
     const [isWithoutOverlay, setIsWithoutOverlay] = useState<boolean>(true);
 
     const contentRef = useRef<ComponentRef<typeof View>>(null);
-    const anchorRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
-    const dimensionsEventListener = useRef<EmitterSubscription | null>(null);
+    const anchorRef = useRef<ComponentRef<typeof View> | Element | null>(null);
+    const dimensionsEventListener = useRef<EventSubscription | null>(null);
     const contextMenuAnchorRef = useRef<ContextMenuAnchor>(null);
-    const contextMenuTargetNode = useRef<HTMLDivElement | null>(null);
+    const contextMenuTargetNode = useRef<Element | null>(null);
     const contextMenuDimensions = useRef<AnchorDimensions>({
         width: 0,
         height: 0,
@@ -234,6 +235,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
             shouldCloseOnTarget = false,
             isOverflowMenu = false,
             withoutOverlay = true,
+            isInSidePanel: isInSidePanelParam = false,
         } = showContextMenuParams;
         if (ReportActionComposeFocusManager.isFocused()) {
             setComposerToRefocusOnClose('main');
@@ -248,9 +250,12 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         setIsWithoutOverlay(withoutOverlay);
         const {pageX = 0, pageY = 0} = extractPointerEvent(event);
         contextMenuAnchorRef.current = contextMenuAnchor;
-        contextMenuTargetNode.current = event.target as HTMLDivElement;
+        // On web the target is whichever element was pressed (a text span, an image, an icon), not only a div.
+        // Native targets are not DOM elements and native never needs them: the image check cannot match them and the native popover ignores its anchor.
+        const targetElement = typeof Element !== 'undefined' && event.target instanceof Element ? event.target : null;
+        contextMenuTargetNode.current = targetElement;
         if (shouldCloseOnTarget) {
-            anchorRef.current = event.target as HTMLDivElement;
+            anchorRef.current = targetElement;
         } else {
             anchorRef.current = null;
         }
@@ -288,6 +293,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
             selectionRef.current = selection;
             setIsPopoverVisible(true);
             setIsThreadReportParentAction(isThreadReportParentActionParam);
+            setIsInSidePanel(isInSidePanelParam);
             setShouldSwitchPositionIfOverflow(isOverflowMenu);
         });
     };
@@ -471,6 +477,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
                     reportActionID={reportActionIDRef.current}
                     selection={selectionRef.current}
                     isThreadReportParentAction={isThreadReportParentAction}
+                    isInSidePanel={isInSidePanel}
                     anchor={contextMenuTargetNode}
                     contentRef={contentRef}
                     originalReportID={originalReportIDRef.current}

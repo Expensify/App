@@ -66,6 +66,12 @@ violationName
 transactionStatus
   = "transactionStatus"
   / "transaction-status"i { return "transactionStatus"; }
+travelType
+  = "travelType"
+  / "travel-type"i { return "travelType"; }
+travelPlatform
+  = "travelPlatform"
+  / "travel-platform"i { return "travelPlatform"; }
 withdrawalType
   = "withdrawalType"
   / "withdrawal-type"i { return "withdrawalType"; }
@@ -80,6 +86,7 @@ withdrawalID
   / "withdrawal-id"i { return "withdrawalID"; }
 billable = "billable"i { return "billable"; }
 declined = "declined"i { return "declined"; }
+declinedUnresolved = "declinedUnresolved"i { return "declinedUnresolved"; }
 held = "held"i { return "held"; }
 reimbursable = "reimbursable"i { return "reimbursable"; }
 type = "type"i { return "type"; }
