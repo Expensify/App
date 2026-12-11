@@ -18,6 +18,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
 
+import type {AccessibilityState} from 'react-native';
+
 import React from 'react';
 
 import createMock from '../utils/createMock';
@@ -197,7 +199,8 @@ describe('Approval workflow composed rows', () => {
             />,
         );
         const workflowButton = screen.getByRole('button', {name: 'Amy, Zed, First › Next (over $10.00)'});
-        expect(workflowButton.props.accessibilityState?.checked).toBeUndefined();
+        const accessibilityState = workflowButton.props.accessibilityState as AccessibilityState | undefined;
+        expect(accessibilityState?.checked).toBeUndefined();
         fireEvent.press(workflowButton, pressEvent);
 
         // Then the whole workflow is selected immediately, with no card or secondary confirmation
