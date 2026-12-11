@@ -321,7 +321,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
                                 sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.INSTRUCTIONS}
                                 multiline
-                                // Keep native markdown sizing enabled across rotation so the input retains focus while its height limit changes.
+                                // Stays on across rotation, so only the height limit changes and the input keeps focus
                                 autoGrowHeight={shouldAutoGrowPromptInput}
                                 maxAutoGrowHeight={isInLandscapeMode ? landscapePromptHeight : PROMPT_MAX_AUTO_GROW_HEIGHT}
                                 containerStyles={shouldAutoGrowPromptInput ? undefined : [styles.h100]}

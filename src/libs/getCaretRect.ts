@@ -1,11 +1,8 @@
-/**
- * Returns where the caret of a web selection is on screen, for placing things next to it or scrolling it into view.
- */
+/** Returns the on-screen rect of a web selection's caret */
 
 /**
- * Returns the elements whose rects can stand in for a caret that has no rect of its own, like at the start of a line,
- * nearest first. A caret on an empty line sits on the line element itself, before its line break, so the element after
- * the caret comes first, as the container's parent would be the whole input.
+ * Returns elements whose rects can stand in for a caret with no rect, like at a line start, nearest first. On an empty
+ * line the caret sits before the line break, so the element after it comes before the parent, which can be the whole input.
  */
 function getElementsAtCaret({startContainer, startOffset}: Range): Element[] {
     if (!(startContainer instanceof Element)) {
@@ -16,7 +13,7 @@ function getElementsAtCaret({startContainer, startOffset}: Range): Element[] {
     return startContainer.parentElement ? [...elements, startContainer.parentElement] : elements;
 }
 
-/** Returns the first rect with a height, as a caret or an element with no layout box, like a hidden line break, has none */
+/** Returns the first rect with a height, as a caret or a hidden line break has none */
 function getFirstLineRect(rects: DOMRectList): DOMRect | undefined {
     return Array.from(rects).find((rect) => rect.height > 0);
 }

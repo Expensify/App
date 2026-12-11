@@ -11,7 +11,7 @@ import addViewportResizeListener from '@libs/VisualViewport';
 
 import {useEffect} from 'react';
 
-/** Only a contenteditable input exposes its caret through window.getSelection(), so other inputs are revealed whole */
+/** Only a contenteditable input exposes its caret to window.getSelection(), so other inputs are revealed whole */
 function getRevealedRect(focusedElement: HTMLElement): DOMRect {
     const selection = window.getSelection();
     const caretRect = focusedElement.isContentEditable && selection && focusedElement.contains(selection.focusNode) ? getCaretRect(selection) : undefined;
@@ -23,10 +23,7 @@ function shouldAlignTop(top: number, bottom: number, visibleTop: number, visible
     return top < visibleTop || bottom - top > visibleHeight;
 }
 
-/**
- * Scrolling the page can't reveal a caret line clipped by the prompt's own overflow or by the form's scroll view, so each
- * of them is scrolled first, starting with the input itself
- */
+/** Page scroll can't reveal a line clipped by the input's own overflow or a scroll view, so those scroll first */
 function revealInScrollContainers(focusedElement: HTMLElement) {
     for (let container: HTMLElement | null = focusedElement; container && container !== document.body; container = container.parentElement) {
         if (container.scrollHeight <= container.clientHeight) {
@@ -38,10 +35,16 @@ function revealInScrollContainers(focusedElement: HTMLElement) {
         }
         const {top, bottom} = getRevealedRect(focusedElement);
         const visibleArea = container.getBoundingClientRect();
-        if (shouldAlignTop(top, bottom, visibleArea.top, visibleArea.height)) {
-            container.scrollTop -= visibleArea.top - top;
-        } else if (bottom > visibleArea.bottom) {
-            container.scrollTop += bottom - visibleArea.bottom;
+        const scrollDistance = shouldAlignTop(top, bottom, visibleArea.top, visibleArea.height) ? top - visibleArea.top : Math.max(bottom - visibleArea.bottom, 0);
+        if (Math.abs(scrollDistance) < 1) {
+            continue;
+        }
+        const previousScrollTop = container.scrollTop;
+        container.scrollTop += scrollDistance;
+        // An inverted list, like the chat, is flipped on web, so its scrollTop moves the content the other way
+        const movedDistance = top - getRevealedRect(focusedElement).top;
+        if (movedDistance * scrollDistance < 0) {
+            container.scrollTop = previousScrollTop - scrollDistance;
         }
     }
 }
@@ -104,7 +107,7 @@ function useRevealFocusedInputAfterRotation() {
             cancelPendingReveal();
             revealFrameID = requestAnimationFrame(() => {
                 revealFrameID = undefined;
-                // Safari sends no focusout for an input removed from the page, so focus is checked before revealing it
+                // Safari sends no focusout for a removed input, so focus is checked here
                 if (!rotatedInput || document.activeElement !== rotatedInput) {
                     rotatedInput = undefined;
                     return;

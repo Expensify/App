@@ -213,6 +213,32 @@ describe('useRevealFocusedInputAfterRotation', () => {
         expect(scrollBySpy).toHaveBeenCalledWith(0, 200 - VISIBLE_HEIGHT);
     });
 
+    it('scrolls an inverted list the other way, as raising its scrollTop moves the content down', () => {
+        // Given a focused composer inside a flipped chat list whose bottom edge hides the caret line
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        const invertedList = document.createElement('div');
+        invertedList.style.overflowY = 'auto';
+        let scrollTop = 100;
+        Object.defineProperties(invertedList, {
+            scrollHeight: {value: 500},
+            clientHeight: {value: 200},
+            scrollTop: {get: () => scrollTop, set: (value: number) => (scrollTop = value)},
+        });
+        invertedList.getBoundingClientRect = () => createRect(0, 200);
+        document.body.appendChild(invertedList);
+        const composer = createPrompt(createRect(150, 300), invertedList);
+        composer.focus();
+        placeCaret(composer, () => createRect(130 + scrollTop, 150 + scrollTop));
+
+        // When the phone is rotated to landscape and the keyboard settles
+        rotateToLandscape();
+        resizeVisualViewport();
+
+        // Then the list scrolls toward older messages until the caret line is inside its edge
+        expect(scrollTop).toBe(50);
+        expect(scrollBySpy).toHaveBeenCalledWith(0, 200 - VISIBLE_HEIGHT);
+    });
+
     it('stops revealing a prompt that was removed from the page, as it loses focus without a focusout event', () => {
         // Given a prompt that was focused during a rotation and then removed, like by a form remount
         renderHook(() => useRevealFocusedInputAfterRotation());

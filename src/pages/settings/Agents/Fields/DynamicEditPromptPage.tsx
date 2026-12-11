@@ -100,7 +100,6 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
             testID={DynamicEditPromptPage.displayName}
             includeSafeAreaPaddingBottom
             offlineIndicatorStyle={styles.mtAuto}
-            // The prompt shrinks with the page to keep Save above the keyboard
             shouldEnableMaxHeight
         >
             <CollapsibleHeaderOnKeyboard>
@@ -148,7 +147,7 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                             maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
                             sentryLabel={CONST.SENTRY_LABEL.EDIT_AGENT_PROMPT_PAGE.INSTRUCTIONS}
                             multiline
-                            // Keep native markdown sizing enabled across rotation so the input retains focus while its height limit changes.
+                            // Stays on across rotation, so only the height limit changes and the input keeps focus
                             autoGrowHeight={shouldAutoGrowPromptInput}
                             maxAutoGrowHeight={isInLandscapeMode ? landscapePromptHeight : PROMPT_MAX_AUTO_GROW_HEIGHT}
                             containerStyles={shouldAutoGrowPromptInput ? undefined : [styles.h100]}
