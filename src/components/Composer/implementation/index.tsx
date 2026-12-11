@@ -14,6 +14,7 @@ import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {isMobileSafari, isSafari} from '@libs/Browser';
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {base64ToFile} from '@libs/fileDownload/FileUtils';
+import {isTextEntryElement} from '@libs/FormElementUtils';
 import getCaretRect from '@libs/getCaretRect';
 import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposition';
 import {toTextStyle} from '@libs/WebOnlyStyleUtils';
@@ -158,10 +159,9 @@ function Composer({
             }
 
             if (textInputRef.current !== event.target && !(isContenteditableDivFocused && !event.clipboardData?.files.length)) {
-                const eventTarget = event.target instanceof HTMLElement ? event.target : null;
                 // To make sure the composer does not capture paste events from other inputs, we check where the event originated
                 // If it did originate in another input, we return early to prevent the composer from handling the paste
-                const isTargetInput = eventTarget?.nodeName === CONST.ELEMENT_NAME.INPUT || eventTarget?.nodeName === CONST.ELEMENT_NAME.TEXTAREA || eventTarget?.contentEditable === 'true';
+                const isTargetInput = isTextEntryElement(event.target);
                 if (isTargetInput || (!isFocused && isContenteditableDivFocused && event.clipboardData?.files.length)) {
                     return true;
                 }
