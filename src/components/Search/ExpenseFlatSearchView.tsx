@@ -64,6 +64,7 @@ function ExpenseFlatSearchView({
     onSelectRow,
     ListFooterComponent,
     onEndReached,
+    canLoadMoreRows,
     onLayout,
     onScroll,
     onViewableItemsChanged,
@@ -92,7 +93,7 @@ function ExpenseFlatSearchView({
         onLongPressRow,
         handleSelectRow,
         scrollToListIndex,
-    } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
+    } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false, canLoadMoreRows});
 
     // Flat lists have no group children to skip, so visibility is computed straight off the rendered rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;

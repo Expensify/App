@@ -126,6 +126,16 @@ type ListProps = {
 };
 
 const mockOpenInternalRouteInNewTab = jest.fn((_route: string, event?: ModifiedMouseEvent) => !!event?.ctrlKey);
+// Undefined keeps the real check; a test sets it to put Search under an RHP without building the whole navigator
+const mockIsSearchTopmostFullScreenRoute = jest.fn<boolean | undefined, []>(() => undefined);
+jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => {
+    const actual = jest.requireActual<{default: () => boolean}>('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute');
+    return {
+        __esModule: true,
+        default: () => mockIsSearchTopmostFullScreenRoute() ?? actual.default(),
+    };
+});
+
 jest.mock('@libs/Navigation/helpers/openInternalRouteInNewTab', () => ({
     __esModule: true,
     default: (route: string, event?: ModifiedMouseEvent) => mockOpenInternalRouteInNewTab(route, event),
@@ -297,6 +307,7 @@ function buildExpenseSnapshotData(firstIndex = 1): SearchResults['data'] {
 
 const expenseSnapshotData = buildExpenseSnapshotData();
 const expenseSecondPageData = buildExpenseSnapshotData(CONST.SEARCH.RESULTS_PAGE_SIZE + 1);
+const expenseThirdPageData = buildExpenseSnapshotData(CONST.SEARCH.RESULTS_PAGE_SIZE * 2 + 1);
 
 function getExpenseSnapshot(isLoading: boolean) {
     return {
@@ -1364,6 +1375,87 @@ describe('SearchPageNarrow', () => {
         });
 
         expect(mockSearch.mock.calls.some(([params]) => params?.offset === CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+    });
+    describe('when a first-page response replaces three loaded pages', () => {
+        const loadThreePages = async () => {
+            mockSearchQueryParam.mockReturnValue(EXPENSE_QUERY);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, getExpenseSnapshot(false));
+            });
+            renderPage(EXPENSE_QUERY);
+            await act(async () => {
+                jest.advanceTimersByTime(0);
+            });
+
+            for (const [pageOffset, pageData] of [
+                [CONST.SEARCH.RESULTS_PAGE_SIZE, expenseSecondPageData],
+                [CONST.SEARCH.RESULTS_PAGE_SIZE * 2, expenseThirdPageData],
+            ] as const) {
+                await act(async () => {
+                    listProps.onEndReached?.();
+                });
+                await act(async () => {
+                    jest.advanceTimersByTime(0);
+                });
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {data: pageData, search: {offset: pageOffset, isLoading: false}});
+                });
+                await act(async () => {
+                    jest.advanceTimersByTime(0);
+                });
+            }
+            mockSearch.mockClear();
+        };
+
+        const replaceWithFirstPageThenAnswerSecond = async () => {
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, getExpenseSnapshot(false));
+            });
+            await act(async () => {
+                jest.advanceTimersByTime(0);
+            });
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {
+                    data: expenseSecondPageData,
+                    search: {offset: CONST.SEARCH.RESULTS_PAGE_SIZE, isLoading: false},
+                });
+            });
+            await act(async () => {
+                jest.advanceTimersByTime(0);
+            });
+        };
+
+        const wasSearchedAt = (pageOffset: number) => mockSearch.mock.calls.some(([params]) => params?.offset === pageOffset);
+
+        afterEach(() => {
+            mockIsSearchTopmostFullScreenRoute.mockReturnValue(undefined);
+        });
+
+        it('reloads every dropped page, not only the second one', async () => {
+            // Given the user scrolled far enough to load three pages of expenses
+            await loadThreePages();
+
+            // When a first-page response replaces them and the second page comes back
+            await replaceWithFirstPageThenAnswerSecond();
+
+            // Then the third page is requested too, so the rows the user scrolled past are all back and the old position can be reached
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE * 2)).toBe(true);
+        });
+
+        it('reloads the dropped pages while Search is under the RHP', async () => {
+            // Given three loaded pages, and the user opened a report so Search is not focused but is still the full screen under the RHP
+            await loadThreePages();
+            mockIsFocused.mockReturnValue(false);
+            mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+
+            // When a first-page response replaces the pages while the report is open
+            await replaceWithFirstPageThenAnswerSecond();
+
+            // Then the dropped pages are still requested, so they are back by the time the user presses Back
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE * 2)).toBe(true);
+        });
     });
     it('holds a page reached while offline and requests it once back online', async () => {
         mockUseNetwork.mockReturnValue({isOffline: true} as ReturnType<typeof useNetwork>);

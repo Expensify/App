@@ -1130,7 +1130,9 @@ function Search({
             return;
         }
 
-        if (!isFocused || shouldShowLoadingState) {
+        // Search stays mounted under the RHP, so it can reload the pages a first-page refresh dropped before the user comes back
+        const isRecoveringUnderRHP = !shouldUseLiveData && wantedOffsetRef.current !== undefined && isSearchTopmostFullScreenRoute();
+        if ((!isFocused && !isRecoveringUnderRHP) || shouldShowLoadingState) {
             return;
         }
 
@@ -1162,8 +1164,9 @@ function Search({
             return;
         }
 
-        // the cap can outrun the cursor, and pulling the cursor up to it would skip server pages for good
-        wantedOffsetRef.current = nextOffset;
+        // the cap can outrun the cursor, and pulling the cursor up to it would skip server pages for good.
+        // Recovery goes back one page at a time, so never lower the page it is going back to.
+        wantedOffsetRef.current = Math.max(wantedOffsetRef.current ?? 0, nextOffset);
         // Offline, the request would only fail and leave an error on the snapshot. Hold the page until reconnect.
         if (isLoadingMorePage || isOffline) {
             return;
@@ -1171,7 +1174,7 @@ function Search({
 
         // Dispatched here rather than left to the offset effect: after a first-page response `nextOffset` can
         // equal the offset we already hold, and that effect only runs on a change. search() dedupes the pair.
-        setOffset(nextOffset);
+        setOffset((previousOffset) => Math.max(previousOffset, nextOffset));
         handleSearch({
             queryJSON: shownQueryJSON,
             searchKey: currentSearchKey,
@@ -1735,6 +1738,7 @@ function Search({
         onScroll: onSearchListScroll,
         onViewableItemsChanged,
         onEndReached: fetchMoreResults,
+        canLoadMoreRows: isLoadingMorePage || !!searchResults?.search?.hasMoreResults,
         ListFooterComponent: listFooterComponent,
         onLayout,
         isMobileSelectionModeEnabled,

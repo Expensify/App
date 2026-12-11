@@ -45,6 +45,7 @@ function TaskSearchView({
     onSelectRow,
     ListFooterComponent,
     onEndReached,
+    canLoadMoreRows,
     onLayout,
     onScroll,
     onViewableItemsChanged,
@@ -54,7 +55,7 @@ function TaskSearchView({
     const {type} = queryJSON;
 
     const {isOffline, isKeyboardShown, safeAreaPaddingBottomStyle, isLargeScreenWidth, toggleAll, selectedTransactions, listRef, onLongPressRow, handleSelectRow, scrollToListIndex} =
-        useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: true});
+        useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: true, canLoadMoreRows});
 
     // Task is a flat list, so visibility and selection counts are a single pass over the rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;
