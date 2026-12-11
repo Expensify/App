@@ -1,4 +1,5 @@
 import ChartFontsLoaderProvider from '@components/Charts/context/ChartFontsLoaderProvider';
+import {ORIENTATION} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
 import {useVictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
 import {VictoryChartRenderArgsProvider} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartRenderArgsContext';
 import type {CartesianChartData, YKey} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
@@ -57,6 +58,7 @@ function VictoryChartCartesian({explicitSize, headless, onRenderArgs}: VictoryCh
     return (
         <CartesianChart
             data={Object.values(data)}
+            orientation={isHorizontal ? ORIENTATION.HORIZONTAL : ORIENTATION.VERTICAL}
             xKey={xKey}
             yKeys={yKeys}
             xAxis={resolvedXAxis}
