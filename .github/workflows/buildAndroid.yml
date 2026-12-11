@@ -27,6 +27,10 @@ on:
         description: Force a full native build, bypassing Rock remote cache
         type: string
         default: 'false'
+      generate-sbom:
+        description: Generate and attest a HybridApp release SBOM in private test CI
+        type: boolean
+        default: false
 
     outputs:
       VERSION_CODE:
@@ -62,6 +66,20 @@ jobs:
       SOURCEMAP_FILENAME: index.android.bundle.map
       PROGUARD_MAPPING_FILENAME: mapping.txt
     steps:
+      - name: Require private CI for the SBOM POC
+        if: inputs.generate-sbom
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_REF: ${{ inputs.ref }}
+          BUILD_VARIANT: ${{ inputs.variant }}
+          MOBILE_REF: ${{ inputs.mobile-expensify-ref }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$BUILD_REF" != "$GITHUB_SHA" || "$BUILD_VARIANT" != Release || -n "$MOBILE_REF" ]] ||
+             [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.visibility')" != private ]]; then
+            echo "::error::The SBOM POC requires private release test CI at the workflow SHA and pinned submodule."
+            exit 1
+          fi
+
       - name: Checkout
         uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
         with:
@@ -167,6 +185,7 @@ jobs:
         run: echo "VERSION_CODE=$(grep -oP 'android:versionCode="\K[0-9]+' Mobile-Expensify/Android/AndroidManifest.xml)" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS Credentials
+        if: ${{ !inputs.generate-sbom }}
         # v6
         uses: aws-actions/configure-aws-credentials@8df5847569e6427dd6c4fb1cf565c83acfa8afa7
         with:
@@ -179,11 +198,14 @@ jobs:
       - name: Rock Remote Build - Android
         uses: callstackincubator/android@4cedf4d9b5c167452c96fe67233577e0fde9a025
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ inputs.generate-sbom && secrets.OS_BOTIFY_TOKEN || github.token }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           IS_HYBRID_APP: true
-          FORCE_NATIVE_BUILD: ${{ inputs.force-native-build == 'true' && github.run_id || '' }}
+          MOBILE_SBOM_POC: ${{ inputs.generate-sbom }}
+          MOBILE_SBOM_GRADLE_OUTPUT: ${{ inputs.generate-sbom && format('{0}/mobile-sbom-gradle.json', runner.temp) || '' }}
+          FORCE_NATIVE_BUILD: ${{ inputs.generate-sbom && format('sbom-{0}-{1}', github.run_id, github.run_attempt) || (inputs.force-native-build == 'true' && github.run_id || '') }}
         with:
+          github-token: ${{ github.token }}
           variant: ${{ inputs.variant }}
           aab: ${{ inputs.variant == 'Release' }}
           sign: true
@@ -198,7 +220,7 @@ jobs:
           keystore-key-password: ${{ steps.load-credentials.outputs.ANDROID_UPLOAD_KEY_PASSWORD }}
           keystore-path: '../tools/buildtools/upload-key.keystore'
           comment-bot: false
-          rock-build-extra-params: ${{ inputs.variant == 'Adhoc' && '--extra-params "-PreactNativeArchitectures=arm64-v8a,x86_64 --profile"' || '--extra-params "--profile"' }}
+          rock-build-extra-params: ${{ inputs.generate-sbom && '--local --extra-params "--profile --no-configuration-cache --init-script ../../scripts/mobile-sbom/exportRuntime.gradle"' || (inputs.variant == 'Adhoc' && '--extra-params "-PreactNativeArchitectures=arm64-v8a,x86_64 --profile"' || '--extra-params "--profile"') }}
           custom-identifier: ${{ steps.computeIdentifier.outputs.IDENTIFIER }}
           validate-elf-alignment: ${{ inputs.variant != 'Release' && 'true' || 'false' }}
 
@@ -319,3 +341,13 @@ jobs:
         with:
           name: ${{ inputs.artifact-prefix }}android-apk-artifact
           path: Expensify.apk
+
+      - name: Generate and attest Android SBOM
+        if: inputs.generate-sbom
+        uses: ./.github/actions/composite/mobileSbom
+        env:
+          GITHUB_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
+        with:
+          platform: android
+          subject: /tmp/android-artifacts/${{ steps.collectArtifacts.outputs.AAB_FILENAME }}
+          artifact-prefix: ${{ inputs.artifact-prefix }}

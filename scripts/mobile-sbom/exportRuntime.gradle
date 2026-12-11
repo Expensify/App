@@ -1,0 +1,91 @@
+// cspell:words subprojects
+// Capture the resolved graph in the Gradle invocation that packages the AAB.
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
+def output = System.getenv('MOBILE_SBOM_GRADLE_OUTPUT')
+if (gradle.parent != null || !output) {
+    return
+}
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject
+    def configuration = app.configurations.getByName('releaseRuntimeClasspath')
+    def export = app.tasks.register('exportMobileSbomRuntime') {
+        doLast {
+            def result = configuration.incoming.resolutionResult
+            def components = [:]
+            def identify = { id ->
+                if (id instanceof ModuleComponentIdentifier) {
+                    def ref = "maven:${id.group}:${id.module}:${id.version}".toString()
+                    components.computeIfAbsent(ref) {
+                        [kind: 'maven', group: id.group, name: id.module, version: id.version]
+                    }
+                    return ref
+                }
+                if (id instanceof ProjectComponentIdentifier) {
+                    def ref = "gradle-project:${id.build.buildPath}:${id.projectPath}".toString()
+                    components.computeIfAbsent(ref) {
+                        [kind: 'project', name: id.projectName, buildPath: id.build.buildPath, projectPath: id.projectPath]
+                    }
+                    return ref
+                }
+                throw new GradleException('Unexpected component identifier in the runtime dependency graph.')
+            }
+
+            def edges = result.allComponents.collectEntries { component ->
+                def ref = identify(component.id)
+                def version = component.moduleVersion?.version
+                if (components[ref].kind == 'project' && version && version != 'unspecified') {
+                    components[ref].version = version
+                }
+                def dependencies = component.dependencies.collect { dependency ->
+                    if (!(dependency instanceof ResolvedDependencyResult)) {
+                        throw new GradleException('Unresolved dependency in releaseRuntimeClasspath.')
+                    }
+                    def selected = identify(dependency.selected.id)
+                    if (dependency.requested instanceof ModuleComponentSelector && dependency.requested.group.startsWith('com.facebook.react')) {
+                        def upstream = "${dependency.requested.group}:${dependency.requested.module}".toString()
+                        components[selected].putIfAbsent('reactNativeRequests', new TreeSet<String>())
+                        components[selected].reactNativeRequests.add(upstream)
+                    }
+                    selected
+                }
+                [(ref): dependencies.unique().sort()]
+            }
+            def root = identify(result.root.id)
+            def files = configuration.incoming.artifactView {
+                // Project AARs may not be assembled separately when AGP consumes classes and resources directly.
+                componentFilter { id -> !(id instanceof ProjectComponentIdentifier) }
+            }.artifacts.artifacts.collect { artifact ->
+                def id = artifact.id.componentIdentifier
+                [component: id instanceof ModuleComponentIdentifier ? identify(id) : root, path: artifact.file.absolutePath]
+            }
+            // Some autolinked projects publish checked-in AARs via the default configuration.
+            components.each { ref, node ->
+                if (node.kind == 'project' && node.buildPath == ':' && ref != root) {
+                    def local = app.findProject(node.projectPath)
+                    local?.configurations?.findByName('default')?.outgoing?.artifacts?.each { artifact ->
+                        if (artifact.buildDependencies.getDependencies(null).empty && artifact.file.name.endsWith('.aar')) {
+                            files << [component: ref, path: artifact.file.absolutePath]
+                        }
+                    }
+                }
+            }
+            def patched = app.ext.patchedArtifactsConfig
+            new File(output).text = JsonOutput.toJson([
+                configuration: configuration.name,
+                root: root,
+                components: components,
+                edges: edges,
+                files: files,
+                skippedProjects: (app.subprojects*.path + gradle.includedBuilds.collect { ":${it.name}" }).sort(),
+                reactNativeMode: patched.buildFromSource ? 'source' : 'prebuilt',
+            ])
+        }
+    }
+    app.tasks.named('bundleRelease') { finalizedBy(export) }
+}

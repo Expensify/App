@@ -1,0 +1,47 @@
+name: Test HybridApp SBOMs
+
+on:
+  workflow_dispatch:
+    inputs:
+      generate-sbom:
+        description: Build, generate and attest internal HybridApp SBOMs
+        type: boolean
+        default: false
+      platform:
+        description: Platform to build
+        type: choice
+        options: [both, android, ios]
+        default: both
+
+permissions: {}
+
+jobs:
+  android:
+    if: ${{ inputs.generate-sbom && inputs.platform != 'ios' }}
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/buildAndroid.yml
+    with:
+      ref: ${{ github.sha }}
+      variant: Release
+      artifact-prefix: sbom-poc-
+      generate-sbom: true
+    secrets: inherit
+
+  ios:
+    if: ${{ inputs.generate-sbom && inputs.platform != 'android' }}
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/buildIOS.yml
+    with:
+      ref: ${{ github.sha }}
+      variant: Release
+      artifact-prefix: sbom-poc-
+      generate-sbom: true
+    secrets: inherit

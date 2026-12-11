@@ -1,0 +1,111 @@
+name: Generate and attest mobile SBOM
+description: Validate a HybridApp inventory and bind it to a locally built release artifact.
+
+inputs:
+  platform:
+    description: android or ios
+    required: true
+  subject:
+    description: Exact path to the locally built AAB or IPA
+    required: true
+  artifact-prefix:
+    description: Build artifact name prefix
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare private SBOM workspace
+      id: prepare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.visibility')" == private ]] || {
+          echo "::error::Refusing to publish HybridApp inventory from a non-private repository."
+          exit 1
+        }
+        work=$(mktemp -d "$RUNNER_TEMP/mobile-sbom.XXXXXXXX")
+        {
+          echo "work=$work"
+          echo "started=$(date +%s)"
+        } >> "$GITHUB_OUTPUT"
+        bash scripts/mobile-sbom/installTools.sh "$work/tools"
+
+    - name: Generate, compare and validate CycloneDX
+      id: generate
+      shell: bash
+      env:
+        WORK: ${{ steps.prepare.outputs.work }}
+        PLATFORM: ${{ inputs.platform }}
+        SUBJECT: ${{ inputs.subject }}
+      run: |
+        python3 scripts/mobile-sbom/generateSbom.py "$PLATFORM" "$SUBJECT" "$WORK/tools" "$WORK" "$WORK/sbom"
+        echo "sbom=$WORK/sbom/sbom.$PLATFORM.cdx.json" >> "$GITHUB_OUTPUT"
+
+    - name: Require cdxgen comparisons before attesting
+      shell: bash
+      env:
+        WORK: ${{ steps.prepare.outputs.work }}
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        native=gradle
+        if [[ "$PLATFORM" == ios ]]; then native=cocoapods; fi
+        if ! jq -e --arg native "$native" \
+          '[.npm[], .[$native]] | all(.status == "compared" and (.presentInCdxgen | length > 0))' \
+          "$WORK/sbom/coverage-report.json" >/dev/null; then
+          echo "::error::cdxgen did not produce usable npm and $native comparisons. See the coverage report for the independently captured release inventory."
+          exit 1
+        fi
+
+    - name: Attest SBOM against the signed application artifact
+      id: attest
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: ${{ inputs.subject }}
+        sbom-path: ${{ steps.generate.outputs.sbom }}
+        create-storage-record: false
+
+    - name: Archive and verify attestation
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        WORK: ${{ steps.prepare.outputs.work }}
+        SUBJECT: ${{ inputs.subject }}
+        SBOM: ${{ steps.generate.outputs.sbom }}
+        BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        PLATFORM: ${{ inputs.platform }}
+        STARTED: ${{ steps.prepare.outputs.started }}
+      run: |
+        case "$PLATFORM" in
+          android) workflow=buildAndroid.yml ;;
+          ios) workflow=buildIOS.yml ;;
+          *) exit 1 ;;
+        esac
+        mkdir "$WORK/attestations"
+        install -m 600 "$BUNDLE" "$WORK/attestations/bundle.json"
+        gh attestation trusted-root > "$WORK/attestations/trusted-root.jsonl"
+        gh attestation verify "$SUBJECT" --repo "$GITHUB_REPOSITORY" \
+          --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$workflow" \
+          --source-digest "$GITHUB_SHA" --no-public-good \
+          --predicate-type https://cyclonedx.org/bom \
+          --bundle "$WORK/attestations/bundle.json" \
+          --custom-trusted-root "$WORK/attestations/trusted-root.jsonl" \
+          --format json > "$WORK/verification.json"
+        jq -e --slurpfile expected "$SBOM" \
+          'any(.[]; .verificationResult.statement.predicate == $expected[0])' "$WORK/verification.json" >/dev/null
+        mv "$WORK/attestations" "$WORK/sbom/"
+        seconds=$(( $(date +%s) - STARTED ))
+        jq --argjson seconds "$seconds" '.sbomAndVerificationSeconds = $seconds' \
+          "$WORK/sbom/coverage-report.json" > "$WORK/coverage-report.json"
+        mv "$WORK/coverage-report.json" "$WORK/sbom/coverage-report.json"
+        echo "Validated and verified the $PLATFORM SBOM in ${seconds}s (tools, generation and signing; excludes native compilation and artifact upload)." >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload SBOM, coverage and verification material
+      # Keep the schema-validated inventory available when the comparison or signing fails.
+      if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      with:
+        name: ${{ inputs.artifact-prefix }}${{ inputs.platform }}-sbom
+        path: ${{ steps.prepare.outputs.work }}/sbom/
+        if-no-files-found: error

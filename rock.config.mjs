@@ -13,13 +13,17 @@ process.env.RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS = process.env.RCT_SYMBOLICATE_PR
 
 /** @type {import('@rock-js/config').Config} */
 export default {
-    remoteCacheProvider: providerS3({
-        bucket: 'ad-hoc-expensify-cash',
-        region: 'us-east-1',
-        acl: 'public-read',
-        // Credentials come from the AWS SDK default chain so AWS_SESSION_TOKEN from OIDC sessions is used
-        publicAccess: isPublicAccess,
-    }),
+    // Keep the SBOM test builds and their binaries inside the private Actions repository.
+    remoteCacheProvider:
+        process.env.MOBILE_SBOM_POC === 'true'
+            ? 'github-actions'
+            : providerS3({
+                  bucket: 'ad-hoc-expensify-cash',
+                  region: 'us-east-1',
+                  acl: 'public-read',
+                  // Credentials come from the AWS SDK default chain so AWS_SESSION_TOKEN from OIDC sessions is used
+                  publicAccess: isPublicAccess,
+              }),
     bundler: pluginRepack(),
     platforms: {
         ios: platformIOS({sourceDir: isHybrid ? './Mobile-Expensify/iOS' : './ios'}),
