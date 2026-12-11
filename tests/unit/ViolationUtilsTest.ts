@@ -2779,7 +2779,7 @@ describe('getViolationsOnyxData', () => {
             // Deterministic LCG so the randomized parity sweep is 100% reproducible in CI
             let seed = 0x51a7c0de;
             const nextRand = () => {
-                seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+                seed = (seed * 1664525 + 1013904223) % 0x100000000;
                 return seed / 0x100000000;
             };
             const pick = <T>(items: T[]): T => items[Math.floor(nextRand() * items.length)];
