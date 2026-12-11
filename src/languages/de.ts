@@ -7557,6 +7557,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Keine Kartenfeeds verfügbar',
             noCardFeedsAvailableDescription: 'Für diesen Workspace sind keine Kartenfeeds verfügbar.',
+            addCardFeed: 'Kartendatenfeed hinzufügen',
+            shareCardFeedPrompt: 'Bestätigen Sie, dass Sie diesen Kartenfeed und die Transaktionen mit den Administratoren dieses Workspace teilen möchten.',
         },
         categories: {
             deleteCategories: 'Kategorien löschen',

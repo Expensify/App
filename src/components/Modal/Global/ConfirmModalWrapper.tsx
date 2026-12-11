@@ -119,7 +119,7 @@ function ConfirmModalWrapper({closeModal, onModalHide, resolveModal, onBackdropP
     // A focused button or link handles Enter itself, so opening a link in the prompt doesn't also confirm.
     const isEnterHandledByFocusedElement = activeElementRole === CONST.ROLE.BUTTON || activeElementRole === CONST.ROLE.LINK;
     const shortcutConfig = {
-        isActive: !isEnterHandledByFocusedElement && !isConfirmLoading && !isConfirmDisabledWhileOffline && !props.isConfirmDisabled,
+        isActive: props.shouldEnableConfirmShortcut !== false && !isEnterHandledByFocusedElement && !isConfirmLoading && !isConfirmDisabledWhileOffline && !props.isConfirmDisabled,
         shouldPreventDefault: false,
         shouldBubble: false,
     };
