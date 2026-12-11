@@ -142,6 +142,31 @@ describe('PolicyRulesPageRevamp connection data', () => {
         expect(mockOpenPolicyAccountingPage).toHaveBeenCalledWith(POLICY_ID);
     });
 
+    it("doesn't fetch the connection data when the loaded data shows another accounting provider", async () => {
+        // Given a workspace whose loaded connection data is Xero's, as for the active workspace, though the saved flag says it was never fetched
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
+            await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy());
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {connections: {[CONST.POLICY.CONNECTIONS.NAME.XERO]: {config: {isConfigured: true}}}});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'Admin')});
+            await Onyx.merge(ONYXKEYS.SESSION, {email: USER_EMAIL, accountID: USER_ACCOUNT_ID});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the Rules page opens
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                {/* @ts-expect-error - navigation prop is not used by the page in tests */}
+                <PolicyRulesPageRevamp route={rulesRoute} />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is sent, since the read only serves the QuickBooks Online import option, which a Xero workspace can't offer
+        expect(mockOpenPolicyAccountingPage).not.toHaveBeenCalled();
+    });
+
     it("doesn't fetch the connection data for a member who can't read it", async () => {
         // Given a regular member of a workspace whose connection data hasn't been fetched, whose read of it Auth would reject
         await act(async () => {
