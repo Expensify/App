@@ -18,6 +18,7 @@ import useMappedPolicies from './useMappedPolicies';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
+import useRejectedAndHeldSearchVisibility from './useRejectedAndHeldSearchVisibility';
 
 // Keeps every field canSendInvoice reads, so the Invoices section agrees with useCanSendInvoice, which reads full policies.
 const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
@@ -96,6 +97,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     // every workflow needs the reports watched. Every write to them would otherwise re-render an always mounted consumer.
     const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
+    const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -136,6 +138,8 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         draftTransactionIDs,
         isTrackIntentUser: isTrackIntentUser ?? false,
         hasReportAwaitingApproval,
+        shouldShowRejectedSuggestion,
+        shouldShowHeldSuggestion,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
     });

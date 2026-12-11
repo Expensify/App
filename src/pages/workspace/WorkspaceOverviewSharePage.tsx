@@ -15,16 +15,22 @@ import Text from '@components/Text';
 import useEnvironment from '@hooks/useEnvironment';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearPolicyErrorField, setPolicyAutomaticJoiningEnabled} from '@libs/actions/Policy/Policy';
 import Clipboard from '@libs/Clipboard';
+import {getEmailDomain} from '@libs/LoginUtils';
+import Parser from '@libs/Parser';
+import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {getDefaultWorkspaceAvatar, getRoom} from '@libs/ReportUtils';
 import shouldAllowDownloadQRCode from '@libs/shouldAllowDownloadQRCode';
 import addTrailingForwardSlash from '@libs/UrlUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import type {ImageSourcePropType} from 'react-native';
@@ -36,6 +42,7 @@ import type {WithPolicyProps} from './withPolicy';
 
 import AccessOrNotFoundWrapper from './AccessOrNotFoundWrapper';
 import withPolicy from './withPolicy';
+import ToggleSettingOptionRow from './workflows/ToggleSettingsOptionRow';
 
 function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Copy', 'Download', 'FallbackAvatar']);
@@ -46,6 +53,7 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const qrCodeRef = useRef<QRShareWithDownloadHandle>(null);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const session = useSession();
+    const [isFromPublicDomain] = useOnyx(ONYXKEYS.ACCOUNT, {selector: (account) => account?.isFromPublicDomain});
 
     const policyName = policy?.name ?? '';
     const policyID = policy?.id;
@@ -67,6 +75,12 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const adminRoomReportID = !policy?.id ? undefined : (getRoom(CONST.REPORT.CHAT_TYPE.POLICY_ADMINS, policy?.id)?.reportID ?? String(policy?.chatReportIDAdmins));
 
     const adminsRoomLink = adminRoomReportID ? `${urlWithTrailingSlash}${ROUTES.REPORT_WITH_ID.getRoute(adminRoomReportID)}` : '';
+
+    // Keep the toggle hidden until the saved value is loaded so an unknown value is never presented as disabled.
+    // Submit workspaces are hidden because the backend rejects turning auto-join off for them.
+    const ownerDomain = getEmailDomain(policy?.owner ?? '');
+    const shouldShowPreApproveJoinRequests = !!ownerDomain && !isFromPublicDomain && !isSubmitPolicy(policy) && policy?.automaticJoiningEnabled !== undefined;
+    const preApproveJoinRequestsTitle = translate('workspace.common.shareNote.preApproveJoinRequests', ownerDomain);
 
     return (
         <AccessOrNotFoundWrapper
@@ -133,6 +147,22 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
                                         </MenuItem.Content>
                                     </MenuItem.Row>
                                 </MenuItemSectionRoot>
+                            )}
+                            {!!policyID && shouldShowPreApproveJoinRequests && (
+                                <ToggleSettingOptionRow
+                                    wrapperStyle={styles.pv3}
+                                    pendingAction={policy?.pendingFields?.automaticJoiningEnabled}
+                                    errors={policy?.errorFields?.automaticJoiningEnabled ?? undefined}
+                                    onCloseError={() => clearPolicyErrorField(policyID, 'automaticJoiningEnabled')}
+                                    switchAccessibilityLabel={Parser.htmlToText(preApproveJoinRequestsTitle)}
+                                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.SHARE_PRE_APPROVE_JOIN_REQUESTS}
+                                    isActive={!!policy?.automaticJoiningEnabled}
+                                    onToggle={(isEnabled) => setPolicyAutomaticJoiningEnabled(policyID, isEnabled, policy?.automaticJoiningEnabled)}
+                                >
+                                    <View style={[styles.flex1, styles.mr6, styles.renderHTML]}>
+                                        <RenderHTML html={`<comment>${preApproveJoinRequestsTitle}</comment>`} />
+                                    </View>
+                                </ToggleSettingOptionRow>
                             )}
                         </View>
                     </View>
