@@ -1,5 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
-import {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import {isEmpty as isQueuedOnyxUpdatesEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
@@ -691,7 +691,7 @@ const inviteMembers: AppductTool = {
                 getPersonalDetailsOnyxDataForOptimisticUsers(newLogins, newAccountIDs, formatPhoneNumber),
                 `${invitation}\n\n${translateInCurrentLocale('workspace.common.welcomeNote')}`,
                 policy,
-                Object.values(getMemberAccountIDsForWorkspace(policy.employeeList, buildPersonalDetailsByLogin(getAllPersonalDetails()), false, false)),
+                Object.values(getMemberAccountIDsForWorkspace(policy.employeeList, getPersonalDetailsByLogin(getAllPersonalDetails()), false, false)),
                 role,
                 {accountID, displayName: currentUserDetail?.displayName, email: login, avatar: currentUserDetail?.avatar},
                 // The list only un-archives the expense-chat reports of members who already had one, which a fresh test
