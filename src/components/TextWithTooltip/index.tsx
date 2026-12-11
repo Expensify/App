@@ -11,7 +11,18 @@ type LayoutChangeEvent = {
     target: HTMLElement;
 };
 
-function TextWithTooltip({testID, text, shouldShowTooltip, style, variant, numberOfLines = 1, forwardedFSClass, isSelectable = false}: TextWithTooltipProps) {
+function TextWithTooltip({
+    testID,
+    text,
+    shouldShowTooltip,
+    style,
+    variant,
+    numberOfLines = 1,
+    forwardedFSClass,
+    isSelectable = false,
+    accessibilityRole,
+    accessibilityLabel,
+}: TextWithTooltipProps) {
     const [showTooltip, setShowTooltip] = useState(false);
 
     return (
@@ -20,6 +31,9 @@ function TextWithTooltip({testID, text, shouldShowTooltip, style, variant, numbe
             text={text}
         >
             <Text
+                accessibilityRole={accessibilityRole}
+                // Omit an absent label to preserve Text's Android TalkBack fallback.
+                {...(accessibilityLabel === undefined ? {} : {accessibilityLabel})}
                 testID={testID}
                 style={style}
                 variant={variant}
