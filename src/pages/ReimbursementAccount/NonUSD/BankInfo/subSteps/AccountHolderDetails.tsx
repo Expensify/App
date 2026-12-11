@@ -1,7 +1,7 @@
 import AddressSearch from '@components/AddressSearch';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
-import type {FormInputErrors, FormOnyxKeys, FormOnyxValues} from '@components/Form/types';
+import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import PushRowWithModal from '@components/PushRowWithModal';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -16,10 +16,10 @@ import getTextInputAutocorrectProps from '@libs/getTextInputAutocorrectProps';
 import type BankInfoSubStepProps from '@pages/ReimbursementAccount/NonUSD/BankInfo/types';
 import {getBankInfoStepValues} from '@pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getInputForValueSet from '@pages/ReimbursementAccount/NonUSD/utils/getInputForValueSet';
+import getInputKeysForBankInfoStep from '@pages/ReimbursementAccount/NonUSD/utils/getInputKeysForBankInfoStep';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReimbursementAccountForm} from '@src/types/form/ReimbursementAccountForm';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type {CorpayFormField} from '@src/types/onyx';
 
@@ -42,23 +42,16 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
     const styles = useThemeStyles();
 
     const accountHolderDetailsFields = corpayFields?.formFields?.filter((field) => field.id.includes(CONST.NON_USD_BANK_ACCOUNT.BANK_INFO_STEP_ACCOUNT_HOLDER_KEY_PREFIX));
-    const fieldIds = accountHolderDetailsFields?.map((field) => field.id);
-
-    const subStepKeys = accountHolderDetailsFields?.reduce(
-        (acc, field) => {
-            acc[field.id as keyof ReimbursementAccountForm] = field.id as keyof ReimbursementAccountForm;
-            return acc;
-        },
-        {} as Record<keyof ReimbursementAccountForm, keyof ReimbursementAccountForm>,
-    );
+    const inputKeys = getInputKeysForBankInfoStep(corpayFields);
+    const fieldIds = accountHolderDetailsFields?.map((field) => inputKeys[field.id]);
 
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
-    const defaultValues = getBankInfoStepValues(subStepKeys ?? {}, reimbursementAccountDraft, reimbursementAccount);
+    const defaultValues = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
     const defaultBankAccountCountry = reimbursementAccount?.achData?.[COUNTRY] ?? reimbursementAccountDraft?.[COUNTRY] ?? '';
 
     const handleSubmit = useReimbursementAccountStepFormSubmit({
-        fieldIds: fieldIds as Array<FormOnyxKeys<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>,
+        fieldIds: fieldIds ?? [],
         onNext,
         shouldSaveDraft: true,
     });
@@ -68,7 +61,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
 
         if (accountHolderDetailsFields) {
             for (const field of accountHolderDetailsFields) {
-                const fieldID = field.id as keyof FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>;
+                const fieldID = inputKeys[field.id];
 
                 if (field.isRequired && !values[fieldID]) {
                     errors[fieldID] = translate('common.error.fieldRequired');
@@ -93,7 +86,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
 
     const inputs = accountHolderDetailsFields?.map((field) => {
         if (field.valueSet !== undefined) {
-            return getInputForValueSet(field, SafeString(defaultValues[field.id as keyof typeof defaultValues]), isEditing, styles);
+            return getInputForValueSet(field, SafeString(defaultValues[inputKeys[field.id]]), isEditing, styles);
         }
 
         if (field.id === ACCOUNT_HOLDER_COUNTRY) {
@@ -129,7 +122,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
                     label={field.label}
                     aria-label={field.label}
                     role={CONST.ROLE.PRESENTATION}
-                    defaultValue={SafeString(defaultValues[field.id as keyof typeof defaultValues])}
+                    defaultValue={SafeString(defaultValues[inputKeys[field.id]])}
                     shouldSaveDraft={!isEditing}
                     limitSearchesToCountry={defaultValues.accountHolderCountry || defaultBankAccountCountry}
                     renamedInputKeys={{
