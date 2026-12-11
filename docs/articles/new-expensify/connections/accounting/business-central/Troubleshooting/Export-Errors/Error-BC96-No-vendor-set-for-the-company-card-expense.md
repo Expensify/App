@@ -2,7 +2,7 @@
 title: Error BC96 - No vendor set for the company card expense
 description: Resolve the error "No Business Central vendor is set for company card expense [merchant]" by selecting a vendor on the expense or a default company card vendor in the export settings.
 keywords: [BC96, BC96 export error, no Business Central vendor set, company card expense vendor, Default company card vendor, workspace admin]
-internalScope: Audience is workspace admins exporting company card expenses to Dynamics 365 Business Central. Covers resolving BC96 when no card-specific vendor, expense vendor, or default company card vendor is set. Does not cover submitter vendor matching (BC95) or missing synced vendor records (BC97).
+internalScope: Audience is workspace admins exporting company card expenses as purchase invoices to Dynamics 365 Business Central. Covers resolving BC96 when no card-specific vendor, expense vendor, or default company card vendor is set. Does not cover journal exports without a vendor or card account (BC100), submitter vendor matching (BC95), or missing synced vendor records (BC97).
 contentType: task
 platform: [web, mobile]
 order: 96
@@ -16,7 +16,7 @@ If a report shows this error:
 
 > BC96 Export Error: No Business Central vendor is set for company card expense [merchant]. Select a vendor on the expense or a default company card vendor in the export settings, then try exporting again.
 
-Expensify needs a vendor for the company card expense, whether it exports as a general journal or a purchase invoice.
+Expensify needs a vendor to export the company card expense as a purchase invoice.
 
 ## Why the BC96 export error happens
 
