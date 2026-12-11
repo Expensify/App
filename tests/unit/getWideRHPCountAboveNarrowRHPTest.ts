@@ -27,15 +27,13 @@ function buildState(rhpScreens: Array<ReturnType<typeof buildRHPScreen>>, topNav
     };
 }
 
-const NO_KEYS = new Set<string>();
-
 describe('getWideRHPCountAboveNarrowRHP', () => {
     it('returns 1 when the focused wide RHP screen sits on a narrow one', () => {
         // Given a wide RHP screen opened from a narrow one
         const state = buildState([buildRHPScreen('narrow-rhp', 'narrow-screen'), buildRHPScreen('wide-rhp', 'wide-screen')]);
 
         // When counting with the wide screen focused
-        const result = getWideRHPCountAboveNarrowRHP(state, 'wide-screen', new Set(['wide-screen']), NO_KEYS);
+        const result = getWideRHPCountAboveNarrowRHP(state, 'wide-screen', new Set(['wide-screen']));
 
         // Then only the wide RHP screen should be dismissed to reveal the narrow one
         expect(result).toBe(1);
@@ -46,7 +44,7 @@ describe('getWideRHPCountAboveNarrowRHP', () => {
         const state = buildState([buildRHPScreen('narrow-rhp', 'narrow-screen'), buildRHPScreen('first-rhp', 'first-screen'), buildRHPScreen('second-rhp', 'second-screen')]);
 
         // When counting with the top wide screen focused
-        const result = getWideRHPCountAboveNarrowRHP(state, 'second-screen', new Set(['first-screen', 'second-screen']), NO_KEYS);
+        const result = getWideRHPCountAboveNarrowRHP(state, 'second-screen', new Set(['first-screen', 'second-screen']));
 
         // Then both wide RHP screens should be dismissed to reveal the narrow one
         expect(result).toBe(2);
@@ -57,21 +55,21 @@ describe('getWideRHPCountAboveNarrowRHP', () => {
         const state = buildState([buildRHPScreen('first-rhp', 'first-screen'), buildRHPScreen('second-rhp', 'second-screen')]);
 
         // When counting with the top wide screen focused
-        const result = getWideRHPCountAboveNarrowRHP(state, 'second-screen', new Set(['first-screen', 'second-screen']), NO_KEYS);
+        const result = getWideRHPCountAboveNarrowRHP(state, 'second-screen', new Set(['first-screen', 'second-screen']));
 
         // Then there is no narrow RHP screen to go back to, so the whole RHP closes
         expect(result).toBe(0);
     });
 
-    it('returns 0 when a super wide RHP screen is under the wide one', () => {
+    it('counts wide and super wide RHP screens together', () => {
         // Given a wide RHP screen opened from a super wide one that sits on a narrow one
         const state = buildState([buildRHPScreen('narrow-rhp', 'narrow-screen'), buildRHPScreen('super-wide-rhp', 'super-wide-screen'), buildRHPScreen('wide-rhp', 'wide-screen')]);
 
         // When counting with the wide screen focused
-        const result = getWideRHPCountAboveNarrowRHP(state, 'wide-screen', new Set(['wide-screen']), new Set(['super-wide-screen']));
+        const result = getWideRHPCountAboveNarrowRHP(state, 'wide-screen', new Set(['super-wide-screen', 'wide-screen']));
 
-        // Then the existing wide-on-super-wide dismissal applies instead
-        expect(result).toBe(0);
+        // Then both RHP screens should be dismissed to reveal the narrow one
+        expect(result).toBe(2);
     });
 
     it('returns 0 when the focused RHP screen is narrow', () => {
@@ -79,7 +77,7 @@ describe('getWideRHPCountAboveNarrowRHP', () => {
         const state = buildState([buildRHPScreen('wide-rhp', 'wide-screen'), buildRHPScreen('narrow-rhp', 'narrow-screen')]);
 
         // When counting with the narrow screen focused
-        const result = getWideRHPCountAboveNarrowRHP(state, 'narrow-screen', new Set(['wide-screen']), NO_KEYS);
+        const result = getWideRHPCountAboveNarrowRHP(state, 'narrow-screen', new Set(['wide-screen']));
 
         // Then the narrow-on-wide handling applies instead
         expect(result).toBe(0);
@@ -90,7 +88,7 @@ describe('getWideRHPCountAboveNarrowRHP', () => {
         const state = buildState([buildRHPScreen('narrow-rhp', 'narrow-screen'), buildRHPScreen('wide-rhp', 'wide-screen')], NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR);
 
         // When counting with the wide screen key
-        const result = getWideRHPCountAboveNarrowRHP(state, 'wide-screen', new Set(['wide-screen']), NO_KEYS);
+        const result = getWideRHPCountAboveNarrowRHP(state, 'wide-screen', new Set(['wide-screen']));
 
         // Then the RHP isn't the one being dismissed
         expect(result).toBe(0);
