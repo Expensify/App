@@ -37,6 +37,7 @@ import './libs/NetworkState';
 import Navigation from './libs/Navigation/Navigation';
 import NavigationRoot from './libs/Navigation/NavigationRoot';
 import PushNotification from './libs/Notification/PushNotification';
+import forwardShareExtensionLogs from './libs/ShareExtensionLogs';
 import {endSpan, getSpan, startSpan} from './libs/telemetry/activeSpans';
 import {startBootsplashMonitor} from './libs/telemetry/bootsplashTelemetry';
 import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
@@ -114,6 +115,16 @@ function Expensify() {
     }, []);
 
     const isAuthenticated = useIsAuthenticated();
+
+    useEffect(() => {
+        // Log stamps each line with the email of the session at that moment, and the server files lines under that email.
+        // Forwarding before the session loads would leave the lines without the user's account.
+        if (!isAuthenticated) {
+            return;
+        }
+        // A share extension that the system killed never opens the share page, so its logs are collected on the next app start.
+        forwardShareExtensionLogs();
+    }, [isAuthenticated]);
 
     useEffect(() => {
         if (isCheckingPublicRoom) {
