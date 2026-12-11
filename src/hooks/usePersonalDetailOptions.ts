@@ -16,6 +16,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
+import {useReportAttributesSelector} from './useReportAttributes';
 
 type UseFilteredOptionsConfig = {
     /** Whether the hook should be enabled (default: true) */
@@ -97,8 +98,8 @@ type FilteredReportAttributes = Record<string, Pick<ReportAttributes, 'reportErr
 
 const createReportAttributesSelector =
     (shouldStoreReportErrors: boolean, shouldShowBrickRoadIndicator: boolean) =>
-    (reportAttributes: OnyxEntry<ReportAttributesDerivedValue>): FilteredReportAttributes | undefined => {
-        if ((!shouldStoreReportErrors && !shouldShowBrickRoadIndicator) || !reportAttributes?.reports) {
+    (reportAttributes: ReportAttributesDerivedValue): FilteredReportAttributes | undefined => {
+        if (!shouldStoreReportErrors && !shouldShowBrickRoadIndicator) {
             return undefined;
         }
         const map: FilteredReportAttributes = {};
@@ -196,7 +197,7 @@ function usePersonalDetailOptions(config: UseFilteredOptionsConfig = {}): UseFil
     const {accountID} = useCurrentUserPersonalDetails();
     const {formatPhoneNumber, translate} = useLocalize();
     const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsSelector});
-    const [reportAttributes] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: reportAttributesSelector});
+    const reportAttributes = useReportAttributesSelector(reportAttributesSelector);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: privateIsArchivedSelector});
     const allPersonalDetails = usePersonalDetails();
 
