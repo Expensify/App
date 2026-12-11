@@ -1,22 +1,26 @@
+import type {FormOnyxKeys} from '@components/Form/types';
+
 import CONST from '@src/CONST';
-import type {ReimbursementAccountForm} from '@src/types/form';
+import type ONYXKEYS from '@src/ONYXKEYS';
 import type {CorpayFields, CorpayFormField} from '@src/types/onyx';
 
 import {SafeString} from 'expensify-common';
 
 import type {SubStepValues} from './getBankInfoStepValues';
+import getInputKeysForBankInfoStep from './getInputKeysForBankInfoStep';
 
 /**
  * Returns the initial subStep for the Bank info step based on already existing data
  */
-function getInitialSubStepForBusinessInfoStep(data: SubStepValues<keyof ReimbursementAccountForm>, corpayFields: CorpayFields | undefined): number {
+function getInitialSubStepForBusinessInfoStep(data: SubStepValues<FormOnyxKeys<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>, corpayFields: CorpayFields | undefined): number {
     if (!corpayFields?.formFields) {
         return 0;
     }
 
+    const inputKeys = getInputKeysForBankInfoStep(corpayFields);
+
     const isFieldInvalidOrMissing = (field: CorpayFormField): boolean => {
-        const fieldID = field.id as keyof ReimbursementAccountForm;
-        const value = data?.[fieldID];
+        const value = data?.[inputKeys[field.id]];
 
         if (value === '' || value === null || value === undefined) {
             return true;
