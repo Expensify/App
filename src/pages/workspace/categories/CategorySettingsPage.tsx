@@ -325,22 +325,10 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 canWriteCategories
                                     ? () => {
                                           if (!isControlPolicy(policy)) {
-                                              Navigation.navigate(
-                                                  ROUTES.WORKSPACE_UPGRADE.getRoute(
-                                                      policyID,
-                                                      CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias,
-                                                      isQuickSettingsFlow
-                                                          ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
-                                                          : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path),
-                                                  ),
-                                              );
+                                              Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, glCodeRoute));
                                               return;
                                           }
-                                          Navigation.navigate(
-                                              isQuickSettingsFlow
-                                                  ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
-                                                  : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path),
-                                          );
+                                          Navigation.navigate(glCodeRoute);
                                       }
                                     : undefined
                             }
@@ -365,11 +353,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                               );
                                               return;
                                           }
-                                          Navigation.navigate(
-                                              isQuickSettingsFlow
-                                                  ? ROUTES.SETTINGS_CATEGORY_PAYROLL_CODE.getRoute(policyID, policyCategory.name, backTo)
-                                                  : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path),
-                                          );
+                                          Navigation.navigate(payrollCodeRoute);
                                       }
                                     : undefined
                             }
@@ -391,7 +375,6 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                               }
                                             : undefined
                                     }
-                                    linkRoute={isControlPolicy(policy) ? buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_DESCRIPTION_HINT.path) : undefined}
                                 />
                             </OfflineWithFeedback>
                             <MenuItemField

@@ -504,6 +504,19 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                                               )
                                             : undefined
                                     }
+                                    linkRoute={
+                                        canWriteExpensifyCard
+                                            ? getLinkRouteIfAuthenticated(
+                                                  buildDynamicRoute(
+                                                      DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(
+                                                          getCardFeedWithDomainID(card.bank, card?.fundID ?? defaultFundID),
+                                                          String(card.cardID),
+                                                      ),
+                                                  ),
+                                                  session,
+                                              )
+                                            : undefined
+                                    }
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
                                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >

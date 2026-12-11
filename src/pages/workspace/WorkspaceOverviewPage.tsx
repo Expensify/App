@@ -681,7 +681,6 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                                 <MenuItemSectionRoot
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.DESCRIPTION}
                                     onPress={readOnly ? undefined : callIfAuthenticated(onPressDescription, session)}
-                                    linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_OVERVIEW_DESCRIPTION.getRoute(routePolicyID), session)}
                                 >
                                     <MenuItem.Row>
                                         <MenuItemField.Content name={translate('workspace.editor.descriptionInputLabel')}>
@@ -1006,7 +1005,6 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.CUSTOM_RULES}
                                     style={shouldShowRulesDocumentSubSection && styles.mt4}
                                     onPress={readOnly ? undefined : callIfAuthenticated(() => Navigation.navigate(ROUTES.RULES_CUSTOM.getRoute(route.params.policyID)), session)}
-                                    linkRoute={getLinkRouteIfAuthenticated(ROUTES.RULES_CUSTOM.getRoute(routePolicyID), session)}
                                 >
                                     <MenuItem.Row>
                                         <MenuItemField.Content name={translate('workspace.rules.customRules.policyText')}>

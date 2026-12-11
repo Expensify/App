@@ -118,6 +118,7 @@ function RulesAgentsTab({policyID, canWriteRules, showReadOnlyModal, headerCompo
                     <View style={[styles.mt2, styles.mbn3, !canWriteRules && styles.buttonOpacityDisabled]}>
                         <MenuItemSectionRoot
                             onPress={handleAddAgentRule}
+                            linkRoute={canWriteRules ? ROUTES.RULES_AGENT_NEW.getRoute(policyID) : undefined}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.ADD_AGENT_RULE}
                         >
                             <MenuItem.Row>

@@ -23,7 +23,7 @@ import {getTagListLabel, getTagLists, hasPerTagListRequired, isAttendeeTrackingE
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -251,6 +251,7 @@ function IndividualExpenseRulesSectionRevamp({policyID, canWriteRules}: Individu
                 >
                     <MenuItem.Root
                         onPress={onPress}
+                        linkRoute={isCollect && !COLLECT_ALLOWED_RULE_KEYS.has(item.key) ? undefined : getLinkRouteIfAuthenticated(item.route, session)}
                         style={styles.sectionMenuItemTopDescription}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.INDIVIDUAL_EXPENSES_MENU_ITEM}
                     >
