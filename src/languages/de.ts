@@ -12565,6 +12565,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         odometer: {
             startReading: 'Mit dem Lesen beginnen',
             endReading: 'Lesen beenden',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Kilometerstand Beginn: ${startReading}, Ende: ${endReading}`,
             saveForLater: 'Für später speichern',
             totalDistance: 'Gesamtdistanz',
             startMessageWeb: 'Füge ein Foto deines Kilometerzählers vom <strong>Beginn</strong> deiner Fahrt hinzu. Ziehe eine Datei hierher oder wähle eine zum Hochladen aus.',

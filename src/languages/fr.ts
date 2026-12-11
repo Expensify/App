@@ -12592,6 +12592,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         odometer: {
             startReading: 'Commencer la lecture',
             endReading: 'Fin de lecture',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Compteur kilométrique début : ${startReading}, fin : ${endReading}`,
             saveForLater: 'Enregistrer pour plus tard',
             totalDistance: 'Distance totale',
             startMessageWeb:

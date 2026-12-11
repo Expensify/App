@@ -12899,6 +12899,7 @@ ${reportName}`,
         odometer: {
             startReading: 'Lectura inicial',
             endReading: 'Lectura final',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Odómetro inicial: ${startReading}, final: ${endReading}`,
             saveForLater: 'Guardar para después',
             totalDistance: 'Distancia total',
             startTitle: 'Foto inicial del odómetro',

@@ -11986,6 +11986,7 @@ ${reportName}`,
         odometer: {
             startReading: '开始阅读',
             endReading: '结束阅读',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `里程表起始：${startReading}，结束：${endReading}`,
             saveForLater: '稍后保存',
             totalDistance: '总距离',
             startMessageWeb: '从行程<strong>开始</strong>时添加一张里程表照片。将文件拖到此处或选择一个文件上传。',
