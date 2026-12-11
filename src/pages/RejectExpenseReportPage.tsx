@@ -39,7 +39,7 @@ import {navigateToConciergeChat} from '@userActions/Report';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import {currentCycleBillApproverAccountIDsSelector, currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector} from '@src/selectors/RejectExpenseReport';
+import {currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector} from '@src/selectors/RejectExpenseReport';
 import INPUT_IDS from '@src/types/form/ReportRejectForm';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -61,7 +61,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
     const isBill = isBillReport(report);
     const [forwardedActorAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {
-        selector: isBill ? currentCycleBillApproverAccountIDsSelector : currentCycleForwardedActorAccountIDsSelector,
+        selector: currentCycleForwardedActorAccountIDsSelector,
     });
     const isBillClosedAfterApproval = isBill && report?.stateNum === CONST.REPORT.STATE_NUM.APPROVED && isClosedReport(report);
     const rejectToStartAccountID = getRejectToStartAccountID(report);
@@ -93,7 +93,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     // A canceled payment can leave a bill submitted with a closed status, and Auth still allows rejecting it to a previous approver.
     const hasPreviousApprover = !isBillClosedAfterApproval && previousApprover !== null;
 
-    // Like Classic, a bill on an instant submit policy goes back to its last approver instead of the vendor when it has one.
+    // Like Classic, a bill on an instant submit policy goes back to its last approver instead of the invoice sender when it has one.
     const canRejectToStart = !!rejectToStartAccountID && !(isBill && hasPreviousApprover && isInstantSubmitEnabled(policy));
 
     const options: Array<ListItem & {accountID: number}> = [];
@@ -150,13 +150,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
         }
 
         const targetAccountID = shouldShowTargetPicker ? Number(validSelectedTargetAccountID) : options.at(0)?.accountID;
-        if (!report) {
-            return;
-        }
-
-        // A bill without a linked vendor and without a previous approver has no target that Auth accepts.
-        if (!targetAccountID) {
-            setSelectionError(translate('iou.rejectReport.couldNotReject'));
+        if (!report || !targetAccountID) {
             return;
         }
         const reject = () =>

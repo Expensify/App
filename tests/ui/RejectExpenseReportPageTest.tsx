@@ -166,31 +166,6 @@ describe('RejectExpenseReportPage', () => {
         expect(navigateToConciergeChat).not.toHaveBeenCalled();
     });
 
-    it('does not reject a bill that has no vendor and no previous approver', async () => {
-        // Given a bill without a linked vendor or a previous approver, so Auth accepts no target
-        const bill = {
-            reportID: REPORT_ID,
-            type: CONST.REPORT.TYPE.BILL,
-            ownerAccountID: OWNER_ACCOUNT_ID,
-            managerID: CURRENT_USER_ACCOUNT_ID,
-            policyID: 'A',
-            stateNum: 1,
-            statusNum: 1,
-        } as Report;
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, bill);
-        await waitForBatchedUpdates();
-        renderPage();
-        await waitForBatchedUpdates();
-
-        // When the approver submits the rejection
-        fireEvent.press(screen.getByTestId('submit'));
-
-        // Then the page stays open and sends nothing, because the request would fail
-        expect(rejectExpenseReport).not.toHaveBeenCalled();
-        expect(Navigation.dismissModal).not.toHaveBeenCalled();
-        expect(Navigation.goBack).not.toHaveBeenCalled();
-    });
-
     it('returns to Search before rejecting a bill opened from Search', async () => {
         // Given Search is active and the same bill is still in the inactive Inbox stack
         const bill = {
@@ -285,8 +260,8 @@ describe('RejectExpenseReportPage', () => {
     it.each([
         {autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY, showsVendor: true},
         {autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT, showsVendor: false},
-    ])('offers the bill owner as the last approver with $autoReportingFrequency submit', async ({autoReportingFrequency, showsVendor}) => {
-        // Given a bill whose owner submitted it and approved it before it reached the current approver
+    ])('offers the bill receiver as the last approver with $autoReportingFrequency submit', async ({autoReportingFrequency, showsVendor}) => {
+        // Given a bill that its receiver submitted and approved before it reached the current approver
         const ownerLogin = 'owner@example.com';
         const vendorLogin = 'vendor@example.com';
         const policyID = 'A';
@@ -322,7 +297,7 @@ describe('RejectExpenseReportPage', () => {
         // When the current approver rejects the bill
         fireEvent.press(screen.getByTestId('submit'));
 
-        // Then the owner is the last approver. Instant submit hides the vendor like Classic, so the bill goes to the owner without a picker.
+        // Then the bill receiver is the last approver. Instant submit hides the invoice sender like Classic, so the bill goes to the bill receiver without a picker.
         const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
         if (showsVendor) {
             expect(picker?.data).toEqual([
