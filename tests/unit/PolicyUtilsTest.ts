@@ -59,6 +59,7 @@ import {
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
     getExcludedUsers,
+    getExportReadyIntegration,
     getExpensifyTeamExclusions,
     getForwardsToAccount,
     getForwardsToFromRules,
@@ -86,6 +87,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
     getReimbursementChoice,
@@ -5384,6 +5386,33 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('isPolicyPayingViaABA', () => {
+            it('should return true when the AU withdrawal account was set up for ABA files', () => {
+                // Given a workspace whose AU withdrawal account was added through the ABA form
+                const policy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it does, so its members are sent to the ABA deposit account form
+                expect(result).toBe(true);
+            });
+
+            it.each([
+                ['the workspace has no AU withdrawal account', {countries: {}}],
+                ['the AU withdrawal account was not set up for ABA files', {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {}}}}],
+            ])('should return false when %s', (_, reimbursement: Policy['reimbursement']) => {
+                // Given a workspace without an AU withdrawal account made for ABA files
+                const policy = createMock<Policy>({id: '1', reimbursement});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it doesn't, so its members get the usual deposit account form
+                expect(result).toBe(false);
+            });
+        });
+
         describe('isPolicyPayer', () => {
             // The owner is the payer under Indirect reimbursement, so both values have to resolve to the same payer.
             it.each([CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL, CONST.POLICY.DEPRECATED_REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL])(
@@ -9905,6 +9934,97 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('getExportReadyIntegration', () => {
+            const quickbooksOnline = {config: {realmId: 'qbo-company', autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+            const netsuite = {accountID: 'netsuite-company', config: {autoSync: {enabled: true}}, verified: true};
+            const count = {config: {autoSync: {enabled: true}}, data: {workspace: {id: 'count-workspace'}}, lastSync: {isConnected: true}};
+
+            it('uses Auth’s first export-ready connection when multiple connections qualify', () => {
+                // Given QBO appears before NetSuite in the workspace data, but both can auto-export
+                const policy = createMock<Policy>({connections: {quickbooksOnline, netsuite}});
+
+                // When selecting the destination, use Auth’s ordering
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry goes to NetSuite
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+            });
+
+            it.each([
+                {autoSync: {enabled: false}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: true}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: 2}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true}, accountID: ''},
+            ])('ignores a connection that Auth cannot export to (%o)', ({autoSync, accountID}) => {
+                // Given the first connection cannot auto-export and QBO can
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, accountID, config: {autoSync}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then use the same fallback as Auth
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('does not fall through to a different ledger when Auth’s selected connection needs repair', () => {
+                // Given the preferred destination is still configured but rejected authentication
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, lastSync: {isAuthenticationError: true}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then hide the retry until the intended ledger is available again
+                expect(integration).toBeUndefined();
+            });
+
+            it('retries reports against COUNT when Auth selects it', () => {
+                // Given a verified COUNT workspace whose connection takes precedence over NetSuite
+                const policy = createMock<Policy>({connections: {netsuite, count}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry uses COUNT
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+            });
+
+            it('keeps retry unavailable when COUNT needs repair', () => {
+                // Given Auth selects COUNT but the connection has an authentication error
+                const policy = createMock<Policy>({connections: {count: {...count, lastSync: {isConnected: true, isAuthenticationError: true}}, netsuite}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry stays unavailable until COUNT is repaired
+                expect(integration).toBeUndefined();
+            });
+
+            it('requires the Codat provider for QuickBooks Desktop', () => {
+                // Given both QuickBooks connections have company IDs, but Desktop uses a legacy provider
+                const quickbooksDesktop = {config: {apiProvider: 'legacy', credentials: {companyID: 'qbd-company'}, autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+                const policy = createMock<Policy>({connections: {quickbooksDesktop, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then pick QuickBooks Online because Desktop is ineligible
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('ignores malformed connection config in the local cache', () => {
+                // Given NetSuite has malformed cached config and QBO can still export
+                const cachedNetSuite = createMock<Connections['netsuite']>({...netsuite});
+                Object.assign(cachedNetSuite, {config: 'invalid'});
+                const policy = createMock<Policy>({connections: {netsuite: cachedNetSuite, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the malformed config is skipped
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+        });
+
         describe('getConnectionExporters', () => {
             it('includes the Business Central preferred exporter', () => {
                 // Given a workspace connected to Business Central with a preferred exporter
@@ -9940,6 +10060,24 @@ describe('PolicyUtils', () => {
 
                 // Then the Digits exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('digits-exporter@example.com');
+            });
+
+            it('includes the Odoo preferred exporter', () => {
+                // Given a workspace connected to Odoo whose preferred exporter isn't an admin
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                            config: {export: {exporter: 'odoo-exporter@example.com'}},
+                        },
+                    },
+                });
+
+                // When the workspace's connection exporters are read
+                const exporters = getConnectionExporters(policy);
+
+                // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
+                expect(exporters).toContain('odoo-exporter@example.com');
             });
         });
     });

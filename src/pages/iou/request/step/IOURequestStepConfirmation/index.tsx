@@ -132,7 +132,7 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
                 (participant.policyID === reportOptions.policy?.id ? reportOptions.policy : undefined);
             // Phone contacts have an optimistic accountID but no reportID, so keep their participant text.
             return participant.accountID || !participant.reportID
-                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate)
+                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate, reportOptions.localize.formatPhoneNumber)
                 : getReportOption({
                       ...reportOptions,
                       participant,
