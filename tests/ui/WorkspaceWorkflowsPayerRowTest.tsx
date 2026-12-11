@@ -508,7 +508,8 @@ describe('WorkspaceWorkflowsPageRevamp - Payer row visibility', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        fireEvent.press(screen.getByLabelText(`${TestHelper.translateLocal('workflowsPayerPage.payer')}, ${reimburser}`), {type: 'press'});
+        // The row is a link once it can be pressed, and a link prevents the browser's own navigation, so the event needs preventDefault.
+        fireEvent.press(screen.getByLabelText(`${TestHelper.translateLocal('workflowsPayerPage.payer')}, ${reimburser}`), {type: 'press', preventDefault: jest.fn()});
         expect(navigateSpy).toHaveBeenCalledWith('workspaces/workflows-payer-test/workflows/payer');
     });
 
