@@ -19,13 +19,12 @@ function getSavedValue(reimbursementAccount: OnyxEntry<ReimbursementAccount>, ke
     return corpay?.[key];
 }
 
-/** Builds the sub step values, one per input key, with readValue giving each key's value */
 function buildSubStepValues<TProps extends keyof ReimbursementAccountForm>(inputKeys: Record<string, TProps>, readValue: (key: TProps) => unknown): SubStepValues<TProps> {
     const values = Object.entries(inputKeys).reduce<Partial<Record<string, unknown>>>((acc, [, value]) => {
         acc[value] = readValue(value);
         return acc;
     }, {});
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the saved values do not always have the form type (corpay beneficialOwners is an array, not a string; a missing boolean or file key gets ''), and the bank info keys are Corpay field IDs from the server, so no check proves each value's form type; an honest result type changes the contract of 19 call sites
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the saved values do not always have the form type (corpay beneficialOwners is an array, not a string; a missing agreement checkbox gets ''), and the bank info keys are Corpay field IDs from the server, so no check proves each value's form type; an honest result type changes the contract of 19 call sites
     return values as SubStepValues<TProps>;
 }
 
