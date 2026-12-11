@@ -37,8 +37,8 @@ let isSignInRequested = false;
 
 let isSigningOut = false;
 
-// The sign-in page sends the user back within minutes, so an older destination belongs to a sign-in that was abandoned
-const SIGN_IN_DESTINATION_MAX_AGE_MS = 15 * 60 * 1000;
+// A sign-in can wait on an emailed code or an identity provider, so the destination has to outlive a slow one. An older destination belongs to a sign-in that was abandoned
+const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * 60 * 1000;
 
 // Home, the sign-in pages and the links that work without a session aren't pages to come back to after signing in
 const FIRST_SEGMENTS_WITHOUT_DESTINATION = new Set(

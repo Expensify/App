@@ -26,7 +26,7 @@ const SIGN_IN_URL = 'https://expensify.com.dev/signin';
 const SIGN_OUT_URL = 'https://expensify.com.dev/signout';
 const ONE_MINUTE_MS = 60 * 1000;
 const SIGN_OUT_PAGE_LOAD_MS = 30 * 1000;
-const SIGN_IN_DESTINATION_MAX_AGE_MS = 15 * ONE_MINUTE_MS;
+const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * ONE_MINUTE_MS;
 const REPORT_PATH = '/r/123';
 
 /** Lets the cleanup promises settle */
@@ -681,8 +681,8 @@ describe('ClassicSignIn', () => {
             expect(getStoredDestinationPath()).toBeNull();
         });
 
-        it('does not return a page remembered 15 minutes ago', () => {
-            // Given a destination stored 15 minutes ago
+        it('does not return a page remembered an hour ago', () => {
+            // Given a destination stored an hour ago
             storeDestination(REPORT_PATH, Date.now() - SIGN_IN_DESTINATION_MAX_AGE_MS);
 
             // When the page Classic returns to loads
@@ -692,8 +692,8 @@ describe('ClassicSignIn', () => {
             expect(takeClassicSignInDestination()).toBeUndefined();
         });
 
-        it('returns a page remembered just under 15 minutes ago', () => {
-            // Given a destination stored just under 15 minutes ago
+        it('returns a page remembered just under an hour ago', () => {
+            // Given a destination stored just under an hour ago
             storeDestination(REPORT_PATH, Date.now() - SIGN_IN_DESTINATION_MAX_AGE_MS + 1000);
 
             // When the page Classic returns to loads
