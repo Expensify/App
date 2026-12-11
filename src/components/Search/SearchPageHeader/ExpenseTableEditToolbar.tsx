@@ -44,7 +44,7 @@ function EditButton() {
     );
 }
 
-function DiscardSave() {
+function EditModeActions() {
     const {translate} = useLocalize();
     const save = useSaveExpenseTableEdit();
     const icons = useMemoizedLazyExpensifyIcons(['Close', 'Checkmark']);
@@ -72,6 +72,6 @@ function DiscardSave() {
     );
 }
 
-const ExpenseTableEditToolbar = {EditButton, DiscardSave};
+const ExpenseTableEditToolbar = {EditButton, EditModeActions};
 
 export default ExpenseTableEditToolbar;

@@ -35,7 +35,7 @@ function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsB
             </View>
             <View style={styles.filtersBar}>
                 {isTableEditActive ? (
-                    <ExpenseTableEditToolbar.DiscardSave />
+                    <ExpenseTableEditToolbar.EditModeActions />
                 ) : (
                     <>
                         <SearchAdvancedFiltersButton queryJSON={queryJSON} />

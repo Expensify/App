@@ -147,7 +147,7 @@ function TransactionItemRowWide({
     canEditCategory,
     canEditAmount,
     canEditTag,
-    isTableEditActive = false,
+    draftTransactionID,
     bgActiveStyles,
     merchant,
     description,
@@ -173,8 +173,6 @@ function TransactionItemRowWide({
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const isDeletedTransaction = isDeletedTransactionUtil(transactionItem);
-    // In edit mode Merchant and Description draft their edits, and the other editable cells turn read-only instead of writing behind the drafts.
-    const draftTransactionID = isTableEditActive ? transactionItem.transactionID : undefined;
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
     const reportPolicyID = [report?.policyID, transactionItem.report?.policyID, transactionItem.policy?.id].find((policyID): policyID is string => !!policyID);
     const effectivePolicyID = reportPolicyID ?? (isExpenseUnreported(transactionItem) ? policyForMovingExpensesID : undefined);
@@ -272,7 +270,7 @@ function TransactionItemRowWide({
                             transactionItem={transactionItem}
                             shouldShowTooltip={shouldShowTooltip}
                             shouldUseNarrowLayout={false}
-                            canEdit={canEditTag && !isTableEditActive}
+                            canEdit={canEditTag}
                             onSave={onEditTag}
                             policyID={effectivePolicyID}
                             policy={policy}
@@ -297,7 +295,7 @@ function TransactionItemRowWide({
                         <TagGLCodeCell
                             transactionItem={transactionItem}
                             shouldShowTooltip={shouldShowTooltip}
-                            canEdit={canEditTag && !isTableEditActive}
+                            canEdit={canEditTag}
                             onSave={onEditTag}
                             policyID={effectivePolicyID}
                             policy={policy}
@@ -312,7 +310,7 @@ function TransactionItemRowWide({
                         style={[columnStyle, styles.editableCellColumn]}
                     >
                         <DateCell
-                            canEdit={canEditDate && !isTableEditActive}
+                            canEdit={canEditDate}
                             date={createdAt}
                             onSave={onEditDate}
                             showTooltip={shouldShowTooltip}
@@ -399,7 +397,7 @@ function TransactionItemRowWide({
                             transactionItem={transactionItem}
                             shouldShowTooltip={shouldShowTooltip}
                             shouldUseNarrowLayout={false}
-                            canEdit={canEditCategory && !isTableEditActive}
+                            canEdit={canEditCategory}
                             onSave={onEditCategory}
                             policyID={effectivePolicyID}
                             ownerAccountID={categoryOwnerAccountID}
@@ -416,7 +414,7 @@ function TransactionItemRowWide({
                         <CategoryGLCodeCell
                             transactionItem={transactionItem}
                             shouldShowTooltip={shouldShowTooltip}
-                            canEdit={canEditCategory && !isTableEditActive}
+                            canEdit={canEditCategory}
                             onSave={onEditCategory}
                             policyID={effectivePolicyID}
                             policyCategories={policyCategories}
@@ -589,7 +587,7 @@ function TransactionItemRowWide({
                             transactionItem={transactionItem}
                             shouldShowTooltip={shouldShowTooltip}
                             shouldUseNarrowLayout={false}
-                            canEdit={canEditAmount && !isTableEditActive}
+                            canEdit={canEditAmount}
                             onSave={onEditAmount}
                             report={report}
                             policy={policy}
@@ -834,8 +832,7 @@ function TransactionItemRowWide({
                     >
                         {!shouldShowRadioButton && (
                             <Checkbox
-                                // Edit mode turns rows into forms, so selecting them for bulk actions waits until it ends.
-                                disabled={isDisabled || isTableEditActive}
+                                disabled={isDisabled}
                                 onPress={(event) => {
                                     onCheckboxPress(transactionItem.transactionID, getShiftKeyFromEvent(event));
                                 }}
@@ -862,7 +859,7 @@ function TransactionItemRowWide({
                     )}
                     {onArrowRightPress ? (
                         <PressableWithFeedback
-                            disabled={!!isDisabled || isTableEditActive}
+                            disabled={!!isDisabled}
                             onPress={onArrowRightPress}
                             style={[styles.pv2, styles.justifyContentCenter, styles.alignItemsEnd]}
                             accessibilityRole={CONST.ROLE.BUTTON}

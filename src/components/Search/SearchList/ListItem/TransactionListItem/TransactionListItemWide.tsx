@@ -230,7 +230,8 @@ function TransactionListItemWide<TItem extends ListItem>({
                             columns={columns}
                             isActionLoading={isLoading ?? isActionLoading}
                             isSelected={isSelected}
-                            isDisabled={!!isDisabled}
+                            // Edit mode turns rows into forms, so selecting them or running their actions waits until it ends.
+                            isDisabled={!!isDisabled || isTableEditActive}
                             shouldDisableActionPointerEvents={shouldDisableActionPointerEvents}
                             dateColumnSize={dateColumnSize}
                             submittedColumnSize={submittedColumnSize}
@@ -256,13 +257,14 @@ function TransactionListItemWide<TItem extends ListItem>({
                             onEditCategory={onEditCategory}
                             onEditAmount={onEditAmount}
                             onEditTag={onEditTag}
-                            canEditDate={canEditDate}
+                            // In edit mode Merchant and Description draft their edits, and the other editable cells turn read-only instead of writing behind the drafts.
+                            canEditDate={canEditDate && !isTableEditActive}
                             canEditMerchant={canEditMerchant}
                             canEditDescription={canEditDescription}
-                            canEditCategory={canEditCategory}
-                            canEditAmount={canEditAmount}
-                            canEditTag={canEditTag}
-                            isTableEditActive={isTableEditActive}
+                            canEditCategory={canEditCategory && !isTableEditActive}
+                            canEditAmount={canEditAmount && !isTableEditActive}
+                            canEditTag={canEditTag && !isTableEditActive}
+                            draftTransactionID={isTableEditActive ? transactionItem.transactionID : undefined}
                         />
                     </PinnedGroupBackgroundContext.Provider>
                 )}

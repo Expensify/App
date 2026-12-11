@@ -98,7 +98,7 @@ function TransactionItemRow({
     canEditCategory,
     canEditAmount,
     canEditTag,
-    isTableEditActive,
+    draftTransactionID,
     shouldSkipDeferRBR = false,
 }: TransactionItemRowProps) {
     const shouldDeferRBR = !shouldSkipDeferRBR;
@@ -253,7 +253,7 @@ function TransactionItemRow({
         canEditCategory,
         canEditAmount,
         canEditTag,
-        isTableEditActive,
+        draftTransactionID,
     };
 
     const description = getDescription(transactionItem);

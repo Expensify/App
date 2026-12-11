@@ -75,7 +75,6 @@ function useSaveExpenseTableEdit() {
         markInFlightSearchRequestsStale(hash);
         updateMultipleMoneyRequests({
             translate,
-            transactionIDs: Object.keys(changesByTransactionID),
             changesByTransactionID,
             // Unreported expenses have no report policy, so they fall back to the active one, as inline edit does.
             policy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(activePolicyID)}`],

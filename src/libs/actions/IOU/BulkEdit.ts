@@ -113,6 +113,9 @@ function mergeBulkEditOnyxData(first: BulkEditWriteOnyxData, second: BulkEditWri
 
 type UpdateMultipleMoneyRequestsChanges =
     | {
+          /** The expenses to edit */
+          transactionIDs: string[];
+
           /** The same changes for every expense, from the bulk-edit page */
           changes: TransactionChanges;
 
@@ -121,16 +124,16 @@ type UpdateMultipleMoneyRequestsChanges =
           changesByTransactionID?: never;
       }
     | {
+          transactionIDs?: never;
           changes?: never;
           bulkEditTagChanges?: never;
 
-          /** Different changes for each expense, from table edit mode. An empty description is a real edit that clears it. */
+          /** Different changes for each expense, keyed by the expenses to edit, from table edit mode. An empty description is a real edit that clears it. */
           changesByTransactionID: Record<string, TransactionChanges>;
       };
 
 type UpdateMultipleMoneyRequestsParams = UpdateMultipleMoneyRequestsChanges & {
     translate: LocaleContextProps['translate'];
-    transactionIDs: string[];
     policy: OnyxEntry<OnyxTypes.Policy>;
     reports: OnyxCollection<OnyxTypes.Report>;
     transactions: OnyxCollection<OnyxTypes.Transaction>;
@@ -224,7 +227,10 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
-    for (const transactionID of transactionIDs) {
+    // The bulk edit page treats an empty description as "leave unchanged". Only table edit mode (changesByTransactionID) can clear one.
+    const isDescriptionEdit = (comment: string | undefined): comment is string => comment !== undefined && (!!changesByTransactionID || !!comment);
+
+    for (const transactionID of changesByTransactionID ? Object.keys(changesByTransactionID) : (transactionIDs ?? [])) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
         const changes = changesByTransactionID?.[transactionID] ?? sharedChanges;
         if (!transaction || !changes) {
@@ -377,8 +383,7 @@ function updateMultipleMoneyRequests({
             }
             addChangedField('tag', reconstructedTag);
         }
-        // The bulk edit page treats an empty description as "leave unchanged". Only table edit mode (changesByTransactionID) can clear one.
-        if (changes.comment !== undefined && (!!changesByTransactionID || !!changes.comment) && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
+        if (isDescriptionEdit(changes.comment) && canEditField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION)) {
             addChangedField('comment', getParsedComment(changes.comment));
         }
         if (changes.taxCode && supportsExpenseFields && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE)) {
@@ -428,8 +433,7 @@ function updateMultipleMoneyRequests({
         if (transactionChanges.tag) {
             updates.tag = transactionChanges.tag;
         }
-        // Bulk edit never sends an empty description, so only table edit mode can clear it.
-        if (transactionChanges.comment || (changesByTransactionID && transactionChanges.comment !== undefined)) {
+        if (isDescriptionEdit(transactionChanges.comment)) {
             updates.comment = transactionChanges.comment;
         }
         if (transactionChanges.taxCode) {

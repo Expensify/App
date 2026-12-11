@@ -175,7 +175,6 @@ describe('actions/IOU/BulkEdit', () => {
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
-                transactionIDs: [firstTransaction.transactionID, secondTransaction.transactionID],
                 changesByTransactionID: {
                     [firstTransaction.transactionID]: {merchant: 'New merchant'},
                     [secondTransaction.transactionID]: {comment: ''},
