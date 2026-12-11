@@ -3782,9 +3782,22 @@ ${date} の ${merchant} への ${amount}`,
         submitButton: 'ワークフローを追加',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'ワークフローを選択',
+        createNewWorkflow: '新しいワークフローを作成',
+        memberNewWorkflowHeader: '承認者を追加して確定してください。',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `${member} に対して、新しいワークフローを追加し、最初の承認者として ${approver} を設定します。`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} は複数のワークフローで最初の承認者です。${member} が参加するワークフローを選択してください。`,
+        memberChangeDescription: ({member}: {member: string}) => `最初の承認者を変更すると、${member} だけが別のワークフローに移動します。`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} はこのワークフローに参加します。`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} はこの新しいワークフローに移動します。`,
         title: '承認ワークフローを編集',
         deleteTitle: '承認ワークフローを削除',
         deletePrompt: 'この承認ワークフローを削除してもよろしいですか？すべてのメンバーは以後、デフォルトのワークフローに従うようになります。',
+        hiddenRoutesTitle: '一部のレポートは別の経路で処理されます',
+        hiddenRoutesPrompt:
+            'このワークフローでは、レポートの合計金額に応じて、一部の承認者がレポートを別の承認者に回付するように設定されています。これを保存すると、ここに表示されている承認者だけが残り、すべてのレポートは必ずこの承認者たちを経由するようになります。',
     },
     workflowsExpensesFromPage: {
         title: '経費（開始日）',

@@ -3889,9 +3889,22 @@ ${amount} για ${merchant} - ${date}`,
         submitButton: 'Προσθήκη ροής εργασίας',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Επιλέξτε ροή εργασίας',
+        createNewWorkflow: 'Δημιουργία νέας ροής εργασιών',
+        memberNewWorkflowHeader: 'Προσθέστε περισσότερους εγκριτές και επιβεβαιώστε.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Προσθέστε μια νέα ροή εργασίας για τον/την ${member} με τον/την ${approver} ως πρώτο/η εγκρίνων/ουσα.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `Ο/Η ${approver} είναι ο πρώτος εγκρίνων σε περισσότερες από μία ροές εργασίας. Επιλέξτε σε ποια θα πρέπει να ενταχθεί ο/η ${member}.`,
+        memberChangeDescription: ({member}: {member: string}) => `Η αλλαγή του πρώτου εγκριτή μεταφέρει μόνο τον/την ${member} σε διαφορετική ροή εργασιών.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `Ο/Η ${member} θα συμμετάσχει σε αυτήν τη ροή εργασίας.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `Ο/Η ${member} θα μεταφερθεί σε αυτή τη νέα ροή εργασίας.`,
         title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',
+        hiddenRoutesTitle: 'Ορισμένες αναφορές θα δρομολογηθούν διαφορετικά',
+        hiddenRoutesPrompt:
+            'Αυτή η ροή εργασίας έχει ρυθμιστεί με εγκριτές που στέλνουν ορισμένες αναφορές σε άλλους εγκριτές, ανάλογα με το συνολικό ποσό της αναφοράς. Αν την αποθηκεύσετε, θα διατηρηθούν μόνο οι εγκριτές που εμφανίζονται εδώ, επομένως κάθε αναφορά θα περνάει από αυτούς.',
     },
     workflowsExpensesFromPage: {
         title: 'Έξοδα από',

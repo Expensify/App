@@ -3911,9 +3911,21 @@ ${amount} dla ${merchant} - ${date}`,
         submitButton: 'Dodaj proces',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Wybierz przepływ pracy',
+        createNewWorkflow: 'Utwórz nowy proces',
+        memberNewWorkflowHeader: 'Dodaj więcej akceptujących i potwierdź.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Dodaj nowy workflow dla ${member}, z ${approver} jako pierwszym zatwierdzającym.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} jest pierwszym zatwierdzającym w więcej niż jednym obiegu. Wybierz ten, do którego ${member} powinien dołączyć.`,
+        memberChangeDescription: ({member}: {member: string}) => `Zmiana pierwszego akceptującego przenosi tylko ${member} do innego procesu zatwierdzania.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} dołączy do tego przepływu pracy.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} przejdzie do tego nowego przepływu pracy.`,
         title: 'Edytuj proces zatwierdzania',
         deleteTitle: 'Usuń proces zatwierdzania',
         deletePrompt: 'Czy na pewno chcesz usunąć ten proces zatwierdzania? Wszyscy członkowie będą następnie korzystać z domyślnego procesu.',
+        hiddenRoutesTitle: 'Niektóre raporty będą kierowane inaczej',
+        hiddenRoutesPrompt:
+            'Ten przepływ zatwierdzania został skonfigurowany z osobami zatwierdzającymi, które w zależności od łącznej kwoty raportu przekazują część raportów dalej, do innych zatwierdzających. Zapisanie go spowoduje zachowanie tylko zatwierdzających pokazanych tutaj, więc każdy raport będzie przechodził wyłącznie przez nich.',
     },
     workflowsExpensesFromPage: {
         title: 'Wydatki od',

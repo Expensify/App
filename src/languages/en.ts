@@ -4002,9 +4002,21 @@ const translations = {
         submitButton: 'Add workflow',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Choose workflow',
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
+        createNewWorkflow: 'Create new workflow',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Add a new workflow for ${member} with ${approver} as the first approver.`,
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
+        memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
         title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
+        hiddenRoutesTitle: 'Some reports will be routed differently',
+        hiddenRoutesPrompt:
+            'This workflow was set up with approvers who send some reports to other approvers, depending on the report total. Saving it keeps only the approvers shown here, so every report will go through them.',
     },
     workflowsExpensesFromPage: {
         title: 'Expenses from',
