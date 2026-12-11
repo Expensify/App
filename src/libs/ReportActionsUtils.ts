@@ -1869,6 +1869,11 @@ function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentU
     return !(isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION) && getOriginalMessage(reportAction)?.label === CONST.EXPORT_LABELS.NETSUITE);
 }
 
+/** A loaded action that can be the boundary of a manual unread mark. Deleted actions and whispers never move lastVisibleActionCreated, so they can't anchor a mark. */
+function isActionVisibleForUnreadMark(action: OnyxInputOrEntry<ReportAction>): action is ReportAction {
+    return !!action?.created && !isDeletedAction(action) && (!isWhisperAction(action) || action.actionName === CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER);
+}
+
 /**
  * Checks if the new marker should be hidden for the report action.
  */
@@ -6428,6 +6433,19 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
     return message;
 }
 
+function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, policyID?: string): string {
+    const originalMessage = getOriginalMessage(action);
+    const workspaceAccountingRoute = ROUTES.WORKSPACE_CONNECTIONS.getRoute(
+        originalMessage?.policyID ?? policyID,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        CONST.TAB.CONNECTIONS.ACCOUNTING,
+    );
+    return translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink: `${environmentURL}/${workspaceAccountingRoute}`});
+}
+
 /**
  * Returns the feed name the company cards page shows, so admins recognize the feed in the message.
  */
@@ -6728,6 +6746,7 @@ export {
     isReimbursementDirectionInformationRequiredAction,
     shouldHideNewMarker,
     canReportActionTriggerUnreadMarker,
+    isActionVisibleForUnreadMark,
     shouldReportActionBeVisible,
     isReportActionVisible,
     isReportActionVisibleAsLastAction,
@@ -6846,6 +6865,7 @@ export {
     isReopenedAction,
     isRetractedAction,
     getIntegrationSyncFailedMessage,
+    getExportFailedMessage,
     getCommuterExclusionMessage,
     getCompanyCardConnectionBrokenMessage,
     getCompanyCardConnectionBroken30DaysMessage,
