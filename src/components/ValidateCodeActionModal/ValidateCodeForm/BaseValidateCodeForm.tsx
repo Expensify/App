@@ -10,6 +10,7 @@ import ValidateCodeInput from '@components/ValidateCodeInput';
 import type {AutoCompleteVariant, ValidateCodeInputHandle} from '@components/ValidateCodeInput';
 import {useWideRHPState} from '@components/WideRHPContextProvider';
 
+import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useIsPastDate from '@hooks/useIsPastDate';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -138,6 +139,7 @@ function BaseValidateCodeForm({
     const lastValidateCodeRequestedAt = validateCodeAction?.lastValidateCodeRequestedAt;
     // A code is sent (or resumed) on mount and re-sent on resend, so the resend countdown is running whenever a code was recently requested.
     const [isCountdownRunning, setIsCountdownRunning] = useState(true);
+    const [wasResendThrottled, setWasResendThrottled] = useState(false);
     const latestValidateCodeError = getLatestErrorField(validateCodeAction, validateCodeActionErrorField);
     const defaultValidateCodeError = getLatestErrorField(validateCodeAction, 'actionVerified');
     // A request stamps `lastValidateCodeRequestedAt` and reverts it to null on failure, so a present timestamp with no in-flight request and no error means the code was sent successfully.
@@ -269,6 +271,9 @@ function BaseValidateCodeForm({
         inputValidateCodeRef.current?.clear();
         countdownRef.current?.resetCountdown();
         setIsCountdownRunning(true);
+
+        // The countdown announces its own expiry, so the throttle announcement must not repeat it
+        setWasResendThrottled(false);
     };
 
     /**
@@ -319,9 +324,16 @@ function BaseValidateCodeForm({
 
     // The server rejects new codes until resendAvailableAt, so the countdown is stopped and the disabled link shows instead.
     // Stopping it, rather than only hiding it, lets the link become usable as soon as the server accepts new codes again.
-    if (isResendThrottled && isCountdownRunning) {
+    if (isResendThrottled && (isCountdownRunning || !wasResendThrottled)) {
         setIsCountdownRunning(false);
+        setWasResendThrottled(true);
     }
+
+    // The stopped countdown can't announce its expiry, so screen reader users hear it here once the server accepts new codes again
+    useAccessibilityAnnouncement(translate('validateCodeForm.timeExpiredAnnouncement'), wasResendThrottled && !isResendThrottled && !isCountdownRunning, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+    });
 
     const shouldShowTimer = isCountdownRunning && !isOffline;
 

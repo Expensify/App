@@ -5,6 +5,8 @@ import BaseValidateCodeForm from '@components/ValidateCodeActionModal/ValidateCo
 import ValidateCodeCountdown from '@components/ValidateCodeCountdown';
 import ValidateCodeInput from '@components/ValidateCodeInput';
 
+import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
+
 import * as UserActions from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -44,6 +46,8 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
+
+jest.mock('@hooks/useAccessibilityAnnouncement', () => jest.fn());
 
 const mockUseDynamicBackPath = jest.requireMock<jest.Mock>('@hooks/useDynamicBackPath');
 
@@ -285,6 +289,9 @@ describe('DynamicContactMethodDetailsPage', () => {
         // Given the server rejected the last code request and accepts a new one in about a second
         const retryDelayMs = 1000;
         const sendValidateCode = jest.fn();
+        const mockedAnnouncement = jest.mocked(useAccessibilityAnnouncement);
+        mockedAnnouncement.mockClear();
+        const getAnnouncedCalls = () => mockedAnnouncement.mock.calls.filter(([, shouldAnnounceMessage]) => shouldAnnounceMessage);
         render(
             <NavigationContainer>
                 <HTMLProviderWrapper>
@@ -304,6 +311,7 @@ describe('DynamicContactMethodDetailsPage', () => {
         // Then the countdown is replaced by a disabled resend link, since a resend would only fail again
         expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).toBeNull();
         expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        expect(getAnnouncedCalls()).toHaveLength(0);
 
         // When the retry time passes
         await act(async () => {
@@ -312,7 +320,10 @@ describe('DynamicContactMethodDetailsPage', () => {
             });
         });
 
-        // Then the user can request a new code right away, without waiting for another countdown
+        // Then screen reader users hear that the wait is over, as they would when a countdown ends
+        expect(getAnnouncedCalls()).not.toHaveLength(0);
+
+        // And the user can request a new code right away, without waiting for another countdown
         const resendLink = screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE});
         expect(resendLink.props.disabled).toBe(false);
         fireEvent.press(resendLink);
