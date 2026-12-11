@@ -91,6 +91,10 @@ function getTooltipWrapper() {
     return element;
 }
 
+function getTooltipWrapperStyle(): ViewStyle {
+    return StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style) ?? {};
+}
+
 function getTriggerContainer() {
     let element: ReturnType<typeof screen.getByTestId> | null = screen.getByTestId('open-tooltip-trigger');
     while (element && !(element.props as {onLayout?: unknown}).onLayout) {
@@ -136,7 +140,7 @@ describe('InteractiveTooltip', () => {
         const tooltipWrapper = getTooltipWrapper();
         fireEvent(tooltipWrapper, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 200, height: 40}}});
 
-        const portraitTop = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).top;
+        const portraitTop = getTooltipWrapperStyle().top;
 
         // When the trigger moves to new coordinates and fires onLayout
         currentBounds = {x: 820, y: 140, width: 50, height: 28};
@@ -144,7 +148,7 @@ describe('InteractiveTooltip', () => {
         fireEvent(triggerContainer, 'layout', {nativeEvent: {layout: {x: 820, y: 140, width: 50, height: 28}}});
 
         // Then the trigger is re-measured and the tooltip repositions while staying visible
-        const landscapeTop = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).top;
+        const landscapeTop = getTooltipWrapperStyle().top;
 
         expect(mockGetTooltipCoordinates).toHaveBeenCalledTimes(2);
         expect(landscapeTop).not.toBe(portraitTop);
@@ -174,7 +178,7 @@ describe('InteractiveTooltip', () => {
             fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 200, height: 40}}});
             expect(triggerMeasureCount).toBe(1);
 
-            const portraitLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+            const portraitLeft = getTooltipWrapperStyle().left;
 
             // When window dimensions change while native layout still reports portrait bounds on the first pass
             mockWindowDimensions = {windowWidth: 932, windowHeight: 430};
@@ -188,7 +192,7 @@ describe('InteractiveTooltip', () => {
             });
 
             // Then the settled re-measurement updates the tooltip position to the landscape bounds
-            const landscapeLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+            const landscapeLeft = getTooltipWrapperStyle().left;
             expect(triggerMeasureCount).toBe(3);
             expect(landscapeLeft).not.toBe(portraitLeft);
         } finally {
@@ -242,7 +246,7 @@ describe('InteractiveTooltip', () => {
 
         // Then the portal origin and trigger are re-measured, and the cutout offset is subtracted from the tooltip position
         expect(mockGetTooltipCoordinates.mock.calls.length).toBeGreaterThan(callsAfterInitialPortalLayout);
-        const landscapeLeft = Number(StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left);
+        const landscapeLeft = Number(getTooltipWrapperStyle().left);
         // Right-aligned tooltip: (xOffset - portalOrigin.x) + targetWidth - tooltipWidth = (848 - 48) + 50 - 201 = 649
         expect(landscapeLeft).toBe(649);
     });
@@ -291,7 +295,7 @@ describe('InteractiveTooltip', () => {
         fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 310, height: 40}}});
 
         // Then the tooltip is shifted into the viewport instead of overflowing the left edge, and maxWidth is capped
-        const flattenedStyle = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style);
+        const flattenedStyle = getTooltipWrapperStyle();
         expect(Number(flattenedStyle.left)).toBeGreaterThanOrEqual(variables.gutterWidth);
         expect(flattenedStyle.maxWidth).toBe(320 - 2 * variables.gutterWidth);
         expect(flattenedStyle.width).toBeUndefined();
@@ -314,13 +318,13 @@ describe('InteractiveTooltip', () => {
 
         fireEvent.press(screen.getByTestId('open-tooltip-trigger'));
         fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 200, height: 40}}});
-        const initialLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+        const initialLeft = getTooltipWrapperStyle().left;
 
         // When the tooltip width grows with the same height (e.g. maxWidth increases after rotation)
         fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 280, height: 40}}});
 
         // Then the horizontal position recalculates for the wider tooltip
-        const updatedLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+        const updatedLeft = getTooltipWrapperStyle().left;
         expect(updatedLeft).not.toBe(initialLeft);
     });
 });
