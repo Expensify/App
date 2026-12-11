@@ -9,6 +9,7 @@ import Text from '@components/Text';
 
 import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getSelectedReportTransactionCountUpTo, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT} from '@libs/MoneyRequestReportUtils';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView} from '@libs/ReportActionsUtils';
 import {
@@ -171,10 +172,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         policy,
     );
 
-    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
-
-    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 1;
+    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy =
+        isSubmitPolicy(policy) &&
+        getSelectedReportTransactionCountUpTo(transactions, selectedTransactionIDs, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT) >= SUBMIT_POLICY_BLOCKING_SELECTION_COUNT;
 
     const isBlockSubmitDueToDeletedWorkspace = shouldBlockSubmitDueToDeletedWorkspace(isChatReportArchived, getArchiveReason(chatReportActions));
 

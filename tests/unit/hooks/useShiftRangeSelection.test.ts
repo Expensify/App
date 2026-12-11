@@ -258,6 +258,28 @@ describe('useShiftRangeSelection', () => {
             // Then it ranges from there, since the list builds a new object for every row on every render
             expect(nthBatchKeys(onApplyRange, 0)).toEqual({toSelect: ['b', 'c', 'd'], toDeselect: []});
         });
+
+        it("looks a plain click up in the caller's index instead of scanning the rows", () => {
+            const onApplyRange = makeApplyMock();
+            const getItemKey = jest.fn((row: Row) => row.keyForList);
+            const keyIndex = new Map(ROWS.map((row, index) => [row.keyForList, index]));
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({getItemKey, keyIndex, onApplyRange})));
+
+            // Given a list that already indexes its rows by key and hands that index to the hook
+            // When the last row is clicked without Shift
+            act(() => result.current.notifyAnchor(ROW_E));
+
+            // Then only the clicked row's own key is read, since the index answers where it sits without walking the rows above it
+            expect(getItemKey).toHaveBeenCalledTimes(1);
+
+            // When a shift+click follows further up
+            act(() => {
+                result.current.applyShiftClick(ROW_C, true);
+            });
+
+            // Then it ranges from the clicked row, so the index the caller passed found the same row a scan would have
+            expect(nthBatchKeys(onApplyRange, 0)).toEqual({toSelect: ['c', 'd', 'e'], toDeselect: []});
+        });
     });
 
     describe('range computation', () => {
@@ -1073,6 +1095,83 @@ describe('useShiftRangeSelection', () => {
             const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({items: [], onApplyRange})));
             act(() => result.current.clearAnchor());
             expect(onApplyRange).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('work per click', () => {
+        it('asks whether a row is protected only for the rows inside the range', () => {
+            // Given a list whose protection test is costly in Search, so asking it for every row on each shift+click scales with the list
+            const isItemProtected = jest.fn((row: Row) => row.keyForList === 'b');
+            const onApplyRange = makeApplyMock();
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({isItemProtected, onApplyRange})));
+            act(() => result.current.notifyAnchor(ROW_A));
+
+            // When a shift+click spans the first three rows
+            act(() => {
+                result.current.applyShiftClick(ROW_C, true);
+            });
+
+            // Then only those three rows are asked, and the protected one still stays out of what a later shrink gives back
+            expect(isItemProtected.mock.calls.map(([row]) => row.keyForList)).toEqual(['a', 'b', 'c']);
+            act(() => {
+                result.current.applyShiftClick(ROW_A, true);
+            });
+            expect(nthBatchKeys(onApplyRange, 1)).toEqual({toSelect: ['a'], toDeselect: ['c']});
+        });
+
+        it('does not scan the list on a plain click once a shift+click has indexed the same rows', () => {
+            // Given a list that keeps its rows and key function across clicks, and a shift+click that has indexed those rows
+            const getItemKey = jest.fn((row: Row) => row.keyForList);
+            const items = [...ROWS];
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({items, getItemKey})));
+            act(() => result.current.notifyAnchor(ROW_A));
+            act(() => {
+                result.current.applyShiftClick(ROW_C, true);
+            });
+            getItemKey.mockClear();
+
+            // When the user plain-clicks the last row
+            act(() => result.current.notifyAnchor(ROW_E));
+
+            // Then only the clicked row's key is read, rather than every row's key up to it
+            expect(getItemKey).toHaveBeenCalledTimes(1);
+        });
+
+        it('stops at the clicked row on a plain click before the rows are indexed', () => {
+            // Given a list whose rows have not been indexed, as after a table rebuilds its data on the previous click
+            const getItemKey = jest.fn((row: Row) => row.keyForList);
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({items: [...ROWS], getItemKey})));
+
+            // When the user plain-clicks the second row
+            act(() => result.current.notifyAnchor(ROW_B));
+
+            // Then only the clicked row and the row above it are read, since indexing every row would cost more than the click needs
+            expect(getItemKey.mock.calls.map(([row]) => row.keyForList)).toEqual(['b', 'a', 'b']);
+        });
+
+        it('reads the keys again when the same rows come with another key function', () => {
+            // Given rows a shift+click indexed under one key function, which then come with another that names them differently
+            const onApplyRange = makeApplyMock();
+            const items = [...ROWS];
+            const byKey = (row: Row) => row.keyForList;
+            const byPrefixedKey = (row: Row) => `x-${row.keyForList}`;
+            const {result, rerender} = renderHook(({getItemKey}: {getItemKey: (row: Row) => string}) => useShiftRangeSelection<Row>(makeParams({items, getItemKey, onApplyRange})), {
+                initialProps: {getItemKey: byKey},
+            });
+            act(() => result.current.notifyAnchor(ROW_A));
+            act(() => {
+                result.current.applyShiftClick(ROW_B, true);
+            });
+            rerender({getItemKey: byPrefixedKey});
+
+            // When a row is anchored under the new keys and a shift+click follows
+            act(() => result.current.notifyAnchor(ROW_C));
+            act(() => {
+                result.current.applyShiftClick(ROW_E, true);
+            });
+
+            // Then the range starts at that row, which only the new keys can find
+            expect(nthBatchKeys(onApplyRange, 1)).toEqual({toSelect: ['c', 'd', 'e'], toDeselect: []});
         });
     });
 });

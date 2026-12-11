@@ -6,7 +6,12 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {isBillReport} from '@libs/BillUtils';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
-import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
+import {
+    getSelectedReportTransactionCountUpTo,
+    getTotalAmountForIOUReportPreviewButton,
+    isEveryReportTransactionSelected,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
+} from '@libs/MoneyRequestReportUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {KYCFlowEvent, TriggerKYCFlow} from '@libs/PaymentUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
@@ -223,10 +228,9 @@ function useSelectionModeReportActions({
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
 
-    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
-    const hasSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 0;
-    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = hasSelectedTransactionsOnSubmitPolicy && selectedTransactions.length > 1;
+    const selectedCountOnSubmitPolicy = isSubmitPolicy(policy) ? getSelectedReportTransactionCountUpTo(transactions, selectedTransactionIDs, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT) : 0;
+    const hasSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy > 0;
+    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy >= SUBMIT_POLICY_BLOCKING_SELECTION_COUNT;
     const effectiveShouldBlockSubmit = shouldBlockSubmit || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;
 
     // Shared payment hook

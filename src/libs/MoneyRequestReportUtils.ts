@@ -49,12 +49,45 @@ function isSelectableReportTransaction(transaction: OnyxEntry<Transaction>): boo
  * is dismissed, and its checkbox is disabled, so counting it would hide those actions for good.
  */
 function isEveryReportTransactionSelected(transactions: Transaction[], selectedTransactionIDs: string[]): boolean {
-    const selectableTransactions = transactions.filter(isSelectableReportTransaction);
-    if (selectedTransactionIDs.length === 0 || selectableTransactions.length === 0) {
+    if (selectedTransactionIDs.length === 0) {
         return false;
     }
     const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    return selectableTransactions.every((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
+    let hasSelectableTransaction = false;
+    for (const transaction of transactions) {
+        if (!isSelectableReportTransaction(transaction)) {
+            continue;
+        }
+        if (!selectedTransactionIDSet.has(transaction.transactionID)) {
+            return false;
+        }
+        hasSelectableTransaction = true;
+    }
+    return hasSelectableTransaction;
+}
+
+/** On a Submit workspace, Submit is blocked once this many of the report's expenses are selected */
+const SUBMIT_POLICY_BLOCKING_SELECTION_COUNT = 2;
+
+/**
+ * Counts the selected expenses that are on this report, so an expense the report doesn't hold can't block Submit. It stops
+ * at `limit`, since callers only need to know whether the count reaches it.
+ */
+function getSelectedReportTransactionCountUpTo(transactions: Transaction[], selectedTransactionIDs: string[], limit: number): number {
+    if (selectedTransactionIDs.length === 0) {
+        return 0;
+    }
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    let count = 0;
+    for (const transaction of transactions) {
+        if (count >= limit) {
+            break;
+        }
+        if (selectedTransactionIDSet.has(transaction.transactionID)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 function isBillableEnabledOnPolicy(policy: Policy | OnyxEntry<Policy> | undefined): boolean {
@@ -331,4 +364,6 @@ export {
     getTransactionRejectErrorKey,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
+    getSelectedReportTransactionCountUpTo,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
 };
