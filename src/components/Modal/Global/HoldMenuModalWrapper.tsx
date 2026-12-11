@@ -2,7 +2,7 @@ import DecisionModal from '@components/DecisionModal';
 import type {PaymentMethod} from '@components/KYCWall/types';
 
 import useHoldMenuSubmit from '@hooks/useHoldMenuSubmit';
-import type {ActionHandledType} from '@hooks/useHoldMenuSubmit';
+import type {ActionHandledType, RunPayOrApprove} from '@hooks/useHoldMenuSubmit';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -46,7 +46,7 @@ function HoldMenuModalWrapper({
 }: HoldMenuModalWrapperProps) {
     const [isVisible, setIsVisible] = useState(true);
     // The choice runs once this modal has hidden, so a modal it opens, like the Wise quote, doesn't stack on top of it
-    const [chosenFull, setChosenFull] = useState<boolean | undefined>(undefined);
+    const [chosenAction, setChosenAction] = useState<Promise<RunPayOrApprove>>();
     const {translate} = useLocalize();
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to apply the correct modal type
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -62,12 +62,12 @@ function HoldMenuModalWrapper({
         paymentType,
         paymentMethod,
         methodID,
-        onClose: () => setIsVisible(false),
         onConfirm,
     });
 
     const choose = (full: boolean) => {
-        setChosenFull(full);
+        // Read Onyx before the modal hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
+        setChosenAction(onSubmit(full));
         setIsVisible(false);
     };
 
@@ -96,9 +96,7 @@ function HoldMenuModalWrapper({
                     return;
                 }
                 closeModal({action: 'CLOSE'});
-                if (chosenFull !== undefined) {
-                    onSubmit(chosenFull);
-                }
+                chosenAction?.then((runChosenAction) => runChosenAction());
             }}
         />
     );

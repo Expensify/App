@@ -37,13 +37,16 @@ type DropdownOption<TValueType> = WithRequiredSentryLabel & {
     iconHeight?: number;
     iconDescription?: string;
     additionalIconStyles?: StyleProp<ViewStyle>;
-    onSelected?: () => void | Promise<void>;
+    /** Gets menuHidden only when picked from the menu with shouldPassMenuHidden set */
+    onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
     disabled?: boolean;
     iconFill?: string;
     interactive?: boolean;
     numberOfLinesTitle?: number;
     titleStyle?: StyleProp<TextStyle>;
     shouldCloseModalOnSelect?: boolean;
+    /** Set it for an option that reads Onyx, so onSelected runs at the press and gets menuHidden to wait on */
+    shouldPassMenuHidden?: boolean;
     description?: string;
     /** Whether to show the description above the title (e.g. a gray label on top of a prominent value) */
     shouldShowDescriptionOnTop?: boolean;

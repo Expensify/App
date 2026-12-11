@@ -63,7 +63,8 @@ type PopoverMenuItem = MenuItemProps &
         /** Badge text to be shown near the right end. */
         badgeText?: string;
 
-        onSelected?: () => void | Promise<void>;
+        /** Gets menuHidden when shouldPassMenuHidden is set */
+        onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
         subMenuItems?: PopoverMenuItem[];
 
         /** Header text to be displayed when this item's sub menu is opened */
@@ -79,6 +80,9 @@ type PopoverMenuItem = MenuItemProps &
          *  It is meant to be used in situations where, after clicking on the modal, another one is opened.
          */
         shouldCallAfterModalHide?: boolean;
+
+        /** Whether onSelected runs at the press and gets menuHidden, which resolves once the menu has closed */
+        shouldPassMenuHidden?: boolean;
 
         shouldCloseAllModals?: boolean;
         pendingAction?: PendingAction;
@@ -570,13 +574,19 @@ function BasePopoverMenu({
         } else {
             const shouldSuppressFocusRestore = prepareForSelection(selectedItem);
             onItemSelected?.(selectedItem, index, event);
-            if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
-                const onModalClose = () => selectedItem.onSelected?.();
+            const closeAfterSelection = (onModalClose: () => void | Promise<void>) => {
                 if (shouldSuppressFocusRestore) {
                     requestCloseAfterFocusPolicyCommit(onModalClose, selectedItem.shouldCloseAllModals);
                 } else {
                     close(onModalClose, undefined, selectedItem.shouldCloseAllModals);
                 }
+            };
+            if (selectedItem.shouldPassMenuHidden) {
+                const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
+                closeAfterSelection(resolve);
+                selectedItem.onSelected?.(menuHidden);
+            } else if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
+                closeAfterSelection(() => selectedItem.onSelected?.());
             } else {
                 selectedItem.onSelected?.();
             }
@@ -621,6 +631,7 @@ function BasePopoverMenu({
             onSelected,
             subMenuItems,
             shouldCallAfterModalHide,
+            shouldPassMenuHidden,
             shouldSkipFocusRestore,
             key,
             shouldIgnoreKeyForRendering,

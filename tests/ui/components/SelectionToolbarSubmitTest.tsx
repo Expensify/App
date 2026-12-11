@@ -1,5 +1,5 @@
 /** Verifies that report bulk Submit captures the toolbar's submit-to provider and measurable anchor. */
-import {act, render} from '@testing-library/react-native';
+import {act, render, waitFor} from '@testing-library/react-native';
 
 import BulkActionBar from '@components/BulkActionBar';
 import type {BulkActionBarProps} from '@components/BulkActionBar/types';
@@ -120,7 +120,7 @@ describe('SelectionToolbar bulk Submit on a Submit workspace', () => {
         });
     });
 
-    it('opens the submit-to popover against the bulk bar and clears selection only after success', () => {
+    it('opens the submit-to popover against the bulk bar and clears selection only after success', async () => {
         // Given the only expense is selected on a Submit workspace and the real toolbar owns the popover scope
         render(
             <SelectionToolbar
@@ -138,8 +138,8 @@ describe('SelectionToolbar bulk Submit on a Submit workspace', () => {
         // When bulk Submit goes through the real report-action and lifecycle hooks
         act(() => submitOption?.onSelected?.());
 
-        // Then it reaches the provider's opener, with the same anchor as the KYC wall, rather than submitting silently
-        expect(mockOpenPopover).toHaveBeenCalledTimes(1);
+        // Then, once the menu it was picked from has hidden, it reaches the provider's opener, with the same anchor as the KYC wall, rather than submitting silently
+        await waitFor(() => expect(mockOpenPopover).toHaveBeenCalledTimes(1));
         expect(mockSubmitToAnchorRef.current).not.toBeNull();
         expect(mockSubmitToAnchorRef.current === mockKYCButtonRef.current).toBe(true);
         expect(submitReport).not.toHaveBeenCalled();
