@@ -1,5 +1,5 @@
 import CONST from '@src/CONST';
-import {currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector} from '@src/selectors/RejectExpenseReport';
+import {currentCycleBillApproverAccountIDsSelector, currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector} from '@src/selectors/RejectExpenseReport';
 import type {PersonalDetailsList, Policy, ReportAction, ReportActions} from '@src/types/onyx';
 
 import createRandomReportAction from '../../utils/collections/reportActions';
@@ -122,6 +122,24 @@ describe('currentCycleForwardedActorAccountIDsSelector', () => {
     });
 });
 
+describe('currentCycleBillApproverAccountIDsSelector', () => {
+    it('adds the account that submitted the current cycle after its forwarders', () => {
+        // Given a bill that its owner submitted and then approved, followed by approver A
+        const reportActions: ReportActions = buildReportActions([
+            buildSubmitAction(1, APPROVER_B_ACCOUNT_ID, '2025-01-01T00:00:00Z'),
+            buildSubmitAction(2, SUBMITTER_ACCOUNT_ID, '2025-02-01T00:00:00Z'),
+            buildForwardAction(3, SUBMITTER_ACCOUNT_ID, '2025-02-02T00:00:00Z'),
+            buildForwardAction(4, APPROVER_A_ACCOUNT_ID, '2025-02-03T00:00:00Z'),
+        ]);
+
+        // When the selector runs
+        const result = currentCycleBillApproverAccountIDsSelector(reportActions);
+
+        // Then the bill owner counts as an approver once, and the previous cycle is ignored
+        expect(result).toEqual([APPROVER_A_ACCOUNT_ID, SUBMITTER_ACCOUNT_ID]);
+    });
+});
+
 describe('submitterAndLastForwardedActorEmailSelector', () => {
     it('returns the newest forwarder who is still a workspace member', () => {
         // Given a workspace where every forwarder is still a member
@@ -217,8 +235,8 @@ describe('submitterAndLastForwardedActorEmailSelector', () => {
         expect(result.lastForwardedActorEmail).toBe(APPROVER_A_EMAIL);
     });
 
-    it('uses displaySubmitterAccountID for submitterEmail while still filtering submitterAccountID out of lastForwardedActorEmail', () => {
-        // Given a bill whose receiver (submitterAccountID) forwarded it and whose vendor (displaySubmitterAccountID) sent the invoice
+    it('offers the bill owner as the last approver and the vendor as the start of a bill', () => {
+        // Given a bill whose owner forwarded it and whose vendor sent the invoice
         const VENDOR_ACCOUNT_ID = 5;
         const VENDOR_EMAIL = 'vendor@supplier.com';
         const personalDetailsWithVendor: PersonalDetailsList = {
@@ -226,13 +244,13 @@ describe('submitterAndLastForwardedActorEmailSelector', () => {
             [VENDOR_ACCOUNT_ID]: {accountID: VENDOR_ACCOUNT_ID, login: VENDOR_EMAIL},
         };
         const policy = buildPolicy([SUBMITTER_EMAIL, APPROVER_A_EMAIL]);
-        const selector = submitterAndLastForwardedActorEmailSelector(SUBMITTER_ACCOUNT_ID, [SUBMITTER_ACCOUNT_ID, APPROVER_A_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, policy, VENDOR_ACCOUNT_ID);
+        const selector = submitterAndLastForwardedActorEmailSelector(VENDOR_ACCOUNT_ID, [SUBMITTER_ACCOUNT_ID, APPROVER_A_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, policy);
 
         // When the selector resolves the emails for the bill
         const result = selector(personalDetailsWithVendor);
 
-        // Then submitterEmail shows the vendor while the bill receiver stays excluded from previous approvers
+        // Then the vendor is the start, and the owner, who approved most recently, is the last approver
         expect(result.submitterEmail).toBe(VENDOR_EMAIL);
-        expect(result.lastForwardedActorEmail).toBe(APPROVER_A_EMAIL);
+        expect(result.lastForwardedActorEmail).toBe(SUBMITTER_EMAIL);
     });
 });

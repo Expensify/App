@@ -3,7 +3,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import * as API from '@libs/API';
 import type {MarkTransactionViolationAsResolvedParams, RejectExpenseReportParams, RejectMoneyRequestParams, SetNameValuePairParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {isBillReport} from '@libs/BillUtils';
+import {getRejectToStartAccountID, isBillReport} from '@libs/BillUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
@@ -1067,7 +1067,7 @@ function rejectExpenseReport(
     additionalOnyxData?: AdditionalPayOnyxData,
 ) {
     const {reportID} = report;
-    const isRejectToSubmitter = targetAccountID === report.ownerAccountID;
+    const isRejectToSubmitter = targetAccountID === getRejectToStartAccountID(report);
     const baseTimestamp = DateUtils.getDBTime();
     const optimisticRejectAction = buildOptimisticReportLevelRejectAction(
         isRejectToSubmitter,

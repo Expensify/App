@@ -878,15 +878,16 @@ describe('actions/IOU/RejectMoneyRequest', () => {
         });
 
         it('deletes a bill optimistically, clears its actions on success, and restores it on failure when rejecting to the start', async () => {
-            // Given a submitted bill that the approver rejects back to the start (submitter)
-            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL};
+            // Given a submitted bill that the approver rejects back to the vendor who sent its invoice
+            const vendorAccountID = 5;
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL, billSenderAccountID: vendorAccountID};
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
             await waitForBatchedUpdates();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spies on API.write to verify the optimistic, success, and failure Onyx payloads
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
-            // When rejectExpenseReport runs targeting the bill owner (submitter)
-            rejectExpenseReport(billReport, SUBMITTER_ACCOUNT_ID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            // When rejectExpenseReport runs targeting the vendor
+            rejectExpenseReport(billReport, vendorAccountID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             // Then the bill is deleted optimistically, success cleans up actions without resurrecting the report, and failure restores the bill with an error
@@ -894,7 +895,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 WRITE_COMMANDS.REJECT_EXPENSE_REPORT,
                 expect.objectContaining({
                     reportID: billReport.reportID,
-                    targetAccountID: SUBMITTER_ACCOUNT_ID,
+                    targetAccountID: vendorAccountID,
                 }),
                 expect.objectContaining({
                     optimisticData: [
@@ -924,6 +925,22 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 }),
             );
             writeSpy.mockRestore();
+        });
+
+        it('keeps a bill submitted with its owner as the manager when rejecting to the owner', async () => {
+            // Given a submitted bill whose owner was its last approver
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL, billSenderAccountID: 5};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
+            await waitForBatchedUpdates();
+
+            // When rejectExpenseReport runs targeting the bill owner
+            rejectExpenseReport(billReport, SUBMITTER_ACCOUNT_ID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the bill stays submitted and moves to its owner, because only the vendor target deletes it
+            const updatedBill = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`);
+            expect(updatedBill?.managerID).toBe(SUBMITTER_ACCOUNT_ID);
+            expect(updatedBill?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
         });
 
         it.each([CONST.REPORT.STATUS_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED])('keeps a bill submitted with status %s when rejecting to a previous approver', async (statusNum) => {

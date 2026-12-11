@@ -9,7 +9,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {personalDetailsLoginSelector} from './PersonalDetails';
 
-function currentCycleForwardedActorAccountIDsSelector(reportActions: OnyxEntry<ReportActions>): number[] | undefined {
+function getCurrentCycleApproverAccountIDs(reportActions: OnyxEntry<ReportActions>, shouldIncludeSubmitter: boolean): number[] | undefined {
     if (!reportActions) {
         return undefined;
     }
@@ -19,36 +19,49 @@ function currentCycleForwardedActorAccountIDsSelector(reportActions: OnyxEntry<R
     // Walk reverse chronologically. A SUBMITTED action marks the start of the current
     // approval cycle — any FORWARDED actions older than that are stale (from a prior
     // submit, approve, reject, then resubmit cycle) and must be ignored. Collect every forward
-    // in the cycle, newest first, so ineligible approvers can be skipped.
-    const forwardedActorAccountIDs: number[] = [];
+    // in the cycle, newest first, so ineligible approvers can be skipped. The submitter is last
+    // when they count as an approver.
+    const approverAccountIDs: number[] = [];
     for (const action of sortedActions) {
-        if (action.actionName === CONST.REPORT.ACTIONS.TYPE.SUBMITTED) {
+        const isSubmitAction = action.actionName === CONST.REPORT.ACTIONS.TYPE.SUBMITTED;
+        if (isSubmitAction && !shouldIncludeSubmitter) {
             break;
         }
-        if (action.actionName === CONST.REPORT.ACTIONS.TYPE.FORWARDED && action.actorAccountID && !forwardedActorAccountIDs.includes(action.actorAccountID)) {
-            forwardedActorAccountIDs.push(action.actorAccountID);
+        if ((isSubmitAction || action.actionName === CONST.REPORT.ACTIONS.TYPE.FORWARDED) && action.actorAccountID && !approverAccountIDs.includes(action.actorAccountID)) {
+            approverAccountIDs.push(action.actorAccountID);
+        }
+        if (isSubmitAction) {
+            break;
         }
     }
 
-    return forwardedActorAccountIDs;
+    return approverAccountIDs;
+}
+
+function currentCycleForwardedActorAccountIDsSelector(reportActions: OnyxEntry<ReportActions>): number[] | undefined {
+    return getCurrentCycleApproverAccountIDs(reportActions, false);
+}
+
+/** A bill's owner submits it, so Auth also accepts the owner as the last approver of a bill, as Classic does. */
+function currentCycleBillApproverAccountIDsSelector(reportActions: OnyxEntry<ReportActions>): number[] | undefined {
+    return getCurrentCycleApproverAccountIDs(reportActions, true);
 }
 
 function submitterAndLastForwardedActorEmailSelector(
-    submitterAccountID: number | undefined,
+    rejectToStartAccountID: number | undefined,
     forwardedActorAccountIDs: number[] | undefined,
     currentUserAccountID: number | undefined,
     policy: OnyxEntry<Policy>,
-    displaySubmitterAccountID?: number,
 ) {
     return (personalDetailsList: OnyxEntry<PersonalDetailsList>) => ({
-        submitterEmail: personalDetailsLoginSelector(displaySubmitterAccountID ?? submitterAccountID)(personalDetailsList),
-        // Skip the current user, the submitter, approvers no longer in the workspace, and approvers
+        submitterEmail: personalDetailsLoginSelector(rejectToStartAccountID)(personalDetailsList),
+        // Skip the current user, the account at the start (the submitter, or the vendor of a bill), approvers no longer in the policy, and approvers
         // whose removal is optimistically pending (offline or in-flight), so a queued reject can't still target them.
         // isPolicyMember fails closed when employeeList isn't loaded, matching Auth's server-side strictness.
         // The pending-delete check is inlined (rather than calling isPolicyMemberWithoutPendingDelete) so the
         // owner-not-in-employeeList case still counts as a member — that helper only inspects employeeList.
         lastForwardedActorEmail: forwardedActorAccountIDs
-            ?.filter((accountID) => accountID !== currentUserAccountID && accountID !== submitterAccountID)
+            ?.filter((accountID) => accountID !== currentUserAccountID && accountID !== rejectToStartAccountID)
             .map((accountID) => getLoginByAccountID(accountID, personalDetailsList))
             .find((login) => {
                 if (!isPolicyMember(policy, login)) {
@@ -60,4 +73,4 @@ function submitterAndLastForwardedActorEmailSelector(
     });
 }
 
-export {currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector};
+export {currentCycleBillApproverAccountIDsSelector, currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector};

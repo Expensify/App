@@ -26,6 +26,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 const REPORT_ID = '3646885945156113';
 const OWNER_ACCOUNT_ID = 155;
 const CURRENT_USER_ACCOUNT_ID = 156;
+const VENDOR_ACCOUNT_ID = 157;
 
 const mockCallOrder: string[] = [];
 
@@ -104,12 +105,13 @@ describe('RejectExpenseReportPage', () => {
         mockCallOrder.length = 0;
     });
 
-    it('leaves a bill and opens Concierge before it rejects the bill back to its owner', async () => {
-        // Given a submitted bill with no previous approver, so the reject goes back to the bill's owner
+    it('leaves a bill and opens Concierge before it rejects the bill back to the vendor', async () => {
+        // Given a submitted bill with no previous approver, so the reject goes back to the vendor
         const bill = {
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.BILL,
             ownerAccountID: OWNER_ACCOUNT_ID,
+            billSenderAccountID: VENDOR_ACCOUNT_ID,
             managerID: CURRENT_USER_ACCOUNT_ID,
             policyID: 'A',
             stateNum: 1,
@@ -128,7 +130,7 @@ describe('RejectExpenseReportPage', () => {
         expect(mockCallOrder).toEqual(['dismissModal', 'popToSidebar', 'navigateToConciergeChat', 'rejectExpenseReport']);
         expect(rejectExpenseReport).toHaveBeenCalledWith(
             expect.objectContaining({reportID: REPORT_ID}),
-            OWNER_ACCOUNT_ID,
+            VENDOR_ACCOUNT_ID,
             'test reject',
             CURRENT_USER_ACCOUNT_ID,
             'Approver',
@@ -164,12 +166,38 @@ describe('RejectExpenseReportPage', () => {
         expect(navigateToConciergeChat).not.toHaveBeenCalled();
     });
 
+    it('does not reject a bill that has no vendor and no previous approver', async () => {
+        // Given a bill without a linked vendor or a previous approver, so Auth accepts no target
+        const bill = {
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: OWNER_ACCOUNT_ID,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+            policyID: 'A',
+            stateNum: 1,
+            statusNum: 1,
+        } as Report;
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, bill);
+        await waitForBatchedUpdates();
+        renderPage();
+        await waitForBatchedUpdates();
+
+        // When the approver submits the rejection
+        fireEvent.press(screen.getByTestId('submit'));
+
+        // Then the page stays open and sends nothing, because the request would fail
+        expect(rejectExpenseReport).not.toHaveBeenCalled();
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
     it('returns to Search before rejecting a bill opened from Search', async () => {
         // Given Search is active and the same bill is still in the inactive Inbox stack
         const bill = {
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.BILL,
             ownerAccountID: OWNER_ACCOUNT_ID,
+            billSenderAccountID: VENDOR_ACCOUNT_ID,
             managerID: CURRENT_USER_ACCOUNT_ID,
             policyID: 'A',
             stateNum: 1,
@@ -194,9 +222,9 @@ describe('RejectExpenseReportPage', () => {
         {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, showsPicker: true},
         {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED, showsPicker: true},
         {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED, showsPicker: false},
-    ])('sends the bill owner ID for vendor rejection from state $stateNum and status $statusNum', async ({stateNum, statusNum, showsPicker}) => {
+    ])('sends the vendor ID for vendor rejection from state $stateNum and status $statusNum', async ({stateNum, statusNum, showsPicker}) => {
         // Given a bill forwarded by a policy member who is not the bill owner
-        const vendorAccountID = 157;
+        const vendorAccountID = VENDOR_ACCOUNT_ID;
         const previousApproverAccountID = 158;
         const vendorLogin = 'vendor@example.com';
         const previousApproverLogin = 'approver@example.com';
@@ -244,13 +272,67 @@ describe('RejectExpenseReportPage', () => {
         }
         fireEvent.press(screen.getByTestId('submit'));
 
-        // Then any picker lists the previous approver and uses the vendor identity for display. Auth always gets the bill owner ID.
+        // Then any picker lists the previous approver and the vendor, and Auth gets the vendor ID
         if (showsPicker) {
             expect(picker?.data).toEqual([
                 expect.objectContaining({accountID: previousApproverAccountID, alternateText: previousApproverLogin}),
                 expect.objectContaining({accountID: vendorAccountID, alternateText: vendorLogin, text: 'Vendor (iou.rejectReport.submitter)'}),
             ]);
         }
+        expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[1]).toBe(VENDOR_ACCOUNT_ID);
+    });
+
+    it.each([
+        {autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY, showsVendor: true},
+        {autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT, showsVendor: false},
+    ])('offers the bill owner as the last approver with $autoReportingFrequency submit', async ({autoReportingFrequency, showsVendor}) => {
+        // Given a bill whose owner submitted it and approved it before it reached the current approver
+        const ownerLogin = 'owner@example.com';
+        const vendorLogin = 'vendor@example.com';
+        const policyID = 'A';
+        await Onyx.set(
+            `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`,
+            createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: OWNER_ACCOUNT_ID,
+                billSenderAccountID: VENDOR_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                policyID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            }),
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<Policy>({autoReporting: true, autoReportingFrequency, employeeList: {[ownerLogin]: {email: ownerLogin}}}));
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: ownerLogin, displayName: 'Owner'},
+            [VENDOR_ACCOUNT_ID]: {accountID: VENDOR_ACCOUNT_ID, login: vendorLogin, displayName: 'Vendor'},
+        });
+        await Onyx.set(
+            `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+            createMock<ReportActions>({
+                submitted: {reportActionID: 'submitted', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, actorAccountID: OWNER_ACCOUNT_ID, created: '2026-12-09 00:00:00.000'},
+                forwarded: {reportActionID: 'forwarded', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, actorAccountID: OWNER_ACCOUNT_ID, created: '2026-12-09 00:01:00.000'},
+            }),
+        );
+        await waitForBatchedUpdates();
+        renderPage();
+        await waitForBatchedUpdates();
+
+        // When the current approver rejects the bill
+        fireEvent.press(screen.getByTestId('submit'));
+
+        // Then the owner is the last approver. Instant submit hides the vendor like Classic, so the bill goes to the owner without a picker.
+        const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
+        if (showsVendor) {
+            expect(picker?.data).toEqual([
+                expect.objectContaining({accountID: OWNER_ACCOUNT_ID, alternateText: ownerLogin}),
+                expect.objectContaining({accountID: VENDOR_ACCOUNT_ID, alternateText: vendorLogin}),
+            ]);
+            expect(rejectExpenseReport).not.toHaveBeenCalled();
+            return;
+        }
+        expect(picker).toBeUndefined();
         expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[1]).toBe(OWNER_ACCOUNT_ID);
     });
 });
