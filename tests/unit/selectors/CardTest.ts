@@ -7,7 +7,14 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import {defaultExpensifyCardSelector, filterCardsHiddenFromSearch, filterOutPersonalCards, hasActiveExpensifyCardSelector, hasIssuedExpensifyCardSelector} from '@selectors/Card';
+import {
+    defaultExpensifyCardSelector,
+    filterCardsHiddenFromSearch,
+    filterOutPersonalCards,
+    hasActiveExpensifyCardSelector,
+    hasIssuedExpensifyCardSelector,
+    hasOpenTravelCardSelector,
+} from '@selectors/Card';
 
 import createRandomCard, {createRandomCompanyCard, createRandomExpensifyCard} from '../../utils/collections/card';
 import createMock from '../../utils/createMock';
@@ -911,5 +918,28 @@ describe('hasActiveExpensifyCardSelector', () => {
         // When the missing value is reduced
         // Then it stays false rather than throwing, so the surfaces render before the card list arrives
         expect(hasActiveExpensifyCardSelector(undefined)).toBe(false);
+    });
+});
+
+describe('hasOpenTravelCardSelector', () => {
+    it('returns true when the user holds an open Expensify Travel Card', () => {
+        // Given a traveler with an open Expensify Travel Card
+        const cardList: CardList = {'1': {...createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}), nameValuePairs: {feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}}};
+
+        // When the card list is reduced to a boolean
+        // Then changing the default workspace has to check for upcoming hotel stays on that card
+        expect(hasOpenTravelCardSelector(cardList)).toBe(true);
+    });
+
+    it('returns false without an open Expensify Travel Card', () => {
+        // Given a deactivated Expensify Travel Card and an open Expensify Card that isn't for travel
+        const cardList: CardList = {
+            '1': {...createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.STATE_DEACTIVATED}), nameValuePairs: {feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}},
+            '2': createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
+        };
+
+        // When the card list is reduced to a boolean
+        // Then no card can be deactivated by changing the default workspace, so there's nothing to check
+        expect(hasOpenTravelCardSelector(cardList)).toBe(false);
     });
 });
