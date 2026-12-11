@@ -12,6 +12,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 describe('ReceiptPageNavigator', () => {
@@ -29,6 +30,7 @@ describe('ReceiptPageNavigator', () => {
                     pageCount={7}
                     isLoading={false}
                     onChangePage={jest.fn()}
+                    getLabel={(page) => translateLocal('receipt.pageCount', {page, pageCount: 7})}
                 />
             </ComposeProviders>,
         );
@@ -40,8 +42,8 @@ describe('ReceiptPageNavigator', () => {
         expect(screen.getByText('Page 6 of 7')).toBeTruthy();
     });
 
-    it('counts photo pages without the word "Page"', async () => {
-        // Given a receipt made of 3 photos, which aren't pages of a document
+    it('shows the label its caller builds, such as photos counted without "Page"', async () => {
+        // Given a receipt made of 3 photos, whose caller counts them as "X of N" since they aren't pages of a document
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <ReceiptPageNavigator
@@ -49,7 +51,7 @@ describe('ReceiptPageNavigator', () => {
                     pageCount={3}
                     isLoading={false}
                     onChangePage={jest.fn()}
-                    isPhotoReceipt
+                    getLabel={(page) => translateLocal('common.currentOfTotal', {current: page, total: 3})}
                 />
             </ComposeProviders>,
         );

@@ -84,17 +84,16 @@ type ReceiptPageNavigatorProps = {
     /** Called with the page to show when a navigation button is pressed */
     onChangePage: (page: number) => void;
 
-    /** Whether the pages are photos, which are counted as "X of N" since they aren't pages of a document */
-    isPhotoReceipt?: boolean;
+    /** Returns the label for a page, such as "Page 2 of 3" for a PDF or "2 of 3" for photos */
+    getLabel: (page: number) => string;
 };
 
-/** "Page X of N" pill with previous/next buttons for flipping through a multi-page receipt. */
-function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage, isPhotoReceipt = false}: ReceiptPageNavigatorProps) {
+/** Page count pill with previous/next buttons for flipping through a multi-page receipt. */
+function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage, getLabel}: ReceiptPageNavigatorProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'BackArrow']);
     const labelStyle = [styles.badgeText, styles.textStrong, styles.badgeDefaultText, styles.textNoWrap];
-    const getLabel = (current: number) => (isPhotoReceipt ? translate('common.currentOfTotal', {current, total: pageCount}) : translate('receipt.pageCount', {page: current, pageCount}));
 
     return (
         <View
