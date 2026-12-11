@@ -589,7 +589,9 @@ function getSubscriptionPlanInfo(
     hasTeam2025Pricing: boolean,
     illustrations: Record<'Mailbox' | 'ShieldYellow', IconAsset>,
 ): SubscriptionPlanInfo {
-    const priceValue = getSubscriptionPrice(subscriptionPlan, preferredCurrency, privateSubscriptionType, hasTeam2025Pricing);
+    // Advertise the lowest Control price in plan comparisons, regardless of the current billing cadence.
+    const displaySubscriptionType = isFromComparisonModal && subscriptionPlan === CONST.POLICY.TYPE.CORPORATE ? CONST.SUBSCRIPTION.TYPE.ANNUAL : privateSubscriptionType;
+    const priceValue = getSubscriptionPrice(subscriptionPlan, preferredCurrency, displaySubscriptionType, hasTeam2025Pricing);
     const price = convertToShortDisplayString(priceValue, preferredCurrency);
 
     if (subscriptionPlan === CONST.POLICY.TYPE.TEAM) {
