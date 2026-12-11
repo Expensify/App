@@ -21,12 +21,13 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
     const screenNavigation = useContext(NavigationContext);
     const hasVerticalBar = useHasVerticalBar();
     const {accessibilityLabel, arrowImageName, tintColor} = useVerticalBarBackButtonAppearance();
-    // A modal covers the screen and its bars, so a header in a modal puts its button in the modal's own bar.
-    const isInModal = !useContext(ModalContext).default;
+    // A modal covers the screen and its bars, so a header in a modal puts its button in the modal's own bar. So does a
+    // header in a modal screen with such a bar, like onboarding: a change to that screen's own bar would remount it.
     const modalVerticalBar = useContext(ModalVerticalBarContext);
+    const isInModal = !useContext(ModalContext).default || !!modalVerticalBar;
     // The side panel is not a screen with a bar of its own, so a header in it keeps its button.
     const isInSidePanel = useIsInSidePanel();
-    const hasBar = isInModal ? !!modalVerticalBar : !!screenNavigation;
+    const hasBar = isInModal ? !!modalVerticalBar?.addBackButton : !!screenNavigation;
     const isInVerticalBar = shouldShowBackButton && hasVerticalBar && !isInSidePanel && hasBar;
     // The handler gets a new identity on most renders. Read through an effect event, a press runs the latest one
     // without the button being handed over again each time.
@@ -40,7 +41,7 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
             return;
         }
         if (isInModal) {
-            return modalVerticalBar?.addBackButton(headerID, () => pressBackButton());
+            return modalVerticalBar?.addBackButton?.(headerID, () => pressBackButton());
         }
         if (!screenNavigation) {
             return;

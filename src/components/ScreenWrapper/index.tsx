@@ -294,7 +294,8 @@ function ScreenWrapper({
         <FocusTrapForScreen focusTrapSettings={focusTrapSettings}>
             <ScreenWrapperContainer
                 ref={mergedScreenWrapperRef}
-                style={[styles.flex1, style]}
+                // The safe area's top padding overrides the screen's own, so with the header in the top inset that one stays out too.
+                style={[styles.flex1, style, includePaddingTop && isHeaderInTopInset && styles.pt0]}
                 bottomContent={bottomContent}
                 didScreenTransitionEnd={didScreenTransitionEnd}
                 shouldKeyboardOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding || shouldOffsetMobileOfflineIndicator}
