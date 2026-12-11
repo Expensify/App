@@ -19,7 +19,8 @@ import {
     updateCampfireSyncReimbursedReports,
     updateCampfireSyncTravelBillingSettlements,
 } from '@libs/actions/connections/Campfire';
-import {getCardSettings, isExpensifyCardFullySetUp} from '@libs/CardUtils';
+import {hasCampfireUSExpensifyCardProgram} from '@libs/CampfireUtils';
+import {getCardSettings} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
@@ -40,6 +41,8 @@ import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
+import CampfireSettlementStreamSection from './CampfireSettlementStreamSection';
+
 function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const {translate} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -58,7 +61,7 @@ function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const travelBillingSettlementsBankAccount = campfireData?.accounts?.find((account) => account.id === campfireConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const travelBillingPayableAccount = campfireData?.accounts?.find((account) => account.id === campfireConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+    const hasUSExpensifyCardProgram = hasCampfireUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -165,7 +168,7 @@ function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </MenuItemField>
                 </OfflineWithFeedback>
             </Accordion>
-            {isExpensifyCardsEnabled && (
+            {hasUSExpensifyCardProgram && (
                 <>
                     <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
                     <ToggleSettingOptionRow
@@ -197,6 +200,18 @@ function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
                             </MenuItemField>
                         </OfflineWithFeedback>
                     </Accordion>
+                </>
+            )}
+            {!!policyID && (
+                <>
+                    <CampfireSettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.GBP}
+                    />
+                    <CampfireSettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.EUR}
+                    />
                 </>
             )}
             {isTravelBillingEnabled && (

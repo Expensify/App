@@ -798,6 +798,7 @@ const SCREENS = {
             CAMPFIRE_EXPORT_METHOD: 'Policy_Accounting_Campfire_Export_Method',
             CAMPFIRE_BILL_PAYMENT_ACCOUNT: 'Policy_Accounting_Campfire_Bill_Payment_Account',
             CAMPFIRE_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT: 'Policy_Accounting_Campfire_Expensify_Card_Settlement_Account',
+            CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT: 'Policy_Accounting_Campfire_Settlement_Stream_Account',
             CAMPFIRE_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'Policy_Accounting_Campfire_Travel_Billing_Settlement_Account',
             CAMPFIRE_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'Policy_Accounting_Campfire_Travel_Billing_Payable_Account',
             DIGITS_OAUTH: 'Policy_Accounting_Digits_OAuth',
