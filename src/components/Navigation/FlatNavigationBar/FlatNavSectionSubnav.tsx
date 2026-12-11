@@ -1,5 +1,6 @@
 /** The searches of one section, listed under its row in the flat navigation bar. */
 import Accordion from '@components/Accordion';
+import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
 
 import useAccordionAnimation from '@hooks/useAccordionAnimation';
 import useLocalize from '@hooks/useLocalize';
@@ -9,6 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSubnavItems, getFlatNavSubnavMarkerTop} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavItem} from '@libs/Navigation/FlatNav/types';
+import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getSearchTypeMenuItemSentryLabel} from '@libs/SearchUIUtils';
 
@@ -45,6 +47,8 @@ function FlatNavSectionSubnav({items, activeItemKey, isVisible, onItemPress}: Fl
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {isAccordionExpanded, shouldAnimateAccordionSection} = useAccordionAnimation(isVisible);
+    const {getItemRoute} = useFlatNavNavigation();
+    const getSignedInLinkRoute = useSignedInLinkRoute();
 
     const subnavItems = getFlatNavSubnavItems(items, isOffline);
 
@@ -62,6 +66,7 @@ function FlatNavSectionSubnav({items, activeItemKey, isVisible, onItemPress}: Fl
             >
                 {subnavItems.map((item) => {
                     const isSelected = item.key === activeItemKey;
+                    const linkRoute = getSignedInLinkRoute(getItemRoute(item));
                     if (item.type === FLAT_NAV.ITEM_TYPE.SAVED_SEARCH) {
                         return (
                             <FlatNavSavedSearchSubnavItem
@@ -69,6 +74,7 @@ function FlatNavSectionSubnav({items, activeItemKey, isVisible, onItemPress}: Fl
                                 item={item}
                                 isSelected={isSelected}
                                 onPress={onItemPress}
+                                linkRoute={linkRoute}
                             />
                         );
                     }
@@ -79,6 +85,7 @@ function FlatNavSectionSubnav({items, activeItemKey, isVisible, onItemPress}: Fl
                                 isSelected={isSelected}
                                 sentryLabel={getSearchTypeMenuItemSentryLabel(item.key)}
                                 onPress={() => onItemPress(item)}
+                                linkRoute={linkRoute}
                             >
                                 {!!item.badgeText && <FlatNavSubnavItem.Badge text={item.badgeText} />}
                             </FlatNavSubnavItem.Link>
