@@ -9,7 +9,7 @@ Expensify Travel is a whitelabeled Spotnana product. Many Expensify Travel help 
 
 ## Source of truth
 
-`docs/travel-index.md` holds two things:
+`docs/Travel-topic-index.md` holds two things:
 
 1. The topic tables. Each row links one Expensify article section (Canonical location) to zero or more Spotnana articles (Spotnana doc(s)), with a Product value and optional *(Medium)* or *(Low)* confidence marker.
 2. The "Spotnana article tracking" table. It stores, per Spotnana article ID, the exact "Modified on" text last reviewed and how it was captured (Snapshot: *Live*, *Manual*, or *Stored copy, date*).
@@ -19,7 +19,7 @@ Read both before doing anything else. Only fetch Spotnana URLs that appear in th
 ## Rules
 
 - Never use Spotnana's search page, scrapers, curl, or scripts to reach Spotnana. Use WebFetch. If WebFetch refuses a URL, fetch the Spotnana folder page that lists the article, or run a WebSearch restricted to spotnana.freshdesk.com, then fetch the result. If it is still refused, report the article as unreachable.
-- Never copy Spotnana text into Expensify articles. Rewrite in Expensify's voice and terminology and follow the existing help-site conventions (read the repo's docs style guidance and CLAUDE.md or AGENTS.md before editing).
+- Never copy Spotnana text into Expensify articles. Rewrite in Expensify's voice and terminology and follow the existing help-site conventions (read docs/HELP_AUTHORING_GUIDELINES.md, docs/HELPSITE_NAMING_CONVENTIONS.md, and any CLAUDE.md or AGENTS.md before editing).
 - Expensify Travel does not support every Spotnana feature. Do not add steps or settings for features the Expensify article does not already cover unless the topic row clearly calls for it.
 - Open draft PRs only: create every PR with `gh pr create --draft`. Never mark one ready, never merge, never push to main.
 - Base branch: before doing anything, note the branch you started on. Create each sync branch from it and open each PR against it (`--base <starting branch>`), not against the repo's default branch. Normally that is `main`. When the skill is run from a feature branch as a test, the PRs target that feature branch, so they show only the sync changes.
@@ -89,3 +89,5 @@ End with a short report:
 - Missing or moved articles and new unmapped articles.
 
 If more than half the articles come back Unconfirmed, say so first and do not open any PRs. The baseline is not usable until a person re-checks those articles.
+
+Exception: if the person running the skill explicitly says to treat *Stored copy* baselines as valid for this run, compare the live "Modified on" line with the stored text for those rows too, and classify a difference as Changed. This is useful for a first sync, where the stored dates may be weeks old. In that case, say in every PR description that the baseline was a stored copy and give its date, so the reviewer knows the article may have changed before the date shown. Only do this for rows where the current fetch is live. If the current fetch is also a saved copy, the row stays Unconfirmed.
