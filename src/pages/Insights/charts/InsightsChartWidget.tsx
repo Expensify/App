@@ -325,7 +325,6 @@ function InsightsChartWidget({
 
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
     const tableSpec = chart.table;
-    const shouldShowHandledByTable = !!handledByStage && !!tableSpec && (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY);
     const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
     // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
     if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
@@ -432,23 +431,22 @@ function InsightsChartWidget({
                         shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && !!comparison}
                     />
                 )}
-                {shouldShowHandledByTable && (
-                    <InsightsHandledByTable
-                        title={translate(chart.titleKey)}
-                        data={data}
-                        tableSpec={tableSpec}
-                        countDimension={countDimension}
-                        comparison={comparison}
-                        isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
-                        stage={handledByStage}
-                        policyIDs={filters.policyIDs}
-                        isLoading={isLoading}
-                    />
-                )}
-                {!handledByStage &&
-                    (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
+                {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
                     (view === CONST.SEARCH.VIEW.TABLE ? (
-                        !!tableSpec && (
+                        !!tableSpec &&
+                        (handledByStage ? (
+                            <InsightsHandledByTable
+                                title={translate(chart.titleKey)}
+                                data={data}
+                                tableSpec={tableSpec}
+                                countDimension={countDimension}
+                                comparison={comparison}
+                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                                stage={handledByStage}
+                                policyIDs={filters.policyIDs}
+                                isLoading={isLoading}
+                            />
+                        ) : (
                             <InsightsRankingTable
                                 title={translate(chart.titleKey)}
                                 data={data}
@@ -462,7 +460,7 @@ function InsightsChartWidget({
                                 isLoading={isLoading}
                                 onRowPress={openDetails}
                             />
-                        )
+                        ))
                     ) : (
                         <View style={cardPaddingBottom}>
                             <SearchChartView
