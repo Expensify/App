@@ -481,7 +481,7 @@ describe('SearchSelectionFooter', () => {
         /** Fails the union request the way the read command's failure data does, under the request's own query hash. */
         async function failUnionRequest() {
             const {queryJSON, targetCurrency} = getUnionRequest();
-            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[targetCurrency]: true}, failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}});
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}});
             await waitForBatchedUpdates();
         }
 
@@ -652,14 +652,14 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current?.isTotalLoading).toBe(true);
 
             // When the expense's EUR conversion fails, so it can't be added to the EUR union
-            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: true}, failedTransactions: {transaction3: {[CONST.CURRENCY.EUR]: true}}});
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedTransactions: {transaction3: {[CONST.CURRENCY.EUR]: true}}});
             await waitForBatchedUpdates();
 
             // Then the footer stops loading and says how many groups are selected, since the figure it waits on isn't coming
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: 2, isTotalLoading: false}));
 
-            // When the union is asked for again, which clears the currency's failure but not the expense's own
-            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: null}});
+            // When the union is asked for again, which clears the union's own failure but not the expense's
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedSearchTotals: {[getUnionRequest().queryJSON.hash]: {[CONST.CURRENCY.EUR]: null}}});
             await waitForBatchedUpdates();
 
             // Then the footer still says how many groups are selected rather than waiting on a conversion that isn't sent again
@@ -720,8 +720,8 @@ describe('SearchSelectionFooter', () => {
             await failUnionRequest();
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: 2}));
 
-            // When the EUR conversion of an expense checked on its own starts, which clears the currency's failure
-            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: null}});
+            // When the EUR conversion of an expense checked on its own starts, which clears that expense's failure
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedTransactions: {transaction3: {[CONST.CURRENCY.EUR]: null}}});
             await waitForBatchedUpdates();
 
             // Then the footer still says how many groups are selected, since the union's own failure stands until the union is asked again
@@ -1609,6 +1609,141 @@ describe('SearchSelectionFooter', () => {
             expect(getFooterConvertedAmounts).toHaveBeenCalledWith(expect.objectContaining({targetCurrency: CONST.CURRENCY.EUR}));
             // ...while the query carries the choice so it survives a reload, with no results reload of its own.
             expect(mockSetParams.mock.calls.at(0)?.at(0)?.q).toContain('footerCurrency:EUR');
+        });
+
+        /** Whether the footer asked for any conversion of the given transaction, which would clear the transaction's own failure. */
+        const wasTransactionRequested = (transactionID: string) =>
+            jest.mocked(getFooterConvertedAmounts).mock.calls.some(([params]) => !!params.transactionIDList?.split(',').includes(transactionID));
+
+        it('stops waiting on an expense whose conversion failed while another expense in the currency is asked for', async () => {
+            // Given the footer on EUR with two expenses checked, Z already asked for at its current amount and failed, and Y not asked for yet
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {
+                transactionZ: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionZ'})},
+                transactionY: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})},
+            };
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                failedTransactions: {transactionZ: {[CONST.CURRENCY.EUR]: true}},
+                sources: {transactions: {transactionZ: {[CONST.CURRENCY.EUR]: -100}}},
+            });
+            jest.mocked(getFooterConvertedAmounts).mockClear();
+
+            // When the footer shows the selection, which asks for Y
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
+            await waitForBatchedUpdates();
+
+            // Then Z, already asked for at its current amount, isn't sent again, and the footer shows the default-currency total instead of a skeleton,
+            // since Z's own failure still stands
+            expect(wasTransactionRequested('transactionY')).toBe(true);
+            expect(wasTransactionRequested('transactionZ')).toBe(false);
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('stops waiting on an expense unchecked from Select all whose conversion failed', async () => {
+            // Given the footer on EUR with every result selected and Z unchecked, Z already asked for at its current amount and failed
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {};
+            mockAreAllMatchingItemsSelected.current = true;
+            mockExcludedTransactions.current = {
+                transactionZ: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionZ'})},
+            };
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                failedTransactions: {transactionZ: {[CONST.CURRENCY.EUR]: true}},
+                sources: {transactions: {transactionZ: {[CONST.CURRENCY.EUR]: -100}}},
+            });
+            jest.mocked(getFooterConvertedAmounts).mockClear();
+
+            // When the footer shows the search total
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
+            await waitForBatchedUpdates();
+
+            // Then Z isn't sent again, and the footer shows the default-currency total instead of a skeleton, since Z's conversion is what the total takes off
+            expect(wasTransactionRequested('transactionZ')).toBe(false);
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('stops waiting on a whole group whose conversion failed', async () => {
+            // Given the footer on EUR with a collapsed group checked, the group already asked for at its current total and failed
+            setSearchQuery(`type:expense group-by:category footer-currency:${CONST.CURRENCY.EUR}`);
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}travel`;
+            mockSelectedTransactions.current = {[groupKey]: buildSelectedGroup(-500, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 500})};
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                failedGroups: {[groupKey]: {[CONST.CURRENCY.EUR]: true}},
+                sources: {groups: {[groupKey]: {[CONST.CURRENCY.EUR]: -500}}},
+            });
+            jest.mocked(getFooterConvertedAmounts).mockClear();
+
+            // When the footer shows the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
+            await waitForBatchedUpdates();
+
+            // Then the group isn't sent again, and the footer shows the default-currency total instead of a skeleton, since the group's own failure still stands
+            expect(getFooterConvertedAmounts).not.toHaveBeenCalled();
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('stops waiting on a report whose conversion failed', async () => {
+            // Given the footer of a Reports search on EUR with a report checked, the report already asked for at its current total and failed
+            setSearchQuery(`type:expense-report footer-currency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {transaction1: buildSelectedTransaction(CONST.CURRENCY.USD, undefined, -100, 'report1')};
+            mockSelectedReports.current = [buildSelectedReport('report1', -100)];
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                failedReports: {report1: {[CONST.CURRENCY.EUR]: true}},
+                sources: {reports: {report1: {[CONST.CURRENCY.EUR]: -100}}},
+            });
+            jest.mocked(getFooterConvertedAmounts).mockClear();
+
+            // When the footer shows the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)} />);
+            await waitForBatchedUpdates();
+
+            // Then the report isn't sent again, and the footer shows the default-currency total instead of a skeleton, since the report's own failure still stands
+            expect(getFooterConvertedAmounts).not.toHaveBeenCalled();
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('shows the converted total of the checked expenses once an expense whose conversion failed is unchecked', async () => {
+            // Given the footer on EUR, B already converted at its current amount, and A's conversion failed
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                transactions: {transactionB: {[CONST.CURRENCY.EUR]: -200}},
+                failedTransactions: {transactionA: {[CONST.CURRENCY.EUR]: true}},
+                sources: {transactions: {transactionA: {[CONST.CURRENCY.EUR]: -100}, transactionB: {[CONST.CURRENCY.EUR]: -100}}},
+            });
+            jest.mocked(getFooterConvertedAmounts).mockClear();
+
+            // When only B is left checked, after A is unchecked
+            mockSelectedTransactions.current = {
+                transactionB: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionB'})},
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 36000)} />);
+            await waitForBatchedUpdates();
+
+            // Then nothing is sent, and B shows in EUR from its cached figure, since A's failure no longer touches the total
+            expect(getFooterConvertedAmounts).not.toHaveBeenCalled();
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({total: 200, currency: CONST.CURRENCY.EUR, isTotalLoading: false}));
+        });
+
+        it('shows the converted whole-search total once every result is checked, even after a checked expense failed to convert', async () => {
+            // Given the footer on EUR, Z's own EUR conversion failed, and the whole search's EUR total converted afterwards
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                failedTransactions: {transactionZ: {[CONST.CURRENCY.EUR]: true}},
+                searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: {count: 2, total: 180}}},
+                sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 200}}},
+            });
+
+            // When both of the search's expenses are checked, so the footer shows the whole-search total rather than a sum of the rows
+            mockSelectedTransactions.current = {
+                transactionZ: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionZ'})},
+                transactionY: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})},
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 2, 200)} />);
+            await waitForBatchedUpdates();
+
+            // Then the converted total is shown, since Z's failure belongs to a sum of the rows, which this total doesn't use
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, total: 180, currency: CONST.CURRENCY.EUR}));
         });
 
         it('leaves the default currency out of the query, so a Reset no longer offers to save the search', async () => {
