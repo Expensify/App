@@ -154,14 +154,14 @@ function AmountInputField({
                 style={[styles.mh4, styles.mv2]}
                 onLayout={measureField}
             >
-                {/* Never shown: a copy of the label that is free to take its full width, which the floating one can't report. */}
+                {/* Never shown: a copy of the label that is free to take its full width, which the floating one can't report.
+                    aria-hidden keeps screen readers from reading the label twice, on web as well as native. */}
                 <Text
                     style={[styles.pAbsolute, styles.opacity0, styles.pointerEventsNone, styles.textInputLabel, styles.fontSizeLabel]}
                     numberOfLines={1}
                     allowFontScaling={false}
                     accessible={false}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
+                    aria-hidden
                     onLayout={measureLabel}
                 >
                     {label}
