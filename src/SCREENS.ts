@@ -831,6 +831,7 @@ const SCREENS = {
             ODOO_COMPANY_CARD_ACCOUNT: 'Policy_Accounting_Odoo_Company_Card_Account',
             COUNT_OAUTH: 'Policy_Accounting_Count_OAuth',
             COUNT_EXISTING_CONNECTIONS: 'Policy_Accounting_Count_Existing_Connections',
+            COUNT_IMPORT: 'Policy_Accounting_Count_Import',
             BUSINESS_CENTRAL_COMPANY_SELECTOR: 'Policy_Accounting_Business_Central_Company_Selector',
             BUSINESS_CENTRAL_IMPORT: 'Policy_Accounting_Business_Central_Import',
             BUSINESS_CENTRAL_EXPORT: 'Policy_Accounting_Business_Central_Export',

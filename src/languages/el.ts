@@ -37,6 +37,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `έστειλε αυτόν τον λογαριασμό στον ${receiver}`,
         invoiceCreated: ({sender}) => `δημιούργησε αυτό το τιμολόγιο εκ μέρους του ${sender}`,
         invoiceSubmitted: ({receiver}) => `έστειλε αυτό το τιμολόγιο στον ${receiver}`,
+        paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1378,6 +1379,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} μέσος όρος μηνιαίως`,
             quarterlyAverageValue: (amount: string) => `μέσος όρος τριμήνου ${amount}`,
             yearlyAverageValue: (amount: string) => `${amount} μέσος ετήσιος`,
+            versusPreviousPeriod: (date: string) => `${date} σε σύγκριση με την προηγούμενη περίοδο`,
+            versusAverage: (date: string) => `${date} έναντι μέσου όρου`,
         },
         compliance: 'Συμμόρφωση',
         runningTotal: 'Τρέχον σύνολο',
@@ -1931,7 +1934,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `εγκρίθηκε${memo ? `, λέγοντας ${memo}` : ''}`,
         rejectedThisReport: 'απορρίφθηκε',
         waitingOnBankAccount: (submitterDisplayName: string) => `ξεκίνησε την πληρωμή, αλλά περιμένει τον/την ${submitterDisplayName} να προσθέσει έναν προσωπικό τραπεζικό λογαριασμό.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `ξεκίνησε την πληρωμή, αλλά περιμένει τον/την ${vendorDisplayName} να προσθέσει έναν τραπεζικό λογαριασμό.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `ξεκίνησε την πληρωμή, αλλά περιμένει τον/την ${vendorDisplayName} να προσθέσει έναν τραπεζικό λογαριασμό.`
+                : 'ξεκίνησε την πληρωμή, αλλά περιμένει τον προμηθευτή να προσθέσει έναν τραπεζικό λογαριασμό.',
         adminCanceledRequest: 'ακύρωσε την πληρωμή',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `ακύρωσε την πληρωμή των ${amount}, επειδή ο/η ${submitterDisplayName} δεν ενεργοποίησε το Expensify Wallet του/της μέσα σε 30 ημέρες`,
@@ -5877,6 +5883,7 @@ ${amount} για ${merchant} - ${date}`,
             topLevel: 'Ανώτερο επίπεδο',
             appliedOnExport: 'Δεν εισάγεται στο Expensify, εφαρμόζεται κατά την εξαγωγή',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Προέγκριση αιτημάτων συμμετοχής από το <strong>${domain}</strong>`,
                 header: 'Κοινοποιήστε τον χώρο εργασίας σας σε άλλα μέλη',
                 content: (adminsRoomLink: string) =>
                     `Μοιραστείτε αυτόν τον κωδικό QR ή αντιγράψτε τον παρακάτω σύνδεσμο για να διευκολύνετε τα μέλη να ζητούν πρόσβαση στον χώρο εργασίας σας. Όλα τα αιτήματα για να συμμετάσχουν στον χώρο εργασίας θα εμφανίζονται στο δωμάτιο <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> για την εξέτασή σας.`,
@@ -6179,7 +6186,7 @@ ${amount} για ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Το Expensify θα συγχρονίζεται αυτόματα με το QuickBooks Desktop κάθε μέρα.',
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
-                createEntitiesDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο QuickBooks Desktop, αν δεν υπάρχουν ήδη.',
+                createEntitiesDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο QuickBooks Desktop, αν δεν υπάρχουν ήδη.',
                 fxExpenseAccount: 'Λογαριασμός προμήθειας μετατροπής νομίσματος',
                 fxExpenseAccountDescription:
                     'Όταν η εταιρεία σας καλύπτει το κόστος μετατροπής νομίσματος σε μια αποζημίωση που καταβάλλεται στο εξωτερικό, θα το προσθέτουμε στην εξαγωγή ως επιπλέον γραμμή που θα κωδικοποιείται σε αυτόν τον λογαριασμό.',
@@ -6273,7 +6280,7 @@ ${amount} για ${merchant} - ${date}`,
                     `Εισαγάγετε τα αρχεία εργαζομένων από το ${integrationName} και προσκαλέστε εργαζομένους σε αυτόν τον χώρο εργασίας.`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο ${integrationName}, αν δεν υπάρχουν ήδη, και θα δημιουργεί αυτόματα πελάτες κατά την εξαγωγή τιμολογίων.`,
+                    `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -7181,7 +7188,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 accountRequiredError: 'Παρακαλούμε επιλέξτε έναν λογαριασμό αποζημίωσης Rillet.',
             },
             autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
-            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο Rillet, αν δεν υπάρχουν ήδη.',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο Rillet, αν δεν υπάρχουν ήδη.',
             achPaymentAccount: {label: 'λογαριασμός πληρωμών ACH', description: 'Επιλέξτε από πού θα πληρώνονται οι αναφορές και θα δημιουργήσουμε την πληρωμή στο Rillet.'},
         },
         dualEntry: {
@@ -7287,7 +7294,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 },
             },
             autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
-            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο DualEntry, αν δεν υπάρχουν ήδη.',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο DualEntry, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός εξοφλημένων αναφορών',
             syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH ή σημειωθεί ως πληρωμένη, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαρια​σμό.',
             billPaymentAccount: {label: 'Λογαριασμός πληρωμής λογαριασμών', description: 'Επιλέξτε από πού θα πληρώνετε λογαριασμούς και θα δημιουργήσουμε την πληρωμή στο DualEntry.'},
@@ -10844,7 +10851,8 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: 'Προεπιλεγμένος προμηθευτής εταιρικής κάρτας',
-                description: 'Επιλέξτε έναν προεπιλεγμένο προμηθευτή Dynamics 365 Business Central για έξοδα που δεν αντιστοιχίζονται αυτόματα.',
+                description:
+                    'Επιλέξτε έναν προεπιλεγμένο προμηθευτή Dynamics 365 Business Central για δαπάνες που δεν αντιστοιχίζονται αυτόματα. Ο προμηθευτής είναι προαιρετικός για εξαγωγές γενικού ημερολογίου όταν έχει οριστεί λογαριασμός εταιρικής κάρτας.',
             },
             companyCardAccount: {
                 label: 'Λογαριασμός εταιρικής κάρτας',
@@ -10938,6 +10946,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: 'Δεν είναι δυνατή η ενεργοποίηση έργων και πελατών',
             projectsAndCustomersCannotBeEnabledDescription: 'Τα έργα και οι πελάτες μπορούν να ενεργοποιηθούν μόνο αν η επιλογή εξαγωγής είναι «Τιμολόγιο αγοράς»',
             enableNewCategoriesDescription: 'Οι νέοι λογαριασμοί Dynamics 365 Business Central θα είναι διαθέσιμοι ως κατηγορίες.',
+        },
+        count: {
+            importDescription: 'Επιλέξτε ποιες ρυθμίσεις κωδικοποίησης θα εισαγάγετε από το COUNT.',
+            accountTypesDescription: 'Οι ενεργοί λογαριασμοί εξόδων COUNT σας θα εισαχθούν ως κατηγορίες.',
+            enableNewAccountsTitle: 'Ενεργοποίηση νεοεισαγόμενων λογαριασμών',
+            enableNewAccountsDescription: 'Νέοι λογαριασμοί COUNT θα είναι διαθέσιμοι ως κατηγορίες.',
+            tagGroupsImport: 'Οι ομάδες ετικετών COUNT που ενεργοποιείτε εισάγονται ως ετικέτες',
         },
     },
     getAssistancePage: {
@@ -12252,9 +12267,11 @@ ${reportName}`,
         refresh: 'Ανανέωση',
     },
     fileDownload: {
+        inProgress: 'Λήψη σε εξέλιξη...',
         success: {
             title: 'Έγινε λήψη!',
             message: 'Το συνημμένο λήφθηκε με επιτυχία!',
+            open: 'Άνοιγμα',
             qrMessage:
                 'Ελέγξτε τις φωτογραφίες ή τον φάκελο λήψεων για ένα αντίγραφο του κωδικού QR σας. Συμβουλή: προσθέστε τον σε μια παρουσίαση ώστε το κοινό σας να τον σαρώσει και να συνδεθεί απευθείας μαζί σας.',
         },
