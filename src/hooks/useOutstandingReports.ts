@@ -1,6 +1,6 @@
 import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
 import {canCreateExpensesOnPolicy} from '@libs/PolicyUtils';
-import {getOutstandingReportsForUser, isSelfDM} from '@libs/ReportUtils';
+import {getOutstandingReportsForUser, getOwnerReportsManagerIDs, isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -23,12 +23,7 @@ export {createEligiblePolicyIdMapper};
 
 function useManagerLogins(policyIDs: Array<string | undefined>, outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>, ownerAccountID: number | undefined) {
     return usePersonalDetailsByIDs(
-        policyIDs.flatMap((policyID) =>
-            // getOutstandingReportsForUser only keeps the owner's reports, so other reports' managers are left out in the same pass
-            Object.values(outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {}).flatMap((report) =>
-                report?.ownerAccountID === ownerAccountID ? [report?.managerID] : [],
-            ),
-        ),
+        policyIDs.flatMap((policyID) => getOwnerReportsManagerIDs(outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID], ownerAccountID)),
         loginListSelector,
     );
 }

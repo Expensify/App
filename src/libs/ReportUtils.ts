@@ -14334,6 +14334,10 @@ function isReportOutstanding(
     return iouReport.stateNum < CONST.REPORT.STATE_NUM.SUBMITTED && iouReport.statusNum < CONST.REPORT.STATE_NUM.SUBMITTED;
 }
 
+function getOwnerReportsManagerIDs(reports: OnyxCollection<Report>, ownerAccountID: number | undefined): Array<number | undefined> {
+    return Object.values(reports ?? {}).flatMap((report) => (report?.ownerAccountID === ownerAccountID ? [report?.managerID] : []));
+}
+
 /**
  * Get outstanding expense reports for a given policy ID
  * @param policyID - The policy ID to filter reports by
@@ -17229,6 +17233,7 @@ export {
     getChatListItemReportName,
     buildOptimisticMovedTransactionAction,
     getOutstandingReportsForUser,
+    getOwnerReportsManagerIDs,
     getNewestOutstandingReportForUser,
     getDefaultMoneyRequestReport,
     getMoneyRequestReportCandidate,

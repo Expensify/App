@@ -145,6 +145,7 @@ import {
     getOriginalReportID,
     getOutstandingChildRequest,
     getOutstandingReportsForUser,
+    getOwnerReportsManagerIDs,
     getParentNavigationSubtitle,
     getParentReport,
     getParsedComment,
@@ -15876,6 +15877,33 @@ describe('ReportUtils', () => {
             // Then the report is left out before the outstanding check reads the current route, which it does for an open report like this one
             expect(result).toEqual([]);
             expect(getCurrentRouteSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getOwnerReportsManagerIDs', () => {
+        it("should return the managerIDs of the owner's reports only", () => {
+            // Given a workspace with a report the current user owns and a report another member owns, each with a different manager
+            const ownReport: Report = {...createRandomReport(1, undefined), ownerAccountID: currentUserAccountID, managerID: 10};
+            const otherMemberReport: Report = {...createRandomReport(2, undefined), ownerAccountID: currentUserAccountID + 1, managerID: 20};
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${ownReport.reportID}`]: ownReport,
+                [`${ONYXKEYS.COLLECTION.REPORT}${otherMemberReport.reportID}`]: otherMemberReport,
+            };
+
+            // When the managerIDs of the current user's reports are collected
+            const result = getOwnerReportsManagerIDs(reports, currentUserAccountID);
+
+            // Then only the manager of the current user's report is returned, because only the owner's reports can be a destination for their expense
+            expect(result).toEqual([10]);
+        });
+
+        it('should return an empty list when there are no reports', () => {
+            // Given the outstanding reports of a workspace are not loaded yet
+            // When the managerIDs of the current user's reports are collected
+            const result = getOwnerReportsManagerIDs(undefined, currentUserAccountID);
+
+            // Then no managerIDs are returned instead of throwing on the missing collection
+            expect(result).toEqual([]);
         });
     });
 
