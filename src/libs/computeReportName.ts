@@ -900,6 +900,13 @@ function computeChatThreadReportName({
         return reportActionMessage;
     }
 
+    if (isConciergeChatReport(parentReport, conciergeReportID) && isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT)) {
+        const generatedTitle = getOriginalMessage(parentReportAction)?.conciergeConversationTitle;
+        if (generatedTitle) {
+            return isArchivedNonExpense ? generateArchivedReportName(generatedTitle, translate) : generatedTitle;
+        }
+    }
+
     if (reportActionMessage && isArchivedNonExpense) {
         return generateArchivedReportName(reportActionMessage, translate);
     }

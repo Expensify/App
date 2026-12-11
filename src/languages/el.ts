@@ -533,6 +533,7 @@ const translations: TranslationDeepObject<typeof en> = {
         restrictions: 'Περιορισμοί',
         tagGLCode: 'Ετικέτα κωδικού GL',
         concierge: {
+            title: 'Concierge',
             subtitle: 'Ο προσωπικός σας βοηθός AI',
             welcomeDescription: 'Ο Concierge μπορεί να απαντήσει σε ερωτήσεις, να ενημερώσει δαπάνες και άλλα.',
             viewChatHistory: 'Προβολή ιστορικού συνομιλιών',
@@ -13752,6 +13753,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Δεξί κλικ για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Παρατεταμένο πάτημα για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         connectionsMoved: 'Όλες οι συνδέσεις σας σε ένα σημείο',
+        conciergeHistory: 'Βρείτε εδώ τις προηγούμενες συνομιλίες σας με τον Concierge',
     },
     discardChangesConfirmation: {
         title: 'Απόρριψη αλλαγών;',

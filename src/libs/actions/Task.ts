@@ -106,6 +106,8 @@ type CreateTaskFromMarkdownParams = {
     delegateAccountID: number | undefined;
     /** The ancestors of the task */
     ancestors?: ReportUtils.Ancestor[];
+    /** Called with the new task's reportID once the task is created */
+    onTaskCreated?: (taskReportID: string) => void;
 };
 
 /**
@@ -134,7 +136,7 @@ function clearOutTaskInfo(skipConfirmation = false) {
  * 3a. The CreatedReportAction for the assignee chat report
  * 3b. The TaskReportAction on the assignee chat report
  */
-function createTaskAndNavigate(params: CreateTaskAndNavigateParams) {
+function createTaskAndNavigate(params: CreateTaskAndNavigateParams): string | undefined {
     const {
         parentReport,
         title,
@@ -435,6 +437,7 @@ function createTaskAndNavigate(params: CreateTaskAndNavigateParams) {
         }
     }
     notifyNewAction(parentReportID, optimisticAddCommentReport.reportAction, true);
+    return taskReportID;
 }
 
 /**
@@ -442,7 +445,7 @@ function createTaskAndNavigate(params: CreateTaskAndNavigateParams) {
  *
  * @returns true when a task was created, so the caller can skip sending the text as a plain comment.
  */
-function createTaskFromMarkdown({text, parentReport, currentUserPersonalDetails, quickAction, delegateAccountID, ancestors = []}: CreateTaskFromMarkdownParams): boolean {
+function createTaskFromMarkdown({text, parentReport, currentUserPersonalDetails, quickAction, delegateAccountID, ancestors = [], onTaskCreated}: CreateTaskFromMarkdownParams): boolean {
     // A task cannot be created without a parent report, so let the caller fall back to sending the text as a comment.
     if (!parentReport?.reportID) {
         return false;
@@ -487,7 +490,7 @@ function createTaskFromMarkdown({text, parentReport, currentUserPersonalDetails,
         taskCreatorAndAssigneeDetails[assignee.accountID] = assignee;
     }
 
-    createTaskAndNavigate({
+    const taskReportID = createTaskAndNavigate({
         parentReport,
         title: taskTitle,
         description: '',
@@ -505,6 +508,9 @@ function createTaskFromMarkdown({text, parentReport, currentUserPersonalDetails,
         ancestors,
         taskCreatorAndAssigneeDetails,
     });
+    if (taskReportID) {
+        onTaskCreated?.(taskReportID);
+    }
 
     return true;
 }
