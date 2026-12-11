@@ -52,7 +52,7 @@ import {
 } from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {formatPaymentMethods} from '@libs/PaymentUtils';
+import {formatPaymentMethods, getBankAccountData, matchesCurrency} from '@libs/PaymentUtils';
 import {areAddressAndPersonalDetailsMissing} from '@libs/PersonalDetailsUtils';
 import {getDescriptionForPolicyDomainCard} from '@libs/PolicyUtils';
 import {getTravelBillingCard, isTravelCVVEligible} from '@libs/TravelBillingUtils';
@@ -66,7 +66,7 @@ import {callIfAuthenticated} from '@userActions/Session';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {BankAccount, BankAccountList, CardList, Policy} from '@src/types/onyx';
+import type {BankAccountList, CardList, Policy} from '@src/types/onyx';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -179,11 +179,15 @@ function getWiseSetupInProgress(paymentMethod: PaymentMethod): PaymentMethodItem
     if (paymentMethod.accountType !== CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT) {
         return undefined;
     }
-    const bankAccount = paymentMethod as BankAccount;
-    const bankAccountID = bankAccount.accountData?.bankAccountID;
-    const isInReview = isWiseOnboardingAwaitingDecision(bankAccount);
-    const isSetupInProgress = isWiseOnboardingPendingSubmit(bankAccount) || isWiseOnboardingMoreInfoNeeded(bankAccount) || isInReview;
-    return bankAccountID && isSetupInProgress ? {bankAccountID, isInReview, isOnboardingSubmitted: isWiseOnboardingSubmitted(bankAccount.accountData)} : undefined;
+    const bankAccountID = paymentMethod.accountData?.bankAccountID;
+    const isInReview = isWiseOnboardingAwaitingDecision(paymentMethod);
+    const isSetupInProgress = isWiseOnboardingPendingSubmit(paymentMethod) || isWiseOnboardingMoreInfoNeeded(paymentMethod) || isInReview;
+    return bankAccountID && isSetupInProgress ? {bankAccountID, isInReview, isOnboardingSubmitted: isWiseOnboardingSubmitted(paymentMethod.accountData)} : undefined;
+}
+
+/** Whether a list row is a bank account of this type. A string row is a section heading. */
+function isBankAccountOfType(method: PaymentMethodItem | string, type: ValueOf<typeof CONST.BANK_ACCOUNT.TYPE>): boolean {
+    return typeof method !== 'string' && getBankAccountData(method.accountData)?.type === type;
 }
 
 function keyExtractor(item: PaymentMethod | string) {
@@ -423,7 +427,6 @@ function PaymentMethodList({
                     const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
                     const isCSVImportCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;
                     let cardTitle = isCSVImportCard ? (card.nameValuePairs?.cardTitle ?? card.cardName) : maskCardNumber(card.cardName, card.bank);
-                    const pressHandler = onPress as CardPressHandler;
                     let cardDescription;
                     if (isUserPersonalCard) {
                         cardTitle = customCardNames?.[card.cardID] ?? cardTitle;
@@ -434,11 +437,11 @@ function PaymentMethodList({
                         cardDescription = getDescriptionForPolicyDomainCard(card.domainName, policiesForAssignedCards);
                     }
                     // Personal cards (including CSV imported) navigate to the personal card details page
-                    // Company cards use the pressHandler callback (for 3-dot menu behavior)
+                    // Company cards use the onPress callback (for 3-dot menu behavior)
                     const cardOnPress = isUserPersonalCard
                         ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PERSONAL_CARD_DETAILS.getRoute(String(card.cardID))))
-                        : (e: GestureResponderEvent | KeyboardEvent | undefined) =>
-                              pressHandler({
+                        : (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+                              onPress({
                                   event: e,
                                   cardData: card,
                                   icon: {
@@ -449,6 +452,7 @@ function PaymentMethodList({
                                   },
                                   cardID: card.cardID,
                               });
+                          };
 
                     let itemDescription = cardDescription;
                     if (isCSVImportCard) {
@@ -516,7 +520,6 @@ function PaymentMethodList({
                     continue;
                 }
 
-                const pressHandler = onPress as CardPressHandler;
                 const cardDescription =
                     card?.nameValuePairs?.issuedBy && card?.lastFourPAN
                         ? `${card?.lastFourPAN} ${CONST.DOT_SEPARATOR} ${getDescriptionForPolicyDomainCard(card.domainName, policiesForAssignedCards)}`
@@ -534,8 +537,8 @@ function PaymentMethodList({
                     description: itemDescription,
                     connectionStatus: cardConnectionStatus,
                     onPress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)))),
-                    onThreeDotsMenuPress: (e: GestureResponderEvent | KeyboardEvent | undefined) =>
-                        pressHandler({
+                    onThreeDotsMenuPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+                        onPress({
                             event: e,
                             cardData: card,
                             icon: {
@@ -545,7 +548,8 @@ function PaymentMethodList({
                                 iconHeight: variables.cardIconHeight,
                             },
                             cardID: card.cardID,
-                        }),
+                        });
+                    },
                     cardID: card.cardID,
                     isGroupedCardDomain: !isAdminIssuedVirtualCard,
                     shouldShowRightIcon: true,
@@ -607,10 +611,9 @@ function PaymentMethodList({
 
         if (filterType ?? filterCurrency ?? excludeBankAccountID) {
             combinedPaymentMethods = combinedPaymentMethods.filter((paymentMethod) => {
-                const account = paymentMethod as BankAccount;
-                const typeMatches = !filterType || account.accountData?.type === filterType;
-                const currencyMatches = !filterCurrency || account.bankCurrency === filterCurrency;
-                const shouldInclude = !excludeBankAccountID || account.methodID !== excludeBankAccountID;
+                const typeMatches = !filterType || getBankAccountData(paymentMethod.accountData)?.type === filterType;
+                const currencyMatches = matchesCurrency(paymentMethod, filterCurrency);
+                const shouldInclude = !excludeBankAccountID || paymentMethod.methodID !== excludeBankAccountID;
 
                 return typeMatches && currencyMatches && shouldInclude;
             });
@@ -618,14 +621,12 @@ function PaymentMethodList({
 
         if (excludeStates?.length) {
             combinedPaymentMethods = combinedPaymentMethods.filter((paymentMethod) => {
-                const account = paymentMethod as BankAccount;
-                const bankAccountState = getBankAccountState(account.accountData) as ValueOf<typeof CONST.BANK_ACCOUNT.STATE> | undefined;
-                return !bankAccountState || !excludeStates.includes(bankAccountState);
+                const bankAccountState = getBankAccountState(paymentMethod.accountData);
+                return !bankAccountState || !excludeStates.some((excludedState) => excludedState === bankAccountState);
             });
         }
 
         combinedPaymentMethods = combinedPaymentMethods.map((paymentMethod) => {
-            const pressHandler = onPress as PaymentMethodPressHandler;
             const isMethodActive = isPaymentMethodActive(actionPaymentMethodType, activePaymentMethodID, paymentMethod);
             const paymentMethodData = {
                 accountType: paymentMethod.accountType,
@@ -641,7 +642,12 @@ function PaymentMethodList({
                 methodID: paymentMethod.methodID,
                 description: paymentMethod.description,
             };
-            const existingBrickRoadIndicator = (paymentMethod as Partial<PaymentMethodItem>).brickRoadIndicator;
+            // The formatted Onyx data does not type this field, so keep a stored value only when it is a known status
+            const storedBrickRoadIndicator = 'brickRoadIndicator' in paymentMethod ? paymentMethod.brickRoadIndicator : undefined;
+            const existingBrickRoadIndicator =
+                storedBrickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR || storedBrickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.INFO
+                    ? storedBrickRoadIndicator
+                    : undefined;
             const isMissingPersonalInfo = isPersonalBankAccountMissingInfo(paymentMethod.accountData);
             const canBankAccountLinkPlaid = canLinkPlaid(paymentMethod, cardOnWaitlistPolicyIDs);
             // `||` not `??`: bankCurrency can be an empty string, which should fall through to additionalData.
@@ -649,7 +655,7 @@ function PaymentMethodList({
             const bankConnectionStatus =
                 shouldShowConnectionStatus && !isMissingPersonalInfo ? getBankAccountConnectionStatus(paymentMethod.accountData, bankAccountCurrency, canBankAccountLinkPlaid) : undefined;
             const paymentMethodPress = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
-                pressHandler({
+                onPress({
                     event: e,
                     ...paymentMethodData,
                 });
@@ -733,15 +739,15 @@ function PaymentMethodList({
         </MenuItem.Root>
     );
 
-    const hasPersonalBank = filteredPaymentMethods.find((method) => (method as BankAccount).accountData?.type === CONST.BANK_ACCOUNT.TYPE.PERSONAL);
-    const hasBusinessBank = filteredPaymentMethods.find((method) => (method as BankAccount).accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS);
+    const hasPersonalBank = filteredPaymentMethods.find((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.PERSONAL));
+    const hasBusinessBank = filteredPaymentMethods.find((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.BUSINESS));
     const itemsToRender =
         shouldShowBankAccountSections && hasPersonalBank && hasBusinessBank
             ? [
                   translate('walletPage.personalBankAccounts'),
-                  ...filteredPaymentMethods.filter((method) => (method as BankAccount).accountData?.type === CONST.BANK_ACCOUNT.TYPE.PERSONAL),
+                  ...filteredPaymentMethods.filter((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.PERSONAL)),
                   translate('walletPage.businessBankAccounts'),
-                  ...filteredPaymentMethods.filter((method) => (method as BankAccount).accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS),
+                  ...filteredPaymentMethods.filter((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.BUSINESS)),
               ]
             : filteredPaymentMethods;
 
