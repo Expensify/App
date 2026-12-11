@@ -32,9 +32,6 @@ const useCardFeeds = (policyID: string | undefined): [CombinedCardFeeds | undefi
     const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const defaultFeed = allFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${workspaceAccountID}`];
 
-    // Linked policy IDs can differ in casing, so they are compared case-insensitively. This keeps the "available"
-    // list aligned with the case-insensitive "From other workspaces" check in useOtherFeedsForFeedSelector,
-    // so a case-mismatched linked feed isn't dropped from both lists and lost.
     const upperPolicyID = policyID?.toUpperCase();
 
     // When workspaceAccountID is 0, find the domain ID by looking for a feed linked to this policy.
