@@ -715,9 +715,11 @@ function BasePopoverMenu({
         if (!currentHeaderText || (enteredSubMenuIndexes.length !== 0 && !shouldAlwaysShowHeaderText)) {
             return;
         }
+        // Measurement renders this text before the masked popover wrapper mounts.
         return (
             <Text
                 key={`${currentHeaderText}_${shouldPutHeaderTextAfterBackButton}`}
+                fsClass={forwardedFSClass}
                 style={[styles.createMenuHeaderText, styles.ph5, styles.pv3, headerStyles]}
             >
                 {currentHeaderText}

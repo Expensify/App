@@ -182,10 +182,12 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
         }
 
         const columnNamesByIndex = Object.values(spreadsheet?.columns ?? {});
-        const columnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        const allColumnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        // Sparse workbooks can have thousands of ignored trailing columns. Keep internal gaps so mapped indexes do not move.
+        const columnMappings = allColumnMappings.slice(0, allColumnMappings.findLastIndex((column) => column !== CONST.CSV_IMPORT_COLUMNS.IGNORE) + 1);
 
         // Transform columns-based data to rows-based data.
-        const columns = spreadsheet?.data ?? [];
+        const columns = (spreadsheet?.data ?? []).slice(0, columnMappings.length);
         const rows: string[][] = [];
         if (columns.length > 0) {
             if (!spreadsheet?.containsHeader) {
