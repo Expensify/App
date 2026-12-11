@@ -3238,16 +3238,6 @@ function filterReports(reports: SearchOptionData[], searchTerms: string[], trans
     return filterReportsByPreparedTerms(reports, prepareSearchTerms(searchTerms), translate);
 }
 
-/**
- * Whether a report matches every search term. The substring check is cheap and the ranked check handles apostrophes,
- * hyphens, zero-width characters, diacritics, and emails searched without their dots. The ranked check only runs when
- * the substring check misses. The ranked check does not read group participants or the policy name, so narrowing the
- * substring check drops those matches.
- */
-function doesReportMatchSearchTerms(report: SearchOption<Report>, searchTerms: string[], translate: LocalizedTranslate): boolean {
-    return doesReportMatchPreparedTerms(report, prepareSearchTerms(searchTerms), translate);
-}
-
 function filterWorkspaceChats(reports: SearchOptionData[], searchTerms: string[]): SearchOptionData[] {
     return searchTerms.reduceRight(
         (items, term) => filterArrayByMatch(items, term, (item) => (item.text ? [item.text] : [])),
@@ -3535,7 +3525,6 @@ export {
     createFilteredOptionList,
     hydrateContactOption,
     createOption,
-    doesReportMatchSearchTerms,
     filterAndOrderOptions,
     filterReports,
     filterSelfDMChat,
