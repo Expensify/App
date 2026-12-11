@@ -1,4 +1,4 @@
-/** Returns the on-screen rect of a web selection's caret */
+/** Returns the on-screen rect of a caret in a web input */
 
 /**
  * Returns elements whose rects can stand in for a caret with no rect, like at a line start, nearest first. On an empty
@@ -18,17 +18,15 @@ function getFirstLineRect(rects: DOMRectList): DOMRect | undefined {
     return Array.from(rects).find((rect) => rect.height > 0);
 }
 
-function getCaretRect(selection: Selection): DOMRect | undefined {
-    if (!selection.rangeCount) {
-        return undefined;
-    }
-    const range = selection.getRangeAt(0).cloneRange();
-    range.collapse(true);
-    const caretRect = getFirstLineRect(range.getClientRects());
+/** Returns the rect of the caret at the range's start */
+function getCaretRect(range: Range): DOMRect | undefined {
+    const caret = range.cloneRange();
+    caret.collapse(true);
+    const caretRect = getFirstLineRect(caret.getClientRects());
     if (caretRect) {
         return caretRect;
     }
-    for (const element of getElementsAtCaret(range)) {
+    for (const element of getElementsAtCaret(caret)) {
         const lineRect = getFirstLineRect(element.getClientRects());
         if (lineRect) {
             return lineRect;

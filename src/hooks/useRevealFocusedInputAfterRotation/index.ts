@@ -11,16 +11,29 @@ import addViewportResizeListener from '@libs/VisualViewport';
 
 import {useEffect} from 'react';
 
-/** Only a contenteditable input exposes its caret to window.getSelection(), so other inputs are revealed whole */
+/**
+ * Reveals the selection's focus end, which the user moves, rather than its start. Only a contenteditable input exposes
+ * its caret to window.getSelection(), so other inputs are revealed whole.
+ */
 function getRevealedRect(focusedElement: HTMLElement): DOMRect {
     const selection = window.getSelection();
-    const caretRect = focusedElement.isContentEditable && selection && focusedElement.contains(selection.focusNode) ? getCaretRect(selection) : undefined;
-    return caretRect ?? focusedElement.getBoundingClientRect();
+    const focusNode = selection?.focusNode;
+    if (!focusedElement.isContentEditable || !selection || !focusNode || !focusedElement.contains(focusNode)) {
+        return focusedElement.getBoundingClientRect();
+    }
+    const caret = document.createRange();
+    caret.setStart(focusNode, selection.focusOffset);
+    return getCaretRect(caret) ?? focusedElement.getBoundingClientRect();
 }
 
 /** When the visible area is shorter than what's revealed, its start is kept in view, as Safari does on focus */
 function shouldAlignTop(top: number, bottom: number, visibleTop: number, visibleHeight: number): boolean {
     return top < visibleTop || bottom - top > visibleHeight;
+}
+
+/** Whether the revealed line moved up when scrollDistance is positive, or down when it's negative */
+function hasMovedToward(focusedElement: HTMLElement, previousTop: number, scrollDistance: number): boolean {
+    return (previousTop - getRevealedRect(focusedElement).top) * scrollDistance > 0;
 }
 
 /** Page scroll can't reveal a line clipped by the input's own overflow or a scroll view, so those scroll first */
@@ -40,11 +53,15 @@ function revealInScrollContainers(focusedElement: HTMLElement) {
             continue;
         }
         const previousScrollTop = container.scrollTop;
-        container.scrollTop += scrollDistance;
-        // An inverted list, like the chat, is flipped on web, so its scrollTop moves the content the other way
-        const movedDistance = top - getRevealedRect(focusedElement).top;
-        if (movedDistance * scrollDistance < 0) {
-            container.scrollTop = previousScrollTop - scrollDistance;
+        container.scrollTop = previousScrollTop + scrollDistance;
+        if (hasMovedToward(focusedElement, top, scrollDistance)) {
+            continue;
+        }
+        // An inverted list, like the chat, is flipped on web, so its scrollTop moves the content the other way. At the
+        // end of its range the first try doesn't move it at all, so the other way is tried before giving up.
+        container.scrollTop = previousScrollTop - scrollDistance;
+        if (!hasMovedToward(focusedElement, top, scrollDistance)) {
+            container.scrollTop = previousScrollTop;
         }
     }
 }

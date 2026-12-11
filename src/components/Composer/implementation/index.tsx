@@ -115,7 +115,7 @@ function Composer({
                 return;
             }
 
-            const rect = getCaretRect(sel);
+            const rect = getCaretRect(sel.getRangeAt(0));
             const containerRect = textInputRef.current?.getBoundingClientRect();
 
             let x = 0;

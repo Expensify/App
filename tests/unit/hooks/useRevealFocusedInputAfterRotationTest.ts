@@ -37,12 +37,12 @@ function createPrompt(rect: DOMRect, parent: HTMLElement = document.body): HTMLE
 }
 
 /** jsdom has no layout and no range rects, so the caret rect is given by the test */
-let getCaretRect: (() => DOMRect) | undefined;
+let getCaretRect: ((range: Range) => DOMRect) | undefined;
 const rangeRectsDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
 Object.defineProperty(Range.prototype, 'getClientRects', {
     configurable: true,
-    value: () => {
-        const caretRect = getCaretRect?.();
+    value(this: Range) {
+        const caretRect = getCaretRect?.(this);
         return caretRect ? [caretRect] : [];
     },
 });
@@ -213,6 +213,34 @@ describe('useRevealFocusedInputAfterRotation', () => {
         expect(scrollBySpy).toHaveBeenCalledWith(0, 200 - VISIBLE_HEIGHT);
     });
 
+    it.each([
+        {direction: 'forward', revealedLineBottom: 350},
+        {direction: 'backward', revealedLineBottom: 140},
+    ])('reveals the moved end of a $direction selection, as that is where the user drags the handle', ({direction, revealedLineBottom}) => {
+        // Given a focused tall prompt with a selection from its first line to a line far below
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        const prompt = createPrompt(createRect(100, 400));
+        const lastLine = document.createElement('p');
+        lastLine.appendChild(document.createTextNode('split it into one expense per charge'));
+        prompt.appendChild(lastLine);
+        prompt.focus();
+        const firstLineText = prompt.querySelector('p')?.firstChild;
+        const lastLineText = lastLine.firstChild;
+        if (!firstLineText || !lastLineText) {
+            throw new Error('The prompt lines are missing');
+        }
+        getCaretRect = (range) => (range.startContainer === lastLineText ? createRect(330, 350) : createRect(120, 140));
+        const [anchorNode, focusNode] = direction === 'forward' ? [firstLineText, lastLineText] : [lastLineText, firstLineText];
+        window.getSelection()?.setBaseAndExtent(anchorNode, 0, focusNode, 5);
+
+        // When the phone is rotated to landscape and the keyboard settles
+        rotateToLandscape();
+        resizeVisualViewport();
+
+        // Then the page scrolls until the line holding the moved end sits above the keyboard
+        expect(scrollBySpy).toHaveBeenCalledWith(0, revealedLineBottom - VISIBLE_HEIGHT);
+    });
+
     it('scrolls an inverted list the other way, as raising its scrollTop moves the content down', () => {
         // Given a focused composer inside a flipped chat list whose bottom edge hides the caret line
         renderHook(() => useRevealFocusedInputAfterRotation());
@@ -237,6 +265,33 @@ describe('useRevealFocusedInputAfterRotation', () => {
         // Then the list scrolls toward older messages until the caret line is inside its edge
         expect(scrollTop).toBe(50);
         expect(scrollBySpy).toHaveBeenCalledWith(0, 200 - VISIBLE_HEIGHT);
+    });
+
+    it('scrolls an inverted list resting at its newest messages, where the first try is clamped and moves nothing', () => {
+        // Given a focused composer inside a flipped chat list at scrollTop 0, with the caret line above the list's top edge
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        const invertedList = document.createElement('div');
+        invertedList.style.overflowY = 'auto';
+        let scrollTop = 0;
+        Object.defineProperties(invertedList, {
+            scrollHeight: {value: 500},
+            clientHeight: {value: 200},
+            // Browsers clamp scrollTop to its range
+            scrollTop: {get: () => scrollTop, set: (value: number) => (scrollTop = Math.min(Math.max(value, 0), 300))},
+        });
+        invertedList.getBoundingClientRect = () => createRect(0, 200);
+        document.body.appendChild(invertedList);
+        const composer = createPrompt(createRect(-100, 150), invertedList);
+        composer.focus();
+        placeCaret(composer, () => createRect(-80 + scrollTop, -60 + scrollTop));
+
+        // When the phone is rotated to landscape and the keyboard settles
+        rotateToLandscape();
+        resizeVisualViewport();
+
+        // Then the list scrolls toward older messages until the caret line is at its top edge, above the keyboard
+        expect(scrollTop).toBe(80);
+        expect(scrollBySpy).not.toHaveBeenCalled();
     });
 
     it('stops revealing a prompt that was removed from the page, as it loses focus without a focusout event', () => {
