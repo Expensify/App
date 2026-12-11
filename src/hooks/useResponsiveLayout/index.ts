@@ -125,6 +125,7 @@ function resolveFullScreenBreakpoints(
     const {width: windowWidth, height: windowHeight} = Dimensions.get('window');
     const {height: screenHeight} = Dimensions.get('screen');
 
+    // useWindowDimensions writes to the same lock, so these mirror its width-only values instead of the landscape-adjusted ones from computeResponsiveBreakpoints.
     const responsiveLayoutResults = {
         isSmallScreenWidth: windowWidth <= variables.mobileResponsiveWidthBreakpoint,
         isExtraSmallScreenHeight: screenHeight <= variables.extraSmallMobileResponsiveHeightBreakpoint,
@@ -140,6 +141,8 @@ function resolveFullScreenBreakpoints(
         responsiveLayoutResults,
     };
 
+    // A rotation during fullscreen keeps these breakpoints but changes both window dimensions, so the lock is retaken with the rotated size.
+    // Copied unchanged from useWindowDimensions so both hooks retake the shared lock under the same condition.
     const didScreenChangeOrientation =
         isMobileBrowser() &&
         lockedDimensions !== null &&
