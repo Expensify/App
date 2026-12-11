@@ -4,8 +4,10 @@ import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
+
+import type GettingStartedSectionProps from './types';
 
 import DefaultGettingStartedSection from './DefaultGettingStartedSection';
 import GettingStartedRow from './GettingStartedRow';
@@ -15,14 +17,31 @@ import useInviteeGettingStartedItems from './hooks/useInviteeGettingStartedItems
  * The Getting started list for a member who signed up through a workspace invite. It has no help footer, because the
  * footer opens the workspace admins room, which members cannot open.
  */
-function InviteeGettingStartedSection() {
+function InviteeGettingStartedSection({onVisibilityChange}: GettingStartedSectionProps) {
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
-    const {isMemberWithoutAdminRole, shouldShowSection, addNameItem, addFirstReceiptItem, downloadAppItem} = useInviteeGettingStartedItems();
+    const {isLoadingPolicies, isLoadingCompletion, isMemberWithoutAdminRole, shouldShowSection, addNameItem, addFirstReceiptItem, downloadAppItem} = useInviteeGettingStartedItems();
+
+    useEffect(() => {
+        if (isLoadingPolicies) {
+            onVisibilityChange?.(undefined);
+            return;
+        }
+        // The default section reports for itself when it renders instead of this list
+        if (!isMemberWithoutAdminRole) {
+            return;
+        }
+        onVisibilityChange?.(isLoadingCompletion ? undefined : shouldShowSection);
+    }, [isLoadingPolicies, isLoadingCompletion, isMemberWithoutAdminRole, onVisibilityChange, shouldShowSection]);
+
+    // Wait for workspaces, or the default list reports hidden for an invitee
+    if (isLoadingPolicies) {
+        return null;
+    }
 
     if (!isMemberWithoutAdminRole) {
-        return <DefaultGettingStartedSection />;
+        return <DefaultGettingStartedSection onVisibilityChange={onVisibilityChange} />;
     }
 
     if (!shouldShowSection) {

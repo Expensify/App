@@ -1643,6 +1643,21 @@ const SENTRY_LABEL = {
             DOWNLOAD_APP: 'HomePage-GettingStartedBeginButton-DownloadApp',
         },
         GETTING_STARTED_FOOTER_HELP: 'HomePage-GettingStartedFooterHelp',
+        SUGGESTED_ITEM: {
+            ADD_TO_WALLET: 'HomePage-SuggestedItem-AddToWallet',
+            DOWNLOAD_APP: 'HomePage-SuggestedItem-DownloadApp',
+            ADD_DISPLAY_NAME: 'HomePage-SuggestedItem-AddDisplayName',
+            ADD_CARD: 'HomePage-SuggestedItem-AddCard',
+            ADD_COMPANY_CARDS: 'HomePage-SuggestedItem-AddCompanyCards',
+        },
+        SUGGESTED_ITEM_BUTTON: {
+            ADD_TO_WALLET: 'HomePage-SuggestedItemButton-AddToWallet',
+            DOWNLOAD_APP: 'HomePage-SuggestedItemButton-DownloadApp',
+            ADD_DISPLAY_NAME: 'HomePage-SuggestedItemButton-AddDisplayName',
+            ADD_CARD: 'HomePage-SuggestedItemButton-AddCard',
+            ADD_COMPANY_CARDS: 'HomePage-SuggestedItemButton-AddCompanyCards',
+        },
+        SUGGESTED_ITEM_DISMISS_BUTTON: 'HomePage-SuggestedItemDismissButton',
         QUICK_CREATE: {
             EXPENSE: 'HomePage-QuickCreate-Expense',
             REPORT: 'HomePage-QuickCreate-Report',

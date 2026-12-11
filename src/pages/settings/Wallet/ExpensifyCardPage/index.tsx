@@ -40,7 +40,7 @@ import {
     formatCardExpiration,
     getCardHintText,
     getCardOrFeedCurrency,
-    getDomainCards,
+    getExpensifyCardPageCards,
     getTranslationKeyForLimitType,
     isCardFrozen,
     isCardPendingDigitalWalletApproval,
@@ -133,29 +133,20 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const {translate, dateFnsLocale} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const {executeScenario} = useMultifactorAuthentication();
-    const shouldDisplayCardDomain = !isTravelCard(cardList?.[cardID]) && (!cardList?.[cardID]?.nameValuePairs?.issuedBy || !cardList?.[cardID]?.nameValuePairs?.isVirtual);
-    const domain = cardList?.[cardID]?.domainName ?? '';
+    const {shouldDisplayCardDomain, cardsToShow, virtualCards, travelCards, currentPhysicalCard, cardToAdd} = getExpensifyCardPageCards(cardList, cardID);
     const expensifyCardTitle = isTravelCard(cardList?.[cardID]) ? translate('cardPage.expensifyTravelCard') : translate('cardPage.expensifyCard');
     const pageTitle = shouldDisplayCardDomain ? expensifyCardTitle : (cardList?.[cardID]?.nameValuePairs?.cardTitle ?? expensifyCardTitle);
     const {displayName} = useCurrentUserPersonalDetails();
     const personalDetails = usePersonalDetails();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Flag', 'MoneySearch', 'FreezeCard', 'Key', 'Eye', 'CreditCardLock']);
 
-    const cardsToShow = shouldDisplayCardDomain
-        ? (getDomainCards(cardList)[domain]?.filter((card) => !card?.nameValuePairs?.issuedBy || !card?.nameValuePairs?.isVirtual) ?? [])
-        : [cardList?.[cardID]];
     const currentCard = cardsToShow?.find((card) => String(card?.cardID) === cardID) ?? cardsToShow?.at(0);
 
     // Any of the domain's cards can be the one awaiting approval, and the CTA has to open that card's flow.
     const cardPendingDigitalWalletApproval = cardsToShow?.find((card) => isCardPendingDigitalWalletApproval(card));
     useRefreshPendingDigitalWalletApproval();
 
-    const virtualCards = cardsToShow?.filter((card) => card?.nameValuePairs?.isVirtual && !isTravelCard(card));
-    const travelCards = cardsToShow?.filter((card) => card?.nameValuePairs?.isVirtual && isTravelCard(card));
-    const physicalCards = cardsToShow?.filter((card) => !card?.nameValuePairs?.isVirtual);
     const isCardDetailsLoading = useAllVirtualCardDetailsLoading();
-    const currentPhysicalCard = physicalCards?.find((card) => String(card?.cardID) === cardID) ?? physicalCards?.at(0);
-    const cardToAdd = virtualCards?.at(0) ?? currentPhysicalCard;
     const revealedPIN = useRevealedPhysicalCardPin(String(currentPhysicalCard?.cardID));
     const revealedCardDetails = useAllRevealedVirtualCardDetails();
 

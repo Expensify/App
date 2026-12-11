@@ -414,6 +414,27 @@ function getDomainCards(cardsList: OnyxEntry<CardList>): Record<string, Card[]> 
     return groupBy(activeCards, (card) => card.domainName);
 }
 
+/** Cards the Expensify Card page shows and the one it adds to Wallet (first virtual, else physical). Shared with Home's Wallet suggestion. */
+function getExpensifyCardPageCards(cardList: CardList | undefined, cardID: string) {
+    const card = cardList?.[cardID];
+    const shouldDisplayCardDomain = !isTravelCard(card) && (!card?.nameValuePairs?.issuedBy || !card?.nameValuePairs?.isVirtual);
+    const cardsToShow = shouldDisplayCardDomain
+        ? (getDomainCards(cardList)[card?.domainName ?? '']?.filter((domainCard) => !domainCard?.nameValuePairs?.issuedBy || !domainCard?.nameValuePairs?.isVirtual) ?? [])
+        : [card];
+    const virtualCards = cardsToShow.filter((shownCard): shownCard is Card => !!shownCard?.nameValuePairs?.isVirtual && !isTravelCard(shownCard));
+    const travelCards = cardsToShow.filter((shownCard): shownCard is Card => !!shownCard?.nameValuePairs?.isVirtual && isTravelCard(shownCard));
+    const physicalCards = cardsToShow.filter((shownCard): shownCard is Card => !!shownCard && !shownCard.nameValuePairs?.isVirtual);
+    const currentPhysicalCard = physicalCards.find((physicalCard) => String(physicalCard?.cardID) === cardID) ?? physicalCards.at(0);
+    return {
+        shouldDisplayCardDomain,
+        cardsToShow,
+        virtualCards,
+        travelCards,
+        currentPhysicalCard,
+        cardToAdd: virtualCards.at(0) ?? currentPhysicalCard,
+    };
+}
+
 /**
  * Returns a masked credit card string with spaces for every four symbols.
  * If the last four digits are provided, all preceding digits will be masked.
@@ -2717,6 +2738,7 @@ function getEffectiveFeedReimbursable(value: string | undefined): SelectableFeed
 }
 
 export {
+    getExpensifyCardPageCards,
     getEffectiveFeedReimbursable,
     canResolveTransactionCard,
     getAssignedCardSortKey,
