@@ -8177,9 +8177,10 @@ describe('updateSplitTransactions', () => {
         {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 6000]},
         {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], foreignCurrency: true},
         {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], foreignCurrency: true, shouldFail: false},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], unknownCount: true},
     ])(
         'should accumulate existing split report totals and restore pending state (%j)',
-        async ({reverseOrder, mixedSubtotals, amounts, unrelatedAmount = 3000, foreignCurrency = false, shouldFail = true}) => {
+        async ({reverseOrder, mixedSubtotals, amounts, unrelatedAmount = 3000, foreignCurrency = false, shouldFail = true, unknownCount = false}) => {
             // Given two $60 splits and optional unrelated spend, which need not be in the local transaction cache
             const {expenseReport, originalTransactionID} = await createBaseExpense();
             if (!originalTransactionID || !expenseReport?.reportID) {
@@ -8197,8 +8198,11 @@ describe('updateSplitTransactions', () => {
                 unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : originalTotal,
             };
             const currency = foreignCurrency ? CONST.CURRENCY.EUR : CONST.CURRENCY.USD;
+            const originalActivity = {lastReadTime: '2026-01-01 00:00:00.000', lastVisibleActionCreated: '2026-01-01 00:00:00.000'};
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
                 ...originalTotals,
+                ...originalActivity,
+                transactionCount: unknownCount ? null : 5,
                 isPinned: false,
                 pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
             });
@@ -8211,6 +8215,11 @@ describe('updateSplitTransactions', () => {
                 comment: {hold: mixedSubtotals ? 'split-total-hold' : null},
             });
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`, {amount: -6000, modifiedAmount: null, currency, reimbursable: !mixedSubtotals});
+            const parentReportID = expenseReport.parentReportID;
+            if (!parentReportID) {
+                throw new Error('Missing parent chat report');
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, originalActivity);
             await waitForBatchedUpdates();
             const {allTransactions, allReports, allReportActions, allReportNameValuePairs} = await getCollections();
             const reports = getTransactionAndExpenseReports(expenseReport.reportID);
@@ -8227,6 +8236,7 @@ describe('updateSplitTransactions', () => {
 
             // When both siblings are edited before the server responds, their deltas must be combined
             mockFetch?.pause?.();
+            const writeSpy = jest.spyOn(APIlib, 'write');
             updateSplitTransactions({
                 translate: translateLocal,
                 personalDetailsByLogins: {},
@@ -8277,6 +8287,20 @@ describe('updateSplitTransactions', () => {
             };
             const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             expect(optimisticReport).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+            expect(optimisticReport).toMatchObject(originalActivity);
+            expect(optimisticReport?.transactionCount).toBe(unknownCount ? undefined : 5);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(originalActivity);
+            const splitOnyxData = writeSpy.mock.calls.at(-1)?.[2];
+            writeSpy.mockRestore();
+            expect(splitOnyxData).toBeDefined();
+            for (const update of [...(splitOnyxData?.optimisticData ?? []), ...(splitOnyxData?.failureData ?? [])]) {
+                if (update.key !== `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`) {
+                    continue;
+                }
+                expect(update.value).not.toHaveProperty('transactionCount');
+                expect(update.value).not.toHaveProperty('lastReadTime');
+                expect(update.value).not.toHaveProperty('lastVisibleActionCreated');
+            }
             if (foreignCurrency) {
                 expect(optimisticReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             }
@@ -8284,10 +8308,14 @@ describe('updateSplitTransactions', () => {
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(secondAmount);
 
             // When an unrelated report update arrives while the split edit is pending, cleanup must preserve it
+            const newerActivity = {lastReadTime: '2026-01-02 00:00:00.000', lastVisibleActionCreated: '2026-01-02 00:00:00.000'};
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+                ...newerActivity,
+                transactionCount: 7,
                 isPinned: true,
                 pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
             });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, newerActivity);
 
             // When the server settles the edit, no intermediate sibling state may survive cleanup or rollback
             if (shouldFail) {
@@ -8301,6 +8329,8 @@ describe('updateSplitTransactions', () => {
             expect(settledReport).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
             expect(settledReport?.pendingFields?.total).toBeFalsy();
             expect(settledReport?.isPinned).toBe(true);
+            expect(settledReport).toMatchObject({...newerActivity, transactionCount: 7});
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(newerActivity);
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
         },

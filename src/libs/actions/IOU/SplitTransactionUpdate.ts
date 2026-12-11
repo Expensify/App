@@ -775,6 +775,7 @@ function updateSplitTransactions({
     const existingChildIDs = new Set(allChildTransactions.map((transaction) => transaction?.transactionID));
     const isEditingExistingSplits = !isReverseSplitOperation && splitExpenses.length === existingChildIDs.size && splitExpenses.every((split) => existingChildIDs.has(split.transactionID));
     const optimisticReportsByID = new Map<string, OnyxTypes.Report>();
+    const reportsWithMembershipChanges = new Set<string>();
 
     // SelfDM reports that splits are routed to, keyed by reportID, so the chat preview the optimistic pass points at a split can be restored on failure
     const selfDMReportsToRestoreOnFailure = new Map<string, OnyxTypes.Report>();
@@ -1027,6 +1028,15 @@ function updateSplitTransactions({
         } else {
             moneyRequestReportIDForSplit = splitExpense?.reportID;
         }
+        const isEditingExistingSplit = isEditingExistingSplits && !isSelfDMSplit && !!splitTransaction && splitTransaction.reportID === moneyRequestReportIDForSplit;
+        if (!isEditingExistingSplit) {
+            if (splitTransaction?.reportID) {
+                reportsWithMembershipChanges.add(splitTransaction.reportID);
+            }
+            if (moneyRequestReportIDForSplit) {
+                reportsWithMembershipChanges.add(moneyRequestReportIDForSplit);
+            }
+        }
 
         // getMoneyRequestInformation resolves the chat report on its own, so it gets the actions of both candidates:
         // the parent chat report and the participant's existing chat.
@@ -1067,6 +1077,8 @@ function updateSplitTransactions({
             // New splits inherit the source expense's hold, so a held expense's change in total is all held spend
             isReportTotalChangeOnHold: isCreationOfSplits && isTransactionOnHold,
             isSplitExpense: true,
+            isEditingExistingSplit,
+            isTransactionAlreadyOnReport: isEditingExistingSplit,
             isReverseSplitOperation,
             // A reverse split brings the original expense back in place of the remaining split, so it adds no row.
             shouldFlagNewTransactionForReportTable: shouldFlagNewSplitsForReportTable && !isReverseSplitOperation,
@@ -1169,7 +1181,11 @@ function updateSplitTransactions({
                 const iouReportID = workspaceExpenseReportID ?? splitExpense?.reportID ?? transactionThreadReport?.parentReportID;
                 const transactionIOUReport = allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`];
                 const newTransactionReportID = isSelfDMSplit ? CONST.REPORT.UNREPORTED_REPORT_ID : (workspaceExpenseReportID ?? splitExpense?.reportID);
-                const {onyxData: moneyRequestParamsOnyxData, params} = getUpdateMoneyRequestParams({
+                const {
+                    onyxData: moneyRequestParamsOnyxData,
+                    params,
+                    updatedMoneyRequestReport,
+                } = getUpdateMoneyRequestParams({
                     translate,
                     isVendorMatchingBetaEnabled,
                     transactionID: existingTransactionID,
@@ -1188,6 +1204,7 @@ function updateSplitTransactions({
                     currentUserEmailParam: currentUserPersonalDetails?.login ?? '',
                     isASAPSubmitBetaEnabled,
                     isSplitTransaction: true,
+                    isEditingExistingSplit,
                     isSelfDMSplit,
                     isOffline,
                     delegateAccountID,
@@ -1197,14 +1214,9 @@ function updateSplitTransactions({
                     getCurrencySymbol,
                     rules,
                 });
-                if (isEditingExistingSplits && transactionIOUReport && newTransactionReportID === transactionIOUReport.reportID) {
-                    const reportUpdate = moneyRequestParamsOnyxData.optimisticData?.find(
-                        (update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${transactionIOUReport.reportID}` && update.value && 'total' in update.value,
-                    );
-                    if (reportUpdate?.value) {
-                        // The update helper writes a complete report here, not a partial Onyx patch.
-                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-                        optimisticReportsByID.set(transactionIOUReport.reportID, reportUpdate.value as OnyxTypes.Report);
+                if (isEditingExistingSplit && transactionIOUReport && updatedMoneyRequestReport && newTransactionReportID === transactionIOUReport.reportID) {
+                    optimisticReportsByID.set(transactionIOUReport.reportID, updatedMoneyRequestReport);
+                    if (!reportsToRestoreOnFailure.has(transactionIOUReport.reportID)) {
                         reportsToRestoreOnFailure.set(transactionIOUReport.reportID, transactionIOUReport);
                     }
                 }
@@ -2287,6 +2299,9 @@ function updateSplitTransactions({
         if (!countedReportID || emptiedExpenseReportIDs.includes(countedReportID)) {
             continue;
         }
+        if (optimisticReportsByID.has(countedReportID) && !reportsWithMembershipChanges.has(countedReportID)) {
+            continue;
+        }
         const countedReport = allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${countedReportID}`];
         if (!countedReport || !isMoneyRequestReport(countedReport)) {
             continue;
@@ -2364,6 +2379,7 @@ function updateSplitTransactions({
     }
 
     for (const [reportID, reportToRestore] of reportsToRestoreOnFailure) {
+        const isEditingReportOnly = optimisticReportsByID.has(reportID) && !reportsWithMembershipChanges.has(reportID);
         // Later siblings may have received a pending total or a formula title from an earlier edit.
         // Cleanup and rollback must use the original report, not that intermediate optimistic state.
         const accumulatedReportCleanup = optimisticReportsByID.has(reportID) ? {pendingFields: {total: reportToRestore.pendingFields?.total ?? null}} : {};
@@ -2379,7 +2395,7 @@ function updateSplitTransactions({
                           reportName: reportToRestore.reportName ?? null,
                           ownerAccountID: reportToRestore.ownerAccountID ?? null,
                           managerID: reportToRestore.managerID ?? null,
-                          lastReadTime: reportToRestore.lastReadTime ?? null,
+                          ...(!isEditingReportOnly && {lastReadTime: reportToRestore.lastReadTime ?? null}),
                           ...accumulatedReportCleanup,
                       }
                     : {}),
@@ -2389,8 +2405,10 @@ function updateSplitTransactions({
                 unheldNonReimbursableTotal: reportToRestore.unheldNonReimbursableTotal ?? null,
                 reimbursableTotal: reportToRestore.reimbursableTotal ?? null,
                 unheldReimbursableTotal: reportToRestore.unheldReimbursableTotal ?? null,
-                transactionCount: reportToRestore.transactionCount ?? null,
-                lastVisibleActionCreated: reportToRestore.lastVisibleActionCreated ?? null,
+                ...(!isEditingReportOnly && {
+                    transactionCount: reportToRestore.transactionCount ?? null,
+                    lastVisibleActionCreated: reportToRestore.lastVisibleActionCreated ?? null,
+                }),
             },
         });
     }
