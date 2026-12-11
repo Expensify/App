@@ -28,7 +28,7 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
 6. On the checkout screen, review:
    - Flight details
    - Traveler information
-   - Loyalty programs
+5. Choose your fare by selecting **Select**. For round-trip or multi-city bookings, repeat this process for each flight segment.
    - Seat selection (if applicable)
    Then click **Next**.
 7. Review the automatically assigned trip, if applicable, or select an existing trip or create a new one.
