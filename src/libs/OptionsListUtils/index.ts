@@ -69,7 +69,6 @@ import {
     shouldReportBeInOptionList,
 } from '@libs/ReportUtils';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
-import StringUtils from '@libs/StringUtils';
 import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -129,7 +128,8 @@ import type {
     SectionForSearchTerm,
 } from './types';
 
-import {doesPersonalDetailMatchSearchTerm, getCurrentUserSearchTerms, getPersonalDetailSearchTerms} from './searchMatchUtils';
+import {doesPersonalDetailMatchSearchTerm, getCurrentUserSearchTerms} from './searchMatchUtils';
+import {doesPersonalDetailMatchPreparedTerms, doesReportMatchPreparedTerms, filterPersonalDetailsByPreparedTerms, filterReportsByPreparedTerms, prepareSearchTerms} from './searchTextCache';
 
 /**
  * OptionsListUtils is used to build a list options passed to the OptionsList component. Several different UI views can
@@ -200,25 +200,6 @@ function getParticipantsOption(
         selected: participant.selected, // Keep for backwards compatibility
         searchText: participant.searchText ?? undefined,
     };
-}
-
-/**
- * A very optimized method to remove duplicates from an array.
- * Taken from https://stackoverflow.com/a/9229821/9114791
- */
-function uniqFast(items: string[]): string[] {
-    const seenItems: Record<string, number> = {};
-    const result: string[] = [];
-    let j = 0;
-
-    for (const item of items) {
-        if (seenItems[item] !== 1) {
-            seenItems[item] = 1;
-            result[j++] = item;
-        }
-    }
-
-    return result;
 }
 
 type GetAlternateTextConfig = {
@@ -2540,6 +2521,8 @@ function getValidOptions(
     let hasMore = false;
 
     const searchTerms = processSearchString(searchString);
+    // The terms are normalized once here, so that no row has to normalize them again
+    const preparedSearchTerms = prepareSearchTerms(searchTerms);
     /** TODO: getIsOffline should be removed in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     const isOfflineNetworkState = isOffline ?? getIsOffline();
     if (includeRecentReports) {
@@ -2571,7 +2554,7 @@ function getValidOptions(
             }
 
             const policy = policiesCollection?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
-            if (!doesReportMatchSearchTerms(report, searchTerms, translate)) {
+            if (!doesReportMatchPreparedTerms(report, preparedSearchTerms, translate)) {
                 return false;
             }
 
@@ -2714,7 +2697,7 @@ function getValidOptions(
         }
     } else if (recentAttendees && recentAttendees?.length > 0) {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- recent attendees are attendee options, not report options, but Options has one list type for both; splitting it changes every consumer of Options
-        recentReportOptions = filterReports(recentAttendees as SearchOptionData[], searchTerms, translate) as Array<SearchOption<Report>>;
+        recentReportOptions = filterReportsByPreparedTerms(recentAttendees as SearchOptionData[], preparedSearchTerms, translate) as Array<SearchOption<Report>>;
 
         // Only cap the recent attendees when there's no active search. During a search we surface every match, since
         // all recent attendees are excluded from "Contacts" and capped-off matches would otherwise vanish from the list.
@@ -2763,17 +2746,8 @@ function getValidOptions(
                 return false;
             }
 
-            // Keep this pre-filter a superset of filterPersonalDetails().
-            if (searchTerms.length > 0 && filterPersonalDetails([personalDetail], searchTerms, currentUserAccountID, translate).length > 0) {
-                return true;
-            }
-
-            return searchTerms.every((term) =>
-                doesPersonalDetailMatchSearchTerm(personalDetail, currentUserAccountID, term, translate, {
-                    useLocaleLowerCase: true,
-                    transformSearchText: (concatenatedSearchTerms) => deburr(`${concatenatedSearchTerms} ${(personalDetail.text ?? '').toLocaleLowerCase()}`),
-                }),
-            );
+            // Keep this pre-filter a superset of filterPersonalDetails(): it accepts every contact the ranked match accepts.
+            return doesPersonalDetailMatchPreparedTerms(personalDetail, preparedSearchTerms, currentUserAccountID, translate);
         };
 
         // when we expect that function return eg. 50 elements and we already found 40 recent reports, we should adjust the max personal details number.
@@ -3261,102 +3235,28 @@ function filteredPersonalDetailsOfRecentReports<T extends SearchOptionData>(rece
  * Filters options based on the search input value
  */
 function filterReports(reports: SearchOptionData[], searchTerms: string[], translate: LocalizedTranslate): SearchOptionData[] {
-    const normalizedSearchTerms = searchTerms.map((term) => StringUtils.normalizeForMatch(term));
-    // We search eventually for multiple whitespace separated search terms.
-    // We start with the search term at the end, and then narrow down those filtered search results with the next search term.
-    // We repeat (reduce) this until all search terms have been used:
-    const filteredReports = normalizedSearchTerms.reduceRight(
-        (items, term) =>
-            filterArrayByMatch(items, term, (item) => {
-                const values: string[] = [];
-                if (item.text) {
-                    values.push(StringUtils.normalizeForMatch(item.text));
-                    values.push(StringUtils.normalizeForMatch(item.text).replaceAll(/['-]/g, ''));
-                }
-
-                if (item.login) {
-                    values.push(StringUtils.normalizeForMatch(item.login));
-                    values.push(StringUtils.normalizeForMatch(item.login.replace(CONST.EMAIL_SEARCH_REGEX, '')));
-                }
-
-                if (item.isThread) {
-                    if (item.alternateText) {
-                        values.push(StringUtils.normalizeForMatch(item.alternateText));
-                    }
-                } else if (!!item.isChatRoom || !!item.isPolicyExpenseChat) {
-                    if (item.subtitle) {
-                        values.push(StringUtils.normalizeForMatch(item.subtitle));
-                    }
-                }
-
-                // Let the current user find their self DM by the localized "You"/"Me", like their own contact row
-                if (item.isSelfDM) {
-                    values.push(StringUtils.normalizeForMatch(translate('common.you')));
-                    values.push(StringUtils.normalizeForMatch(translate('common.me')));
-                }
-
-                return uniqFast(values);
-            }),
-        // We start from all unfiltered reports:
-        reports,
-    );
-
-    return filteredReports;
+    return filterReportsByPreparedTerms(reports, prepareSearchTerms(searchTerms), translate);
 }
 
 /**
- * Whether a report matches every search term. Keep the cheap substring check a superset of filterReports(): that
- * canonical matcher handles apostrophes, hyphens, zero-width characters, diacritics, and emails searched without
- * their dots, and only runs when the cheap check misses. Narrowing the cheap check silently drops matches.
+ * Whether a report matches every search term. The substring check is cheap and the ranked check handles apostrophes,
+ * hyphens, zero-width characters, diacritics, and emails searched without their dots. The ranked check only runs when
+ * the substring check misses, so narrowing the substring check does not drop matches, but widening it can add them.
  */
 function doesReportMatchSearchTerms(report: SearchOption<Report>, searchTerms: string[], translate: LocalizedTranslate): boolean {
-    const normalizeSearchText = (value: string) => deburr(StringUtils.normalizeForMatch(value).toLocaleLowerCase());
-    const normalizedSearchTerms = searchTerms.map(normalizeSearchText);
-    let searchText = `${report.text ?? ''}${report.login ?? ''}`;
-    if (report.isThread) {
-        searchText += report.alternateText ?? '';
-    } else if (report.isChatRoom) {
-        searchText += report.subtitle ?? '';
-    } else if (report.isPolicyExpenseChat) {
-        searchText += `${report.subtitle ?? ''}${report.item.policyName ?? ''}`;
-    } else if (report.item.chatType === CONST.REPORT.CHAT_TYPE.GROUP) {
-        const participantsSearchText = report.participantsList?.map((participant) => [participant.displayName, participant.login].filter(Boolean).join(' ')).join(' ') ?? '';
-        searchText += participantsSearchText;
-    }
-    if (report.isSelfDM) {
-        searchText += `${translate('common.you')} ${translate('common.me')}`;
-    }
-    searchText = normalizeSearchText(searchText);
-
-    return normalizedSearchTerms.every((term) => searchText.includes(term)) || filterReports([report], normalizedSearchTerms, translate).length > 0;
+    return doesReportMatchPreparedTerms(report, prepareSearchTerms(searchTerms), translate);
 }
 
 function filterWorkspaceChats(reports: SearchOptionData[], searchTerms: string[]): SearchOptionData[] {
-    const filteredReports = searchTerms.reduceRight(
-        (items, term) =>
-            filterArrayByMatch(items, term, (item) => {
-                const values: string[] = [];
-                if (item.text) {
-                    values.push(item.text);
-                }
-                return uniqFast(values);
-            }),
+    return searchTerms.reduceRight(
+        (items, term) => filterArrayByMatch(items, term, (item) => (item.text ? [item.text] : [])),
         // We start from all unfiltered reports:
         reports,
     );
-
-    return filteredReports;
 }
 
 function filterPersonalDetails<T extends SearchOptionData>(personalDetails: T[], searchTerms: string[], currentUserAccountID: number, translate: LocalizedTranslate): T[] {
-    return searchTerms.reduceRight(
-        (items, term) =>
-            filterArrayByMatch(items, term, (item) => {
-                const values = getPersonalDetailSearchTerms(item, currentUserAccountID, translate);
-                return uniqFast(values);
-            }),
-        personalDetails,
-    );
+    return filterPersonalDetailsByPreparedTerms(personalDetails, prepareSearchTerms(searchTerms), currentUserAccountID, translate);
 }
 
 function filterCurrentUserOption<T extends SearchOptionData>(currentUserOption: T | null | undefined, searchTerms: string[], translate: LocalizedTranslate): T | null | undefined {
@@ -3365,7 +3265,7 @@ function filterCurrentUserOption<T extends SearchOptionData>(currentUserOption: 
             return null;
         }
 
-        const currentUserOptionSearchText = uniqFast(getCurrentUserSearchTerms(item, translate)).join(' ');
+        const currentUserOptionSearchText = getCurrentUserSearchTerms(item, translate).join(' ');
         return isSearchStringMatch(term, currentUserOptionSearchText) ? item : null;
     }, currentUserOption);
 }
