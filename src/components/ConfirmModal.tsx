@@ -22,7 +22,7 @@ type ConfirmModalProps = {
     title?: string;
 
     /** A callback to call when the form has been submitted */
-    onConfirm: () => void;
+    onConfirm: () => void | Promise<void>;
 
     /** A callback to call when the form has been closed */
     onCancel?: () => void;
@@ -199,7 +199,7 @@ function ConfirmModal({
                 title={title}
                 /* Disable onConfirm function if the modal is being dismissed, otherwise the confirmation
             function can be triggered multiple times if the user clicks on the button multiple times. */
-                onConfirm={() => (isVisible ? onConfirm() : null)}
+                onConfirm={() => (isVisible ? onConfirm() : undefined)}
                 onCancel={onCancel}
                 confirmText={confirmText}
                 cancelText={cancelText}

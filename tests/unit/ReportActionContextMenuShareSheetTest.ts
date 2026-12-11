@@ -14,7 +14,7 @@ function setMountedContextMenu() {
         hideContextMenu: jest.fn(),
         showDeleteModal: jest.fn(),
         hideDeleteModal: jest.fn(),
-        handleHoldEducationalModal: jest.fn(),
+        handleHoldEducationalModal: jest.fn(() => Promise.resolve(jest.fn())),
         isActiveReportAction: jest.fn(),
         instanceIDRef: {current: ''},
         runAndResetOnPopoverHide: jest.fn(),

@@ -6,7 +6,6 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useHoldRejectEducationalModal from '@hooks/useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from '@hooks/useHoldSubmitterEducationalModal';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 
 import calculateAnchorPosition from '@libs/calculateAnchorPosition';
@@ -31,6 +30,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
+import Onyx from 'react-native-onyx';
 import {cancelAnimation, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
@@ -100,9 +100,6 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const originalReportIDRef = useRef<string | undefined>(undefined);
     const selectionRef = useRef('');
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [dismissedHoldUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION);
-    const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
-    const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const {showHoldSubmitterEducationalModal} = useHoldSubmitterEducationalModal();
     const {showHoldOrRejectEducationalModal} = useHoldRejectEducationalModal();
@@ -418,23 +415,31 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         setIsDeleteCommentConfirmModalVisible(true);
     };
 
-    const handleHoldEducationalModal: ReportActionContextMenu['handleHoldEducationalModal'] = (performHold, moneyRequestChatReport) => {
+    const handleHoldEducationalModal: ReportActionContextMenu['handleHoldEducationalModal'] = async (performHold, moneyRequestChatReport) => {
+        const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, network] = await Onyx.multiGet([
+            ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION,
+            ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION,
+            ONYXKEYS.NETWORK,
+        ]);
+        const shouldFailAllRequests = shouldFailAllRequestsSelector(network);
         const isChatReportDM = isDM(moneyRequestChatReport);
         const shouldShowHoldEducationalModal = isCurrentUserSubmitter(moneyRequestChatReport, currentUserAccountID) || isChatReportDM;
         const isDismissed = shouldShowHoldEducationalModal ? dismissedHoldUseExplanation : dismissedRejectUseExplanation;
-        if (isDismissed || shouldSuppressPromotionalUI) {
-            performHold();
-        } else if (shouldShowHoldEducationalModal) {
-            showHoldSubmitterEducationalModal({isDM: isChatReportDM}).finally(() => {
-                setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
+        return () => {
+            if (isDismissed || shouldSuppressPromotionalUI) {
                 performHold();
-            });
-        } else {
-            showHoldOrRejectEducationalModal().finally(() => {
-                dismissRejectUseExplanation();
-                performHold();
-            });
-        }
+            } else if (shouldShowHoldEducationalModal) {
+                showHoldSubmitterEducationalModal({isDM: isChatReportDM}).finally(() => {
+                    setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
+                    performHold();
+                });
+            } else {
+                showHoldOrRejectEducationalModal().finally(() => {
+                    dismissRejectUseExplanation();
+                    performHold();
+                });
+            }
+        };
     };
 
     useImperativeHandle(ref, () => ({

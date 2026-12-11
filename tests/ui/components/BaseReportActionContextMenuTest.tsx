@@ -5,6 +5,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 
 import BaseReportActionContextMenu from '@pages/inbox/report/ContextMenu/BaseReportActionContextMenu';
+import {handleHoldEducationalModal, hideContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -123,7 +124,7 @@ jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({
     hideContextMenu: jest.fn((_: boolean, onHideCallback?: () => void) => onHideCallback?.()),
     showContextMenu: jest.fn(),
     showDeleteModal: (...args: unknown[]) => mockShowDeleteModal(...args),
-    handleHoldEducationalModal: jest.fn((performHold: () => void) => performHold()),
+    handleHoldEducationalModal: jest.fn((performHold: () => void) => Promise.resolve(performHold)),
 }));
 
 // Defaults to the real implementation so the hold flow still navigates; the unhold test swaps it for a spy.
@@ -471,6 +472,40 @@ describe('BaseReportActionContextMenu hold/unhold action', () => {
 
         expect(mockNavigate).toHaveBeenCalledTimes(1);
         expect(mockNavigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_HOLD_REASON.getRoute(transactionID, childReportID), mockGetActiveRoute()));
+    });
+
+    it('holds only after the context menu has finished hiding', async () => {
+        // Given a holdable expense and a context menu that has not finished hiding yet
+        await seedOnyxData({isOnHold: false});
+        let onHidden: (() => void) | undefined;
+        jest.mocked(hideContextMenu).mockImplementationOnce((_, onHideCallback) => {
+            onHidden = onHideCallback;
+        });
+
+        render(
+            <BaseReportActionContextMenu
+                reportID={originalReportID}
+                originalReportID={originalReportID}
+                reportActionID={reportActionID}
+                isVisible
+            />,
+        );
+
+        // When the user presses Hold
+        const onPress = await getContextMenuItemOnPress(CONST.SENTRY_LABEL.CONTEXT_MENU.HOLD);
+        await act(async () => {
+            onPress({});
+        });
+
+        // Then the hold explanation check, which reads Onyx, has already run while the menu is still hiding
+        expect(handleHoldEducationalModal).toHaveBeenCalledTimes(1);
+        expect(mockChangeMoneyRequestHoldStatus).not.toHaveBeenCalled();
+
+        // And the hold runs once the menu has hidden
+        await act(async () => {
+            onHidden?.();
+        });
+        expect(mockChangeMoneyRequestHoldStatus).toHaveBeenCalledTimes(1);
     });
 
     it('calls changeMoneyRequestHoldStatus with the money request policy when pressing the unhold action', async () => {
