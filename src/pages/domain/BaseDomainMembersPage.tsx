@@ -3,7 +3,7 @@ import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {FilterConfig, IsItemInFilterCallback} from '@components/Table';
 import DomainMembersTable from '@components/Tables/DomainMembersTable';
-import type {DomainMemberRowData, DomainMembersTableFilterKey} from '@components/Tables/DomainMembersTable';
+import type {DomainMemberRowData, DomainMembersMergeRequestRowData, DomainMembersTableFilterKey} from '@components/Tables/DomainMembersTable';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
@@ -19,6 +19,9 @@ type BaseDomainMembersPageProps = {
 
     /** The list of members to display in the table */
     members: DomainMemberRowData[];
+
+    /** Pending account merge requests this admin may review, rendered above the member list */
+    mergeRequests?: DomainMembersMergeRequestRowData[];
 
     headerTitle: string;
 
@@ -53,6 +56,7 @@ type BaseDomainMembersPageProps = {
 function BaseDomainMembersPage({
     domainAccountID,
     members,
+    mergeRequests,
     headerTitle,
     headerContent,
     selectedMembers = [],
@@ -88,6 +92,7 @@ function BaseDomainMembersPage({
                 <DomainMembersTable
                     domainAccountID={domainAccountID}
                     members={members}
+                    mergeRequests={mergeRequests}
                     selectionEnabled
                     selectedKeys={selectedMembers}
                     onRowSelectionChange={setSelectedMembers ?? (() => undefined)}
