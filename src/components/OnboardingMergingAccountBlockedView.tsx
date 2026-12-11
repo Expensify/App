@@ -32,10 +32,10 @@ function OnboardingMergingAccountBlockedView({workEmail, isVsb, onConfirm}: Onbo
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['ToddBehindCloud']);
-    const [onboardingErrorMessage, onboardingErrorMetadata] = useOnyx(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY);
+    const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY);
 
-    // Wait for persisted guidance on refresh rather than briefly showing the generic fallback.
-    if (onboardingErrorMetadata.status === 'loading') {
+    // Every blocked response stores an explicit subtitle, including generic errors. Wait for that value on refresh.
+    if (onboardingErrorMessage === undefined) {
         return null;
     }
 

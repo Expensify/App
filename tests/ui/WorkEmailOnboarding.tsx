@@ -588,6 +588,7 @@ describe('OnboardingWorkEmail Page', () => {
 
     it('should navigate VSB users to Onboarding employees page when merge is blocked and Got it is pressed', async () => {
         await TestHelper.signInWithTestUser();
+        await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.subtitle');
 
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
@@ -907,7 +908,7 @@ describe('OnboardingWorkEmail Page', () => {
     });
 
     it.each(['onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', 'onboarding.mergeBlockScreen.domainControlledSubtitle'] as const)(
-        'should retain %s after Got it, transient errors, and remount with delayed hydration',
+        'should retain %s after Got it and remount, and wait for delayed guidance values',
         async (guidanceKey) => {
             // Given a specific persisted blocking explanation during ordinary onboarding
             await TestHelper.signInWithTestUser(1, 'test@gmail.com');
@@ -930,24 +931,24 @@ describe('OnboardingWorkEmail Page', () => {
             expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(guidanceKey);
             expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
             unmount();
-            const useActualOnyx = useOnyxModule.default;
-            let isGuidanceLoading = true;
-            const useOnyxSpy = jest.spyOn(useOnyxModule, 'default').mockImplementation((key, options) => {
-                const result = useActualOnyx(key, options);
-                return key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY && isGuidanceLoading ? [undefined, {status: 'loading'}] : result;
-            });
             const {unmount: unmountReopened} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
             await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(TestHelper.translateLocal(guidanceKey, workEmail))).toBeOnTheScreen();
+            unmountReopened();
+
+            // Simulate delayed delivery of a stored value without relying on per-key loading metadata.
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, null);
+            const {unmount: unmountDelayed} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
+            await waitForBatchedUpdatesWithAct();
             expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
-            isGuidanceLoading = false;
+            expect(screen.queryByText(TestHelper.translateLocal('common.buttonConfirm'))).not.toBeOnTheScreen();
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+                await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, guidanceKey);
             });
             await waitFor(() => {
                 expect(screen.getByText(TestHelper.translateLocal(guidanceKey, workEmail))).toBeOnTheScreen();
             });
-            unmountReopened();
-            useOnyxSpy.mockRestore();
+            unmountDelayed();
             await waitForBatchedUpdatesWithAct();
         },
     );
@@ -2523,8 +2524,10 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should fallback to generic error message when ONBOARDING_ERROR_MESSAGE is not set', async () => {
+    it('should display explicitly stored generic guidance without a transient error', async () => {
+        // Given a blocked response that explicitly stores generic guidance
         await TestHelper.signInWithTestUser();
+        await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.subtitle');
 
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
@@ -2537,10 +2540,12 @@ describe('OnboardingWorkEmailValidation Page', () => {
             });
         });
 
+        // When the blocked validation screen is opened
         const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, undefined);
 
         await waitForBatchedUpdatesWithAct();
 
+        // Then the generic guidance still interpolates the work email
         await waitFor(() => {
             expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).toBeOnTheScreen();
         });
@@ -2551,6 +2556,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
 
     it('should navigate VSB users to Onboarding employees page from validation when merge is blocked and Got it is pressed', async () => {
         await TestHelper.signInWithTestUser();
+        await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.subtitle');
 
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {

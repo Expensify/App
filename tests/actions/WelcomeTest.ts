@@ -9,7 +9,7 @@ import type {Report} from '@src/types/onyx';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
-import {getOnyxValue} from '../utils/TestHelper';
+import getOnyxValue from '../utils/getOnyxValue';
 
 jest.mock('@libs/API');
 
