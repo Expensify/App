@@ -142,7 +142,6 @@ function useSearchColumnWidths<TRow>({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    // Report field columns are labelled with their workspace field's name, so their headers are measured at that width.
     const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
     const noColumnSizing: SearchColumnWidthsResult = {columnWidths: {}, resizableLayout: undefined};
