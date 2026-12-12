@@ -804,7 +804,7 @@ function SearchTableHeader({
 
     const searchColumnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
 
-    // Report field columns depend on the user's workspaces, so they're built from the columns shown rather than listed with the fixed ones.
+    // Report field columns are named after workspace fields, so getSearchColumns can't list them. Their headers are built from the columns the user turned on.
     const reportFieldColumnConfig: SearchColumnConfig[] =
         type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
             ? columns.filter(isReportFieldColumn).map((column) => ({
