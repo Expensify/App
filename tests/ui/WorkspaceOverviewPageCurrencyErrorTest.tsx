@@ -20,13 +20,15 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {Beta, BankAccountList, ExpensifyCardSettings, Policy} from '@src/types/onyx';
+import type {ACHAccount} from '@src/types/onyx/Policy';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -149,5 +151,60 @@ describe('WorkspaceOverviewPage currency error', () => {
 
         // Then no error appears, so the error above comes from outputCurrency and not from anything else on the page
         expect(queryCurrencyError()).not.toBeOnTheScreen();
+    });
+
+    describe('with a USD workspace linked to an EUR account', () => {
+        const WORKSPACE_ACCOUNT_ID = 77;
+        const BANK_ACCOUNT_ID = 123;
+
+        const setupLinkedEurAccount = async (betas: Beta[]) => {
+            await setupPolicy({
+                policyAccountID: WORKSPACE_ACCOUNT_ID,
+                achAccount: createMock<ACHAccount>({bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN}),
+            });
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, betas);
+                await Onyx.set(
+                    ONYXKEYS.BANK_ACCOUNT_LIST,
+                    createMock<BankAccountList>({
+                        [BANK_ACCOUNT_ID]: {
+                            methodID: BANK_ACCOUNT_ID,
+                            bankCurrency: CONST.CURRENCY.EUR,
+                            bankCountry: 'DE',
+                            accountData: {
+                                state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                                type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                                additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                            },
+                        },
+                    }),
+                );
+                await Onyx.set(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}`, createMock<ExpensifyCardSettings>({paymentBankAccountID: BANK_ACCOUNT_ID}));
+            });
+        };
+
+        it('names the account currency in the disabled currency text when the beta is on', async () => {
+            // Given the beta is on and the workspace is linked to an EUR account
+            await setupLinkedEurAccount([CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY]);
+
+            // When the admin opens the workspace overview
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the text names the EUR account currency
+            expect(screen.getByText("The default currency can't be changed because this workspace is linked to a EUR bank account.")).toBeOnTheScreen();
+        });
+
+        it('names the workspace currency in the disabled currency text when the beta is off', async () => {
+            // Given the beta is off and the workspace is linked to an EUR account
+            await setupLinkedEurAccount([]);
+
+            // When the admin opens the workspace overview
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the text names the USD workspace currency, as on main
+            expect(screen.getByText("The default currency can't be changed because this workspace is linked to a USD bank account.")).toBeOnTheScreen();
+        });
     });
 });
