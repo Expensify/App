@@ -43,7 +43,7 @@ function parseVictorySeriesNode(tnode: TNode, typeface: SkTypeface | null, rootP
             };
         }
 
-        const x = isHorizontal ? String(resolveCategoryIndex(categories, String(point.x))) : point.x;
+        const x = isHorizontal && typeof point.x === 'number' ? String(resolveCategoryIndex(categories, String(point.x))) : point.x;
         const y = point.y;
 
         const chartData: CartesianChartData = {[X_KEY]: x};
