@@ -4,7 +4,7 @@ import type {SelectorType} from '@components/SelectionScreen';
 import CONST from '@src/CONST';
 import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 import type {Policy} from '@src/types/onyx';
-import type {NetSuiteAccount, NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
+import type {NetSuiteAccount, NetSuiteCustomFieldMapping, NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
 
@@ -213,6 +213,38 @@ function isNetSuiteCustomFieldPropertyEditable(customField: NetSuiteCustomList |
     return fieldsAllowedToEdit.includes(fieldKey);
 }
 
+/** A change to one field of a custom segment or custom list. Every field other than the mapping is a plain string. */
+type NetSuiteCustomFieldUpdate = Partial<Record<string, string>> & {mapping?: NetSuiteCustomFieldMapping};
+
+/**
+ * Returns the change that sets one field of a custom segment or custom list to newValue.
+ * The mapping changes only to a value the mapping picker offers. A missing value, or any other mapping, gives no change.
+ */
+function getNetSuiteCustomFieldUpdate(fieldName: string, newValue: string | undefined): NetSuiteCustomFieldUpdate | undefined {
+    if (newValue === undefined) {
+        return undefined;
+    }
+    if (fieldName !== INPUT_IDS.MAPPING) {
+        return {[fieldName]: newValue};
+    }
+    if (newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG || newValue === CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD) {
+        return {mapping: newValue};
+    }
+    return undefined;
+}
+
+const NETSUITE_CUSTOM_FIELD_IMPORT_TYPES = [CONST.INTEGRATION_ENTITY_MAP_TYPES.NETSUITE_DEFAULT, CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG, CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD];
+
+/**
+ * Returns the label for a custom segment or list mapping, matched without regard to case.
+ * A mapping with no import type label is returned as saved.
+ */
+function getNetSuiteCustomFieldMappingLabel(mapping: string, translate: LocalizedTranslate): string {
+    const upperCaseMapping = mapping.toUpperCase();
+    const importType = NETSUITE_CUSTOM_FIELD_IMPORT_TYPES.find((type) => type === upperCaseMapping);
+    return importType ? translate(`workspace.netsuite.import.importTypes.${importType}.label`) : mapping;
+}
+
 export {
     getNetSuiteVendorOptions,
     getNetSuitePayableAccountOptions,
@@ -232,7 +264,8 @@ export {
     getNetSuiteApprovalAccountOptions,
     getCustomersOrJobsLabelNetSuite,
     getNetSuiteImportCustomFieldLabel,
-    isNetSuiteCustomSegmentRecord,
     getNameFromNetSuiteCustomField,
     isNetSuiteCustomFieldPropertyEditable,
+    getNetSuiteCustomFieldUpdate,
+    getNetSuiteCustomFieldMappingLabel,
 };
