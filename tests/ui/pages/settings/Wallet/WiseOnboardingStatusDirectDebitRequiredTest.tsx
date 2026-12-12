@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import Log from '@libs/Log';
 import {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -143,6 +144,23 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
         expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
         expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+    });
+
+    it('logs the instrument it drops when Wise returns after the onboarding closed', async () => {
+        // Given an onboarding the server already approved
+        const warnSpy = jest.spyOn(Log, 'warn');
+
+        // When a late redirect from Wise's direct-debit page names an instrument
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.APPROVED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+
+        // Then the server isn't told, the status stays, and the drop is logged, since Wise names the instrument only in this redirect
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.APPROVED);
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Dropped the Wise payment instrument'), {
+            bankAccountID: BANK_ACCOUNT_ID,
+            onboardingStatus: CONST.WISE.ONBOARDING_STATUS.APPROVED,
+        });
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
     });
 
     it("keeps the account in review when an update the app missed while on Wise's pages replays before the server answers", async () => {

@@ -14,6 +14,7 @@ import usePermissions from '@hooks/usePermissions';
 import useWiseOnboardingEntryPath from '@hooks/useWiseOnboardingEntryPath';
 
 import {getDisplayedWiseOnboardingStatus} from '@libs/BankAccountUtils';
+import Log from '@libs/Log';
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
@@ -90,6 +91,11 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         // redirect also comes while the status still asks for the admin's answers
         if (isSuccess && paymentInstrumentID && isOnboardingOpen) {
             setWisePaymentInstrument(bankAccountID, paymentInstrumentID, onboardingStatus);
+        }
+
+        // Wise sends the instrument's ID only once, so dropping it leaves a trace for when the server never learns of an authorization
+        if (isSuccess && paymentInstrumentID && !isOnboardingOpen) {
+            Log.warn('Dropped the Wise payment instrument from a redirect, since the onboarding is not open', {bankAccountID, onboardingStatus});
         }
 
         // A redirect without an instrument comes from a KYC form that had no direct-debit page to end on, or from a direct-debit page that failed to name it. Only an onboarding
