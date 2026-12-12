@@ -42,17 +42,13 @@ function parseVictorySeriesNode(tnode: TNode, typeface: SkTypeface | null, rootP
                 [getChartPointMetadataKey(point.x)]: metadata,
             };
         }
-        if (isHorizontal) {
-            // Even though the X-Axis is going to hold the y values on horizontal mode, it's not the independent axis
-            // thus we cannot use `point.y` as the key since two points can have the same y value.
-            const chartData: CartesianChartData = {[X_KEY]: point.y};
-            chartData[yKey] = typeof point.x === 'number' ? point.x : resolveCategoryIndex(categories, String(point.x));
-            data[`${point.y}-${point.x}`] = chartData;
-        } else {
-            const chartData: CartesianChartData = {[X_KEY]: point.x};
-            chartData[yKey] = point.y;
-            data[point.x] = chartData;
-        }
+
+        const x = isHorizontal ? String(resolveCategoryIndex(categories, String(point.x))) : point.x;
+        const y = point.y;
+
+        const chartData: CartesianChartData = {[X_KEY]: x};
+        chartData[yKey] = y;
+        data[x] = chartData;
     }
     return {data, yKeys: [yKey], pointMetadata};
 }

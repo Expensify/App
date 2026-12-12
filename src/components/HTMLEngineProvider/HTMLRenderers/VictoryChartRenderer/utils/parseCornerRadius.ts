@@ -10,7 +10,7 @@ import scalePixels from './scalePixels';
  * `pixelScale` multiplies every radius, so charts rendered at another size than their design size keep
  * their corners proportional.
  */
-function parseCornerRadius(attribute: string, pixelScale = 1): RoundedCorners | undefined {
+function parseCornerRadius(attribute: string, isHorizontal: boolean, pixelScale = 1): RoundedCorners | undefined {
     const cornerRadius = parseAttribute(attribute);
     if (typeof cornerRadius === 'number') {
         return {
@@ -46,10 +46,10 @@ function parseCornerRadius(attribute: string, pixelScale = 1): RoundedCorners | 
             bottomRight = Number(cornerRadius.bottom);
         }
         return {
-            topLeft: scalePixels(topLeft, pixelScale),
-            topRight: scalePixels(topRight, pixelScale),
-            bottomLeft: scalePixels(bottomLeft, pixelScale),
-            bottomRight: scalePixels(bottomRight, pixelScale),
+            topLeft: isHorizontal ? scalePixels(bottomLeft, pixelScale) : scalePixels(topLeft, pixelScale),
+            topRight: isHorizontal ? scalePixels(topLeft, pixelScale) : scalePixels(topRight, pixelScale),
+            bottomLeft: isHorizontal ? scalePixels(bottomRight, pixelScale) : scalePixels(bottomLeft, pixelScale),
+            bottomRight: isHorizontal ? scalePixels(topRight, pixelScale) : scalePixels(bottomRight, pixelScale),
         };
     }
     return undefined;
