@@ -20,7 +20,6 @@ import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import Debug from '@userActions/Debug';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -80,13 +79,14 @@ function DebugTransactionViolationCreatePage({
             DebugUtils.validateTransactionViolationJSON(updatedJSON);
             setError('');
         } catch (e) {
-            const {cause, message} = e as SyntaxError;
-            setError(cause ? translate(message as TranslationPaths, cause as never) : message);
+            setError(DebugUtils.getValidationErrorMessage(e, translate));
         }
         setDraftTransactionViolation(updatedJSON);
     };
 
     const createTransactionViolation = () => {
+        // Save is disabled while validateTransactionViolationJSON reports an error, but that check covers each field's kind, not array items, nested filters or nulls, so only a full decoder could prove a TransactionViolation
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- JSON typed by hand on a Debug page
         const parsedTransactionViolation = DebugUtils.stringToOnyxData(draftTransactionViolation, 'object') as TransactionViolation;
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [...(transactionViolations ?? []), parsedTransactionViolation]);
         Navigation.navigate(ROUTES.DEBUG_TRANSACTION_TAB_VIOLATIONS.getRoute(transactionID));
