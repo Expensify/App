@@ -162,6 +162,18 @@ describe('buildRetryPayload', () => {
         expect(payload?.conciergeChat).toBe(conciergeChat);
     });
 
+    it('passes the current user details from the context to the retried expense', () => {
+        // Given a failed RequestMoney whose context carries current user details with a display name and avatar
+        const currentUserPersonalDetails = {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL, displayName: 'Retry User', avatar: 'https://example.com/retry-user.png'};
+        const context = {...buildContext(buildFailedTransaction()), currentUserPersonalDetails};
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(context, receiptFile);
+
+        // Then the retried expense carries those same current user details
+        expect(payload?.currentUserPersonalDetails).toEqual(currentUserPersonalDetails);
+    });
+
     it('reuses the IOU report action and transaction thread, so the retry does not add a second expense to the report', () => {
         // Given a failed expense whose IOU action and transaction thread already exist locally
         const context = buildContext(buildFailedTransaction());

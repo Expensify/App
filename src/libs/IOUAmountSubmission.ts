@@ -470,6 +470,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 rules,
                 // Only used for the optimistic manager and next approver of a workspace expense report, which this skip-confirmation flow never targets (it excludes policy expense chats).
                 personalDetailsByLogins: undefined,
+                currentUserPersonalDetails,
             });
         }
         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

@@ -234,6 +234,17 @@ describe('MoneyRequest', () => {
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
         });
 
+        it('plans the expense with the given current user details', () => {
+            // Given current user details with a display name and avatar
+            const currentUserPersonalDetails = {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL, displayName: 'Current User', avatar: 'https://example.com/current-user.png'};
+
+            // When an expense is created for another person
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, currentUserPersonalDetails, iouType: CONST.IOU.TYPE.SUBMIT});
+
+            // Then the expense is planned with those current user details
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
         it('should call requestMoney for non-TRACK (SEND) iouType', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.SEND, allTransactionDrafts: {}, delegateAccountID: undefined});
 
@@ -1277,6 +1288,27 @@ describe('MoneyRequest', () => {
 
             // Then the distance request is planned with that draft
             expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
+        });
+
+        it('plans the skip-confirm distance request with the given current user details', () => {
+            // Given current user details with a display name and avatar, and a submit distance expense that skips confirmation
+            const currentUserPersonalDetails = {...baseParams.currentUserPersonalDetails, displayName: 'Distance User', avatar: 'https://example.com/distance-user.png'};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                currentUserPersonalDetails,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the distance request is planned with those current user details
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
         });
 
         it('should plan a distance request for non-TRACK iouType when from manual distance step and skipping confirmation', async () => {

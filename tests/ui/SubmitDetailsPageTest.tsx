@@ -359,6 +359,17 @@ describe('SubmitDetailsPage', () => {
         expect(cleanupArg?.transactionID).toBe(requestMoneyArg?.optimisticTransactionID);
     });
 
+    it('submits the shared expense with the current user details', async () => {
+        // Given the current user is Tester with account 1
+        // When the shared expense is confirmed
+        await renderAndConfirm();
+
+        // Then the expense is requested with Tester's details
+        expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect.objectContaining({currentUserPersonalDetails: {accountID: ACCOUNT_ID, login: 'tester@example.com', displayName: 'Tester'}}),
+        );
+    });
+
     // Error #2 — share receipts must carry a trace id and log captured/submitted milestones so receipt
     // upload issues can be correlated end-to-end in production logs.
     it('stamps the shared receipt with a trace id and logs the capture and submit milestones with source share', async () => {
