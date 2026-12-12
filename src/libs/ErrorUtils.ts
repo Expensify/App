@@ -244,32 +244,26 @@ function addErrorMessage(errors: Errors, inputID?: string | null, message?: stri
  * Check if the error includes a receipt.
  */
 function isReceiptError(message: unknown): message is ReceiptError {
-    if (message == null) {
+    if (!isRecord(message)) {
         return false;
     }
-    if (typeof message === 'string') {
+    if (Object.keys(message).length === 0) {
         return false;
     }
-    if (Array.isArray(message)) {
-        return false;
-    }
-    if (Object.keys(message as Record<string, unknown>).length === 0) {
-        return false;
-    }
-    return ((message as Record<string, unknown>)?.error ?? '') === CONST.IOU.RECEIPT_ERROR;
+    return (message.error ?? '') === CONST.IOU.RECEIPT_ERROR;
 }
 
 /**
  * Check if the error includes a translation key.
  */
 function isTranslationKeyError(message: unknown): message is TranslationKeyError {
-    if (!message || typeof message === 'string' || Array.isArray(message)) {
+    if (!isRecord(message)) {
         return false;
     }
-    if (Object.keys(message as Record<string, unknown>).length !== 1) {
+    if (Object.keys(message).length !== 1) {
         return false;
     }
-    return (message as Record<string, unknown>)?.translationKey !== undefined;
+    return message.translationKey !== undefined;
 }
 
 function isNonEmptyStringError(error: unknown): error is string {

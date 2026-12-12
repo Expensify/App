@@ -19,6 +19,7 @@ import {getCommandURL} from './ApiUtils';
 import HttpsError from './Errors/HttpsError';
 import getJWTAuthorizationHeader from './Network/getJWTAuthorizationHeader';
 import {setLoadTestParameters} from './Network/LoadTestState';
+import {hasOwnKey} from './ObjectUtils';
 import preparePrefetchRequest from './Prefetch/preparePrefetchRequest';
 import registerPrefetchOnAppStart from './Prefetch/registerPrefetchOnAppStart';
 import prepareRequestPayload from './prepareRequestPayload';
@@ -240,7 +241,8 @@ function attemptRequest<TKey extends OnyxKey>(
                     CONST.HTTP_STATUS.GATEWAY_TIMEOUT,
                     CONST.HTTP_STATUS.UNKNOWN_ERROR,
                 ];
-                if (serviceInterruptedStatuses.indexOf(response.status as ValueOf<typeof CONST.HTTP_STATUS>) > -1) {
+                const responseStatus = response.status;
+                if (serviceInterruptedStatuses.some((status) => status === responseStatus)) {
                     throw new HttpsError({
                         message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
                         status: response.status.toString(),
@@ -261,6 +263,7 @@ function attemptRequest<TKey extends OnyxKey>(
                 });
             }
 
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's JSON body has no runtime schema; every API caller reads it as a Response
             const parsedResponse = response.json() as Promise<Response<TKey>>;
             if (!phaseSpanNames) {
                 return parsedResponse.then((parsedBody) => ({response: parsedBody, isPrefetchedResponse}));
@@ -355,7 +358,9 @@ function xhr<TKey extends OnyxKey>(
 ): Promise<Response<TKey>> {
     return prepareRequestPayload(command, data, initiatedOffline).then((formData) => {
         const url = getCommandURL({shouldUseSecure, command});
-        const abortSignalController = data.canCancel ? (abortControllerMap.get(command as AbortCommand) ?? abortControllerMap.get(ABORT_COMMANDS.All)) : undefined;
+        const abortSignalController = data.canCancel
+            ? ((hasOwnKey(ABORT_COMMANDS, command) ? abortControllerMap.get(command) : undefined) ?? abortControllerMap.get(ABORT_COMMANDS.All))
+            : undefined;
 
         // The header carries the same token as the authToken parameter, which callers can override (e.g. for LogOut or 2FA)
         return processHTTPRequest(url, type, formData, abortSignalController?.signal, false, getJWTAuthorizationHeader(url, data.authToken));

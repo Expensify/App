@@ -4,7 +4,7 @@ import {push as pushToSequentialQueue} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import Pusher from '@libs/Pusher';
 import {processWithMiddleware} from '@libs/Request';
-import sanitizeLogParams from '@libs/sanitizeLogParams';
+import {sanitizeLogRecord} from '@libs/sanitizeLogParams';
 
 import {getAll} from '@userActions/PersistedRequests';
 
@@ -26,7 +26,7 @@ import type {ApiCommand, ApiRequestCommandParameters, ApiRequestType} from './ty
 let requestIndex = Date.now();
 
 function buildLogParams(command: string, params: Record<string, unknown>): Record<string, unknown> {
-    return sanitizeLogParams({command, ...params});
+    return sanitizeLogRecord({command, ...params});
 }
 
 /**
