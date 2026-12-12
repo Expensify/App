@@ -22,7 +22,7 @@ import Tooltip from './Tooltip';
 
 type FloatingReceiptButtonProps = WithRequiredSentryLabel & {
     /** Callback to fire on request to toggle the FloatingReceiptButton */
-    onPress: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onPress: (event: GestureResponderEvent | KeyboardEvent | undefined) => Promise<void>;
 
     accessibilityLabel: string;
     role: Role;

@@ -36,7 +36,7 @@ type ConfirmContentProps = {
     title: string;
 
     /** A callback to call when the form has been submitted */
-    onConfirm: () => void;
+    onConfirm: () => void | Promise<void>;
 
     /** A callback to call when the form has been closed */
     onCancel?: () => void;
