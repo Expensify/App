@@ -5664,13 +5664,23 @@ ${amount} per ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Approvazione automatica tra ${time}. Cancellazione gratuita fino ad allora.`,
                 hardApproval: (time: string) => `Annullamento automatico tra ${time} se non approvata.`,
+                passed: "La scadenza per l'approvazione è passata.",
             },
             genericError: 'Impossibile aggiornare questa prenotazione. Riprova.',
+            noLongerNeedsApproval: 'Questa prenotazione non richiede più la tua approvazione.',
+            approveAll: 'Approva tutto',
+            rejectBookingTitle: 'Rifiuta prenotazione',
+            rejectBookingDescription: 'Spiega perché non approverai questa prenotazione. Facoltativo.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 prenotazione',
             other: `${count} prenotazioni`,
         }),
+        flightBooking: {
+            roundTrip: 'Andata e ritorno',
+            oneWay: 'Solo andata',
+            multiCity: 'Multi-città',
+        },
     },
     workspace: {
         common: {

@@ -5478,13 +5478,26 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         },
         approval: {
             status: {outstanding: '未结', approved: '已批准', rejected: '已拒绝', canceled: '已取消'},
-            deadline: {softApproval: (time: string) => `将在 ${time} 后自动批准。在此之前可免费取消。`, hardApproval: (time: string) => `若未获批准，将在 ${time} 后自动取消。`},
+            deadline: {
+                softApproval: (time: string) => `将在 ${time} 后自动批准。在此之前可免费取消。`,
+                hardApproval: (time: string) => `若未获批准，将在 ${time} 后自动取消。`,
+                passed: '审批截止日期已过。',
+            },
             genericError: '无法更新此预订。请重试。',
+            noLongerNeedsApproval: '此预订不再需要你审批。',
+            approveAll: '全部批准',
+            rejectBookingTitle: '拒绝预订',
+            rejectBookingDescription: '说明你为什么不会批准此预订。选填。',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 个预订',
             other: `${count} 个预订`,
         }),
+        flightBooking: {
+            roundTrip: '往返',
+            oneWay: '单程',
+            multiCity: '多城市',
+        },
     },
     workspace: {
         common: {

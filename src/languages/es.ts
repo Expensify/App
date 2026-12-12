@@ -5665,13 +5665,23 @@ ${amount} para ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Se aprueba automáticamente en ${time}. Cancelación gratuita hasta entonces.`,
                 hardApproval: (time: string) => `Se cancela automáticamente en ${time} si no se aprueba.`,
+                passed: 'La fecha límite de aprobación ha pasado.',
             },
             genericError: 'No se ha podido actualizar esta reserva. Por favor, inténtalo de nuevo.',
+            noLongerNeedsApproval: 'Esta reserva ya no necesita tu aprobación.',
+            approveAll: 'Aprobar todo',
+            rejectBookingTitle: 'Rechazar reserva',
+            rejectBookingDescription: 'Explica por qué no aprobarás esta reserva. Es opcional.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 reserva',
             other: `${count} reservas`,
         }),
+        flightBooking: {
+            roundTrip: 'Ida y vuelta',
+            oneWay: 'Solo ida',
+            multiCity: 'Multiciudad',
+        },
     },
     proactiveAppReview: {
         title: '¿Te gusta New Expensify?',
