@@ -3485,6 +3485,25 @@ describe('WorkflowUtils', () => {
                 expect(approvalWorkflows.find((workflow) => workflow.isDefault)?.approvers.at(0)?.isNotWorkspaceMember).toBeUndefined();
             });
 
+            it('Should mark only the workflows that rules route as rule-based', () => {
+                // Given 5@example.com is routed to 2@example.com by a rule, while 6@example.com only has a `submitsTo` to 3@example.com
+                const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [2])));
+                const employees: PolicyEmployeeList = {
+                    '1@example.com': {email: '1@example.com', submitsTo: '1@example.com'},
+                    '5@example.com': {email: '5@example.com', submitsTo: '1@example.com'},
+                    '6@example.com': {email: '6@example.com', submitsTo: '3@example.com'},
+                };
+                const policy = createPolicy(employees, '1@example.com');
+
+                // When the workflows are built from rules
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules});
+
+                // Then only the first member's workflow is rule-based, so a workspace that doesn't route by `employeeList` can drop the other
+                const findWorkflowOf = (email: string) => approvalWorkflows.find((workflow) => workflow.members.some((member) => member.email === email));
+                expect(findWorkflowOf('5@example.com')?.isRuleBased).toBe(true);
+                expect(findWorkflowOf('6@example.com')?.isRuleBased).toBe(false);
+            });
+
             it('Should reconstruct a multi-approver chain from rules', () => {
                 const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [1, 2])));
                 const employees: PolicyEmployeeList = {'5@example.com': {email: '5@example.com', submitsTo: '1@example.com'}};
@@ -3906,12 +3925,35 @@ describe('WorkflowUtils', () => {
             });
         }
 
-        it('enforces every workflow while the multiple approvers beta is on, whatever the approval mode is', () => {
-            // Given a workspace on an approval mode that runs a single workflow
+        it('enforces every rule-based workflow while the multiple approvers beta is on, whatever the approval mode is', () => {
+            // Given a workspace on an approval mode that runs a single workflow, with a second workflow that rules route
             const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
+            const ruleBasedWorkflows = [defaultWorkflow, buildWorkflow([3], [4], {isRuleBased: true})];
 
             // When the beta is enabled
-            // Then the beta decides, so the mode doesn't narrow the workflows down
+            // Then rules route reports under any mode, so the mode doesn't narrow the workflows down
+            expect(getEnforcedApprovalWorkflows(ruleBasedWorkflows, policy, true)).toEqual(ruleBasedWorkflows);
+        });
+
+        it.each([CONST.POLICY.APPROVAL_MODE.BASIC, CONST.POLICY.APPROVAL_MODE.OPTIONAL])(
+            'enforces only the default workflow in %s mode while the beta is on, when no rule routes the other one',
+            (approvalMode) => {
+                // Given a workspace on an approval mode that runs a single workflow, with a second workflow that only
+                // `employeeList` describes, as a downgrade or an HR provider switched to basic approval leaves behind
+                const policy = createMock<Policy>({approvalMode});
+
+                // When the beta is enabled
+                // Then that workflow is dropped, because without a rule the workspace sends its members' reports to the default approver
+                expect(getEnforcedApprovalWorkflows(workflows, policy, true)).toEqual([defaultWorkflow]);
+            },
+        );
+
+        it('enforces every workflow in advanced mode while the beta is on, even when no rule routes them', () => {
+            // Given a workspace on an approval mode that routes by `employeeList`, with a workflow no rule covers
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED});
+
+            // When the beta is enabled
+            // Then the workflow stays, since the workspace still routes its members by `employeeList`
             expect(getEnforcedApprovalWorkflows(workflows, policy, true)).toEqual(workflows);
         });
 
@@ -3962,6 +4004,18 @@ describe('WorkflowUtils', () => {
 
             // Then that member submits to the default approver like everyone else, rather than to no one
             expect(result).toEqual([{...defaultWorkflow, members: [...defaultWorkflow.members, ...inertWorkflow.members]}]);
+        });
+
+        it('moves only the members of the workflows no rule routes while the multiple approvers beta is on', () => {
+            // Given a workspace on a mode that runs only the default workflow, with one workflow that rules route and one they don't
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
+            const ruleBasedWorkflow = buildWorkflow([5], [6], {isRuleBased: true});
+
+            // When the workflows are read from a member's side with the beta enabled
+            const result = getEnforcedApprovalWorkflowsForMembers([defaultWorkflow, ruleBasedWorkflow, inertWorkflow], policy, true);
+
+            // Then the rule-based workflow keeps its members, and only the member no rule covers joins the default workflow
+            expect(result).toEqual([{...defaultWorkflow, members: [...defaultWorkflow.members, ...inertWorkflow.members]}, ruleBasedWorkflow]);
         });
 
         it('leaves the workflows alone when every one of them is enforced', () => {
