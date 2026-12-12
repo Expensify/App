@@ -143,7 +143,7 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
         }
     };
 
-    const onDownloadAttachment = useDownloadAttachment({
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment({
         isAuthTokenRequired,
     });
 
@@ -167,6 +167,7 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
                   submitRef,
                   onConfirm,
                   onDownloadAttachment,
+                  downloadingSources,
                   AttachmentContent: AddAttachmentModalCarouselView,
               };
 

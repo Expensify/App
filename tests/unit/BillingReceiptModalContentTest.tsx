@@ -26,7 +26,7 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@libs/Navigation/Navigation', () => ({dismissModal: jest.fn()}));
 jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalContainer', () => jest.fn(() => null));
-jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment', () => jest.fn(() => jest.fn()));
+jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment', () => jest.fn(() => ({downloadAttachment: jest.fn(), downloadingSources: []})));
 jest.mock('@userActions/Subscription', () => ({openPaymentDetailsPage: jest.fn()}));
 jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: {purchaseID: '1'}}),
