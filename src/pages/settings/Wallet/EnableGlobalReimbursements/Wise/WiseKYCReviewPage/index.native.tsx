@@ -38,15 +38,15 @@ function getRedirectParams(url: string, environmentURL: string): {status: string
 function WiseKYCReviewPage({route}: WiseKYCReviewPageProps) {
     const bankAccountID = Number(route.params.bankAccountID);
     // The status underneath picks the content that opened this screen, so it also picks the link, since a KYC link fetched before the status changed can still arrive
-    const statusURL = useOnyxState((state) => {
+    const currentLinkURL = useOnyxState((state) => {
         const isDirectDebitRequired = state[ONYXKEYS.BANK_ACCOUNT_LIST]?.[bankAccountID]?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
         return (isDirectDebitRequired ? state[ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK] : state[ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK])?.url;
     });
 
     // A status change while the page is open swaps the content underneath, which clears its link, so the page keeps the link it opened with until Wise redirects
-    const [embeddedFlowURL, setEmbeddedFlowURL] = useState(statusURL);
-    if (!embeddedFlowURL && statusURL) {
-        setEmbeddedFlowURL(statusURL);
+    const [embeddedFlowURL, setEmbeddedFlowURL] = useState(currentLinkURL);
+    if (!embeddedFlowURL && currentLinkURL) {
+        setEmbeddedFlowURL(currentLinkURL);
     }
     const entryPath = useWiseOnboardingEntryPath();
     const {environmentURL} = useEnvironment();
