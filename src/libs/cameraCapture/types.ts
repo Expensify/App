@@ -33,10 +33,12 @@ type TransformedImage = {
      * waiting may read it after it is returned. Unset when nothing reads it after the transform returns.
      */
     imageReleased?: Promise<unknown>;
+
+    saved?: {width: number; height: number; path: string};
 };
 
 /** Changes a captured image before it is saved, such as cropping it to the receipt. */
-type TransformImage = (image: Image) => Promise<TransformedImage>;
+type TransformImage = (image: Image, path: string) => Promise<TransformedImage>;
 
 export default CapturedPhoto;
 export type {TransformImage, TransformedImage};

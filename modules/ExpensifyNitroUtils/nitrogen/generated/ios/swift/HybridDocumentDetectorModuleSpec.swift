@@ -11,7 +11,7 @@ import NitroImage
 /// See ``HybridDocumentDetectorModuleSpec``
 public protocol HybridDocumentDetectorModuleSpec_protocol: HybridObject {
   // Properties
-  
+  var isEnhanceAndSaveSupported: Bool { get }
 
   // Methods
   func detect(pixelBuffer: UInt64) throws -> DetectedDocument?
@@ -22,6 +22,8 @@ public protocol HybridDocumentDetectorModuleSpec_protocol: HybridObject {
   func warpImage(image: (any HybridImageSpec), quad: [DocumentCorner], maxLongSide: Double) throws -> Promise<(any HybridImageSpec)>
   func evenLighting(image: (any HybridImageSpec)) throws -> Promise<(any HybridImageSpec)>
   func enhanceTones(image: (any HybridImageSpec)) throws -> Promise<(any HybridImageSpec)>
+  func cleanUpReceipt(image: (any HybridImageSpec), timeBudgetMs: Double) throws -> Promise<CleanedReceipt>
+  func enhanceAndSaveReceipt(image: (any HybridImageSpec), minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: [DocumentCorner]?) throws -> Promise<SavedReceipt?>
 }
 
 public extension HybridDocumentDetectorModuleSpec_protocol {

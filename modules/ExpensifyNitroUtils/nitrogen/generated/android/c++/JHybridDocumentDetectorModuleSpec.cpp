@@ -13,6 +13,10 @@ namespace margelo::nitro::utils { struct DetectedDocument; }
 namespace margelo::nitro::utils { struct DocumentCorner; }
 // Forward declaration of `HybridImageSpec` to properly resolve imports.
 namespace margelo::nitro::image { class HybridImageSpec; }
+// Forward declaration of `CleanedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct CleanedReceipt; }
+// Forward declaration of `SavedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct SavedReceipt; }
 // Forward declaration of `YuvFrame` to properly resolve imports.
 namespace margelo::nitro::utils { struct YuvFrame; }
 
@@ -27,6 +31,11 @@ namespace margelo::nitro::utils { struct YuvFrame; }
 #include <memory>
 #include <NitroImage/HybridImageSpec.hpp>
 #include <NitroImage/JHybridImageSpec.hpp>
+#include "CleanedReceipt.hpp"
+#include "JCleanedReceipt.hpp"
+#include <string>
+#include "SavedReceipt.hpp"
+#include "JSavedReceipt.hpp"
 #include "YuvFrame.hpp"
 #include "JYuvFrame.hpp"
 #include <NitroModules/ArrayBuffer.hpp>
@@ -62,7 +71,11 @@ namespace margelo::nitro::utils {
   }
 
   // Properties
-  
+  bool JHybridDocumentDetectorModuleSpec::getIsEnhanceAndSaveSupported() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jboolean()>("isEnhanceAndSaveSupported");
+    auto __result = method(_javaPart);
+    return static_cast<bool>(__result);
+  }
 
   // Methods
   std::optional<DetectedDocument> JHybridDocumentDetectorModuleSpec::detect(uint64_t pixelBuffer) {
@@ -158,6 +171,47 @@ namespace margelo::nitro::utils {
       __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
         auto __result = jni::static_ref_cast<margelo::nitro::image::JHybridImageSpec::JavaPart>(__boxedResult);
         __promise->resolve(__result->getJHybridImageSpec());
+      });
+      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
+        jni::JniException __jniError(__throwable);
+        __promise->reject(std::make_exception_ptr(__jniError));
+      });
+      return __promise;
+    }();
+  }
+  std::shared_ptr<Promise<CleanedReceipt>> JHybridDocumentDetectorModuleSpec::cleanUpReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double timeBudgetMs) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<margelo::nitro::image::JHybridImageSpec::JavaPart> /* image */, double /* timeBudgetMs */)>("cleanUpReceipt");
+    auto __result = method(_javaPart, std::dynamic_pointer_cast<margelo::nitro::image::JHybridImageSpec>(image)->getJavaPart(), timeBudgetMs);
+    return [&]() {
+      auto __promise = Promise<CleanedReceipt>::create();
+      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
+        auto __result = jni::static_ref_cast<JCleanedReceipt>(__boxedResult);
+        __promise->resolve(__result->toCpp());
+      });
+      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
+        jni::JniException __jniError(__throwable);
+        __promise->reject(std::make_exception_ptr(__jniError));
+      });
+      return __promise;
+    }();
+  }
+  std::shared_ptr<Promise<std::optional<SavedReceipt>>> JHybridDocumentDetectorModuleSpec::enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<margelo::nitro::image::JHybridImageSpec::JavaPart> /* image */, double /* minConfidence */, double /* maxLongSide */, jni::alias_ref<jni::JString> /* path */, double /* quality */, jni::alias_ref<jni::JArrayClass<JDocumentCorner>> /* outline */)>("enhanceAndSaveReceipt");
+    auto __result = method(_javaPart, std::dynamic_pointer_cast<margelo::nitro::image::JHybridImageSpec>(image)->getJavaPart(), minConfidence, maxLongSide, jni::make_jstring(path), quality, outline.has_value() ? [&](auto&& __input) {
+      size_t __size = __input.size();
+      jni::local_ref<jni::JArrayClass<JDocumentCorner>> __array = jni::JArrayClass<JDocumentCorner>::newArray(__size);
+      for (size_t __i = 0; __i < __size; __i++) {
+        const auto& __element = __input[__i];
+        auto __elementJni = JDocumentCorner::fromCpp(__element);
+        __array->setElement(__i, *__elementJni);
+      }
+      return __array;
+    }(outline.value()) : nullptr);
+    return [&]() {
+      auto __promise = Promise<std::optional<SavedReceipt>>::create();
+      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
+        auto __result = jni::static_ref_cast<JSavedReceipt>(__boxedResult);
+        __promise->resolve(__result != nullptr ? std::make_optional(__result->toCpp()) : std::nullopt);
       });
       __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
         jni::JniException __jniError(__throwable);

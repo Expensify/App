@@ -22,6 +22,10 @@ namespace margelo::nitro::utils { struct YuvFrame; }
 namespace NitroModules { class ArrayBufferHolder; }
 // Forward declaration of `HybridImageSpec` to properly resolve imports.
 namespace margelo::nitro::image { class HybridImageSpec; }
+// Forward declaration of `CleanedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct CleanedReceipt; }
+// Forward declaration of `SavedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct SavedReceipt; }
 
 #include "DetectedDocument.hpp"
 #include <optional>
@@ -33,6 +37,9 @@ namespace margelo::nitro::image { class HybridImageSpec; }
 #include <NitroModules/Promise.hpp>
 #include <memory>
 #include <NitroImage/HybridImageSpec.hpp>
+#include "CleanedReceipt.hpp"
+#include <string>
+#include "SavedReceipt.hpp"
 
 #include "ExpensifyNitroUtils-Swift-Cxx-Umbrella.hpp"
 
@@ -80,7 +87,9 @@ namespace margelo::nitro::utils {
 
   public:
     // Properties
-    
+    inline bool getIsEnhanceAndSaveSupported() noexcept override {
+      return _swiftPart.isEnhanceAndSaveSupported();
+    }
 
   public:
     // Methods
@@ -140,6 +149,22 @@ namespace margelo::nitro::utils {
     }
     inline std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> enhanceTones(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override {
       auto __result = _swiftPart.enhanceTones(image);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<CleanedReceipt>> cleanUpReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double timeBudgetMs) override {
+      auto __result = _swiftPart.cleanUpReceipt(image, std::forward<decltype(timeBudgetMs)>(timeBudgetMs));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<std::optional<SavedReceipt>>> enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline) override {
+      auto __result = _swiftPart.enhanceAndSaveReceipt(image, std::forward<decltype(minConfidence)>(minConfidence), std::forward<decltype(maxLongSide)>(maxLongSide), path, std::forward<decltype(quality)>(quality), outline);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

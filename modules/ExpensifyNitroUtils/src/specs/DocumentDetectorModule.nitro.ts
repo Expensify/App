@@ -33,6 +33,46 @@ type YuvFrame = {
     owner: number;
 };
 
+type SavedReceipt = {
+    width: number;
+    height: number;
+
+    detectDurationMs: number;
+    warpDurationMs: number;
+
+    lightingDurationMs: number;
+
+    tonesDurationMs: number;
+
+    textDurationMs: number;
+
+    textLines: number;
+
+    dewarpOutcome: string;
+
+    smudgeOutcome: string;
+
+    fingerMarks: number;
+};
+
+type CleanedReceipt = {
+    image: Image;
+
+    lightingDurationMs: number;
+
+    tonesDurationMs: number;
+
+    textDurationMs: number;
+
+    textLines: number;
+
+    dewarpOutcome: string;
+
+    smudgeOutcome: string;
+
+    fingerMarks: number;
+};
+
 interface DocumentDetectorModule extends HybridObject<{ios: 'swift'; android: 'kotlin'}> {
     detect(pixelBuffer: UInt64): DetectedDocument | undefined;
 
@@ -72,6 +112,12 @@ interface DocumentDetectorModule extends HybridObject<{ios: 'swift'; android: 'k
      * otherwise turn white. The image must be the result of evenLighting, since one mapping is used for the whole receipt.
      */
     enhanceTones(image: Image): Promise<Image>;
+
+    cleanUpReceipt(image: Image, timeBudgetMs: number): Promise<CleanedReceipt>;
+
+    readonly isEnhanceAndSaveSupported: boolean;
+
+    enhanceAndSaveReceipt(image: Image, minConfidence: number, maxLongSide: number, path: string, quality: number, outline: DocumentCorner[] | undefined): Promise<SavedReceipt | undefined>;
 }
 
-export type {DocumentCorner, DetectedDocument, YuvFrame, DocumentDetectorModule};
+export type {DocumentCorner, DetectedDocument, YuvFrame, SavedReceipt, CleanedReceipt, DocumentDetectorModule};

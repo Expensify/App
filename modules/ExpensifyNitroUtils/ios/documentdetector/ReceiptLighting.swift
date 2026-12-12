@@ -30,7 +30,7 @@ enum ReceiptLighting {
     private static let channels = 3
     private static let maxChannel: Float = 255
     private static let rgbaChannels = 4
-    private static let lumaWeights = CIVector(x: 0.299, y: 0.587, z: 0.114, w: 0)
+    private static let lumaWeights = CIVector(x: ReceiptMorph.lumaRed, y: ReceiptMorph.lumaGreen, z: ReceiptMorph.lumaBlue, w: 0)
 
     // The Android filter works on the stored 8-bit values, so this context skips color management, which would otherwise
     // multiply linear light instead and lift shadows by a different amount.

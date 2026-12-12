@@ -6,6 +6,8 @@ import Log from '@libs/Log';
 
 const MAX_TRACKED_UPGRADE_COUNTS = 50;
 
+const UPGRADE_FRAGMENT = '#upgraded';
+
 type PendingUpgrade = {
     isClaimed: boolean;
 };
@@ -80,4 +82,16 @@ function subscribe(listener: () => void): () => void {
     };
 }
 
-export {start, finish, recordUpgrade, claimForRead, isClaimedForRead, getUpgradeCount, subscribe};
+function addUpgradeFragment(uri: string, upgradeCount: number): string {
+    if (upgradeCount === 0 || !uri) {
+        return uri;
+    }
+    return `${removeUpgradeFragment(uri)}${UPGRADE_FRAGMENT}${upgradeCount}`;
+}
+
+function removeUpgradeFragment(uri: string): string {
+    const fragmentStart = uri.indexOf(UPGRADE_FRAGMENT);
+    return fragmentStart === -1 ? uri : uri.slice(0, fragmentStart);
+}
+
+export {start, finish, recordUpgrade, claimForRead, isClaimedForRead, getUpgradeCount, subscribe, addUpgradeFragment, removeUpgradeFragment};
