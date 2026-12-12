@@ -494,7 +494,7 @@ describe('TransactionUtils', () => {
                 return {
                     ...transaction,
                     iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
-                    comment: {...transaction.comment, customUnit: {customUnitRateID: distanceRateID}},
+                    comment: {...transaction.comment, customUnit: {customUnitRateID: distanceRateID, quantity: 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES}},
                 };
             }
 
@@ -506,10 +506,18 @@ describe('TransactionUtils', () => {
                 const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
 
                 // When retrieving the tax from the associated category
-                const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, buildDistanceTransaction(), fakePolicy, rules);
+                const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(
+                    category,
+                    buildDistanceTransaction(),
+                    fakePolicy,
+                    rules,
+                    getCurrencyDecimalsLocal,
+                );
 
                 // Then the category rule fills the slot the rate left empty, rather than the workspace default
                 expect(categoryTaxCode).toBe('id_TAX_RATE_1');
+                expect(categoryTaxValue).toBe('5%');
+                expect(categoryTaxAmount).toBe(32);
             });
 
             it('should keep the rate tax rate when distance tax tracking is on and the rate has its own tax rate', () => {

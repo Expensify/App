@@ -678,7 +678,7 @@ describe('Split Expense Auto-Adjustment', () => {
         const TAX_VALUE = '25%';
 
         // The rate's tax is still live and still 25%, so the split inherits it rather than being resolved fresh.
-        const distancePolicy = (taxClaimablePercentage: number): Policy =>
+        const distancePolicy = (taxClaimablePercentage?: number): Policy =>
             createMock<Policy>({
                 id: 'policy1',
                 tax: {trackingEnabled: true},
@@ -701,7 +701,7 @@ describe('Split Expense Auto-Adjustment', () => {
                                 rate: 100,
                                 enabled: true,
                                 currency: CURRENCY,
-                                attributes: {taxRateExternalID: TAX_CODE, taxClaimablePercentage},
+                                attributes: taxClaimablePercentage === undefined ? {} : {taxRateExternalID: TAX_CODE, taxClaimablePercentage},
                             },
                         },
                     },
@@ -745,6 +745,7 @@ describe('Split Expense Auto-Adjustment', () => {
         it.each([
             ['fully reclaimable', 1, 200],
             ['half reclaimable', 0.5, 100],
+            ['no rate tax configured', undefined, 200],
         ])('scales each split tax by the rate when distributing evenly (%s)', async (_label, taxClaimablePercentage, expectedTaxAmount) => {
             // Given a $20 distance expense on a 25% tax rate, split into two uneven $5/$15 halves
             const draft = createMockDraftTransaction([distanceSplit('split1', 500, 5), distanceSplit('split2', 1500, 15)], 2000);
@@ -760,25 +761,31 @@ describe('Split Expense Auto-Adjustment', () => {
             expect(splitExpenses.map((split) => split.taxAmount)).toEqual([expectedTaxAmount, expectedTaxAmount]);
         });
 
-        it('scales the edited split tax by the rate when its amount is typed in', async () => {
-            // Given a $20 distance expense on a 25% tax rate whose rate is half reclaimable, split in two
+        it.each([
+            ['half reclaimable', 0.5, 100],
+            ['no rate tax configured', undefined, 200],
+        ])('calculates the edited split tax when its amount is typed in (%s)', async (_label, taxClaimablePercentage, expectedTaxAmount) => {
+            // Given a $20 distance expense with a selected tax, split in two
             const draft = createMockDraftTransaction([distanceSplit('split1', 1500, 15), distanceSplit('split2', 500, 5)], 2000);
             await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, draft);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}`, distanceTransaction(2000));
             await waitForBatchedUpdates();
 
             // When the user types $10 into the first split
-            updateSplitExpenseAmountField(draft, 'split1', 1000, distancePolicy(0.5), false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            updateSplitExpenseAmountField(draft, 'split1', 1000, distancePolicy(taxClaimablePercentage), false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
 
-            // Then its tax is 25% of half the $10, and the untouched split keeps its own tax
+            // Then its tax respects the configured share or uses the full amount when the rate has no tax
             const splitExpenses = await readSplits();
-            expect(splitExpenses.find((split) => split.transactionID === 'split1')?.taxAmount).toBe(100);
+            expect(splitExpenses.find((split) => split.transactionID === 'split1')?.taxAmount).toBe(expectedTaxAmount);
             expect(splitExpenses.find((split) => split.transactionID === 'split2')?.amount).toBe(500);
         });
 
-        it('scales each split tax by the rate when splitting over a date range', async () => {
-            // Given a $20 distance expense on a 25% tax rate whose rate is half reclaimable
+        it.each([
+            ['half reclaimable', 0.5, 100],
+            ['no rate tax configured', undefined, 200],
+        ])('calculates each split tax when splitting over a date range (%s)', async (_label, taxClaimablePercentage, expectedTaxAmount) => {
+            // Given a $20 distance expense with a selected tax
             const transaction = distanceTransaction(2000);
             const draft = createMockDraftTransaction([], 2000);
             await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, draft);
@@ -791,7 +798,7 @@ describe('Split Expense Auto-Adjustment', () => {
                 transactionReport: undefined,
                 startDate: '2024-01-01',
                 endDate: '2024-01-02',
-                policy: distancePolicy(0.5),
+                policy: distancePolicy(taxClaimablePercentage),
                 isSelfDMSplit: false,
                 personalPolicyOutputCurrency: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
@@ -799,10 +806,10 @@ describe('Split Expense Auto-Adjustment', () => {
             });
             await waitForBatchedUpdates();
 
-            // Then each day's tax is 25% of half its $10, so the two together match the parent's tax rather than doubling it
+            // Then each day's tax respects the configured share or uses the full amount when the rate has no tax
             const splitExpenses = await readSplits();
             expect(splitExpenses).toHaveLength(2);
-            expect(splitExpenses.map((split) => split.taxAmount)).toEqual([100, 100]);
+            expect(splitExpenses.map((split) => split.taxAmount)).toEqual([expectedTaxAmount, expectedTaxAmount]);
         });
     });
 });
