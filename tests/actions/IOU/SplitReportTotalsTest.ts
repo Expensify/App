@@ -742,6 +742,7 @@ describe('actions/IOU', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
                 allTransactionsList: {},
+                reportTransactionsAndViolations: undefined,
                 allReportsList: {},
                 reportDrafts: {},
                 allReportActionsList: {},
@@ -797,6 +798,7 @@ describe('actions/IOU', () => {
             // The single split expense has a new ID — without the isReverseSplitOperation guard it would be registered
             const params = buildBaseParams({
                 allTransactionsList: {[`${ONYXKEYS.COLLECTION.TRANSACTION}child-tx-1`]: existingChildTx},
+                reportTransactionsAndViolations: undefined,
                 transactionData: {
                     reportID: EXPENSE_REPORT_ID,
                     originalTransactionID: ORIGINAL_TX_ID,
@@ -823,6 +825,7 @@ describe('actions/IOU', () => {
             // All new split expenses move to a different report, so expenseReport becomes empty
             const params = buildBaseParams({
                 allTransactionsList: {[`${ONYXKEYS.COLLECTION.TRANSACTION}child-tx-1`]: childTx},
+                reportTransactionsAndViolations: undefined,
                 transactionData: {
                     reportID: EXPENSE_REPORT_ID,
                     originalTransactionID: ORIGINAL_TX_ID,
@@ -855,6 +858,7 @@ describe('actions/IOU', () => {
                 expenseReport,
                 allReportsList: {[`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`]: expenseReport},
                 allTransactionsList: {[`${ONYXKEYS.COLLECTION.TRANSACTION}existing-tx-1`]: existingTx},
+                reportTransactionsAndViolations: undefined,
                 transactionData: {
                     reportID: EXPENSE_REPORT_ID,
                     originalTransactionID: ORIGINAL_TX_ID,
@@ -892,6 +896,7 @@ describe('actions/IOU', () => {
                 expenseReport,
                 allReportsList: {[`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`]: expenseReport},
                 allTransactionsList: {[`${ONYXKEYS.COLLECTION.TRANSACTION}existing-tx-2`]: existingTx},
+                reportTransactionsAndViolations: undefined,
                 transactionData: {
                     reportID: EXPENSE_REPORT_ID,
                     originalTransactionID: ORIGINAL_TX_ID,
@@ -926,6 +931,7 @@ describe('actions/IOU', () => {
             };
             const params = buildBaseParams({
                 allTransactionsList: {[`${ONYXKEYS.COLLECTION.TRANSACTION}child-tx-1`]: existingChildTx},
+                reportTransactionsAndViolations: undefined,
                 transactionData: {
                     reportID: EXPENSE_REPORT_ID,
                     originalTransactionID: ORIGINAL_TX_ID,
@@ -1005,6 +1011,7 @@ describe('actions/IOU', () => {
                 expenseReport,
                 allReportsList: {[`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`]: expenseReport},
                 allTransactionsList: {[`${ONYXKEYS.COLLECTION.TRANSACTION}existing-tx-3`]: existingTx},
+                reportTransactionsAndViolations: undefined,
                 transactionData: {
                     reportID: EXPENSE_REPORT_ID,
                     originalTransactionID: ORIGINAL_TX_ID,

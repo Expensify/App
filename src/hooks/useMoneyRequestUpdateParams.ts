@@ -3,6 +3,7 @@
  * action. Each field's save hook reads it from here, so they all hand the same data to their write.
  */
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -41,15 +42,24 @@ function useMoneyRequestUpdateParams(transactionID: string | undefined, transact
     // report's, e.g. the tax of an unreported expense, passes its own.
     const readSaveOnlyParams = async (savePolicyID = policyID) => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
-        const [policyCategories, policyTagList, reportPolicyTags, rules, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
+        const [policyCategories, policyTagList, reportPolicyTags, rules, introSelected, parentReportNameValuePairs, reportsTransactions] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(savePolicyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(savePolicyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.NVP_INTRO_SELECTED,
             `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transactionThreadReport?.parentReportID)}`,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
-        return {policyCategories, policyTagList, reportPolicyTags, rules, isTrackIntentUser: isTrackIntentUserSelector(introSelected), parentReportNameValuePairs};
+        return {
+            policyCategories,
+            policyTagList,
+            reportPolicyTags,
+            rules,
+            isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+            parentReportNameValuePairs,
+            iouReportTransactions: getReportTransactionsFromDerivedValue(reportsTransactions, parentReport?.reportID),
+        };
     };
 
     return {

@@ -12,6 +12,7 @@ import {
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, getReportNameValuePairsCollection, isTrackExpenseReportNew} from '@libs/ReportUtils';
@@ -102,7 +103,8 @@ type EditParamsReadOnSave =
     | 'introSelected'
     | 'currentUserAccountID'
     | 'currentUserEmail'
-    | 'rules';
+    | 'rules'
+    | 'parentReportTransactions';
 
 function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: UseTransactionInlineEditParams): UseTransactionInlineEditReturn {
     const {translate} = useLocalize();
@@ -253,19 +255,31 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const getEditParams = async (): Promise<TransactionInlineEditParams> => {
         const {getRenderedEditParams: getLatestRenderedEditParams, policyID: editPolicyID, reportPolicyID: editReportPolicyID, snapshotPolicyID} = renderedEditDataRef.current;
         const renderedEditParams = getLatestRenderedEditParams();
-        const [reportPolicyTags, policyRecentlyUsedCategories, policyRecentlyUsedTags, fullPolicySnapshot, onboarding, introSelected, session, rules, conciergeReportID] =
-            await Onyx.multiGet([
-                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(editPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(snapshotPolicyID)}`,
-                ONYXKEYS.NVP_ONBOARDING,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.SESSION,
-                ONYXKEYS.COLLECTION.RULE,
-                ONYXKEYS.CONCIERGE_REPORT_ID,
-            ]);
+        const [
+            reportPolicyTags,
+            policyRecentlyUsedCategories,
+            policyRecentlyUsedTags,
+            fullPolicySnapshot,
+            onboarding,
+            introSelected,
+            session,
+            rules,
+            conciergeReportID,
+            reportTransactionsAndViolations,
+        ] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(editPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(snapshotPolicyID)}`,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.SESSION,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.CONCIERGE_REPORT_ID,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
+        ]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const parentReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, renderedEditParams.parentReport?.reportID);
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         return {
             ...renderedEditParams,
@@ -281,6 +295,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             currentUserEmail: session?.email ?? '',
             rules,
+            parentReportTransactions,
         };
     };
 
