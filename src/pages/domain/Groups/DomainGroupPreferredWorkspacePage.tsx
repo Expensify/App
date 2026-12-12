@@ -10,7 +10,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import {domainSecurityGroupSettingPendingActionSelector, selectGroupByID} from '@selectors/Domain';
+import {domainSecurityGroupSettingPendingActionSelector, domainValidatedSelector, selectGroupByID} from '@selectors/Domain';
 import React from 'react';
 
 import BaseDomainGroupPreferredWorkspacePage from './BaseDomainGroupPreferredWorkspacePage';
@@ -28,12 +28,15 @@ function DomainGroupPreferredWorkspacePage({route}: DomainGroupPreferredWorkspac
         selector: domainSecurityGroupSettingPendingActionSelector('deleteGroup', groupID),
     });
 
+    // The server only lets a verified domain change a group's preferred workspace, so this page also blocks direct links.
+    const [isDomainValidated = false] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainValidatedSelector});
+
     return (
         <BaseDomainGroupPreferredWorkspacePage
             domainAccountID={domainAccountID}
             testID="DomainGroupPreferredWorkspacePage"
             selectedPolicyID={group?.restrictedPrimaryPolicyID}
-            shouldBeBlocked={!group || !!deleteGroupPendingAction}
+            shouldBeBlocked={!group || !!deleteGroupPendingAction || !isDomainValidated}
             fullPageNotFoundViewProps={{
                 onBackButtonPress: () => Navigation.goBack(ROUTES.DOMAIN_GROUPS.getRoute(domainAccountID)),
             }}

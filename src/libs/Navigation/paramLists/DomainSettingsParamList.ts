@@ -13,6 +13,12 @@ type DomainSettingsParamList = {
     [SCREENS.DOMAIN.MEMBERS_VERIFIED]: {
         domainAccountID: number;
     };
+    [SCREENS.DOMAIN.GROUPS_VERIFY]: {
+        domainAccountID: number;
+    };
+    [SCREENS.DOMAIN.GROUPS_VERIFIED]: {
+        domainAccountID: number;
+    };
     [SCREENS.DOMAIN.ADMIN_DETAILS]: {
         domainAccountID: number;
         accountID: number;
