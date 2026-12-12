@@ -8501,6 +8501,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
                     default: {
@@ -8749,6 +8751,12 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                             return 'Synchronizowanie dostawców';
                         case 'odooSyncConnection':
                             return 'Inicjowanie połączenia z Odoo';
+                        case 'sageAccountingSyncTitle':
+                            return 'Synchronizowanie danych Sage Accounting';
+                        case 'sageAccountingSyncConnection':
+                            return 'Inicjowanie połączenia z Sage Accounting';
+                        case 'sageAccountingSyncImportData':
+                            return 'Wczytywanie danych';
                         case 'countSyncTitle':
                             return 'Synchronizowanie danych COUNT';
                         case 'countSyncConnection':
@@ -8830,6 +8838,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 '<muted-text-label>Ciągłe uzgadnianie jest konfigurowane dla każdego źródła kart osobno. Wybierz źródło, aby zmienić, które konfigurujesz.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygaśnie ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygasło ${date}.`,
@@ -10534,6 +10543,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     };
                 },
             },
+        },
+        sageAccounting: {
+            business: 'Firma Sage Accounting',
+            businessSelectDescription: 'Wybierz firmę w Sage Accounting, z której chcesz importować dane.',
+            noBusinessesFound: 'Nie znaleziono firm',
+            noBusinessesFoundDescription: 'Dodaj aktywną firmę w Sage Accounting i ponownie zsynchronizuj połączenie',
         },
         odoo: {
             odooSetup: 'Konfiguracja Odoo',

@@ -9,6 +9,7 @@ import ConnectToOdooFlow from '@components/ConnectToOdooFlow';
 import ConnectToQuickbooksDesktopFlow from '@components/ConnectToQuickbooksDesktopFlow';
 import ConnectToQuickbooksOnlineFlow from '@components/ConnectToQuickbooksOnlineFlow';
 import ConnectToRilletFlow from '@components/ConnectToRilletFlow';
+import ConnectToSageAccountingFlow from '@components/ConnectToSageAccountingFlow';
 import ConnectToSageIntacctFlow from '@components/ConnectToSageIntacctFlow';
 import ConnectToXeroFlow from '@components/ConnectToXeroFlow';
 import ConnectToZohoBooksFlow from '@components/ConnectToZohoBooksFlow';
@@ -85,6 +86,7 @@ type AccountingIntegrationIcons = Record<
     | 'BusinessCentralSquare'
     | 'ZohoBooksSquare'
     | 'OdooSquare'
+    | 'SageAccountingSquare'
     | 'CountSquare',
     IconAsset
 >;
@@ -905,6 +907,26 @@ function getAccountingIntegrationData(
                 pendingFields: policy?.connections?.odoo?.config?.pendingFields,
                 errorFields: policy?.connections?.odoo?.config?.errorFields,
             };
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+            return {
+                title: translate('workspace.accounting.sageAccounting'),
+                icon: expensifyIcons?.SageAccountingSquare,
+                setupConnectionFlow: (
+                    <ConnectToSageAccountingFlow
+                        policyID={policyID}
+                        key={key}
+                    />
+                ),
+                // The Import, Export and Advanced pages are added in later releases.
+                onImportPagePress: () => null,
+                subscribedImportSettings: [],
+                onExportPagePress: () => null,
+                subscribedExportSettings: [],
+                onAdvancedPagePress: () => null,
+                subscribedAdvancedSettings: [],
+                pendingFields: policy?.connections?.sageAccounting?.config?.pendingFields,
+                errorFields: policy?.connections?.sageAccounting?.config?.errorFields,
+            };
         case CONST.POLICY.CONNECTIONS.NAME.COUNT:
             return {
                 title: translate('workspace.accounting.count'),
@@ -941,6 +963,12 @@ function getSynchronizationErrorMessage(
     styles?: ThemeStyles,
 ): React.ReactNode | undefined {
     const connectionDisplayName = getAccountingIntegrationDisplayName(policy, connectionName, translate);
+    // A Sage Accounting authentication error means its refresh token expired or was revoked, so it gets the shared
+    // "expired connection" wording that points the admin to Reconnect, instead of the generic error with a help link
+    // Sage Accounting doesn't have
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING && isAuthenticationError(policy, connectionName)) {
+        return <Text style={[styles?.formError]}>{translate('workspace.merge.authenticationError', connectionDisplayName)}</Text>;
+    }
     if (isAuthenticationError(policy, connectionName)) {
         return (
             <Text style={[styles?.formError]}>
@@ -1002,6 +1030,7 @@ function getQBDReimbursableAccounts(
 function getAvailableAccountingIntegrations(policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean) {
     const canUseBusinessCentralIntegration = isBetaEnabled(CONST.BETAS.BUSINESS_CENTRAL) || !!policy?.connections?.businessCentral;
     const canUseOdooIntegration = isBetaEnabled(CONST.BETAS.ODOO) || !!policy?.connections?.odoo;
+    const canUseSageAccountingIntegration = isBetaEnabled(CONST.BETAS.SAGE_ACCOUNTING) || !!policy?.connections?.sageAccounting;
     const canUseCountIntegration = isBetaEnabled(CONST.BETAS.COUNT) || !!policy?.connections?.count;
     return CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => {
         if (name === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
@@ -1009,6 +1038,9 @@ function getAvailableAccountingIntegrations(policy: OnyxEntry<Policy>, isBetaEna
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
             return canUseOdooIntegration;
+        }
+        if (name === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING) {
+            return canUseSageAccountingIntegration;
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
             return canUseCountIntegration;

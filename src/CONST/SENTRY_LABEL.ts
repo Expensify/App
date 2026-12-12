@@ -2865,6 +2865,7 @@ const SENTRY_LABEL = {
                 BUSINESS_CENTRAL: 'WorkspaceConnections-AccountingEntityRow-BusinessCentral',
                 ZOHO_BOOKS: 'WorkspaceConnections-AccountingEntityRow-ZohoBooks',
                 ODOO: 'WorkspaceConnections-AccountingEntityRow-Odoo',
+                SAGE_ACCOUNTING: 'WorkspaceConnections-AccountingEntityRow-SageAccounting',
             },
             ACCOUNTING_CONFIG_ROW: {
                 IMPORT: 'WorkspaceConnections-AccountingConfigRow-Import',

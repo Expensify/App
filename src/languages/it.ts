@@ -8425,6 +8425,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
                     default: {
@@ -8673,6 +8675,12 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                             return 'Sincronizzazione fornitori';
                         case 'odooSyncConnection':
                             return 'Inizializzazione della connessione a Odoo';
+                        case 'sageAccountingSyncTitle':
+                            return 'Sincronizzazione dei dati Sage Accounting';
+                        case 'sageAccountingSyncConnection':
+                            return 'Inizializzazione della connessione a Sage Accounting';
+                        case 'sageAccountingSyncImportData':
+                            return 'Caricamento dei dati';
                         case 'countSyncTitle':
                             return 'Sincronizzazione dei dati COUNT';
                         case 'countSyncConnection':
@@ -8755,6 +8763,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 '<muted-text-label>La Riconciliazione continua è configurata per ogni flusso di carte. Seleziona un flusso per cambiare quello che stai configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `La tua connessione a QuickBooks Online scade il ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `La tua connessione a QuickBooks Online è scaduta il ${date}.`,
@@ -10476,6 +10485,12 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     };
                 },
             },
+        },
+        sageAccounting: {
+            business: 'Azienda Sage Accounting',
+            businessSelectDescription: 'Scegli l’azienda in Sage Accounting da cui desideri importare i dati.',
+            noBusinessesFound: 'Nessuna azienda trovata',
+            noBusinessesFoundDescription: 'Aggiungi un’azienda attiva in Sage Accounting e sincronizza di nuovo la connessione',
         },
         odoo: {
             odooSetup: 'Configurazione Odoo',

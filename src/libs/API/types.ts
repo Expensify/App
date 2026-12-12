@@ -619,6 +619,7 @@ const WRITE_COMMANDS = {
     UPDATE_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateDualEntryTravelBillingPayableAccount',
     CONNECT_POLICY_TO_ODOO: 'ConnectPolicyToOdoo',
     UPDATE_ODOO_SUBSIDIARY: 'UpdateOdooSubsidiary',
+    UPDATE_SAGE_ACCOUNTING_BUSINESS: 'UpdateSageAccountingBusiness',
     UPDATE_ODOO_ENABLE_NEW_CATEGORIES: 'UpdateOdooEnableNewCategories',
     UPDATE_ODOO_FIELD_MAPPING: 'UpdateOdooFieldMapping',
     UPDATE_ODOO_SYNC_TAX_RATES: 'UpdateOdooSyncTaxRates',
@@ -1469,6 +1470,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateDualEntryTravelBillingPayableAccountParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_ODOO]: Parameters.ConnectPolicyToOdooParams;
     [WRITE_COMMANDS.UPDATE_ODOO_SUBSIDIARY]: Parameters.UpdateOdooSubsidiaryParams;
+    [WRITE_COMMANDS.UPDATE_SAGE_ACCOUNTING_BUSINESS]: Parameters.UpdateSageAccountingBusinessParams;
     [WRITE_COMMANDS.UPDATE_ODOO_ENABLE_NEW_CATEGORIES]: Parameters.UpdateOdooEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_ODOO_FIELD_MAPPING]: Parameters.UpdateOdooFieldMappingParams;
     [WRITE_COMMANDS.UPDATE_ODOO_SYNC_TAX_RATES]: Parameters.UpdateOdooSyncTaxRatesParams;
@@ -1805,6 +1807,8 @@ const READ_COMMANDS = {
     CONNECT_POLICY_TO_ZOHO_BOOKS: 'ConnectPolicyToZohoBooks',
     SYNC_POLICY_TO_BUSINESS_CENTRAL: 'SyncPolicyToBusinessCentral',
     SYNC_POLICY_TO_ODOO: 'SyncPolicyToOdoo',
+    CONNECT_POLICY_TO_SAGE_ACCOUNTING: 'ConnectPolicyToSageAccounting',
+    SYNC_POLICY_TO_SAGE_ACCOUNTING: 'SyncPolicyToSageAccounting',
     SYNC_POLICY_TO_COUNT: 'SyncPolicyToCount',
     CONNECT_POLICY_TO_COUNT: 'ConnectPolicyToCount',
     CONNECT_POLICY_TO_FINANCIAL_FORCE: 'ConnectPolicyToFinancialForce',
@@ -1944,6 +1948,8 @@ type ReadCommandParameters = {
     [READ_COMMANDS.CONNECT_POLICY_TO_ZOHO_BOOKS]: Parameters.ConnectPolicyToZohoBooksParams;
     [READ_COMMANDS.SYNC_POLICY_TO_BUSINESS_CENTRAL]: Parameters.SyncPolicyToBusinessCentralParams;
     [READ_COMMANDS.SYNC_POLICY_TO_ODOO]: Parameters.SyncPolicyToOdooParams;
+    [READ_COMMANDS.CONNECT_POLICY_TO_SAGE_ACCOUNTING]: Parameters.ConnectPolicyToSageAccountingParams;
+    [READ_COMMANDS.SYNC_POLICY_TO_SAGE_ACCOUNTING]: Parameters.SyncPolicyToSageAccountingParams;
     [READ_COMMANDS.SYNC_POLICY_TO_COUNT]: Parameters.SyncPolicyToCountParams;
     [READ_COMMANDS.CONNECT_POLICY_TO_COUNT]: Parameters.ConnectPolicyToCountParams;
     [READ_COMMANDS.OPEN_REIMBURSEMENT_ACCOUNT_PAGE]: Parameters.OpenReimbursementAccountPageParams;

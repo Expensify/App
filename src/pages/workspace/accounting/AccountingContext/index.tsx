@@ -107,6 +107,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
         'ZohoBooksSquare',
         'BusinessCentralSquare',
         'OdooSquare',
+        'SageAccountingSquare',
         'CountSquare',
     ]);
     const hasReusablePoliciesConnectedToSageIntacct = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, policyID);

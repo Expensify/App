@@ -8102,6 +8102,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
                     default: {
@@ -8349,6 +8351,12 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步供应商';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
+                        case 'sageAccountingSyncTitle':
+                            return '同步 Sage Accounting 数据';
+                        case 'sageAccountingSyncConnection':
+                            return '正在初始化与 Sage Accounting 的连接';
+                        case 'sageAccountingSyncImportData':
+                            return '正在加载数据';
                         case 'countSyncTitle':
                             return '正在同步 COUNT 数据';
                         case 'countSyncConnection':
@@ -8426,6 +8434,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             continuousReconciliationFeedSelection: '<muted-text-label>按卡片流水单独配置持续对账。选择一个流水以更改您正在配置的流水。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `您的 QuickBooks Online 连接将于 ${date} 过期。`,
             qboConnectionExpired: ({date}: {date: string}) => `您与 QuickBooks Online 的连接已于 ${date} 过期。`,
@@ -10048,6 +10057,12 @@ ${reportName}`,
                     };
                 },
             },
+        },
+        sageAccounting: {
+            business: 'Sage Accounting 企业',
+            businessSelectDescription: '选择您要从中导入数据的 Sage Accounting 企业。',
+            noBusinessesFound: '未找到企业',
+            noBusinessesFoundDescription: '请在 Sage Accounting 中添加一个有效的企业，然后重新同步连接',
         },
         odoo: {
             odooSetup: 'Odoo 设置',

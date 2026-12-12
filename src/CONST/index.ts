@@ -141,6 +141,8 @@ type UnofferedOnboardingAccountingConnection =
     | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
     // Still behind the ODOO beta.
     | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
+    // Still behind the SAGE_ACCOUNTING beta.
+    | typeof CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING
     // Still behind the COUNT beta.
     | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
 
@@ -5049,6 +5051,10 @@ const CONST = {
         TAG: 'TAG',
     },
 
+    SAGE_ACCOUNTING_CONFIG: {
+        BUSINESS_ID: 'businessID',
+    },
+
     ZOHO_BOOKS_CONFIG: {
         SUBSIDIARY_ID: 'subsidiaryID',
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
@@ -6107,6 +6113,7 @@ const CONST = {
                 ZOHO_BOOKS: 'zoho-books',
                 BUSINESS_CENTRAL: 'business-central',
                 ODOO: 'odoo',
+                SAGE_ACCOUNTING: 'sage-accounting',
                 COUNT: 'count',
                 GUSTO: 'gusto',
                 ZENEFITS: 'zenefits',
@@ -6152,6 +6159,7 @@ const CONST = {
                     this.NAME.XERO,
                     this.NAME.NETSUITE,
                     this.NAME.SAGE_INTACCT,
+                    this.NAME.SAGE_ACCOUNTING,
                     this.NAME.ODOO,
                     this.NAME.CERTINIA,
                     this.NAME.RILLET,
@@ -6163,7 +6171,8 @@ const CONST = {
                     this.NAME.COUNT,
                 ] as const;
             },
-            // Integrations that aren't available yet, so the Connections page offers their waitlist instead of connecting
+            // Integrations that aren't available yet, so the Connections page offers their waitlist instead of connecting.
+            // Sage Accounting beta users get its Connect card instead.
             get WAITLIST_CONNECTION_NAMES() {
                 return [this.NAME.SAGE_ACCOUNTING, this.NAME.ACUMATICA] as const;
             },
@@ -6189,6 +6198,8 @@ const CONST = {
                     [this.NAME.BUSINESS_CENTRAL]: 'businessCentral',
                     // Odoo doesn't import report fields, so nothing is stamped with this origin yet
                     [this.NAME.ODOO]: 'odoo',
+                    // Sage Accounting doesn't import report fields, so nothing is stamped with this origin yet
+                    [this.NAME.SAGE_ACCOUNTING]: 'sageAccounting',
                     // COUNT doesn't import report fields either
                     [this.NAME.COUNT]: 'count',
                 } as const;
@@ -6331,6 +6342,9 @@ const CONST = {
                 ODOO_SYNC_TAX_RATES: 'odooSyncTaxRates',
                 ODOO_SYNC_VENDORS: 'odooSyncVendors',
                 ODOO_SYNC_CONNECTION: 'odooSyncConnection',
+                SAGE_ACCOUNTING_SYNC_TITLE: 'sageAccountingSyncTitle',
+                SAGE_ACCOUNTING_SYNC_CONNECTION: 'sageAccountingSyncConnection',
+                SAGE_ACCOUNTING_SYNC_IMPORT_DATA: 'sageAccountingSyncImportData',
                 COUNT_SYNC_TITLE: 'countSyncTitle',
                 COUNT_SYNC_CONNECTION: 'countSyncConnection',
                 COUNT_SYNC_IMPORT_DATA: 'countSyncImportData',
