@@ -2876,6 +2876,20 @@ describe('PolicyUtils', () => {
                 expect(getRuleApprovers(policy, expenseReport)).toEqual([]);
             });
 
+            it('should use the passed transactions instead of reading them from Onyx', () => {
+                // Given transactions that are only passed in, never stored in Onyx, and listed newest first
+                const laterTransaction: Transaction = {...createRandomTransaction(1), category: '', tag: 'tag1', created: '2025-01-02', reportID: expenseReport.reportID};
+                const earlierTransaction: Transaction = {...createRandomTransaction(0), category: 'cat1', tag: '', created: '2025-01-01', reportID: expenseReport.reportID};
+                const reportTransactions = [laterTransaction, earlierTransaction];
+
+                // When the rule approvers are read with those transactions
+                const approvers = getRuleApprovers(policy, expenseReport, reportTransactions);
+
+                // Then they are matched against the rules, and the caller's array is not reordered
+                expect(approvers).toEqual(['categoryapprover1@test.com', 'tagapprover1@test.com']);
+                expect(reportTransactions).toEqual([laterTransaction, earlierTransaction]);
+            });
+
             it('should return no approvers when the policy has no approval rules', async () => {
                 // Given a report whose transaction has a category and tag, on a policy without approval rules
                 const transaction: Transaction = {...createRandomTransaction(0), category: 'cat1', tag: 'tag1', reportID: expenseReport.reportID};
