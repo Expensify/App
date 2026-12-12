@@ -134,10 +134,12 @@ describe('actions/App', () => {
         await waitForBatchedUpdates();
 
         // The lastFullReconnectTime should be updated
-        expect(await getOnyxValue(ONYXKEYS.LAST_FULL_RECONNECT_TIME)).toBeTruthy();
+        const lastFullReconnectTime = await getOnyxValue(ONYXKEYS.LAST_FULL_RECONNECT_TIME);
+        expect(lastFullReconnectTime).toBeTruthy();
 
-        // And when a new server cutoff is received
-        const serverReconnectCutoff = DateUtils.getDBTime();
+        // And when a new server cutoff is received. It is set after the recorded time, not read from the clock,
+        // because the clock can still be in the same millisecond and an equal cutoff does not trigger a reconnect.
+        const serverReconnectCutoff = DateUtils.addMillisecondsFromDateTime(lastFullReconnectTime ?? '', 1);
         Onyx.set(ONYXKEYS.NVP_RECONNECT_APP_IF_FULL_RECONNECT_BEFORE, serverReconnectCutoff);
         await waitForBatchedUpdates();
 
