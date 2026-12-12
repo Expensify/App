@@ -498,7 +498,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
 
         if (!iouReport && isPolicyExpenseChat) {
-            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, rules, personalDetails, getAllReportNameValuePairs(), allReports);
+            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, payeeEmail, rules, personalDetails, getAllReportNameValuePairs(), allReports);
         }
     }
 

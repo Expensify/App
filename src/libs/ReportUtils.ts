@@ -6929,9 +6929,9 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 return false;
             }
             const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
-            // The manager login isn't available here yet, so the first level approval check falls back to the manager login from the global
-            // personal details. It will be passed in once the manager login is threaded through this function's callers.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, moneyRequestReportNameValuePair)) {
+            // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
+            // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
                 return false;
             }
 
@@ -6946,9 +6946,10 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                     getOutstandingReportsForUser(
                         moneyRequestReport?.policyID,
                         moneyRequestReport?.ownerAccountID,
+                        // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                        // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+                        undefined,
                         rules,
-                        // The personal details aren't available here yet, so each report's manager login falls back to the global personal
-                        // details. They will be passed in once they're threaded through this function's callers.
                         undefined,
                         reportNameValuePairs,
                         outstandingReportsByPolicyID?.[moneyRequestReport?.policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
@@ -6985,9 +6986,10 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 const reports = getOutstandingReportsForUser(
                     currentPolicy.id,
                     moneyRequestReport?.ownerAccountID,
+                    // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                    // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
+                    undefined,
                     rules,
-                    // The personal details aren't available here yet, so each report's manager login falls back to the global personal
-                    // details. They will be passed in once they're threaded through this function's callers.
                     undefined,
                     reportNameValuePairs,
                     outstandingReportsByPolicyID?.[currentPolicy?.id] ?? {},
@@ -14295,16 +14297,15 @@ function canLeaveChat(
 /**
  * Check if a report is forwarded or not
  */
-function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, reportManagerLogin: string | undefined): boolean {
-    // TODO: Pass reportOwnerLogin in Part 9, once isForwardedReport takes it first.
-    // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, undefined, reportManagerLogin);
+function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, reportOwnerLogin: string | undefined, reportManagerLogin: string | undefined): boolean {
+    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
 }
 
 function isReportOutstanding(
     iouReport: OnyxInputOrEntry<Report>,
     policyID: string | undefined,
     rules: OnyxCollection<Rule>,
+    reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
     reportNameValuePair: OnyxInputOrEntry<ReportNameValuePairs>,
     allowSubmitted = true,
@@ -14318,7 +14319,7 @@ function isReportOutstanding(
         iouReport?.stateNum === undefined ||
         iouReport?.statusNum === undefined ||
         iouReport?.policyID !== policyID ||
-        isForwardedReport(iouReport, rules, reportManagerLogin)
+        isForwardedReport(iouReport, rules, reportOwnerLogin, reportManagerLogin)
     ) {
         return false;
     }
@@ -14350,6 +14351,7 @@ function getOwnerReportsManagerIDs(reports: OnyxCollection<Report>, ownerAccount
 function getOutstandingReportsForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
@@ -14368,6 +14370,7 @@ function getOutstandingReportsForUser(
                 report,
                 policyID,
                 rules,
+                reportOwnerLogin,
                 getLoginByAccountID(report?.managerID, personalDetails),
                 reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`],
                 allowSubmitted,
@@ -14393,12 +14396,15 @@ function getOutstandingReportsForUser(
 function getNewestOutstandingReportForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     reports: OnyxCollection<Report> = deprecatedAllReports,
 ): OnyxInputValue<Report> {
-    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, reports, false).filter(isOpenExpenseReport);
+    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, reportOwnerLogin, rules, personalDetails, reportNameValuePairs, reports, false).filter(
+        isOpenExpenseReport,
+    );
 
     return openReports.reduce<OnyxInputValue<Report>>((newest, report) => ((report?.created ?? '') > (newest?.created ?? '') ? (report ?? null) : newest), openReports.at(0) ?? null);
 }
@@ -14426,6 +14432,7 @@ function getMoneyRequestReportCandidate(
     action: IOUAction,
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
@@ -14434,7 +14441,7 @@ function getMoneyRequestReportCandidate(
     if (chatIOUReport || !isSavedThroughMoneyRequestBuilder(action)) {
         return chatIOUReport;
     }
-    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, outstandingReportsForPolicy ?? {});
+    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, reportOwnerLogin, rules, personalDetails, reportNameValuePairs, outstandingReportsForPolicy ?? {});
 }
 
 /**
