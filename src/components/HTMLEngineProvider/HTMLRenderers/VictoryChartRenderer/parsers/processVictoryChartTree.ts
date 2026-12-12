@@ -1,5 +1,6 @@
 import {X_KEY} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
 import type {ProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
+import resolveDomainPadding from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveDomainPadding';
 import resolvePadding from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolvePadding';
 
 import type {TNode} from '@native-html/render';
@@ -163,7 +164,7 @@ function processVictoryChartTree(tnode: TNode, typeface: SkTypeface | null, root
         xAxis,
         yAxis,
         domain,
-        domainPadding,
+        domainPadding: resolveDomainPadding(domainPadding, isHorizontal, groupWidth),
         designPadding: padding,
         padding: resolvePadding(padding, xAxis, yAxis, leftAxisSize, rightAxisSize, bottomAxisSize, topAxisSize, isHorizontal),
         leftAxisSize,
