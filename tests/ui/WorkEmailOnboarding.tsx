@@ -908,6 +908,40 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each(['onboarding.mergeBlockScreen.subtitle', 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'] as const)(
+        'should follow legacy guidance updates after retained guidance is removed with legacy=%s',
+        async (legacyKey) => {
+            // Given retained guidance that initially takes precedence over a legacy value
+            const retainedKey = 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
+            await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, isMergingAccountBlocked: true});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, retainedKey);
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+            const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
+            await waitForBatchedUpdatesWithAct();
+
+            // When the hidden legacy value changes, retained guidance still wins
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, legacyKey);
+            });
+            expect(screen.getByText(TestHelper.translateLocal(retainedKey, workEmail))).toBeOnTheScreen();
+
+            // Then removing retained guidance tracks legacy updates, even if the selected value initially stays equal
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, null);
+            });
+            expect(screen.getByText(TestHelper.translateLocal(legacyKey, workEmail))).toBeOnTheScreen();
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+            });
+            expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.domainControlledSubtitle', workEmail))).toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal(legacyKey, workEmail))).not.toBeOnTheScreen();
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        },
+    );
+
     it('should preserve merge guidance while onboarding loads and then resolves as blocked', async () => {
         // Given a persisted explanation while the onboarding subscription is still loading
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
