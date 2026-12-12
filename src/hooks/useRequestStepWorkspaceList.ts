@@ -27,6 +27,13 @@ type WorkspaceListItem = ListItem & {
     policyID: string;
 };
 
+type MarkedWorkspace = {
+    policyID: string;
+
+    /** The workspace the draft pointed at when the row was marked */
+    draftPolicyID: string | undefined;
+};
+
 type UseRequestStepWorkspaceListParams = {
     transaction: OnyxEntry<Transaction>;
 
@@ -37,10 +44,10 @@ type UseRequestStepWorkspaceListParams = {
     onSelectWorkspace: (policy: Policy) => void | Promise<void>;
 
     /** Row the user marked but hasn't confirmed yet. Without one, the workspace the draft already points at is selected. */
-    markedPolicyID?: string;
+    markedWorkspace?: MarkedWorkspace;
 };
 
-function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspace, markedPolicyID}: UseRequestStepWorkspaceListParams) {
+function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspace, markedWorkspace}: UseRequestStepWorkspaceListParams) {
     const {localeCompare} = useLocalize();
     const {login: currentUserLogin, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
@@ -48,6 +55,9 @@ function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspac
     const availableWorkspaces = getPolicies(allPolicies, currentUserLogin);
     const draftPolicyID = transaction?.participants?.[0]?.policyID ?? getPolicyByCustomUnitID(transaction, allPolicies)?.id ?? transaction?.comment?.customUnit?.customUnitPolicyID;
     const initiallyFocusedKey = availableWorkspaces.find((policy) => policy.id === draftPolicyID)?.id;
+    // The picker stays mounted under the form, where the "To" row can move the draft to another workspace. A row marked
+    // before that would otherwise still show as selected on the way back, so the mark only counts for the draft it was made on.
+    const markedPolicyID = markedWorkspace && markedWorkspace.draftPolicyID === initiallyFocusedKey ? markedWorkspace.policyID : undefined;
     const candidatePolicyID = markedPolicyID ?? initiallyFocusedKey;
     const selectedPolicyID = availableWorkspaces.find((policy) => policy.id === candidatePolicyID)?.id;
 
@@ -90,3 +100,4 @@ function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspac
 }
 
 export default useRequestStepWorkspaceList;
+export type {MarkedWorkspace};

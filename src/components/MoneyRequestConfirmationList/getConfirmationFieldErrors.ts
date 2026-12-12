@@ -1,5 +1,5 @@
 /**
- * The errors the amount, merchant, description, date, tax amount and attendees fields of the confirmation show on themselves. They
+ * The errors the per diem destination, amount, merchant, description, date, tax amount and attendees fields of the confirmation show on themselves. They
  * are computed from the transaction on every render, so an error goes away as soon as its field is fixed and nothing
  * has to remember to clear it. The same map blocks confirmation, flags each field and picks the field a blocked
  * confirm scrolls to, so those three can't disagree about what needs fixing.
@@ -30,6 +30,7 @@ import type {Attendee} from '@src/types/onyx/IOU';
 import type {OnyxEntry} from 'react-native-onyx';
 
 type ConfirmationFieldErrors = {
+    destination?: TranslationPaths;
     amount?: TranslationPaths;
     merchant?: TranslationPaths;
     description?: TranslationPaths;
@@ -67,6 +68,9 @@ type GetConfirmationFieldErrorsParams = {
     isDistanceRequest: boolean;
 
     isTimeRequest: boolean;
+
+    /** Whether the expense is a per diem one, whose form opens before a destination is picked */
+    isPerDiemRequest: boolean;
 
     currentUserAccountID: number;
 
@@ -236,7 +240,8 @@ function getConfirmationFieldErrors(transaction: OnyxEntry<OnyxTypes.Transaction
     if (!transaction) {
         return NO_FIELD_ERRORS;
     }
-    const {shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat} = params;
+    const {shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat, isPerDiemRequest} = params;
+    const destination = isPerDiemRequest && !transaction.comment?.customUnit?.customUnitRateID ? 'common.error.fieldRequired' : undefined;
     const amount = getAmountFieldError(transaction, params);
     const merchant = getMerchantFieldError(transaction, params);
     const rawDescription = getDescription(transaction);
@@ -247,11 +252,12 @@ function getConfirmationFieldErrors(transaction: OnyxEntry<OnyxTypes.Transaction
     const taxAmount = getTaxAmountFieldError(transaction, params);
     const attendees = getAttendeesFieldError(transaction, params);
 
-    if (!amount && !merchant && !description && !date && !taxAmount && !attendees) {
+    if (!destination && !amount && !merchant && !description && !date && !taxAmount && !attendees) {
         return NO_FIELD_ERRORS;
     }
 
     return {
+        ...(destination && {destination}),
         ...(amount && {amount}),
         ...(merchant && {merchant}),
         ...(description && {description}),

@@ -9,6 +9,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import useRequestStepWorkspaceList from '@hooks/useRequestStepWorkspaceList';
+import type {MarkedWorkspace} from '@hooks/useRequestStepWorkspaceList';
 
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -53,7 +54,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
     const {isOffline} = useNetwork();
-    const [markedPolicyID, setMarkedPolicyID] = useState<string>();
+    const [markedWorkspace, setMarkedWorkspace] = useState<MarkedWorkspace>();
     const [pendingWorkspace, setPendingWorkspace] = useState<PendingWorkspace>();
     const pendingPolicyID = pendingWorkspace?.policyID;
     const [pendingPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${pendingPolicyID}`);
@@ -142,7 +143,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
         transaction,
         getPolicies: getActivePoliciesWithExpenseChatAndPerDiemEnabled,
         onSelectWorkspace: selectWorkspace,
-        markedPolicyID,
+        markedWorkspace,
     });
 
     const applyPendingWorkspace = useEffectEvent(() => {
@@ -200,7 +201,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
             <SelectionList
                 key={initiallyFocusedKey}
                 data={filteredWorkspaceOptions}
-                onSelectRow={(item) => setMarkedPolicyID(item.policyID)}
+                onSelectRow={(item) => setMarkedWorkspace({policyID: item.policyID, draftPolicyID: initiallyFocusedKey})}
                 confirmButtonOptions={{
                     showButton: true,
                     text: translate('common.next'),
