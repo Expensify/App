@@ -2269,6 +2269,26 @@ describe('Session', () => {
             );
         });
 
+        test('signOutAndRedirectToSignIn leaves supportal closed when a transition link signs another account in over a supportal session', async () => {
+            // Given a supportal session whose agent account is stashed, and LogOut does not reach the server
+            jest.clearAllMocks();
+            jest.spyOn(SessionUtil, 'signOut').mockResolvedValue(undefined);
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+
+            // When the agent confirms switching to the account of a transition link, as after restoring their own login in Classic supportal
+            signOutAndRedirectToSignIn({...copilotSession, authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT}, undefined, passedStashedSession, passedStashedCredentials, {
+                signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                shouldEndClassicBrowserSession: false,
+                shouldKeepExperienceCookie: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the app goes to the sign-in page, where the link signs the account in. Supportal's stashed login was already used in Classic, so supportal must not open.
+            expect(SignInRedirect.default).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, undefined, undefined, true);
+            expect(openExternalLink).not.toHaveBeenCalled();
+            expect(onyxMultiSetSpy).not.toHaveBeenCalledWith(expect.objectContaining({[ONYXKEYS.SESSION]: passedStashedSession}));
+        });
+
         test('signOutAndRedirectToSignIn signs out fully when the caller has no stashed account', async () => {
             // Given Onyx writes are captured
             const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
