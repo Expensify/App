@@ -1,6 +1,7 @@
 import BaseVacationDelegateSelectionComponent from '@components/BaseVacationDelegateSelectionComponent';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
@@ -24,6 +25,7 @@ const draftDelegateSelector = (draft: OnyxEntry<VacationDelegateForm>) => draft?
 
 function VacationDelegatePage() {
     const {translate} = useLocalize();
+    const {login: currentUserLogin} = useCurrentUserPersonalDetails();
 
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
     const [draftDelegate] = useOnyx(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM_DRAFT, {selector: draftDelegateSelector});
@@ -60,6 +62,7 @@ function VacationDelegatePage() {
                 onBackButtonPress={() => Navigation.goBack()}
                 cannotSetDelegateMessage={translate('statusPage.cannotSetVacationDelegate')}
                 includeCurrentUser={false}
+                vacationerLogin={currentUserLogin}
             />
         </ScreenWrapper>
     );
