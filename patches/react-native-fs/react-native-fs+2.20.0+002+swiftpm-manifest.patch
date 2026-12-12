@@ -1,0 +1,105 @@
+diff --git a/node_modules/react-native-fs/Package.swift b/node_modules/react-native-fs/Package.swift
+new file mode 100644
+index 0000000..ac5a4d5
+--- /dev/null
++++ b/node_modules/react-native-fs/Package.swift
+@@ -0,0 +1,46 @@
++// swift-tools-version: 6.0
++// Generated from RNFS.podspec by `react-native spm scaffold` (React Native 0.88.1), then edited by
++// hand. It has no scaffolder marker, so `scaffold` leaves it alone.
++//
++// Built through React Native's SwiftPM autolinker, which links this package at
++// <app>/build/generated/autolinking/libs/RNFS. The relative package paths resolve from there to
++// the app's React Native xcframeworks and codegen output.
++
++import PackageDescription
++
++let package = Package(
++    name: "RNFS",
++    platforms: [.iOS("15.1")],
++    products: [
++        .library(name: "RNFS", targets: ["RNFS"]),
++    ],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "RNFS",
++            dependencies: [.product(name: "ReactHeaders", package: "ReactNative"), .product(name: "ReactNativeHeaders", package: "ReactNative"), .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"), .product(name: "ReactAppHeaders", package: "React-GeneratedCode")],
++            path: ".",
++            // The target is the package root, and SwiftPM scans all of it for resources.
++            // IntegrationTests/ holds a localized .xib, which would demand a defaultLocalization.
++            exclude: ["IntegrationTests", "android", "windows", "RNFS.xcodeproj"],
++            sources: [
++                "Downloader.h",
++                "Downloader.m",
++                "NSArray+Map.h",
++                "NSArray+Map.m",
++                "RNFSManager.h",
++                "RNFSManager.m",
++                "Uploader.h",
++                "Uploader.m",
++            ],
++            publicHeadersPath: "include",
++            cSettings: [.headerSearchPath(".")],
++            cxxSettings: [.headerSearchPath("."), .define("DEBUG", .when(configuration: .debug)), .define("NDEBUG", .when(configuration: .release))],
++            linkerSettings: [.linkedFramework("UIKit"), .linkedFramework("Foundation"), .linkedFramework("CoreGraphics")]
++        ),
++    ],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/react-native-fs/include/RNFS/Downloader.h b/node_modules/react-native-fs/include/RNFS/Downloader.h
+new file mode 100644
+index 0000000..c5ce1c5
+--- /dev/null
++++ b/node_modules/react-native-fs/include/RNFS/Downloader.h
+@@ -0,0 +1,4 @@
++// The namespaced spelling (<RNFS/Downloader.h>) of the package-root header, matching how
++// CocoaPods header maps expose it. Written by `react-native spm scaffold`; Package.swift
++// exposes this folder as the public headers.
++#import "../../Downloader.h"
+diff --git a/node_modules/react-native-fs/include/RNFS/NSArray+Map.h b/node_modules/react-native-fs/include/RNFS/NSArray+Map.h
+new file mode 100644
+index 0000000..7b36901
+--- /dev/null
++++ b/node_modules/react-native-fs/include/RNFS/NSArray+Map.h
+@@ -0,0 +1,4 @@
++// The namespaced spelling (<RNFS/NSArray+Map.h>) of the package-root header, matching how
++// CocoaPods header maps expose it. Written by `react-native spm scaffold`; Package.swift
++// exposes this folder as the public headers.
++#import "../../NSArray+Map.h"
+diff --git a/node_modules/react-native-fs/include/RNFS/RNFSManager.h b/node_modules/react-native-fs/include/RNFS/RNFSManager.h
+new file mode 100644
+index 0000000..25ce9a9
+--- /dev/null
++++ b/node_modules/react-native-fs/include/RNFS/RNFSManager.h
+@@ -0,0 +1,4 @@
++// The namespaced spelling (<RNFS/RNFSManager.h>) of the package-root header, matching how
++// CocoaPods header maps expose it. Written by `react-native spm scaffold`; Package.swift
++// exposes this folder as the public headers.
++#import "../../RNFSManager.h"
+diff --git a/node_modules/react-native-fs/include/RNFS/Uploader.h b/node_modules/react-native-fs/include/RNFS/Uploader.h
+new file mode 100644
+index 0000000..d050021
+--- /dev/null
++++ b/node_modules/react-native-fs/include/RNFS/Uploader.h
+@@ -0,0 +1,4 @@
++// The namespaced spelling (<RNFS/Uploader.h>) of the package-root header, matching how
++// CocoaPods header maps expose it. Written by `react-native spm scaffold`; Package.swift
++// exposes this folder as the public headers.
++#import "../../Uploader.h"
+diff --git a/node_modules/react-native-fs/package.json b/node_modules/react-native-fs/package.json
+index 1e11f53..001e646 100644
+--- a/node_modules/react-native-fs/package.json
++++ b/node_modules/react-native-fs/package.json
+@@ -42,5 +42,8 @@
+     "react-native-windows": {
+       "optional": true
+     }
++  },
++  "swiftpmConfig": {
++    "name": "RNFS"
+   }
+ }
