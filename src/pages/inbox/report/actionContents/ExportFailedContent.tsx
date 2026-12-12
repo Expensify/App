@@ -1,27 +1,33 @@
-/** Shows the workspace export failure and lets its assigned admins retry. */
+/** Shows the workspace export failure and gives assigned admins a way to retry. */
 import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
 import RenderHTML from '@components/RenderHTML';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
+import ValueSelectorModal from '@components/ValuePicker/ValueSelectorModal';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getExportLabelForConnection} from '@libs/AccountingUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getExportReadyIntegration} from '@libs/PolicyUtils';
+import Navigation from '@libs/Navigation/Navigation';
+import {canOpenWorkspaceConnections, getExportReadyIntegration} from '@libs/PolicyUtils';
 import {getExportFailedMessage, getOriginalMessage} from '@libs/ReportActionsUtils';
+import {getReportName} from '@libs/ReportNameUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
+import {close} from '@userActions/Modal';
 import {reExportFailedReports} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {ReportAction} from '@src/types/onyx';
 
 import React, {useState} from 'react';
@@ -39,23 +45,49 @@ type ExportFailedContentProps = {
 function ExportFailedContent({action, policyID, reportID}: ExportFailedContentProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
-    const {accountID} = useCurrentUserPersonalDetails();
+    const {accountID, login} = useCurrentUserPersonalDetails();
     const [didSkipRetry, setDidSkipRetry] = useState(false);
+    const [isFailedReportsPickerOpen, setIsFailedReportsPickerOpen] = useState(false);
     const isReportArchived = useReportIsArchived(reportID);
     const originalMessage = getOriginalMessage(action);
-    const [exportDestination] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {
+    const [exportSettings] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID || policyID)}`, {
         selector: (policy) => {
             const connectionName = getExportReadyIntegration(policy);
-            return connectionName ? {connectionName, label: getExportLabelForConnection(connectionName, policy)} : undefined;
+            return {
+                accessibleConnectionsPolicyID: canOpenWorkspaceConnections(policy, login) ? policy?.id : undefined,
+                exportDestination: connectionName ? {connectionName, label: getExportLabelForConnection(connectionName, policy)} : undefined,
+            };
         },
     });
+    const {accessibleConnectionsPolicyID, exportDestination} = exportSettings ?? {};
     const [retryState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {
         selector: (loadingState) => loadingState?.exportRetryByActionID?.[action.reportActionID],
     });
 
-    const message = getExportFailedMessage(translate, action, policyID);
+    const message = getExportFailedMessage(translate, action, accessibleConnectionsPolicyID);
     const failedReportIDs = originalMessage?.failedReportIDs ?? [];
-    const canRetry = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
+    const canActOnFailure = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
+    const isManualRetryOnly = originalMessage?.isManualRetryOnly ?? false;
+    const canRetry = canActOnFailure && !isManualRetryOnly;
+    const canViewFailedReports = !!canActOnFailure && isManualRetryOnly && failedReportIDs.length > 0;
+    const isFailedReportsPickerVisible = canViewFailedReports && isFailedReportsPickerOpen;
+    const reportIDLabel = translate('common.reportID');
+    const failedReportOptions = useOnyxState((state) => {
+        if (!isFailedReportsPickerVisible) {
+            return [];
+        }
+
+        return failedReportIDs.map((failedReportID) => {
+            const value = String(failedReportID);
+            const reportName = getReportName(state[`${ONYXKEYS.COLLECTION.REPORT}${value}`] ?? undefined);
+            const reportIDText = `${reportIDLabel} ${value}`;
+            return {
+                value,
+                label: reportName ? `${reportName} (${reportIDText})` : reportIDText,
+                shouldHideSelectionButton: true,
+            };
+        });
+    });
     const skippedRetryMessage = canRetry && didSkipRetry ? translate('report.actions.type.reportsAlreadyExporting') : undefined;
     useAccessibilityAnnouncement(skippedRetryMessage, !!skippedRetryMessage, {shouldAnnounceOnWeb: true, shouldAnnounceOnNative: true, politeness: 'polite'});
     const isRetryQueuedOffline = isOffline && !!retryState?.isLoading;
@@ -87,6 +119,30 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             <ReportActionItemBasicMessage message="">
                 <RenderHTML html={`<comment><muted-text>${message}</muted-text></comment>`} />
             </ReportActionItemBasicMessage>
+            {canViewFailedReports && (
+                <ActionableItemButtons>
+                    <Button
+                        onPress={() => setIsFailedReportsPickerOpen(true)}
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.VIEW_FAILED_EXPORT_REPORTS_BUTTON}
+                    >
+                        <Button.Text>{translate('bulkAction.viewFailedReports')}</Button.Text>
+                    </Button>
+                </ActionableItemButtons>
+            )}
+            {(canViewFailedReports || isFailedReportsPickerOpen) && (
+                <ValueSelectorModal
+                    label={translate('common.reports')}
+                    items={failedReportOptions}
+                    isVisible={isFailedReportsPickerVisible}
+                    onClose={() => setIsFailedReportsPickerOpen(false)}
+                    onItemSelected={({value}) => {
+                        if (!value) {
+                            return;
+                        }
+                        close(() => Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(value)));
+                    }}
+                />
+            )}
             {!!canRetry && !!exportDestination && failedReportIDs.length > 0 && (
                 <ActionableItemButtons>
                     <Button

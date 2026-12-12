@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
@@ -13,6 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openLink} from '@libs/actions/Link';
 import DateUtils from '@libs/DateUtils';
+import Navigation from '@libs/Navigation/Navigation';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import {getIOUActionForReportID} from '@libs/ReportActionsUtils';
@@ -25,12 +26,15 @@ import ReportActionItemParentAction from '@pages/inbox/report/ReportActionItemPa
 
 import colors from '@styles/theme/colors';
 
+import {onModalDidClose} from '@userActions/Modal';
+
 import type CONFIGType from '@src/CONFIG';
 import type CONSTType from '@src/CONST';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {BankAccountList, DecisionName, Report, ReportAction} from '@src/types/onyx';
 import type {OriginalMessage} from '@src/types/onyx/ReportAction';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
@@ -3439,6 +3443,90 @@ describe('ReportActionItem', () => {
     });
 
     describe('Actionable alerts, previews, and remaining action types', () => {
+        it('keeps the export failure visible after the viewer loses access to Connections', async () => {
+            // Given an admin viewing an export failure on a Control workspace
+            const policyID = 'export-failure-policy';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {policyID, failedReportCount: 1});
+            const report = createMock<Report>({reportID: 'export-failure-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(policyKey, {id: policyID, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN});
+            });
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'}).length).toBeGreaterThan(0);
+
+            // When the viewer becomes a People Admin
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.PEOPLE_ADMIN});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they can still read the alert without being sent to an inaccessible page
+            expect(screen.getByText('1 report failed to export. Please fix the issue in workspace settings.')).toBeOnTheScreen();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
+        });
+
+        it('lets an admin choose among failed reports from different chats', async () => {
+            // Given a manual retry alert with failures across chats and a cached policy that still has Auto Sync enabled
+            const policyID = 'manual-export-policy';
+            const report = createMock<Report>({reportID: 'manual-export-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+            const failedReportIDs = [123, 456, 789, ...Array.from({length: CONST.STANDARD_LIST_ITEM_LIMIT - 3}, (_unused, index) => 10_000 + index)];
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {
+                policyID,
+                failedReportCount: failedReportIDs.length,
+                failedReportIDs,
+                actionableForAccountIDs: [ACTOR_ACCOUNT_ID],
+                isManualRetryOnly: true,
+            });
+            const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const isTopmostRouteModalScreen = jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(false);
+
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                    id: policyID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: 'test-realm', autoSync: {enabled: true}}, lastSync: {isConnected: true}}},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}123`, {reportID: '123', reportName: '出張経費', parentReportID: '100', type: CONST.REPORT.TYPE.EXPENSE});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}456`, {reportID: '456', reportName: 'Contractor invoice', parentReportID: '200', type: CONST.REPORT.TYPE.INVOICE});
+            });
+            // When the assigned admin views the reports
+            const {unmount} = renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translateLocal('bulkAction.viewFailedReports')));
+
+            // Then they can search reports from both chats by name or ID and open the result they choose
+            expect(screen.queryByText(translateLocal('report.actions.type.reExportFailedReports'))).toBeNull();
+            const expenseReportLabel = `出張経費 (${translateLocal('common.reportID')} 123)`;
+            const invoiceReportLabel = `Contractor invoice (${translateLocal('common.reportID')} 456)`;
+            const uncachedReportLabel = `${translateLocal('common.reportID')} 789`;
+            expect(await screen.findByText(expenseReportLabel)).toBeOnTheScreen();
+            expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
+            expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
+            expect(navigate).not.toHaveBeenCalled();
+
+            const searchInput = screen.getByLabelText(translateLocal('common.search'));
+            fireEvent.changeText(searchInput, '出張');
+            await waitFor(() => expect(screen.queryByText(invoiceReportLabel)).toBeNull());
+            expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
+            fireEvent.changeText(searchInput, '789');
+            expect(await screen.findByText(uncachedReportLabel)).toBeOnTheScreen();
+            fireEvent.changeText(searchInput, '456');
+            fireEvent.press(await screen.findByText(invoiceReportLabel));
+            // The test renderer does not finish the modal's exit animation.
+            act(() => onModalDidClose());
+            await waitFor(() => expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456')));
+            expect(navigate).toHaveBeenCalledTimes(1);
+            unmount();
+            navigate.mockRestore();
+            isTopmostRouteModalScreen.mockRestore();
+        });
+
         it.each([CONST.REPORT.TYPE.CHAT, CONST.REPORT.TYPE.SUPPORT_TICKET])('shows the appropriate mention invite options for %s', async (type) => {
             // Given a workspace admin mentioning someone outside their workspace
             const policyID = 'mention-invite-policy';

@@ -6448,17 +6448,15 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
     return message;
 }
 
-function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, policyID?: string): string {
+function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, accessibleConnectionsPolicyID?: string): string {
     const originalMessage = getOriginalMessage(action);
-    const workspaceAccountingRoute = ROUTES.WORKSPACE_CONNECTIONS.getRoute(
-        originalMessage?.policyID ?? policyID,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        CONST.TAB.CONNECTIONS.ACCOUNTING,
-    );
-    return translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink: `${environmentURL}/${workspaceAccountingRoute}`});
+    const policyID = originalMessage?.policyID || accessibleConnectionsPolicyID;
+    const workspaceAccountingLink =
+        policyID && policyID === accessibleConnectionsPolicyID
+            ? `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`
+            : '';
+    const message = translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink});
+    return workspaceAccountingLink ? message : Parser.htmlToText(message);
 }
 
 /**
