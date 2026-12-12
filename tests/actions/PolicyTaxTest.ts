@@ -678,9 +678,11 @@ describe('actions/PolicyTax', () => {
     });
     describe('DeletePolicyTaxes', () => {
         it('Delete tax that is not foreignTaxDefault', () => {
+            // Given an enabled tax that can be deleted without changing the foreign default
             const foreignTaxDefault = fakePolicy?.taxRates?.foreignTaxDefault;
             const taxID = 'id_TAX_RATE_1';
 
+            // When the server response is paused to inspect the rate before deletion completes
             mockFetch?.pause?.();
             deletePolicyTaxes(fakePolicy, [taxID], TestHelper.localeCompare);
             return waitForBatchedUpdates()
@@ -693,9 +695,12 @@ describe('actions/PolicyTax', () => {
                                     connection.unsubscribe();
                                     const taxRates = policy?.taxRates;
                                     const deletedTax = taxRates?.taxes?.[taxID];
+
+                                    // Then the pending tax is disabled so it no longer appears active offline
                                     expect(taxRates?.pendingFields?.foreignTaxDefault).toBeFalsy();
                                     expect(taxRates?.foreignTaxDefault).toBe(foreignTaxDefault);
                                     expect(deletedTax?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+                                    expect(deletedTax?.isDisabled).toBe(true);
                                     expect(deletedTax?.errors).toBeFalsy();
                                     resolve();
                                 },
@@ -774,10 +779,58 @@ describe('actions/PolicyTax', () => {
                 );
         });
 
+        it('restores each tax enabled state when bulk deletion fails', async () => {
+            // Given one disabled rate and two enabled rates, one with no saved switch state
+            const taxIDs = ['implicitEnabledTax', 'explicitEnabledTax', 'disabledTax'];
+            const policyWithMixedTaxes: PolicyType = {
+                ...fakePolicy,
+                taxRates: {
+                    ...CONST.DEFAULT_TAX,
+                    taxes: {
+                        ...CONST.DEFAULT_TAX.taxes,
+                        implicitEnabledTax: {name: 'Implicit enabled tax', value: '5%'},
+                        explicitEnabledTax: {name: 'Explicit enabled tax', value: '10%', isDisabled: false},
+                        disabledTax: {name: 'Disabled tax', value: '15%', isDisabled: true},
+                    },
+                },
+            };
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}` as const;
+            await Onyx.set(policyKey, policyWithMixedTaxes);
+
+            // When the server response is paused to inspect all three rates before deletion completes
+            mockFetch.pause();
+            deletePolicyTaxes(policyWithMixedTaxes, taxIDs, TestHelper.localeCompare);
+            await waitForBatchedUpdates();
+
+            // Then no selected rate appears active while the request is pending offline
+            const pendingPolicy = await getOnyxValue(policyKey);
+            for (const taxID of taxIDs) {
+                expect(pendingPolicy?.taxRates?.taxes[taxID]?.isDisabled).toBe(true);
+                expect(pendingPolicy?.taxRates?.taxes[taxID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            }
+            expect(pendingPolicy?.taxRates?.taxes.id_TAX_RATE_1).toEqual(CONST.DEFAULT_TAX.taxes.id_TAX_RATE_1);
+
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the rollback restores each rate separately so a failed deletion cannot enable a disabled rate
+            const restoredPolicy = await getOnyxValue(policyKey);
+            expect(restoredPolicy?.taxRates?.taxes.implicitEnabledTax?.isDisabled).toBe(false);
+            expect(restoredPolicy?.taxRates?.taxes.explicitEnabledTax?.isDisabled).toBe(false);
+            expect(restoredPolicy?.taxRates?.taxes.disabledTax?.isDisabled).toBe(true);
+            for (const taxID of taxIDs) {
+                expect(restoredPolicy?.taxRates?.taxes[taxID]?.pendingAction).toBeFalsy();
+                expect(restoredPolicy?.taxRates?.taxes[taxID]?.errors).toBeTruthy();
+            }
+        });
+
         it('Delete tax that is not foreignTaxDefault but API return an error, then recover the deleted tax', () => {
+            // Given a tax with no saved switch state, which means the rate is enabled
             const foreignTaxDefault = fakePolicy?.taxRates?.foreignTaxDefault;
             const taxID = 'id_TAX_RATE_1';
 
+            // When a delete request fails after the app applies the pending state
             mockFetch?.pause?.();
             deletePolicyTaxes(fakePolicy, [taxID], TestHelper.localeCompare);
             return waitForBatchedUpdates()
@@ -815,6 +868,9 @@ describe('actions/PolicyTax', () => {
                                     const deletedTax = taxRates?.taxes?.[taxID];
                                     expect(taxRates?.pendingFields?.foreignTaxDefault).toBeFalsy();
                                     expect(deletedTax?.pendingAction).toBeFalsy();
+
+                                    // Then the rate is enabled again because it was enabled before the request
+                                    expect(deletedTax?.isDisabled).toBe(false);
                                     expect(deletedTax?.errors).toBeTruthy();
                                     resolve();
                                 },
