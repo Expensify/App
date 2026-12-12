@@ -41,11 +41,16 @@ function ScreenSafeAreaInsets({children}: ChildrenProps) {
         return children;
     }
 
-    const screenAndWindowInsets = windowInsets && screenInsets ? {window: windowInsets, screen: screenInsets} : null;
+    // A native bar that is shown moves the top inset of its screen down to where the bar ends, even a transparent bar of
+    // no height. The only one the app shows holds the items of the vertical bar and takes no room from the screen, so
+    // the top inset never goes past the window's. Otherwise a screen would start lower than a modal opened from it.
+    const insets = screenInsets && windowInsets ? {...screenInsets, top: Math.min(screenInsets.top, windowInsets.top)} : screenInsets;
+    const screenAndWindowInsets = windowInsets && insets ? {window: windowInsets, screen: insets} : null;
+
     return (
-        <SafeAreaListener onChange={({insets}) => setScreenInsets((previousInsets) => (isSameInsets(previousInsets, insets) ? previousInsets : insets))}>
+        <SafeAreaListener onChange={({insets: newInsets}) => setScreenInsets((previousInsets) => (isSameInsets(previousInsets, newInsets) ? previousInsets : newInsets))}>
             <ScreenAndWindowInsetsContext.Provider value={screenAndWindowInsets}>
-                <SafeAreaInsetsContext.Provider value={screenInsets}>{children}</SafeAreaInsetsContext.Provider>
+                <SafeAreaInsetsContext.Provider value={insets}>{children}</SafeAreaInsetsContext.Provider>
             </ScreenAndWindowInsetsContext.Provider>
         </SafeAreaListener>
     );
