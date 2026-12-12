@@ -278,7 +278,6 @@ import {
     getConvertedAmount,
     getCurrency,
     getDescription,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getExchangeRate,
     getFormattedCreated,
@@ -7242,14 +7241,12 @@ function shouldShowRBRForMissingSmartscanFields(
 function getTransactionReportName({
     translate,
     convertToDisplayString,
-    getCurrencySymbol,
     reportAction,
     linkedTransaction,
     report,
 }: {
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     reportAction: OnyxEntry<ReportAction | OptimisticIOUReportAction>;
     linkedTransaction: OnyxEntry<Transaction>;
     report: OnyxEntry<Report>;
@@ -7289,17 +7286,9 @@ function getTransactionReportName({
         return getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, undefined, linkedTransaction);
     }
 
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction: linkedTransaction,
-        isPolicyExpenseChat: isFromExpenseReport,
-        policies: allPolicies,
-        translate,
-        getCurrencySymbol,
-    });
-
-    const amount = getTransactionAmount(displayTransaction, isFromExpenseReport, displayTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
-    const formattedAmount = convertToDisplayString(amount, getCurrency(displayTransaction)) ?? '';
-    const comment = getMerchantOrDescription(displayTransaction);
+    const amount = getTransactionAmount(linkedTransaction, isFromExpenseReport, linkedTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
+    const formattedAmount = convertToDisplayString(amount, getCurrency(linkedTransaction)) ?? '';
+    const comment = getMerchantOrDescription(linkedTransaction);
     return translate('iou.threadExpenseReportName', formattedAmount, Parser.htmlToText(comment));
 }
 
