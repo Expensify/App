@@ -2,7 +2,7 @@
  * Shared between generateGradleDependencyUsage.ts and
  * checkUnusedGradleDependencies.ts.
  *
- * NewDot declares its own Gradle dependencies in android/app/build.gradle,
+ * NewDot declares its own Gradle dependencies in android/app/build.gradle.kts,
  * separately from the ones Mobile-Expensify declares for HybridApp, so both
  * repositories need this check.
  *
@@ -31,8 +31,8 @@ type SearchContext = {sources: string; resources: string};
 
 const ANDROID_APP_DIR = path.resolve(__dirname, '..', 'android', 'app');
 const MANIFEST_PATH = path.join(ANDROID_APP_DIR, 'dependency-usage.json');
-const BUILD_GRADLE_PATH = path.join(ANDROID_APP_DIR, 'build.gradle');
-const RELATIVE_BUILD_GRADLE = 'android/app/build.gradle';
+const BUILD_GRADLE_PATH = path.join(ANDROID_APP_DIR, 'build.gradle.kts');
+const RELATIVE_BUILD_GRADLE = 'android/app/build.gradle.kts';
 
 const SOURCE_EXTENSIONS = new Set(['.java', '.kt']);
 const SKIPPED_DIRECTORIES = new Set(['build', '.gradle', '.git', '.cxx', 'node_modules']);
@@ -117,7 +117,7 @@ const MAP_DECLARATION = new RegExp(`^[ \\t]*${CONFIGURATION}\\s*\\(?\\s*group\\s
  * variable while tidying up versions would take it out of the check's sight.
  */
 const VARIABLE_DECLARATION = new RegExp(`^[ \\t]*${CONFIGURATION}\\s*\\(?\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\)?[ \\t]*$`, 'gm');
-const STRING_CONSTANT = /^[ \t]*(?:def|final\s+String|String)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['"]([a-zA-Z0-9_.:+-]+)['"]/gm;
+const STRING_CONSTANT = /^[ \t]*(?:def|val|var|final\s+String|String)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['"]([a-zA-Z0-9_.:+-]+)['"]/gm;
 const COORDINATE = /^([a-zA-Z0-9_.-]+):([a-zA-Z0-9_.-]+)/;
 
 const readBuildGradle = () => stripComments(fs.readFileSync(BUILD_GRADLE_PATH, 'utf8'), 'c');
@@ -152,7 +152,7 @@ function collectDeclarations(text: string): {coordinates: Set<string>; matchedOf
 }
 
 /**
- * Every `group:artifact` coordinate declared in android/app/build.gradle on a
+ * Every `group:artifact` coordinate declared in android/app/build.gradle.kts on a
  * dependency configuration, including the ones named through a variable holding
  * a coordinate literal. Local artifacts (`files(...)`, `project(...)`) are
  * skipped: there is no external declaration to go stale.
