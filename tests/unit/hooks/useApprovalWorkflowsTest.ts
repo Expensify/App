@@ -9,7 +9,7 @@ import usePermissions from '@hooks/usePermissions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList} from '@src/types/onyx';
+import type {PersonalDetailsList, Policy} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -127,6 +127,40 @@ describe('useApprovalWorkflows', () => {
             expect(result.current.approvalWorkflows.at(0)?.members.map((member) => member.email)).toEqual([SUBMITTER_EMAIL]);
             expect(result.current.approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([APPROVER_EMAIL]);
         });
+    });
+
+    it('enforces a single workflow under MULTIPLE_APPROVERS after an HR provider is switched to basic approval', async () => {
+        // Given a workspace with TriNet in basic approval whose final approver is not the owner. The synced member submits to
+        // the final approver, the owner still submits to themselves from before the switch, and no rule routes either of them
+        mockIsBetaEnabled([CONST.BETAS.MULTIPLE_APPROVERS]);
+        const policy = createMock<Policy>({
+            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+            id: POLICY_ID,
+            owner: CURRENT_USER_LOGIN,
+            approver: CURRENT_USER_LOGIN,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.ZENEFITS]: {config: {approvalMode: CONST.ZENEFITS.APPROVAL_MODE.BASIC, finalApprover: APPROVER_EMAIL}}},
+            employeeList: {
+                [CURRENT_USER_LOGIN]: {email: CURRENT_USER_LOGIN, submitsTo: CURRENT_USER_LOGIN},
+                [SUBMITTER_EMAIL]: {email: SUBMITTER_EMAIL, submitsTo: APPROVER_EMAIL},
+                [APPROVER_EMAIL]: {email: APPROVER_EMAIL, submitsTo: APPROVER_EMAIL},
+            },
+        });
+
+        // When the hook builds the workflows
+        const {result} = renderHook(() => useApprovalWorkflows(policy), {wrapper: PersonalDetailsByLoginProvider});
+
+        // Then the owner's own chain is still built, but only the default workflow to the final approver is in force,
+        // because a basic workspace sends every report no rule covers to the default approver
+        await waitFor(() => {
+            expect(result.current.approvalWorkflows).toHaveLength(2);
+            expect(result.current.filteredApprovalWorkflows).toHaveLength(1);
+            expect(result.current.filteredApprovalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([APPROVER_EMAIL]);
+        });
+
+        // And the owner is shown on that workflow from the members' side, rather than on no workflow
+        expect(result.current.enforcedApprovalWorkflows).toHaveLength(1);
+        expect(result.current.enforcedApprovalWorkflows.at(0)?.members.map((member) => member.email)).toContain(CURRENT_USER_LOGIN);
     });
 
     it('derives workflows from rules under MULTIPLE_APPROVERS while a policy without rules has an over-limit approver', async () => {
