@@ -17,11 +17,17 @@ import type {NavigationState} from '@react-navigation/native';
 import {addAppductListener, registerTool} from '@appduct/react-native';
 import Onyx from 'react-native-onyx';
 
-jest.mock('@userActions/Session', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@userActions/Session'),
-    beginSignIn: jest.fn(),
-    signUpUser: jest.fn(),
-}));
+// Copies descriptors, not values, so getters stay lazy when an import cycle re-enters this factory mid-load.
+jest.mock('@userActions/Session', () =>
+    Object.defineProperties(
+        {},
+        {
+            ...Object.getOwnPropertyDescriptors(jest.requireActual<Record<string, unknown>>('@userActions/Session')),
+            beginSignIn: {value: jest.fn(), enumerable: true},
+            signUpUser: {value: jest.fn(), enumerable: true},
+        },
+    ),
+);
 jest.mock('@userActions/Report', () => ({completeOnboarding: jest.fn()}));
 jest.mock('@libs/API', () => ({waitForWrites: jest.fn()}));
 jest.mock('@libs/navigateAfterOnboarding', () => ({
