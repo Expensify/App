@@ -671,7 +671,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                 style={[styles.alignSelfCenter, styles.wAuto, styles.mw100, styles.ph2, styles.pb1]}
                             >
                                 <MenuItem.Row>
-                                    <View style={[styles.flexShrink1, styles.ph9]}>
+                                    <View style={[styles.flex1, styles.ph9]}>
                                         <Text
                                             style={[memberLoginTextStyle, styles.textAlignCenter]}
                                             numberOfLines={1}
