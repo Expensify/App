@@ -70,11 +70,13 @@ function useHomeInsightConfigs(): HomeInsightConfigs {
     const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
     const configs = getVisibleCharts([headlineChart, ...supportingCharts], getPoliciesInScope(policies, filters.policyIDs), session?.email)
         .filter(isHomeInsightChart)
-        .map((chart): HomeInsightConfig => ({
-            chart,
-            icon: HOME_INSIGHT_ICONS[chart.graphKey],
-            sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
-        }));
+        .map(
+            (chart): HomeInsightConfig => ({
+                chart,
+                icon: HOME_INSIGHT_ICONS[chart.graphKey],
+                sentryLabel: HOME_INSIGHT_SENTRY_LABELS[chart.graphKey],
+            }),
+        );
     return {configs, filters};
 }
 

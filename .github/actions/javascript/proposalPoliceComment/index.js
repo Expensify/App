@@ -2107,7 +2107,6 @@ var require_dispatcher = __commonJS({
 var require_dispatcher_base = __commonJS({
   "node_modules/undici/lib/dispatcher/dispatcher-base.js"(exports, module) {
     "use strict";
-    var buffer = __require("node:buffer");
     var Dispatcher = require_dispatcher();
     var {
       ClientDestroyedError,
@@ -2119,7 +2118,6 @@ var require_dispatcher_base = __commonJS({
     var kOnClosed = /* @__PURE__ */ Symbol("onClosed");
     var kInterceptedDispatch = /* @__PURE__ */ Symbol("Intercepted Dispatch");
     var kWebSocketOptions = /* @__PURE__ */ Symbol("webSocketOptions");
-    var kEventSourceOptions = /* @__PURE__ */ Symbol("eventSourceOptions");
     var DispatcherBase = class extends Dispatcher {
       constructor(opts) {
         super();
@@ -2128,17 +2126,11 @@ var require_dispatcher_base = __commonJS({
         this[kClosed] = false;
         this[kOnClosed] = [];
         this[kWebSocketOptions] = opts?.webSocket ?? {};
-        this[kEventSourceOptions] = opts?.eventSource ?? {};
       }
       get webSocketOptions() {
         return {
           maxFragments: this[kWebSocketOptions].maxFragments ?? 131072,
           maxPayloadSize: this[kWebSocketOptions].maxPayloadSize ?? 128 * 1024 * 1024
-        };
-      }
-      get eventSourceOptions() {
-        return {
-          maxEventSize: this[kEventSourceOptions].maxEventSize ?? buffer.kStringMaxLength
         };
       }
       get destroyed() {
@@ -6288,6 +6280,7 @@ var require_client_h1 = __commonJS({
       socket[kSocketUsed] = false;
       socket[kParser] = new Parser(client, socket, llhttpInstance);
       addListener(socket, "error", function(err) {
+        assert(err.code !== "ERR_TLS_CERT_ALTNAME_INVALID");
         const parser = this[kParser];
         if (err.code === "ECONNRESET" && parser.statusCode && !parser.shouldKeepAlive) {
           const parserErr = parser.finish();
@@ -6971,6 +6964,7 @@ var require_client_h2 = __commonJS({
       client[kHTTP2Session] = session;
       socket[kHTTP2Session] = session;
       util.addListener(socket, "error", function(err) {
+        assert(err.code !== "ERR_TLS_CERT_ALTNAME_INVALID");
         this[kError] = err;
         this[kClient][kOnError](err);
       });
@@ -7029,6 +7023,7 @@ var require_client_h2 = __commonJS({
       }
     }
     function onHttp2SessionError(err) {
+      assert(err.code !== "ERR_TLS_CERT_ALTNAME_INVALID");
       this[kSocket][kError] = err;
       this[kClient][kOnError](err);
     }
@@ -7722,10 +7717,9 @@ var require_client = __commonJS({
         // h2
         maxConcurrentStreams,
         allowH2,
-        webSocket,
-        eventSource
+        webSocket
       } = {}) {
-        super({ webSocket, eventSource });
+        super({ webSocket });
         if (keepAlive !== void 0) {
           throw new InvalidArgumentError("unsupported keepAlive, use pipelining=0 instead");
         }
@@ -8622,7 +8616,7 @@ var require_agent = __commonJS({
       return opts && opts.connections === 1 ? new Client(origin, opts) : new Pool(origin, opts);
     }
     var Agent = class extends DispatcherBase {
-      constructor({ factory = defaultFactory, maxRedirections = 0, connect, tls, ...options } = {}) {
+      constructor({ factory = defaultFactory, maxRedirections = 0, connect, ...options } = {}) {
         if (typeof factory !== "function") {
           throw new InvalidArgumentError("factory must be a function.");
         }
@@ -8636,11 +8630,8 @@ var require_agent = __commonJS({
         if (connect && typeof connect !== "function") {
           connect = { ...connect };
         }
-        if (tls && typeof tls !== "function") {
-          tls = { ...tls };
-        }
         this[kInterceptors] = options.interceptors?.Agent && Array.isArray(options.interceptors.Agent) ? options.interceptors.Agent : [createRedirectInterceptor({ maxRedirections })];
-        this[kOptions] = { ...util.deepClone(options), connect, tls };
+        this[kOptions] = { ...util.deepClone(options), connect };
         this[kOptions].interceptors = options.interceptors ? { ...options.interceptors } : void 0;
         this[kMaxRedirections] = maxRedirections;
         this[kFactory] = factory;
@@ -14368,9 +14359,8 @@ var require_fetch = __commonJS({
         }
       );
       response.body = { stream, source: null, length: null };
-      if (!fetchParams.controller.resume) {
-        fetchParams.controller.on("terminated", onAborted);
-      }
+      fetchParams.controller.onAborted = onAborted;
+      fetchParams.controller.on("terminated", onAborted);
       fetchParams.controller.resume = async () => {
         while (true) {
           let bytes;
@@ -14470,6 +14460,7 @@ var require_fetch = __commonJS({
                 headersList.append(bufferToLowerCasedHeaderName(rawHeaders[i]), rawHeaders[i + 1].toString("latin1"), true);
               }
               location = headersList.get("location", true);
+              this.body = new Readable({ read: resume });
               const decoders = [];
               const willFollow = location && request2.redirect === "follow" && redirectStatusSet.has(status);
               if (request2.method !== "HEAD" && request2.method !== "CONNECT" && !nullBodyStatus.includes(status) && !willFollow) {
@@ -14477,7 +14468,7 @@ var require_fetch = __commonJS({
                 const codings = contentEncoding ? contentEncoding.toLowerCase().split(",") : [];
                 const maxContentEncodings = 5;
                 if (codings.length > maxContentEncodings) {
-                  this.abort(new Error(`too many content-encodings in response: ${codings.length}, maximum allowed is ${maxContentEncodings}`));
+                  reject(new Error(`too many content-encodings in response: ${codings.length}, maximum allowed is ${maxContentEncodings}`));
                   return true;
                 }
                 for (let i = codings.length - 1; i >= 0; --i) {
@@ -14507,7 +14498,6 @@ var require_fetch = __commonJS({
                   }
                 }
               }
-              this.body = new Readable({ read: resume });
               const onError = this.onError.bind(this);
               resolve({
                 status,
@@ -14532,6 +14522,9 @@ var require_fetch = __commonJS({
             onComplete() {
               if (this.abort) {
                 fetchParams.controller.off("terminated", this.abort);
+              }
+              if (fetchParams.controller.onAborted) {
+                fetchParams.controller.off("terminated", fetchParams.controller.onAborted);
               }
               fetchParams.controller.ended = true;
               this.body.push(null);
@@ -17606,16 +17599,6 @@ var require_receiver = __commonJS({
             if (isControlFrame(this.#info.opcode)) {
               this.#loop = this.parseControlFrame(body);
               this.#state = parserStates.INFO;
-              const socket = this.ws[kResponse].socket;
-              if (this.#loop && socket.writableNeedDrain) {
-                this.#loop = false;
-                socket.once("drain", () => {
-                  if (this.destroyed) return;
-                  this.#loop = true;
-                  this.run(callback);
-                });
-                return;
-              }
             } else {
               if (!this.#info.compressed) {
                 if (!this.writeFragments(body)) {
@@ -18309,7 +18292,6 @@ var require_util8 = __commonJS({
 var require_eventsource_stream = __commonJS({
   "node_modules/undici/lib/web/eventsource/eventsource-stream.js"(exports, module) {
     "use strict";
-    var buffer = __require("node:buffer");
     var { Transform } = __require("node:stream");
     var { isASCIINumber, isValidLastEventId } = require_util8();
     var BOM = [239, 187, 191];
@@ -18317,28 +18299,24 @@ var require_eventsource_stream = __commonJS({
     var CR = 13;
     var COLON = 58;
     var SPACE = 32;
-    var defaultMaxEventSize = buffer.kStringMaxLength;
     var DATA = Buffer.from("data");
     var EVENT = Buffer.from("event");
     var ID = Buffer.from("id");
     var RETRY = Buffer.from("retry");
-    var minParserItems = 1024;
-    var maxParserItems = 131072;
-    var bytesPerParserItem = 128;
-    function isASCIINumberBytes(buffer2, start) {
-      if (start >= buffer2.length) {
+    function isASCIINumberBytes(buffer, start) {
+      if (start >= buffer.length) {
         return false;
       }
-      for (let i = start; i < buffer2.length; i++) {
-        if (buffer2[i] < 48 || buffer2[i] > 57) {
+      for (let i = start; i < buffer.length; i++) {
+        if (buffer[i] < 48 || buffer[i] > 57) {
           return false;
         }
       }
       return true;
     }
-    function isValidLastEventIdBytes(buffer2, start) {
-      for (let i = start; i < buffer2.length; i++) {
-        if (buffer2[i] === 0) {
+    function isValidLastEventIdBytes(buffer, start) {
+      for (let i = start; i < buffer.length; i++) {
+        if (buffer[i] === 0) {
           return false;
         }
       }
@@ -18354,11 +18332,6 @@ var require_eventsource_stream = __commonJS({
         }
       }
       return true;
-    }
-    function createMaxEventSizeExceededError() {
-      const error2 = new Error("EventSource message size exceeded");
-      error2.aborted = false;
-      return error2;
     }
     var EventSourceStream = class extends Transform {
       /**
@@ -18386,13 +18359,6 @@ var require_eventsource_stream = __commonJS({
       pos = 0;
       lineChunkIndex = 0;
       linePos = 0;
-      lineLength = 0;
-      eventSize = 0;
-      eventFieldSizes = { data: 0, event: 0, id: 0, retry: 0 };
-      dataLineCount = 0;
-      maxEventSize;
-      maxDataLines;
-      maxBufferedChunks;
       event = {
         data: void 0,
         event: void 0,
@@ -18401,7 +18367,6 @@ var require_eventsource_stream = __commonJS({
       };
       /**
        * @param {object} options
-       * @param {number} [options.maxEventSize]
        * @param {eventSourceSettings} options.eventSourceSettings
        * @param {Function} [options.push]
        */
@@ -18409,10 +18374,6 @@ var require_eventsource_stream = __commonJS({
         options.readableObjectMode = true;
         super(options);
         this.state = options.eventSourceSettings || {};
-        this.maxEventSize = options.maxEventSize ?? defaultMaxEventSize;
-        const parserItemLimit = this.maxEventSize > 0 ? Math.min(maxParserItems, Math.max(minParserItems, Math.floor(this.maxEventSize / bytesPerParserItem))) : 0;
-        this.maxDataLines = parserItemLimit;
-        this.maxBufferedChunks = parserItemLimit;
         if (options.push) {
           this.push = options.push;
         }
@@ -18426,10 +18387,6 @@ var require_eventsource_stream = __commonJS({
       _transform(chunk, _encoding, callback) {
         if (chunk.length === 0) {
           callback();
-          return;
-        }
-        if (this.maxEventSize > 0 && this.chunks.length >= this.maxBufferedChunks && chunk[0] !== LF && chunk[0] !== CR) {
-          callback(createMaxEventSizeExceededError());
           return;
         }
         this.chunks.push(chunk);
@@ -18468,32 +18425,18 @@ var require_eventsource_stream = __commonJS({
             if (byte === CR) {
               this.crlfCheck = true;
             }
-            try {
-              this.parseLine(this.readLine(), this.event);
-            } catch (error2) {
-              callback(error2);
-              return;
-            }
+            this.parseLine(this.readLine(), this.event);
             this.consumeCurrentByte();
             this.eventEndCheck = true;
             continue;
-          }
-          if (this.maxEventSize > 0 && ++this.lineLength > this.maxEventSize + 7) {
-            callback(createMaxEventSizeExceededError());
-            return;
           }
           this.advanceCursor();
         }
         callback();
       }
-      _destroy(error2, callback) {
-        this.chunks.length = 0;
-        this.clearEvent();
-        super._destroy(error2, callback);
-      }
       /**
        * @param {Buffer} line
-       * @param {EventSourceStreamEvent} event
+       * @param {EventStreamEvent} event
        */
       parseLine(line, event) {
         if (line.length === 0) {
@@ -18513,12 +18456,6 @@ var require_eventsource_stream = __commonJS({
           }
         }
         if (isFieldName(line, fieldLength, DATA)) {
-          if (this.maxEventSize > 0 && this.dataLineCount >= this.maxDataLines) {
-            throw createMaxEventSizeExceededError();
-          }
-          const valueBytes = line.length - valueStart;
-          const dataSize = this.eventFieldSizes.data + (event.data === void 0 ? 0 : 1) + valueBytes;
-          this.setEventFieldSize("data", dataSize);
           const value = line.toString("utf8", valueStart);
           if (event.data === void 0) {
             event.data = value;
@@ -18526,37 +18463,26 @@ var require_eventsource_stream = __commonJS({
             event.data += `
 ${value}`;
           }
-          this.dataLineCount++;
           return;
         }
         if (isFieldName(line, fieldLength, RETRY)) {
           if (isASCIINumberBytes(line, valueStart)) {
-            this.setEventFieldSize("retry", line.length - valueStart);
             event.retry = line.toString("utf8", valueStart);
           }
           return;
         }
         if (isFieldName(line, fieldLength, ID)) {
           if (isValidLastEventIdBytes(line, valueStart)) {
-            this.setEventFieldSize("id", line.length - valueStart);
             event.id = line.toString("utf8", valueStart);
           }
           return;
         }
         if (isFieldName(line, fieldLength, EVENT)) {
-          if (valueStart < line.length) {
-            this.setEventFieldSize("event", line.length - valueStart);
-            event.event = line.toString("utf8", valueStart);
+          const value = line.toString("utf8", valueStart);
+          if (value.length > 0) {
+            event.event = value;
           }
         }
-      }
-      setEventFieldSize(field, size) {
-        const eventSize = this.eventSize - this.eventFieldSizes[field] + size;
-        if (this.maxEventSize > 0 && eventSize > this.maxEventSize) {
-          throw createMaxEventSizeExceededError();
-        }
-        this.eventSize = eventSize;
-        this.eventFieldSizes[field] = size;
       }
       /**
        * @param {EventSourceStreamEvent} event
@@ -18584,12 +18510,6 @@ ${value}`;
         this.event.event = void 0;
         this.event.id = void 0;
         this.event.retry = void 0;
-        this.eventSize = 0;
-        this.dataLineCount = 0;
-        this.eventFieldSizes.data = 0;
-        this.eventFieldSizes.event = 0;
-        this.eventFieldSizes.id = 0;
-        this.eventFieldSizes.retry = 0;
       }
       hasPendingEvent() {
         return this.event.data !== void 0 || this.event.event !== void 0 || this.event.id !== void 0 || this.event.retry !== void 0;
@@ -18614,15 +18534,13 @@ ${value}`;
       syncLineStartToCursor() {
         this.lineChunkIndex = this.chunkIndex;
         this.linePos = this.pos;
-        this.lineLength = 0;
         this.dropConsumedChunks();
       }
       dropConsumedChunks() {
-        if (this.lineChunkIndex > 0) {
-          const consumed = this.lineChunkIndex;
-          this.chunks.splice(0, consumed);
-          this.lineChunkIndex = 0;
-          this.chunkIndex -= consumed;
+        while (this.lineChunkIndex > 0) {
+          this.chunks.shift();
+          this.lineChunkIndex--;
+          this.chunkIndex--;
         }
         if (this.chunkIndex === this.chunks.length) {
           this.chunks.length = 0;
@@ -18725,7 +18643,6 @@ var require_eventsource = __commonJS({
     var { delay } = require_util8();
     var { kEnumerableProperty } = require_util();
     var { environmentSettingsObject } = require_util2();
-    var { getGlobalDispatcher } = require_global2();
     var experimentalWarned = false;
     var defaultReconnectionTime = 3e3;
     var CONNECTING = 0;
@@ -18866,7 +18783,6 @@ var require_eventsource = __commonJS({
           this.#state.origin = response.urlList[response.urlList.length - 1].origin;
           const eventSourceStream = new EventSourceStream({
             eventSourceSettings: this.#state,
-            maxEventSize: this.#dispatcher.eventSourceOptions?.maxEventSize,
             push: (event) => {
               this.dispatchEvent(createFastMessageEvent(
                 event.type,
@@ -18999,8 +18915,7 @@ var require_eventsource = __commonJS({
       {
         key: "dispatcher",
         // undici only
-        converter: webidl.converters.any,
-        defaultValue: () => getGlobalDispatcher()
+        converter: webidl.converters.any
       }
     ]);
     module.exports = {
@@ -23229,6 +23144,16 @@ var require_API = __commonJS({
           requireParameters(["email"], parameters, commandName);
           const newParameters = Object.assign(Object.assign({}, parameters), { api_setCookie: false });
           return performPOSTRequest(commandName, newParameters);
+        },
+        /**
+         * @param  {Object} parameters
+         * @param  {String} parameters.email
+         * @returns {ExpensifyAPIDeferred}
+         */
+        Domain_RequestAccess(parameters) {
+          const commandName = "Domain_RequestAccess";
+          requireParameters(["email"], parameters, commandName);
+          return performPOSTRequest(commandName, parameters);
         },
         /**
          * @param {Object} parameters
@@ -42993,21 +42918,26 @@ var require_Network = __commonJS({
     exports.default = Network;
     var jquery_1 = __importDefault(require_jquery());
     var Utils = __importStar(require_utils2());
+    function addCommandToUrl(command, url) {
+      let newUrl = url;
+      if (command) {
+        if (newUrl.indexOf("?") === -1) {
+          newUrl = `${newUrl}?`;
+        }
+        newUrl = `${newUrl}&command=${command}`;
+      }
+      return newUrl;
+    }
     function Network(endpoint2) {
       let isNavigatingAway = false;
+      const isNewURLFormat = endpoint2[endpoint2.length - 1] === "/";
       if (!endpoint2) {
         throw new Error("Cannot instantiate Network without an url endpoint");
       }
-      const baseURL = endpoint2.endsWith("/") ? endpoint2 : `${endpoint2}/`;
       if (Utils.isWindowAvailable()) {
         window.onbeforeunload = () => {
           isNavigatingAway = true;
         };
-      }
-      function getRequestURL(parameters) {
-        const command = parameters.command;
-        delete parameters.command;
-        return command ? `${baseURL}${command}` : baseURL;
       }
       return {
         /**
@@ -43023,13 +42953,20 @@ var require_Network = __commonJS({
          * @returns {$.Deferred}
          */
         post(parameters) {
+          let newURL = endpoint2;
+          if (isNewURLFormat) {
+            const command = parameters.command;
+            delete parameters.command;
+            newURL = `${endpoint2}${command}`;
+          }
           const settings = {
-            url: getRequestURL(parameters),
+            url: newURL,
             type: "POST",
             data: parameters
           };
           const formData = new FormData();
           let shouldUseFormData = false;
+          settings.url = addCommandToUrl(parameters.command, settings.url);
           for (const [key, value] of Object.entries(parameters)) {
             if (value === void 0) {
               continue;
@@ -43063,7 +43000,8 @@ var require_Network = __commonJS({
             keepalive: true,
             credentials: "same-origin"
           };
-          const url = getRequestURL(parameters);
+          let url = endpoint2;
+          url = addCommandToUrl(parameters.command, url);
           const formData = new FormData();
           for (const [key, value] of Object.entries(parameters)) {
             if (value === void 0) {
@@ -43637,10 +43575,8 @@ var require_str = __commonJS({
        * @returns The decoded string.
        */
       htmlDecodeWithJQueryOrNative(s) {
-        if (typeof globalThis.document !== "undefined") {
-          const textarea = globalThis.document.createElement("textarea");
-          textarea.innerHTML = s;
-          return textarea.value;
+        if (typeof jquery_1.default !== "undefined") {
+          return (0, jquery_1.default)("<textarea/>").html(s).text();
         }
         return HtmlEntities.decode(s);
       },
@@ -44576,127 +44512,6 @@ var require_ExpensiMark = __commonJS({
         return text.replace(regexp, (...args) => replacement(extras, ...args));
       }
       return text.replace(regexp, replacement);
-    }
-    function scanHtmlTagEnd(html, start) {
-      let quote = "";
-      let index = start;
-      for (; index < html.length; index++) {
-        const character = html[index];
-        if (quote) {
-          if (character === quote) {
-            quote = "";
-          }
-        } else if (character === '"' || character === "'") {
-          quote = character;
-        } else if (character === ">" || character === "<") {
-          break;
-        }
-      }
-      return index;
-    }
-    function findHtmlAttribute(attributes, name) {
-      var _a3;
-      const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'<>]+))?/g;
-      for (const match2 of attributes.matchAll(attribute)) {
-        const value = (_a3 = match2[2]) !== null && _a3 !== void 0 ? _a3 : match2[3];
-        if (match2[1].toLowerCase() === name && value !== void 0) {
-          return { start: match2.index, end: match2.index + match2[0].length, value };
-        }
-      }
-      return void 0;
-    }
-    function replaceHtmlElements(html, tag, replacement, allowNestedContent = false) {
-      const tagStart = /<(\/?)([a-z][\w:-]*)(?=[\s/>])|<!--/gi;
-      const output = [];
-      let outputStart = 0;
-      let codeDepth = 0;
-      let preDepth = 0;
-      let openingTag;
-      const appendReplacement = (range, attributes, content) => {
-        const result = replacement(attributes, content, range.start);
-        if (result === void 0) {
-          return;
-        }
-        output.push(html.slice(outputStart, range.start), result);
-        outputStart = range.end;
-      };
-      for (let match2 = tagStart.exec(html); match2; match2 = tagStart.exec(html)) {
-        const start = match2.index;
-        if (match2[0] === "<!--") {
-          const end2 = html.indexOf("-->", tagStart.lastIndex);
-          if (end2 === -1) {
-            break;
-          }
-          tagStart.lastIndex = end2 + 3;
-          continue;
-        }
-        const attributesStart = tagStart.lastIndex;
-        const end = scanHtmlTagEnd(html, attributesStart);
-        if (html[end] !== ">") {
-          tagStart.lastIndex = end;
-          continue;
-        }
-        tagStart.lastIndex = end + 1;
-        const name = match2[2].toLowerCase();
-        const isClosing = match2[1] === "/";
-        const isSelfClosing = html[end - 1] === "/";
-        const depthChange = isClosing ? -1 : Number(!isSelfClosing);
-        if (name === "code") {
-          codeDepth = Math.max(0, codeDepth + depthChange);
-        } else if (name === "pre") {
-          preDepth = Math.max(0, preDepth + depthChange);
-        }
-        if (name !== tag || codeDepth > 0 || preDepth > 0) {
-          continue;
-        }
-        if (isClosing) {
-          if (openingTag) {
-            const { range, attributes } = openingTag;
-            const content = html.slice(range.end, start);
-            if (allowNestedContent || !/[<>]/.test(content)) {
-              appendReplacement({ start: range.start, end: end + 1 }, attributes, content);
-            }
-            openingTag = void 0;
-          }
-        } else {
-          const range = { start, end: end + 1 };
-          const attributes = html.slice(attributesStart, end);
-          if (tag === "img") {
-            appendReplacement(range, attributes, "");
-          } else {
-            openingTag = isSelfClosing ? void 0 : { range, attributes };
-          }
-        }
-      }
-      return output.length ? output.concat(html.slice(outputStart)).join("") : html;
-    }
-    function replaceMediaWithMarkdown(html, tag, extras) {
-      const { attrCachingFn } = resolveAttributeCache(extras);
-      return replaceHtmlElements(html, tag, (attributes, content) => {
-        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
-        if (!source || tag === "video" && /\s/.test(source.value)) {
-          return void 0;
-        }
-        const extraAttributes = attributes.slice(source.end);
-        if (tag === "video") {
-          if (extraAttributes && typeof attrCachingFn === "function") {
-            attrCachingFn(source.value, extraAttributes);
-          }
-          return content ? `![${content}](${source.value})` : `!(${source.value})`;
-        }
-        const alt = findHtmlAttribute(extraAttributes, "alt");
-        if (extraAttributes && typeof attrCachingFn === "function") {
-          const cachedAttributes = (alt ? extraAttributes.slice(0, alt.start) + extraAttributes.slice(alt.end) : extraAttributes).trim();
-          attrCachingFn(source.value, cachedAttributes.endsWith("/") ? cachedAttributes.slice(0, -1).trimEnd() : cachedAttributes);
-        }
-        return (alt === null || alt === void 0 ? void 0 : alt.value) ? `![${alt.value}](${source.value})` : `!(${source.value})`;
-      });
-    }
-    function replaceAttachmentsWithText(html, tag) {
-      return replaceHtmlElements(html, tag, (attributes) => {
-        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
-        return source && (tag === "img" || !/\s/.test(source.value)) ? "[Attachment]" : void 0;
-      });
     }
     function canUseCandidateScanning(text, shouldEscapeText) {
       return shouldEscapeText || !text.includes("<") && !text.includes(">");
@@ -45804,33 +45619,6 @@ ${"<blockquote>".repeat(i)}`, "\n");
               return `<blockquote>${resultString}</blockquote>`;
             }
           },
-          // Convert links and media while the code tags still mark their boundaries.
-          {
-            name: "anchor",
-            process: (html) => replaceHtmlElements(html, "a", (attributes, label, start) => {
-              var _a3;
-              const href = (_a3 = findHtmlAttribute(attributes, "href")) === null || _a3 === void 0 ? void 0 : _a3.value;
-              if (href === void 0) {
-                return void 0;
-              }
-              const email = href.startsWith("mailto:") ? href.slice(7) : "";
-              if (email === label) {
-                return email;
-              }
-              if (html.endsWith("](", start) && (href === label || href === `https://${label}`)) {
-                return label;
-              }
-              return `[${label}](${email || href})`;
-            }, true)
-          },
-          {
-            name: "image",
-            process: (html, extras) => replaceMediaWithMarkdown(html, "img", extras)
-          },
-          {
-            name: "video",
-            process: (html, extras) => replaceMediaWithMarkdown(html, "video", extras)
-          },
           {
             name: "inlineCodeBlock",
             regex: /<(code)(?:"[^"]*"|'[^']*'|[^'">])*>(.*?)<\/\1>(?![^<]*(<\/pre>|<\/code>))/gi,
@@ -45842,6 +45630,75 @@ ${"<blockquote>".repeat(i)}`, "\n");
             replacement: (_extras, _match, _g1, g2) => `\`\`\`
 ${g2}
 \`\`\``
+          },
+          {
+            name: "anchor",
+            regex: /(\]\()?<(a)[^><]*href\s*=\s*(['"])(.*?)\3(?:".*?"|'.*?'|[^'"><])*>([\s\S]*?)<\/\2>(?![^<]*(<\/pre>|<\/code>))/gi,
+            replacement: (_extras, _match, g1, _g2, _g3, g4, g5) => {
+              const incompleteLinkStart = g1 !== null && g1 !== void 0 ? g1 : "";
+              const email = g4.startsWith("mailto:") ? g4.slice(7) : "";
+              if (email === g5) {
+                return `${incompleteLinkStart}${email}`;
+              }
+              if (incompleteLinkStart && (g4 === g5 || g4 === `https://${g5}`)) {
+                return `${incompleteLinkStart}${g5}`;
+              }
+              return `${incompleteLinkStart}[${g5}](${email || g4})`;
+            }
+          },
+          {
+            name: "image",
+            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(.*?)>(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
+            /**
+             * @param extras - The extras object
+             * @param _match - The full match
+             * @param _g1 - The first capture group (the quote)
+             * @param imgSource - The second capture group - src attribute value
+             * @param imgAttrs - The third capture group - any attributes after src
+             * @returns The markdown image tag
+             */
+            replacement: (extras, _match, _g1, imgSource, imgAttrs) => {
+              let altText = "";
+              const altRegex = /alt\s*=\s*(['"])(.*?)\1/i;
+              const altMatch = imgAttrs.match(altRegex);
+              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
+              let attributes = imgAttrs;
+              if (altMatch) {
+                altText = altMatch[2];
+                attributes = attributes.replace(altRegex, "");
+              }
+              attributes = attributes.replace(/\s*\/\s*$/, "").trim();
+              if (imgAttrs && attrCachingFn && typeof attrCachingFn === "function") {
+                attrCachingFn(imgSource, attributes);
+              }
+              if (altText) {
+                return `![${altText}](${imgSource})`;
+              }
+              return `!(${imgSource})`;
+            }
+          },
+          {
+            name: "video",
+            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
+            /**
+             * @param extras - The extras object
+             * @param match The full match
+             * @param _g1 The first capture group
+             * @param videoSource - the second capture group - video source (video URL)
+             * @param videoAttrs - the third capture group - video attributes (data-expensify-width, data-expensify-height, etc...)
+             * @param videoName - the fourth capture group will be the video file name (the text between opening and closing video tags)
+             * @returns The markdown video tag
+             */
+            replacement: (extras, _match, _g1, videoSource, videoAttrs, videoName) => {
+              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
+              if (videoAttrs && attrCachingFn && typeof attrCachingFn === "function") {
+                attrCachingFn(videoSource, videoAttrs);
+              }
+              if (videoName) {
+                return `![${videoName}](${videoSource})`;
+              }
+              return `!(${videoSource})`;
+            }
           },
           {
             name: "reportMentions",
@@ -45883,24 +45740,6 @@ ${g2}
             replacement: "\n"
           },
           {
-            name: "removeStyle",
-            regex: /<style>.*?<\/style>/gi,
-            replacement: ""
-          },
-          // Convert attachments before the whitespace rules remove the <pre> boundaries.
-          {
-            name: "image",
-            process: (html) => replaceAttachmentsWithText(html, "img")
-          },
-          {
-            name: "video",
-            process: (html) => replaceAttachmentsWithText(html, "video")
-          },
-          {
-            name: "otherAttachments",
-            process: (html) => replaceAttachmentsWithText(html, "a")
-          },
-          {
             name: "blockquoteWrapHeadingOpen",
             regex: /<blockquote><h1>/gi,
             replacement: "<blockquote>"
@@ -45921,9 +45760,29 @@ ${g2}
             replacement: "\n$2"
           },
           {
+            name: "removeStyle",
+            regex: /<style>.*?<\/style>/gi,
+            replacement: ""
+          },
+          {
+            name: "image",
+            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(?:[^><]*alt\s*=\s*(['"])(.*?)\3)?[^><]*>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
+            replacement: "[Attachment]"
+          },
+          {
+            name: "video",
+            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
+            replacement: "[Attachment]"
+          },
+          {
             name: "victoryChart",
             regex: /<VictoryChart\b[^>]*\/>|<VictoryChart\b[^>]*>[\s\S]*?<\/VictoryChart>/gi,
             replacement: "[chart]"
+          },
+          {
+            name: "otherAttachments",
+            regex: /<a[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/a>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
+            replacement: "[Attachment]"
           },
           {
             name: "reportMentions",
@@ -46227,15 +46086,14 @@ ${g2}
         generatedMarkdown = _ExpensiMark.unpackNestedQuotes(generatedMarkdown);
         const { text: textWithPlaceholders, tags: victoryChartTags } = extractVictoryChartTags(generatedMarkdown);
         generatedMarkdown = textWithPlaceholders;
-        for (const rule of this.htmlToMarkdownRules) {
-          if ("process" in rule) {
-            generatedMarkdown = rule.process(generatedMarkdown, extras);
-            continue;
-          }
+        const processRule = (rule) => {
           if (rule.pre) {
             generatedMarkdown = rule.pre(generatedMarkdown);
           }
           generatedMarkdown = replaceTextWithExtras(generatedMarkdown, rule.regex, extras, rule.replacement);
+        };
+        for (const rule of this.htmlToMarkdownRules) {
+          processRule(rule);
         }
         const decoded = str_1.default.htmlDecode(replaceBlockElementWithNewLine(generatedMarkdown));
         return restoreVictoryChartTags(decoded, victoryChartTags);
@@ -46245,8 +46103,11 @@ ${g2}
        */
       htmlToText(htmlString, extras = EXTRAS_DEFAULT) {
         let replacedText = htmlString;
+        const processRule = (rule) => {
+          replacedText = replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
+        };
         for (const rule of this.htmlToTextRules) {
-          replacedText = "process" in rule ? rule.process(replacedText, extras) : replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
+          processRule(rule);
         }
         replacedText = str_1.default.htmlDecode(replacedText);
         return replacedText;
@@ -47869,9 +47730,6 @@ var require_fastMerge = __commonJS({
       const nonNullObject = value != null ? typeof value === "object" : false;
       return nonNullObject && Object.prototype.toString.call(value) !== "[object RegExp]" && Object.prototype.toString.call(value) !== "[object Date]" && !Array.isArray(value);
     }
-    function isUnsafeKey(key) {
-      return key === "__proto__";
-    }
     function fastMerge(target, source, shouldRemoveNullObjectValues = true) {
       if (Array.isArray(source) || source === null || source === void 0) {
         return source;
@@ -47885,7 +47743,7 @@ var require_fastMerge = __commonJS({
           const targetValue = target === null || target === void 0 ? void 0 : target[key];
           const isSourceOrTargetNull = targetValue === null || sourceValue === null;
           const shouldOmitSourceKey = shouldRemoveNullObjectValues && isSourceOrTargetNull;
-          if (!shouldOmitSourceKey && !isUnsafeKey(key)) {
+          if (!shouldOmitSourceKey) {
             destination[key] = targetValue;
           }
         }
@@ -47897,7 +47755,7 @@ var require_fastMerge = __commonJS({
         const targetValue = target === null || target === void 0 ? void 0 : target[key];
         const shouldOmitSourceKey = shouldRemoveNullObjectValues && sourceValue === null;
         const isSourceKeyUndefined = sourceValue === void 0;
-        if (!isSourceKeyUndefined && !shouldOmitSourceKey && !isUnsafeKey(key)) {
+        if (!isSourceKeyUndefined && !shouldOmitSourceKey) {
           const isSourceKeyMergable = isMergeableObject(sourceValue);
           if (isSourceKeyMergable && targetValue) {
             if (!shouldRemoveNullObjectValues || isSourceKeyMergable) {
@@ -53402,12 +53260,14 @@ var GithubUtils = class {
       info(`\u{1F389} Successfully fetched ${allCommits.length} total commits`);
       endGroup();
       console.log("");
-      return allCommits.map((commit) => ({
-        commit: commit.sha,
-        subject: commit.commit.message,
-        authorName: commit.commit.author?.name ?? "Unknown",
-        date: commit.commit.committer?.date ?? ""
-      }));
+      return allCommits.map(
+        (commit) => ({
+          commit: commit.sha,
+          subject: commit.commit.message,
+          authorName: commit.commit.author?.name ?? "Unknown",
+          date: commit.commit.committer?.date ?? ""
+        })
+      );
     } catch (error2) {
       if (error2 instanceof RequestError && error2.status === 404) {
         error(
