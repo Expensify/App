@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -49,7 +49,7 @@ function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = 
             shouldEnableMaxHeight
             testID="RejectReasonFormView"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={pageTitle}
                 onBackButtonPress={() => Navigation.goBack(backTo)}
             />
@@ -63,7 +63,7 @@ function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = 
                 shouldHideFixErrorsAlert
                 buttonVariant={CONST.BUTTON_VARIANT.DANGER}
             >
-                <View style={styles.mb6}>
+                <View style={styles.mb5}>
                     <Text>{description ?? translate('iou.reject.reasonPageDescription')}</Text>
                 </View>
                 <View>
