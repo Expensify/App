@@ -192,6 +192,7 @@ describe('ReportUtils', () => {
         await waitForBatchedUpdates();
         await measureFunction(() =>
             shouldReportBeInOptionList({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report,
                 chatReport,
                 currentReportId,

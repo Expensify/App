@@ -1776,7 +1776,7 @@ function getReasonForShowingRowInLHN({
     isDefaultRoomsBetaEnabled?: boolean;
     draftComment: string | undefined;
     currentUserLogin?: string;
-    currentUserAccountID?: number;
+    currentUserAccountID: number;
     hasGuidesEmails: boolean;
     conciergeReportID: string | undefined;
     derivedIsEmptyReport: boolean | undefined;

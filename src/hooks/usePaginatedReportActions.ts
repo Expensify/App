@@ -10,6 +10,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useState} from 'react';
 
+import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useInitial from './useInitial';
 import useOnyx from './useOnyx';
 import useReportIsArchived from './useReportIsArchived';
@@ -40,9 +41,10 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${nonEmptyStringReportID}`);
     const isReportArchived = useReportIsArchived(report?.reportID);
     const hasWriteAccess = canUserPerformWriteAction(report, isReportArchived);
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const getSortedAllReportActionsSelector = (allReportActions: OnyxEntry<ReportActions>): ReportAction[] => {
-        return getSortedReportActionsForDisplay(allReportActions, hasWriteAccess, true, undefined, nonEmptyStringReportID);
+        return getSortedReportActionsForDisplay(allReportActions, hasWriteAccess, true, undefined, nonEmptyStringReportID, currentUserAccountID);
     };
 
     const [sortedAllReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${nonEmptyStringReportID}`, {

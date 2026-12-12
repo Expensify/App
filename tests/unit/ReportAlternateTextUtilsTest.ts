@@ -1562,6 +1562,73 @@ describe('ReportAlternateTextUtils', () => {
                 expect(lastMessage).toBe('-$25.00 for Dinner');
             });
 
+            it('should build the expense preview from a whispered expense only for the account it is whispered to', async () => {
+                const WHISPER_TARGET_ACCOUNT_ID = 959;
+                const report: Report = {
+                    ...createRandomReport(0, undefined),
+                    reportID: 'expense-report-whisper',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    currency: CONST.CURRENCY.USD,
+                    transactionCount: 1,
+                };
+                const createdAction: ReportAction = {
+                    ...createRandomReportAction(1),
+                    reportID: report.reportID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                    message: [{type: 'COMMENT', text: ''}],
+                };
+                const moneyRequestAction = buildOptimisticIOUReportAction({
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    amount: 2500,
+                    currency: CONST.CURRENCY.USD,
+                    comment: 'Dinner',
+                    participants: [],
+                    transactionID: 'expense-report-whisper-transaction',
+                    iouReportID: report.reportID,
+                    created: '2026-04-01 10:00:00.000',
+                    reportActionID: 'expense-report-whisper-action',
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                });
+                const whisperedMoneyRequestAction: ReportAction = {
+                    ...moneyRequestAction,
+                    reportID: report.reportID,
+                    message: [{type: 'COMMENT', html: '', text: '', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                };
+
+                // Given an expense report whose only expense action is whispered to one account
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {
+                    [createdAction.reportActionID]: createdAction,
+                    [whisperedMoneyRequestAction.reportActionID]: whisperedMoneyRequestAction,
+                });
+                await waitForBatchedUpdates();
+
+                // When the last message text is built for a given account
+                const getLastMessageFor = (accountID: number) =>
+                    getLastMessageTextForReport({
+                        lastOriginalAction: undefined,
+                        rules: undefined,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        conciergeReportID: undefined,
+                        currentUserAccountID: accountID,
+                        personalDetails: undefined,
+                        translate: translateLocal,
+                        report,
+                        lastActorDetails: null,
+                        isReportArchived: false,
+                        lastAction: createdAction,
+                        currentUserLogin: CURRENT_USER_LOGIN,
+                        formatPhoneNumber,
+                    });
+
+                // Then the whisper's target gets the expense preview
+                expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).toBe('$25.00 for Dinner');
+
+                // Then anyone else does not, because the expense is whispered to someone else
+                expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).not.toBe('$25.00 for Dinner');
+            });
+
             it('should ignore deleted money request actions when building canonical expense preview', async () => {
                 const report: Report = {
                     ...createRandomReport(0, undefined),
