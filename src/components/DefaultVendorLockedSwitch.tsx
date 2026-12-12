@@ -56,7 +56,7 @@ function DefaultVendorTooltipBody({accountingExportRoute, sentryLabel}: DefaultV
 
     const openAccountingExportSettings = () => {
         closeTooltip();
-        Navigation.navigate(accountingExportRoute);
+        Navigation.navigate(accountingExportRoute, {skipMatchingFullScreenRoute: true});
     };
 
     return (

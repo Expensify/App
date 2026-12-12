@@ -20,6 +20,7 @@ import getAccountingExportRoute from '@libs/Navigation/helpers/getAccountingExpo
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 import type {ConnectionName, PolicyConnectionName} from '@src/types/onyx/Policy';
 
@@ -96,7 +97,7 @@ function WorkspaceVendorsTableRow({item, rowIndex, policyID, connectedIntegratio
                         {item.isDefaultVendorLocked ? (
                             <DefaultVendorLockedSwitch
                                 accessibilityLabel={`${translate('workspace.vendors.enableVendor')}: ${item.name}`}
-                                accountingExportRoute={getAccountingExportRoute(policyID, item.origin ?? connectedIntegration)}
+                                accountingExportRoute={getAccountingExportRoute(policyID, item.origin ?? connectedIntegration, ROUTES.WORKSPACE_VENDORS.getRoute(policyID))}
                                 onToggle={item.onToggleEnabled}
                                 switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.VENDORS.ROW_ENABLE_SWITCH}
                                 linkSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.VENDORS.ROW_ACCOUNTING_EXPORT_SETTINGS_LINK}
