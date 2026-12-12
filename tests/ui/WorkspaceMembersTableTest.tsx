@@ -43,7 +43,11 @@ function buildMember(overrides: Partial<WorkspaceMemberRowData> & Pick<Workspace
     };
 }
 
-function renderTable(members: WorkspaceMemberRowData[], tableRef: React.RefObject<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string> | null>) {
+function renderTable(
+    members: WorkspaceMemberRowData[],
+    tableRef: React.RefObject<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string> | null>,
+    shouldShowTravelColumn = false,
+) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, ModalProvider]}>
             <PortalProvider>
@@ -61,6 +65,7 @@ function renderTable(members: WorkspaceMemberRowData[], tableRef: React.RefObjec
                             shouldUseOrdinalApproverLabel={false}
                             shouldShowOfficeLocationColumn={false}
                             shouldShowBankAccountColumn
+                            shouldShowTravelColumn={shouldShowTravelColumn}
                             onRowSelectionChange={jest.fn()}
                         />
                     </ScreenWrapperStatusContext.Provider>
@@ -247,6 +252,43 @@ describe('WorkspaceMembersTable', () => {
             // Then workspace admins (owner included) group together, then members, then auditors
             expect(tableRef.current?.getActiveSorting()).toEqual({columnKey: 'role', order: 'desc'});
             expect(tableRef.current?.getProcessedData().map((item) => item.name)).toEqual(['Zara', 'Adam', 'Mia', 'Ben']);
+        });
+    });
+
+    describe('travel access column', () => {
+        it('shows each member travel access in the travel column', async () => {
+            // Given one member who can book and one who can't, as the members page builds them
+            const members: WorkspaceMemberRowData[] = [
+                buildMember({keyForList: 'adam', login: 'adam@example.com', email: 'adam@example.com', name: 'Adam', accountID: 1, canUseTravel: true, canEditTravelAccess: true}),
+                buildMember({keyForList: 'brian', login: 'brian@example.com', email: 'brian@example.com', name: 'Brian', accountID: 2, canUseTravel: false, canEditTravelAccess: false}),
+            ];
+
+            // When the table renders with the travel column
+            const tableRef = React.createRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>();
+            renderTable(members, tableRef, true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the column header shows, and each row reads out whether that member can book travel
+            const travelAccessLabel = TestHelper.translateLocal('workspace.moreFeatures.travel.members.travelAccess');
+            expect(screen.getAllByLabelText(travelAccessLabel).length).toBeGreaterThan(0);
+            expect(screen.getByLabelText(new RegExp(`^Adam,.*${travelAccessLabel}: ${TestHelper.translateLocal('common.yes')}$`))).toBeTruthy();
+            expect(screen.getByLabelText(new RegExp(`^Brian,.*${travelAccessLabel}: ${TestHelper.translateLocal('common.no')}$`))).toBeTruthy();
+        });
+
+        it('leaves the column out when the workspace has no travel access to show', async () => {
+            // Given a member with a travel value, on a workspace where the column is hidden (no beta or travel not set up)
+            const members = [
+                buildMember({keyForList: 'adam', login: 'adam@example.com', email: 'adam@example.com', name: 'Adam', accountID: 1, canUseTravel: true, canEditTravelAccess: true}),
+            ];
+
+            // When the table renders without the travel column
+            const tableRef = React.createRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>();
+            renderTable(members, tableRef);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then neither the header nor the value shows
+            expect(screen.queryAllByLabelText(TestHelper.translateLocal('workspace.moreFeatures.travel.members.travelAccess'))).toHaveLength(0);
+            expect(screen.queryByLabelText(new RegExp(`${TestHelper.translateLocal('workspace.moreFeatures.travel.members.travelAccess')}: `))).toBeNull();
         });
     });
 });

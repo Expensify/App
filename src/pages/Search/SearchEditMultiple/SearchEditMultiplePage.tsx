@@ -3,7 +3,7 @@ import Button from '@components/Button';
 import DatePicker from '@components/DatePicker';
 import DropdownField from '@components/DropdownField';
 import DropdownFieldRow from '@components/DropdownFieldRow';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sections/ExpenseFieldContainer';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -476,10 +476,7 @@ function SearchEditMultiplePage() {
             testID="SearchEditMultiplePage"
             includeSafeAreaPaddingBottom
         >
-            <HeaderWithBackButton
-                title={translate('search.bulkActions.editMultipleTitle')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('search.bulkActions.editMultipleTitle')} />
             <IOURequestStepCurrencyModal
                 isPickerVisible={isCurrencyPickerVisible}
                 hidePickerModal={hideCurrencyPicker}

@@ -84,7 +84,7 @@ The **Date**, **Compare**, **Workspace**, and **Group currency** filters apply a
 
 To see spending beyond the five displayed results, select **More (⋮) > View on Spend** on the relevant visualization.
 
-Select a slice or table row to open **Details** for that category or tag. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
+Select a slice or table row to open the details panel for that category or tag. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
 
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 

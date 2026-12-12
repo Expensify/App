@@ -1,7 +1,11 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+
+import useConfirmModal from '@hooks/useConfirmModal';
 import useLifecycleActions from '@hooks/useLifecycleActions';
 
+import {cancelPayment} from '@libs/actions/IOU/PayMoneyRequest';
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
@@ -9,6 +13,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const ACCOUNT_ID = 12345;
@@ -20,6 +25,11 @@ jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({
     retractReport: jest.fn(),
     submitReport: jest.fn(),
     unapproveExpenseReport: jest.fn(),
+}));
+
+jest.mock('@libs/actions/IOU/PayMoneyRequest', () => ({
+    cancelPayment: jest.fn(),
+    markReportPaymentReceived: jest.fn(),
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -121,5 +131,72 @@ describe('useLifecycleActions', () => {
         // Then the header owns dismissal even though there is no Pay button
         expect(jest.mocked(approveMoneyRequest)).toHaveBeenCalled();
         expect(startApprovedAnimation).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        {type: CONST.REPORT.TYPE.BILL, modalAction: ModalActions.CONFIRM, shouldCancel: true},
+        {type: CONST.REPORT.TYPE.BILL, modalAction: ModalActions.DISMISS, shouldCancel: false},
+        {type: CONST.REPORT.TYPE.EXPENSE, modalAction: ModalActions.CONFIRM, shouldCancel: true},
+    ])('handles $modalAction for a paid $type without a chat report', async ({type, modalAction, shouldCancel}) => {
+        // Given a paid report with no parent chat in Onyx.
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+            reportID: REPORT_ID,
+            type,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+        });
+        await waitForBatchedUpdates();
+        jest.mocked(useConfirmModal).mockReturnValue(createMock<ReturnType<typeof useConfirmModal>>({showConfirmModal: jest.fn(() => Promise.resolve({action: modalAction}))}));
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+
+        // When the payer responds to the Cancel payment prompt.
+        await act(async () => {
+            await result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT].onSelected?.();
+        });
+
+        // Then confirming passes the report to cancelPayment even without a chat report.
+        expect(cancelPayment).toHaveBeenCalledTimes(shouldCancel ? 1 : 0);
+        if (shouldCancel) {
+            expect(jest.mocked(cancelPayment).mock.lastCall?.[1]).toBeUndefined();
+        }
+    });
+
+    it.each([
+        ['a bill', CONST.REPORT.TYPE.BILL, true],
+        ['an expense report', CONST.REPORT.TYPE.EXPENSE, false],
+    ])('disables Cancel payment of %s with a pending payment request only for a bill', async (_, type, shouldBeDisabled) => {
+        // Given a paid report with a pending reimbursement request. Only bills clear the flag when their request fails.
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+            reportID: REPORT_ID,
+            type,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+        await waitForBatchedUpdates();
+
+        // When the lifecycle actions are built
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+
+        // Then Cancel payment is disabled until the pending request settles, only for the bill
+        expect(!!result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT].disabled).toBe(shouldBeDisabled);
     });
 });

@@ -91,6 +91,53 @@ import {formatPhoneNumber, localeCompare, translateLocal} from '../../utils/Test
 
 const mockGetRootState = jest.fn();
 
+describe('hidden unresolved rejection filter', () => {
+    it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when switching from expenses to reports and back', (predicate) => {
+        // Given Rejected restricts expenses with a hidden predicate that must also apply to reports
+        const queryJSON = buildSearchQueryJSON(`type:expense ${predicate}`);
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+
+        // When the Type filter switches the search to Reports
+        const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+        const reportsQuery = buildQueryStringFromFilterFormValues({...form, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+        const reportsQueryJSON = buildSearchQueryJSON(reportsQuery);
+
+        // Then the hidden predicate survives instead of broadening to all reports
+        expect(reportsQuery).toContain(predicate);
+        expect(reportsQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+        expect(reportsQueryJSON?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+        if (!reportsQueryJSON) {
+            throw new Error('Expected the unresolved rejection reports search to parse');
+        }
+
+        // When switching back to Expenses, the same restriction must still survive
+        const reportsForm = buildFilterFormValuesFromQuery(reportsQueryJSON, {}, {}, {}, {}, {}, {});
+        const expensesQuery = buildQueryStringFromFilterFormValues({...reportsForm, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+        expect(expensesQuery).toContain(predicate);
+        expect(buildSearchQueryJSON(expensesQuery)?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+    });
+
+    it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when another filter is edited', (predicate) => {
+        // Given an internal suggested-search predicate, not ordinary keyword text
+        const queryJSON = buildSearchQueryJSON(`type:expense ${predicate}`);
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+        expect(queryJSON.flatFilters).toContainEqual(expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED}));
+
+        // When the advanced filters form is opened and a visible filter is added
+        const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+        const updatedQuery = buildQueryStringFromFilterFormValues({...form, merchant: 'Coffee'});
+
+        // Then applying filters preserves the hidden predicate rather than broadening the search
+        expect(updatedQuery).toContain(predicate);
+        expect(updatedQuery).toContain('merchant*:Coffee');
+        expect(buildSearchQueryJSON(updatedQuery)?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+    });
+});
+
 describe('currency-qualified amount filters', () => {
     it.each([
         {filterKey: 'amount', type: 'expense', lower: '50.00 AUD', upper: '100.00 AUD'},
@@ -3791,6 +3838,18 @@ describe('SearchQueryUtils', () => {
             expect(resetQuery.flatFilters).toEqual([]);
         });
 
+        it('drops the group currency along with the violation grouping', () => {
+            // Given a violation grouping with a group currency, paired with both violation has values
+            const violationQuery = parse(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} has:submitted-violation,approved-violation group-currency:EUR`);
+
+            // When the filters are reset to a default with no violation has value, which drops the grouping
+            const resetQuery = parse(buildQueryStringWithResetFilters(violationQuery, parse('type:expense')));
+
+            // Then the group currency goes too, because it only applies to the group totals of the dropped grouping
+            expect(resetQuery.groupBy).toBeUndefined();
+            expect(resetQuery.flatFilters).toEqual([]);
+        });
+
         it('restores the violation grouping of the default query when the reset brings back its violation has value', () => {
             // Given a saved violation grouping, and the same search after clearing its Has pill, which also dropped the
             // grouping and moved the sorting and columns back to the defaults
@@ -6078,17 +6137,22 @@ describe('SearchQueryUtils', () => {
         const emptyTaxRates: Record<string, string[]> = {};
         const currentUserAccountID = 12345;
 
-        it('should resolve tax rate IDs to human-readable names', () => {
+        it('should resolve all names for each tax rate ID in query order and keep unknown IDs', () => {
+            // Given a tax rate ID with multiple names and a query with an unknown ID
             const taxRates: Record<string, string[]> = {
-                'GST 10%': ['tax_id_1'],
                 'PST 5%': ['tax_id_2'],
+                'GST 10%': ['tax_id_1'],
+                'GST 15%': ['tax_id_1'],
             };
 
+            const operator = CONST.SEARCH.SYNTAX_OPERATORS.AND;
             const queryFilter = [
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_1'},
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_2'},
+                {operator, value: 'tax_id_1'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'tax_id_2'},
             ];
 
+            // When formatting the tax rate filters for display
             const result = getDisplayQueryFiltersForKey(
                 CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE,
                 queryFilter,
@@ -6103,9 +6167,13 @@ describe('SearchQueryUtils', () => {
                 formatPhoneNumber,
             );
 
-            expect(result).toHaveLength(2);
-            expect(result.at(0)?.value).toBe('GST 10%');
-            expect(result.at(1)?.value).toBe('PST 5%');
+            // Then the search title still represents every filter, even when a tax rate ID can no longer be resolved
+            expect(result).toEqual([
+                {operator, value: 'GST 10%'},
+                {operator, value: 'GST 15%'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'PST 5%'},
+            ]);
         });
 
         it('should deduplicate tax rate names', () => {
@@ -6273,7 +6341,7 @@ describe('SearchQueryUtils', () => {
             expect(result.at(0)?.value).toBe(CONST.EXPENSIFY_CARD.BANK);
         });
 
-        it('should resolve a Travel Invoicing feed filter (3-segment key) to the translated label', () => {
+        it('should resolve a Travel Billing feed filter (3-segment key) to the translated label', () => {
             const cardList: OnyxTypes.CardList = {
                 '222': createMock<OnyxTypes.Card>({
                     cardID: 222,
@@ -7858,6 +7926,71 @@ describe('SearchQueryUtils', () => {
             // Then an action key alone is insufficient to keep the Approve context
             expect(matches).toBe(false);
             expect(getValidLastQuery(query, todoDefaultQuery, CONST.SEARCH.SEARCH_KEYS.APPROVE)).toBe(todoDefaultQuery);
+        });
+
+        it('keeps My reports while it still lists only the user reports', () => {
+            // Given the default My reports query and an edit that narrows it without touching its submitter
+            const myReportsDefaultQuery = 'type:expense-report from:123';
+            const editedQuery = 'type:expense-report from:123 status:approved';
+
+            // When the edited query is validated and restored with the My reports key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(myReportsDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+
+            // Then it stays My reports, including when revisiting
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, myReportsDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(editedQuery);
+        });
+
+        it.each(['type:expense-report from:456', 'type:expense-report from:123,456', 'type:expense-report -from:123'])('rejects My reports for reports from someone else: %s', (query) => {
+            // Given the default My reports query and a query whose submitter is not only the user
+            const myReportsDefaultQuery = 'type:expense-report from:123';
+
+            // When checking and restoring the query with the My reports key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(query), buildSearchQueryJSON(myReportsDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+
+            // Then the My reports label would misname the list, so the key no longer applies
+            expect(matches).toBe(false);
+            expect(getValidLastQuery(query, myReportsDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(myReportsDefaultQuery);
+        });
+
+        it('keeps My expenses while the From filter names the same person', () => {
+            // Given the default query of My expenses and a query that adds a filter on top of it
+            const myExpensesDefaultQuery = 'type:expense from:123';
+            const editedQuery = 'type:expense from:123 merchant:Amazon';
+
+            // When the edited query is validated and restored with the My expenses key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+
+            // Then it stays on My expenses, as the default filters are all still there
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, myExpensesDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES)).toBe(editedQuery);
+        });
+
+        it.each(['type:expense from:456', 'type:expense from:123,456', 'type:expense -from:123', 'type:expense merchant:Amazon'])(
+            'does not keep a last query of My expenses that is not the expenses of the user: %s',
+            (lastQuery) => {
+                // Given the default query of My expenses and a last query whose From filter is another person, several people, negated or missing
+                const myExpensesDefaultQuery = 'type:expense from:123';
+
+                // When the last query is validated with the My expenses key
+                const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(lastQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+
+                // Then it is rejected, so the item never reopens on someone else's expenses
+                expect(matches).toBe(false);
+                expect(getValidLastQuery(lastQuery, myExpensesDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES)).toBe(myExpensesDefaultQuery);
+            },
+        );
+
+        it('does not apply the From check to the ordinary Expenses search', () => {
+            // Given the default query of Expenses and a last query with a From filter
+            const myExpensesDefaultQuery = 'type:expense';
+            const lastQuery = 'type:expense from:456';
+
+            // When the last query is validated with the Expenses key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(lastQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+
+            // Then it is kept, because Expenses can be filtered by anyone
+            expect(matches).toBe(true);
         });
 
         it('does not relax validation without a to-do key', () => {

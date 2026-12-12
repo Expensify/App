@@ -135,6 +135,12 @@ type TransactionListItemType = ListItem &
          */
         formattedViolations?: string;
 
+        /**
+         * Names of the violations the expense had when its report was submitted or approved, as the search's `has` filter picks them.
+         * Violation groups hold the expense by these, which stay after the violation itself is resolved.
+         */
+        violationNames?: string[];
+
         /** The original amount of the transaction */
         originalAmount?: number;
 
@@ -399,7 +405,10 @@ type TaskListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
 };
 
 type TaskListItemType = ListItem &
-    SearchTask & {
+    Omit<SearchTask, 'parentReportID'> & {
+        /** The chat report that the task was created in. The row is built from a report-typed search entry, which may lack it */
+        parentReportID?: string;
+
         /** The personal details of the user who is assigned to the task */
         assignee: PersonalDetails;
 

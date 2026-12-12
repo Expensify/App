@@ -7,6 +7,7 @@ import {useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnc
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView} from '@libs/ReportActionsUtils';
@@ -508,6 +509,9 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: translate('iou.cancelPayment'),
             icon: expensifyIcons.Clear,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.CANCEL_PAYMENT,
+            // Only bills clear this flag when a request fails, so an expense report whose payment failed would stay disabled.
+            // Disable while a payment or cancellation is pending so another request cannot roll the bill back to an optimistic state.
+            disabled: isBillReport(moneyRequestReport) && !!moneyRequestReport?.pendingFields?.reimbursed,
             onSelected: async () => {
                 const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                     title: translate('iou.cancelPayment'),
@@ -517,11 +521,11 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                 });
 
-                if (result.action !== ModalActions.CONFIRM || !chatReport) {
+                if (result.action !== ModalActions.CONFIRM) {
                     return;
                 }
 
-                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules);
+                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules, getPersonalDetailsByLogin());
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RETRACT]: {

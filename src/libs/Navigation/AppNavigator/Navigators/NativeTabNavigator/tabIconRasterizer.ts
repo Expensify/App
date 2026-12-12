@@ -5,7 +5,10 @@ import type {NativeBottomTabIcon, NativeBottomTabNavigationOptions} from '@react
 import type {SkCanvas, SkParagraph, SkPath} from 'react-native-skia';
 
 import {PixelRatio} from 'react-native';
-import {BlendMode, FillType, FontWeight, ImageFormat, PaintStyle, Skia, StrokeJoin, TextAlign} from 'react-native-skia';
+// The package root also loads Skia's renderer and views, which the icons don't use, so its native setup is imported on its own.
+import 'react-native-skia/lib/module/skia/NativeSetup';
+import {Skia} from 'react-native-skia/lib/module/skia/Skia';
+import {BlendMode, FillType, FontWeight, ImageFormat, PaintStyle, StrokeJoin, TextAlign} from 'react-native-skia/lib/module/skia/types';
 
 import type {NativeTabGlyph, NativeTabGlyphName} from './NATIVE_TAB_GLYPHS';
 
@@ -136,16 +139,43 @@ function drawGlyph(canvas: SkCanvas, name: NativeTabGlyphName, left: number, top
     paint.dispose();
 }
 
-/** A cutout rather than a border in the bar's color, because the iOS 26 bar is glass and has no single color. */
-function drawStatusDot(canvas: SkCanvas, right: number, top: number, scale: number, color: string) {
+/**
+ * Narrowest sliver of the glyph, in points, that survives the status dot's cutout. A cutout that grazes a stroke leaves a
+ * wedge thinner than this, which reads as a hairline around the gap.
+ */
+const DOT_CUTOUT_MIN_SLIVER = 0.5;
+
+function getStatusDotCenter(right: number, top: number, scale: number) {
     const radius = variables.nativeTabIconDotRadius * scale;
-    const centerX = right - radius;
-    const centerY = top + radius;
+    return {centerX: right - radius, centerY: top + radius, radius};
+}
+
+/**
+ * Opens a layer for everything under the status dot. Restoring it erodes and dilates the layer, which drops the slivers
+ * the cutout leaves and keeps every stroke wider than them, so the gap stays a clean ring.
+ */
+function saveStatusDotCutoutLayer(canvas: SkCanvas, scale: number) {
+    const sliverRadius = (DOT_CUTOUT_MIN_SLIVER * scale) / 2;
+    const paint = Skia.Paint();
+    paint.setImageFilter(Skia.ImageFilter.MakeDilate(sliverRadius, sliverRadius, Skia.ImageFilter.MakeErode(sliverRadius, sliverRadius, null)));
+    canvas.saveLayer(paint);
+    paint.dispose();
+}
+
+/** A cutout rather than a border in the bar's color, because the iOS 26 bar is glass and has no single color. */
+function clearStatusDotCutout(canvas: SkCanvas, right: number, top: number, scale: number) {
+    const {centerX, centerY, radius} = getStatusDotCenter(right, top, scale);
     const paint = Skia.Paint();
     paint.setAntiAlias(true);
     paint.setBlendMode(BlendMode.Clear);
     canvas.drawCircle(centerX, centerY, radius + variables.nativeTabIconDotCutout * scale, paint);
-    paint.setBlendMode(BlendMode.SrcOver);
+    paint.dispose();
+}
+
+function drawStatusDot(canvas: SkCanvas, right: number, top: number, scale: number, color: string) {
+    const {centerX, centerY, radius} = getStatusDotCenter(right, top, scale);
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
     paint.setColor(Skia.Color(color));
     canvas.drawCircle(centerX, centerY, radius, paint);
     paint.dispose();
@@ -275,11 +305,16 @@ function drawTabIcon(layout: TabIconLayout, {name, color, dotColor, label, acces
     }
 
     const canvas = surface.getCanvas();
+    if (dotColor) {
+        saveStatusDotCutoutLayer(canvas, scale);
+    }
     drawGlyph(canvas, name, contentLeft, contentTop, contentSize, color);
     if (accessory) {
         drawAccessory(canvas, accessory, accessoryPlacement, contentLeft, contentTop, contentSize, canvasWidth, scale);
     }
     if (dotColor) {
+        clearStatusDotCutout(canvas, contentLeft + contentSize, contentTop, scale);
+        canvas.restore();
         drawStatusDot(canvas, contentLeft + contentSize, contentTop, scale, dotColor);
     }
     if (paragraph) {
@@ -344,5 +379,5 @@ function getTabBarIcon(layout: TabIconLayout, getParams: (isSelected: boolean) =
 }
 
 export default getTabBarIcon;
-export {getAccessoryWidth, getTabIconFrame};
+export {getAccessoryWidth, getTabIcon, getTabIconFrame};
 export type {TabIconLayout};

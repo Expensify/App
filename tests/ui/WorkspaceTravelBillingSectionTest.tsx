@@ -127,7 +127,7 @@ describe('WorkspaceTravelBillingSection', () => {
         });
     });
 
-    describe('When Travel Invoicing is not configured', () => {
+    describe('When Travel Billing is not configured', () => {
         it('should render sections when card settings are not available', async () => {
             // Given no Travel Billing card settings exist
             await act(async () => {
@@ -166,7 +166,7 @@ describe('WorkspaceTravelBillingSection', () => {
         });
     });
 
-    describe('When Travel Invoicing is configured', () => {
+    describe('When Travel Billing is configured', () => {
         const travelBillingKey = getTravelBillingCardSettingsKey(WORKSPACE_ACCOUNT_ID);
         const bankAccountKey = ONYXKEYS.BANK_ACCOUNT_LIST;
 
@@ -602,7 +602,7 @@ describe('WorkspaceTravelBillingSection', () => {
         });
     });
 
-    describe('Turning Travel Invoicing off', () => {
+    describe('Turning Travel Billing off', () => {
         const cardSettingsKey = getTravelBillingCardSettingsKey(WORKSPACE_ACCOUNT_ID);
 
         it('should confirm before deactivating when there is no outstanding balance', async () => {
