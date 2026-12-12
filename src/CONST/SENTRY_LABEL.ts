@@ -3682,6 +3682,7 @@ const SENTRY_LABEL = {
     },
     SETTINGS_SUBSCRIPTION: SUBSCRIPTION_SENTRY_LABEL,
     REIMBURSEMENT_ACCOUNT: {
+        CORPAY_HOLDER_FIELD: 'ReimbursementAccount-CorpayHolderField',
         ABA_WITHDRAWAL_SUCCESS_CONTINUE: 'ReimbursementAccount-ABAWithdrawalSuccessContinue',
         BENEFICIAL_OWNERS_CONFIRM: 'ReimbursementAccount-BeneficialOwnersConfirm',
         BANK_ACCOUNT_ADDED_CONFIRM: 'ReimbursementAccount-BankAccountAddedConfirm',
