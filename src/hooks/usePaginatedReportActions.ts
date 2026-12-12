@@ -62,7 +62,8 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     // this report's actions, so it can't anchor this report's pages: they would come back empty for every caller (the action
     // list, the receipt panel, the fetch handler). The thread's comments are read whole, so the comment still shows and is highlighted.
     // Nothing is looked up when the linked comment is ignored anyway.
-    const isLinkedActionInOneTransactionThread = !!useOneTransactionThreadLinkedAction(reportID, treatAsNoPaginationAnchor ? undefined : reportActionID).linkedAction;
+    const {linkedAction: oneTransactionThreadLinkedAction, transactionThreadReportID} = useOneTransactionThreadLinkedAction(reportID, treatAsNoPaginationAnchor ? undefined : reportActionID);
+    const isLinkedActionInOneTransactionThread = !!oneTransactionThreadLinkedAction;
 
     const getPaginationAnchorID = () => {
         if (treatAsNoPaginationAnchor) {
@@ -86,14 +87,23 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     };
     const id = getPaginationAnchorID();
 
-    const {
-        data: reportActions,
-        hasNextPage,
-        hasPreviousPage,
-        resourceItem,
-    } = sortedAllReportActions?.length
-        ? getContinuousChain(sortedAllReportActions, reportActionPages ?? [], (reportAction) => reportAction.reportActionID, id)
-        : {data: [], hasNextPage: false, hasPreviousPage: false, resourceItem: undefined};
+    const getChain = (anchorID: string | undefined) =>
+        sortedAllReportActions?.length
+            ? getContinuousChain(sortedAllReportActions, reportActionPages ?? [], (reportAction) => reportAction.reportActionID, anchorID)
+            : {data: [], hasNextPage: false, hasPreviousPage: false, resourceItem: undefined};
+    let chain = getChain(id);
+
+    // The thread's comments are found through the expense's IOU action, so that action has to be on the pages shown, or the
+    // linked comment disappears. The newest pages usually have it. When it sits on older pages that aren't connected to
+    // them, the pages around it are shown instead.
+    if (isLinkedActionInOneTransactionThread) {
+        const iouActionID = sortedAllReportActions?.find((reportAction) => reportAction.childReportID === transactionThreadReportID)?.reportActionID;
+        if (iouActionID && !chain.data.some((reportAction) => reportAction.reportActionID === iouActionID)) {
+            chain = getChain(iouActionID);
+        }
+    }
+
+    const {data: reportActions, hasNextPage, hasPreviousPage, resourceItem} = chain;
 
     // When `treatAsNoPaginationAnchor` is set, we intentionally ignore `reportActionID` for pagination
     // (same as `id` above), so we must not surface a "linked" action from that id either.

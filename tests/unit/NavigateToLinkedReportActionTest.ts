@@ -143,13 +143,13 @@ describe('navigateToLinkedReportAction in the RHP', () => {
     });
 
     it('opens the ancestor when an unrelated report is below', () => {
-        // Given another report is below the comment thread
+        // Given another report is below the comment thread, so no screen below shows the ancestor or its comment
         setRHPStack('unrelated-report');
 
         // When the parent comment is pressed
         navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, false);
 
-        // Then nothing is reused
+        // Then the ancestor is opened on top as before, because going back to the unrelated report wouldn't show the comment
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
         expect(Navigation.setParams).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();

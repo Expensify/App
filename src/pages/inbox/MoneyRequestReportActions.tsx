@@ -1,5 +1,6 @@
 /** Only money-request and invoice reports need transactions to select their actions layout. */
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
+import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler';
 
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useNetwork from '@hooks/useNetwork';
@@ -51,11 +52,17 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
         );
     }
 
-    if (shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions)) {
-        return <MoneyRequestReportActionsList />;
-    }
-
-    return <ChatReportActions report={report} />;
+    const isReportShownAsTable = shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions);
+    return (
+        <>
+            {/* Kept above the switch between the one expense and the table, so it knows a comment the report showed inline. */}
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable={isReportShownAsTable}
+                hasOneExpense={reportTransactions.length === 1}
+            />
+            {isReportShownAsTable ? <MoneyRequestReportActionsList /> : <ChatReportActions report={report} />}
+        </>
+    );
 }
 
 export default MoneyRequestReportActions;
