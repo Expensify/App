@@ -99,7 +99,7 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
     }, [isCachedViewportHeight]);
 
     useEffect(() => {
-        if (!isCachedViewportHeight && windowHeight >= cachedViewportHeightWithKeyboardRef.current) {
+        if (!isCachedViewportHeight) {
             return;
         }
         setCachedViewportHeight(windowHeight);
