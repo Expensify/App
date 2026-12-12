@@ -40,6 +40,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
+        dateSegments: {year: 'Έτος', month: 'Μήνας', day: 'Ημέρα'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -598,6 +599,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Επόμενη δαπάνη',
         previousReport: 'Προηγούμενη αναφορά',
         nextReport: 'Επόμενη αναφορά',
+        showCalendar: (fieldName: string) => `Εμφάνιση ημερολογίου για ${fieldName}`,
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',

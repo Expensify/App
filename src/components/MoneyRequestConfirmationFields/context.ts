@@ -54,6 +54,9 @@ type ConfirmationFieldsContextValue = {
 
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked (new manual expense flow). */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
+
+    /** Records the receipt whose inline date input holds something that is not a date, or undefined once it reads as one, so submission can be blocked while it does not. */
+    setDateValidationErrorTransactionID?: (transactionID: string | undefined) => void;
 };
 
 const ConfirmationFieldsContext = createContext<ConfirmationFieldsContextValue | null>(null);

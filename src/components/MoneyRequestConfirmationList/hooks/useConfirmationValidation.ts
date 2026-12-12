@@ -137,6 +137,9 @@ type UseConfirmationValidationParams = {
     /** Whether the inline tax amount field is currently left empty (new manual expense flow) */
     isTaxAmountEmpty: boolean;
 
+    /** Whether the inline date field is holding digits that do not read as a date, which never reach the transaction */
+    hasDateValidationError: boolean;
+
     /** Whether the footer renders the attendees field. Without it, missing attendees block with an error in the footer instead. */
     shouldShowAttendees: boolean;
 };
@@ -190,6 +193,7 @@ function useConfirmationValidation({
     isReadOnly,
     shouldShowDate,
     isTaxAmountEmpty,
+    hasDateValidationError,
     shouldShowAttendees,
 }: UseConfirmationValidationParams): UseConfirmationValidationResult {
     const {getCurrencyDecimals} = useCurrencyListActions();
@@ -213,7 +217,7 @@ function useConfirmationValidation({
         currentUserLogin,
         getCurrencyDecimals,
     };
-    const fieldErrors = getConfirmationFieldErrors(transaction, {...fieldErrorParams, iouAmount, iouMerchant, isTaxAmountEmpty});
+    const fieldErrors = getConfirmationFieldErrors(transaction, {...fieldErrorParams, iouAmount, iouMerchant, isTaxAmountEmpty, hasDateValidationError});
     const siblingFieldErrors = !hasFieldErrors(fieldErrors) ? getSiblingFieldErrors(siblingTransactions, {...fieldErrorParams, participants: transaction?.participants}) : undefined;
     const validateReceiptOnScreen = (paymentType?: PaymentMethodType): ValidationResult | null => {
         if (!!routeError || !transactionID) {

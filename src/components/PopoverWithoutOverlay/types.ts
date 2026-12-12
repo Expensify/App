@@ -25,6 +25,19 @@ type PopoverWithoutOverlayProps = ChildrenProps &
 
         /** Whether we should display the popover below other modals (e.g. SidePanel, RHP) */
         shouldDisplayBelowModals?: boolean;
+
+        /**
+         * Whether scrolling the page dismisses the popover, which it should unless the popover tracks its anchor.
+         * @default true
+         */
+        shouldCloseOnWheel?: boolean;
+
+        /**
+         * Whether leaving the browser tab dismisses the popover, which it should unless the field it belongs to is
+         * still being edited.
+         * @default true
+         */
+        shouldCloseOnBrowserTabChange?: boolean;
     };
 
 export default PopoverWithoutOverlayProps;

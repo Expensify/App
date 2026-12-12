@@ -25,6 +25,7 @@ const baseParams: GetConfirmationFieldErrorsParams = {
     canEnterScanFieldsManually: false,
     isPolicyExpenseChat: true,
     shouldShowDate: true,
+    hasDateValidationError: false,
     isReadOnly: false,
     isEditingSplitBill: false,
     isMerchantRequired: true,

@@ -167,6 +167,13 @@ function useConfirmationListDataWithPolicy({
     }
     const isTaxAmountEmpty = !!transactionID && emptyTaxAmountTransactionID === transactionID;
 
+    // The date input is remounted when a multi-scan swaps the receipt, so an entry it couldn't read is gone with it.
+    const [dateValidationErrorTransactionID, setDateValidationErrorTransactionID] = useState<string | undefined>();
+    if (dateValidationErrorTransactionID && dateValidationErrorTransactionID !== transactionID) {
+        setDateValidationErrorTransactionID(undefined);
+    }
+    const hasDateValidationError = !!transactionID && dateValidationErrorTransactionID === transactionID;
+
     const routeError = Object.values(transaction?.errorFields?.route ?? {}).at(0);
     const isTypeSplit = iouType === CONST.IOU.TYPE.SPLIT;
     const shouldShowReadOnlySplits = isPolicyExpenseChat || isReadOnly || isScanRequest;
@@ -265,6 +272,7 @@ function useConfirmationListDataWithPolicy({
         isReadOnly,
         shouldShowDate,
         isTaxAmountEmpty,
+        hasDateValidationError,
         shouldShowAttendees,
     });
 
@@ -367,6 +375,7 @@ function useConfirmationListDataWithPolicy({
                 onSubmitForm: confirm,
                 setEmptyTaxAmountTransactionID,
                 onUnsavedAmountInputChange,
+                setDateValidationErrorTransactionID,
             },
         },
 
