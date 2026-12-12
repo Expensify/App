@@ -2,8 +2,8 @@ import {fireEvent, render, renderHook, screen} from '@testing-library/react-nati
 
 import type PopoverWithMeasuredContentProps from '@components/PopoverWithMeasuredContent/types';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
-import type * as TagPicker from '@components/TagPicker';
 import TagPickerModal from '@components/TagPicker/TagPickerModal';
+import type {TagPickerSearchProps} from '@components/TagPicker/TagPickerSearch';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -50,14 +50,11 @@ jest.mock('@hooks/useLocalize', () => () => ({
 }));
 
 // The list itself is covered elsewhere; here only what the modal hands it matters.
-let mockTagPickerProps: TagPicker.TagPickerListProps | undefined;
-jest.mock('@components/TagPicker', () => ({
-    ...jest.requireActual<typeof TagPicker>('@components/TagPicker'),
-    TagPickerList: (props: TagPicker.TagPickerListProps) => {
-        mockTagPickerProps = props;
-        return null;
-    },
-}));
+let mockTagPickerProps: TagPickerSearchProps | undefined;
+jest.mock('@components/TagPicker/TagPickerSearch', () => (props: TagPickerSearchProps) => {
+    mockTagPickerProps = props;
+    return null;
+});
 
 let mockPopoverProps: PopoverWithMeasuredContentProps | undefined;
 jest.mock('@components/PopoverWithMeasuredContent', () => (props: PopoverWithMeasuredContentProps) => {
@@ -129,7 +126,7 @@ describe('TagPickerModal', () => {
         );
 
         // Then the list shows the second list's tags under its own name
-        expect(mockTagPickerProps?.sections.at(0)?.data.at(0)?.text).toBe('Alpha');
+        expect(mockTagPickerProps?.unfilteredSections?.at(0)?.data.at(0)?.text).toBe('Alpha');
         expect(screen.getByText('Project')).toBeOnTheScreen();
     });
 
@@ -147,7 +144,7 @@ describe('TagPickerModal', () => {
         );
 
         // Then the list shows its search input at that threshold rather than the standard one
-        expect(mockTagPickerProps?.options.shouldShowTextInput).toBe(true);
+        expect(mockTagPickerProps?.model.shouldShowSearchInput).toBe(true);
     });
 
     it('fills the screen on a phone in landscape, however short the list', () => {
@@ -187,7 +184,7 @@ describe('TagPickerModal', () => {
         );
 
         // Then it still shows the first list in the standard-size pop-over that may flip when it overflows
-        expect(mockTagPickerProps?.sections.at(0)?.data.at(0)?.text).toBe('Engineering');
+        expect(mockTagPickerProps?.unfilteredSections?.at(0)?.data.at(0)?.text).toBe('Engineering');
         expect(mockPopoverProps?.popoverDimensions).toEqual({width: CONST.POPOVER_DROPDOWN_WIDTH, height: CONST.POPOVER_DROPDOWN_MAX_HEIGHT});
         expect(mockPopoverProps?.shouldSwitchPositionIfOverflow).toBe(true);
     });

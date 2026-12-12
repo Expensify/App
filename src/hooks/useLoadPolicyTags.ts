@@ -31,7 +31,12 @@ const pendingReadOwners = new Map<string, RefObject<string | undefined>>();
  * Only roles that can read the workspace's tags send the read, since Auth rejects it for every other role. Those
  * members get the tags with the report through `OpenReport` instead.
  */
-function useLoadPolicyTags(policyID: string | undefined) {
+type LoadPolicyTagsOptions = {
+    shouldLoadTags?: boolean;
+    pickerSessionKey?: number;
+};
+
+function useLoadPolicyTags(policyID: string | undefined, {shouldLoadTags = true, pickerSessionKey}: LoadPolicyTagsOptions = {}) {
     const [loadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${getNonEmptyStringOnyxID(policyID)}`);
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`);
     const canReadTags = useCanReadPolicyFeature(policyID, CONST.POLICY.POLICY_FEATURE.TAGS);
@@ -40,13 +45,18 @@ function useLoadPolicyTags(policyID: string | undefined) {
     const hasTags = policyTags !== undefined;
 
     // The policyID this instance has already dispatched a read for. A failed read clears `isLoading` without setting
-    // `hasOnceLoaded`, which would otherwise re-satisfy the effect's guard and retry in a tight loop. Scoping the
-    // attempt to this instance keeps the retry cadence at "next time a picker opens" (or the next reconnect below).
+    // `hasOnceLoaded`, which would otherwise re-satisfy the effect's guard and retry in a tight loop. The attempt
+    // lasts until the picker closes, switches policies, or reconnects.
     const requestedPolicyIDRef = useRef<string>(undefined);
+    const previousSessionKeyRef = useRef(pickerSessionKey);
 
     const {isOffline} = useNetwork({
         onReconnect: () => {
             if (!policyID || !canReadTags || hasOnceLoaded) {
+                return;
+            }
+            // A closed picker should only recover a read that it started.
+            if (!shouldLoadTags && requestedPolicyIDRef.current !== policyID) {
                 return;
             }
             // A read cut off by the disconnect never gets a response, so its `failureData` never applies and
@@ -58,11 +68,16 @@ function useLoadPolicyTags(policyID: string | undefined) {
     });
 
     useEffect(() => {
+        const didPickerSessionChange = previousSessionKeyRef.current !== pickerSessionKey;
+        previousSessionKeyRef.current = pickerSessionKey;
         // Release the entry this picker owns for a policy it moved off, before any early return below, so a failed read for
         // that policy does not block later pickers. Only the owner releases it, since another picker may have sent that read.
         const previousPolicyID = requestedPolicyIDRef.current;
-        if (previousPolicyID && previousPolicyID !== policyID && pendingReadOwners.get(previousPolicyID) === requestedPolicyIDRef) {
-            pendingReadOwners.delete(previousPolicyID);
+        if (previousPolicyID && previousPolicyID !== policyID) {
+            if (pendingReadOwners.get(previousPolicyID) === requestedPolicyIDRef) {
+                pendingReadOwners.delete(previousPolicyID);
+            }
+            requestedPolicyIDRef.current = undefined;
         }
         if (!policyID) {
             return;
@@ -72,13 +87,17 @@ function useLoadPolicyTags(policyID: string | undefined) {
             pendingReadOwners.delete(policyID);
             return;
         }
-        if (!canReadTags || isOffline || requestedPolicyIDRef.current === policyID || pendingReadOwners.has(policyID)) {
+        // A new open session can retry a failed read, but the shared guard still owns reads whose loading state hasn't landed yet.
+        if (didPickerSessionChange && !pendingReadOwners.has(policyID)) {
+            requestedPolicyIDRef.current = undefined;
+        }
+        if (!shouldLoadTags || !canReadTags || isOffline || requestedPolicyIDRef.current === policyID || pendingReadOwners.has(policyID)) {
             return;
         }
         requestedPolicyIDRef.current = policyID;
         pendingReadOwners.set(policyID, requestedPolicyIDRef);
         openPolicyTagsPage(policyID);
-    }, [policyID, canReadTags, isOffline, isLoading, hasOnceLoaded]);
+    }, [policyID, pickerSessionKey, shouldLoadTags, canReadTags, isOffline, isLoading, hasOnceLoaded]);
 
     // A picker that unmounts before its read's loading state lands releases the entry, so it cannot block later pickers
     useEffect(() => {
@@ -95,7 +114,7 @@ function useLoadPolicyTags(policyID: string | undefined) {
     // True only while the read is unsettled and there is nothing to render yet, so the picker shows a skeleton instead
     // of an empty list. The `policyID` and `canReadTags` checks mirror the effect's guard: when no read is ever
     // dispatched, the absent loading state would otherwise keep the skeleton up forever.
-    const isLoadingPolicyTags = !!policyID && canReadTags && !isOffline && !hasOnceLoaded && !hasTags && (isLoading || loadingState === undefined);
+    const isLoadingPolicyTags = !!policyID && shouldLoadTags && canReadTags && !isOffline && !hasOnceLoaded && !hasTags && (isLoading || loadingState === undefined);
 
     // Only a completed read guarantees the collection holds every tag list, so callers that rely on the full list count check this
     return {isLoadingPolicyTags, hasLoadedPolicyTags: hasOnceLoaded};
