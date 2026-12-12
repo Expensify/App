@@ -1,5 +1,5 @@
 import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
-import type {SearchQueryJSON, SortOrder} from '@components/Search/types';
+import type {SearchQueryJSON, SearchSortBy, SortOrder} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
 
@@ -17,20 +17,21 @@ import SingleSelectPopup from './SingleSelectPopup';
 
 type SortOrderPopupProps = {
     queryJSON: SearchQueryJSON;
+    selectedSortBy: SearchSortBy;
     onSort: () => void;
     onBackButtonPress: () => void;
     closeOverlay: () => void;
     shouldShowResetButton: boolean;
 };
 
-function SortOrderPopup({queryJSON, shouldShowResetButton, onSort, onBackButtonPress, closeOverlay}: SortOrderPopupProps) {
+function SortOrderPopup({queryJSON, selectedSortBy, shouldShowResetButton, onSort, onBackButtonPress, closeOverlay}: SortOrderPopupProps) {
     const {translate} = useLocalize();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentDefaultSearchQueryJSON} = useSearchQueryContext();
 
     const onSortChange = (sortOrder: SortOrder) => {
         clearSelectedTransactions();
-        const newQuery = buildSearchQueryString({...queryJSON, sortOrder});
+        const newQuery = buildSearchQueryString({...queryJSON, sortBy: selectedSortBy, sortOrder});
         onSort();
         // We want to explicitly clear stale rawQuery since it's only used for manually typed-in queries.
         close(() => {
