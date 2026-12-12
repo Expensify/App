@@ -1,10 +1,10 @@
 import AddressSearch from '@components/AddressSearch';
 import CountryPicker from '@components/CountryPicker';
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import StatePicker from '@components/StatePicker';
-import type {State} from '@components/StateSelector';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
@@ -12,15 +12,13 @@ import useLocalize from '@hooks/useLocalize';
 import usePersonalDetailsFormSubmit from '@hooks/usePersonalDetailsFormSubmit';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isRequiredFulfilled} from '@libs/ValidationUtils';
+import {getCountryZipRegexDetails, isRequiredFulfilled} from '@libs/ValidationUtils';
 
-import type {CountryZipRegex, CustomSubPageProps} from '@pages/MissingPersonalDetails/types';
+import type {CustomSubPageProps} from '@pages/MissingPersonalDetails/types';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
-import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useCallback, useRef, useState} from 'react';
@@ -82,8 +80,8 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                 errors.state = translate('common.error.characterLimitExceedCounter', values.state.length, CONST.STATE_CHARACTER_LIMIT);
             }
 
-            // If no country is selected, default value is an empty string and there's no related regex data so we default to an empty object
-            const countryRegexDetails = (values.country ? COMMON_CONST.COUNTRY_ZIP_REGEX_DATA?.[values.country] : {}) as CountryZipRegex;
+            // If no country is selected, default value is an empty string and there's no related regex data
+            const countryRegexDetails = getCountryZipRegexDetails(values.country);
 
             // The postal code system might not exist for a country, so no regex either for them.
             const countrySpecificZipRegex = countryRegexDetails?.regex;
@@ -105,14 +103,14 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
     );
 
     const handleAddressChange = useCallback((value: unknown, key: unknown) => {
-        const addressPart = value as string;
-        const addressPartKey = key as keyof Address;
+        const addressPartKey = String(key);
 
         if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
             return;
         }
+        const addressPart = typeof value === 'string' ? value : '';
         if (addressPartKey === INPUT_IDS.COUNTRY) {
-            setCurrentCountry(addressPart as Country | '');
+            setCurrentCountry(isCountryCode(addressPart) ? addressPart : '');
             setState('');
             setCity('');
             setZipcode('');
@@ -134,7 +132,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
 
     const isUSAForm = currentCountry === CONST.COUNTRY.US;
 
-    const zipSampleFormat = (currentCountry && (COMMON_CONST.COUNTRY_ZIP_REGEX_DATA[currentCountry] as CountryZipRegex)?.samples) ?? '';
+    const zipSampleFormat = getCountryZipRegexDetails(currentCountry)?.samples ?? '';
 
     const zipFormat = translate('common.zipCodeExampleFormat', zipSampleFormat);
 
@@ -165,7 +163,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                             city: INPUT_IDS.CITY,
                             state: INPUT_IDS.STATE,
                             zipCode: INPUT_IDS.ZIP_POST_CODE,
-                            country: INPUT_IDS.COUNTRY as Country,
+                            country: INPUT_IDS.COUNTRY,
                         }}
                         maxInputLength={CONST.FORM_CHARACTER_LIMIT}
                         autoComplete="address-line1"
@@ -197,7 +195,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                         <InputWrapper
                             InputComponent={StatePicker}
                             inputID={INPUT_IDS.STATE}
-                            value={state as State}
+                            value={state}
                             onValueChange={handleAddressChange}
                             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                         />

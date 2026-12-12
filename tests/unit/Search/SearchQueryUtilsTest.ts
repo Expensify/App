@@ -6341,7 +6341,7 @@ describe('SearchQueryUtils', () => {
             expect(result.at(0)?.value).toBe(CONST.EXPENSIFY_CARD.BANK);
         });
 
-        it('should resolve a Travel Invoicing feed filter (3-segment key) to the translated label', () => {
+        it('should resolve a Travel Billing feed filter (3-segment key) to the translated label', () => {
             const cardList: OnyxTypes.CardList = {
                 '222': createMock<OnyxTypes.Card>({
                     cardID: 222,
@@ -7926,6 +7926,31 @@ describe('SearchQueryUtils', () => {
             // Then an action key alone is insufficient to keep the Approve context
             expect(matches).toBe(false);
             expect(getValidLastQuery(query, todoDefaultQuery, CONST.SEARCH.SEARCH_KEYS.APPROVE)).toBe(todoDefaultQuery);
+        });
+
+        it('keeps My reports while it still lists only the user reports', () => {
+            // Given the default My reports query and an edit that narrows it without touching its submitter
+            const myReportsDefaultQuery = 'type:expense-report from:123';
+            const editedQuery = 'type:expense-report from:123 status:approved';
+
+            // When the edited query is validated and restored with the My reports key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(myReportsDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+
+            // Then it stays My reports, including when revisiting
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, myReportsDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(editedQuery);
+        });
+
+        it.each(['type:expense-report from:456', 'type:expense-report from:123,456', 'type:expense-report -from:123'])('rejects My reports for reports from someone else: %s', (query) => {
+            // Given the default My reports query and a query whose submitter is not only the user
+            const myReportsDefaultQuery = 'type:expense-report from:123';
+
+            // When checking and restoring the query with the My reports key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(query), buildSearchQueryJSON(myReportsDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+
+            // Then the My reports label would misname the list, so the key no longer applies
+            expect(matches).toBe(false);
+            expect(getValidLastQuery(query, myReportsDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(myReportsDefaultQuery);
         });
 
         it('keeps My expenses while the From filter names the same person', () => {

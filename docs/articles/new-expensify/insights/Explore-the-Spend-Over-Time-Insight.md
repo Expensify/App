@@ -93,7 +93,7 @@ The **Date**, **Workspace**, and **Group currency** filters are shared across al
 
 To explore the underlying expenses, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can review individual expenses and analyze spending in more detail.
 
-Select a data point to open **Details** for that period. Review its expenses, or select **View all** when available to open matching results in **Spend**.
+Select a data point to open the details panel for that period. Review its expenses, or select **View all** when available to open matching results in **Spend**.
 
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 
