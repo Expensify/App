@@ -154,9 +154,8 @@ function ExpenseReportListItemInner({
 
     const searchData = currentSearchResults?.data;
 
-    // A report missing from the snapshot (e.g. created offline) falls back to {}, which is not a full Report. handleActionButtonPress in
-    // libs/actions/Search.ts and its submit and pay helpers take snapshotReport as a full Report, so typing the fallback honestly means
-    // retyping those helpers and the other Search rows that call them, beyond this file.
+    // A report that is not in the snapshot yet (e.g. created offline) falls back to {}, which is not a full Report. handleActionButtonPress
+    // and its submit and pay helpers in libs/actions/Search.ts take a full Report, so the honest type needs those helpers retyped first.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`] ?? {}) as Report;
 

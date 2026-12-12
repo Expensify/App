@@ -115,9 +115,8 @@ function TransactionListItemInner({
     const {currentSearchHash, currentSearchKey} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
     const snapshotData = currentSearchResults?.data;
-    // A report missing from the snapshot (e.g. created offline) falls back to {}, which is not a full Report. handleActionButtonPress in
-    // libs/actions/Search.ts and its submit and pay helpers take snapshotReport as a full Report, so typing the fallback honestly means
-    // retyping those helpers and the other Search rows that call them, beyond this file.
+    // The expense's report may not be in the snapshot yet (e.g. created offline), so this falls back to {}, which is not a full Report.
+    // handleActionButtonPressUtil and its submit and pay helpers take a full Report, so the honest type needs those helpers retyped first.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`] ?? {}) as Report;
 
@@ -137,7 +136,7 @@ function TransactionListItemInner({
         policyID = policyForMovingExpensesID;
     }
     const [parentPolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(policyID)}`);
-    // Same as snapshotReport: handleActionButtonPress takes snapshotPolicy as a full Policy, but a policy missing from the snapshot is {}.
+    // Like snapshotReport: a policy not in the snapshot is {}, but handleActionButtonPressUtil takes snapshotPolicy as a full Policy.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotPolicy = (currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${explicitPolicyID}`] ?? {}) as Policy;
 
