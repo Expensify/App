@@ -5741,6 +5741,11 @@ ${amount} dla ${merchant} - ${date}`,
             hotelBlockCard:
                 'Wiesz, że możesz rezerwować i zarządzać takimi wyjazdami grupowymi bezpośrednio w Expensify? Oszczędź sobie zachodu następnym razem i wypróbuj nasze narzędzie <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Podróże są dla ciebie wyłączone',
+            message: 'Administrator twojej przestrzeni roboczej wyłączył dla ciebie Expensify Travel. Skontaktuj się ze swoim administratorem, żeby uzyskać dostęp.',
+            adminMessage: 'Expensify Travel jest dla ciebie wyłączone w tym workspace. Możesz je włączyć w Członkowie > Dostęp do Travel.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Nie możesz jeszcze rezerwować podróży',
             message:
@@ -7570,6 +7575,8 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Brak dostępnych kanałów kart',
             noCardFeedsAvailableDescription: 'Dla tego obszaru roboczego nie ma dostępnych żadnych kanałów kart.',
+            addCardFeed: 'Dodaj kanał karty',
+            shareCardFeedPrompt: 'Potwierdź, że chcesz udostępnić ten kanał karty i transakcje administratorom tego workspace’u.',
         },
         categories: {
             deleteCategories: 'Usuń kategorie',
@@ -7658,6 +7665,9 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                 title: 'Organizuj',
                 subtitle: 'Grupuj i analizuj wydatki, zapisuj każdy zapłacony podatek.',
             },
+            configureSection: {
+                title: 'Konfiguruj',
+            },
             distanceRates: {
                 title: 'Stawki za dystans',
                 subtitle: 'Dodawaj, aktualizuj i egzekwuj stawki.',
@@ -7696,6 +7706,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                         subtitle: 'Przekaż kategorie, tagi i pola raportu tego workspace’u do Expensify Travel, żeby podróżujący odpowiadali na nie podczas rezerwacji.',
                     },
                 },
+                members: {offDescription: 'Nie można zarezerwować podróży', onDescription: 'Może rezerwować podróże', travelAccess: 'Dostęp do podróży'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Rezerwacja podróży',
@@ -11623,6 +11634,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 : `zmienił(a) proces akceptacji dla ${member}, żeby przestać przekazywać raporty powyżej ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `zmienił obieg akceptacji dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `włączył(a) rezerwację podróży dla ${displayName}` : `wyłączył(a) rezerwację podróży dla ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `zmienił(a) tryb pracy użytkownika ${displayName} na ${newArrangement} (wcześniej ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

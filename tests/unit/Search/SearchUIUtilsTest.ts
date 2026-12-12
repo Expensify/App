@@ -4935,6 +4935,28 @@ describe('SearchUIUtils', () => {
             expect(SearchUIUtils.isTransactionWeekGroupListItemType(weekItem)).toBe(true);
         });
 
+        const [memberGroup] = transactionMemberGroupListItems;
+        const [cardGroup] = transactionCardGroupListItems;
+        const {transactions: memberTransactions, ...memberRowWithoutTransactions} = memberGroup;
+        const {transactions: cardTransactions, ...cardRowWithoutTransactions} = cardGroup;
+
+        it.each([
+            {row: 'a From group', item: memberGroup, isMemberGroup: true, isCardGroup: false},
+            {row: 'a Card group', item: cardGroup, isMemberGroup: false, isCardGroup: true},
+            {row: 'a From row with no transactions', item: memberRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
+            {row: 'a Card row with no transactions', item: cardRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
+        ])('should tell From and Card group rows apart for $row', ({item, isMemberGroup, isCardGroup}) => {
+            // Given a Search row, which the group list item renders as a From or Card header only when the matching guard passes
+
+            // When both guards check the same row, so a guard that also accepts the other grouping fails the row of that grouping
+            const isMember = SearchUIUtils.isTransactionMemberGroupListItemType(item);
+            const isCard = SearchUIUtils.isTransactionCardGroupListItemType(item);
+
+            // Then only the guard for the row's own grouping passes, and neither passes for a row without transactions, because it is not a group row
+            expect(isMember).toBe(isMemberGroup);
+            expect(isCard).toBe(isCardGroup);
+        });
+
         it('should return getYearSections result when type is EXPENSE and groupBy is year', () => {
             const transactionYearGroupListItems: TransactionYearGroupListItemType[] = [
                 {

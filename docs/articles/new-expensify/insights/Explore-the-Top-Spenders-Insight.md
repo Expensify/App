@@ -69,7 +69,7 @@ The **Date**, **Workspace**, and **Group currency** filters are shared across al
 
 To see spend for every member, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can explore spend beyond the top five members.
 
-Select a member's bar or table row to open **Details** for that member. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
+Select a member's bar or table row to open the details panel for that member. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
 
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 

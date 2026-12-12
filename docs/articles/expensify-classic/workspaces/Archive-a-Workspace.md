@@ -48,7 +48,7 @@ Archiving a workspace doesn't switch billing off. Expensify bills for report act
 
 - **Pay-per-use subscription:** You're billed only for members who take billable activity that month. Activity from earlier in the month, before you archived the workspace, is still billed.
 - **Collect plan (billed per unique member):** Members of an archived workspace aren't billed unless they take a report action on it, such as exporting a report.
-- **Annual subscription:** The commitment continues through the end of the term, even if every workspace is archived. Archiving a workspace doesn't trigger a refund. [Learn how to request a refund on an annual subscription](/articles/expensify-classic/expensify-billing/Change-Plan-Or-Subscription#annual-subscription).
+- **Annual subscription:** The commitment continues through the end of the term, even if every workspace is archived. Archiving a workspace doesn't trigger a refund. [Learn how to request a refund on an annual subscription](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/Cancel-an-Annual-Subscription).
 
 ---
 
