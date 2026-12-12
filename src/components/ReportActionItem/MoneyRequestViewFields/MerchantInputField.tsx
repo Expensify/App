@@ -44,7 +44,7 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {updateMerchant} = useUpdateTransactionMerchant({transaction, updateParams});
-    const {fieldRef, centerField} = useCenterFocusedField();
+    const {fieldRef, centerField, prepareCentering} = useCenterFocusedField();
 
     const merchant = getTransactionDetails(transaction)?.merchant;
     const savedMerchant = isInvalidMerchantValue(merchant) ? '' : (merchant ?? '');
@@ -76,14 +76,15 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     return (
         <View
             ref={fieldRef}
+            onTouchStart={prepareCentering}
             style={[styles.mh4, styles.mv2]}
         >
             <TextInput
                 value={inputValue}
                 onChangeText={setInputValue}
-                onFocus={() => {
+                onFocus={(event) => {
                     startEditing();
-                    centerField();
+                    centerField(event);
                 }}
                 onBlur={saveMerchant}
                 label={translate('common.merchant')}
