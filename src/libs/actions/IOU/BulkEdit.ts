@@ -209,6 +209,18 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
+    // Edited expenses usually share a few policies, so precompute whether each policy's tag lists have enabled tags once
+    // instead of scanning every tag list inside getViolationsOnyxData for every expense.
+    const enabledTagsByPolicyID = new Map<string, Map<string, boolean>>();
+    const getEnabledTagsForPolicy = (policyID: string, policyTagList: OnyxTypes.PolicyTagLists) => {
+        let enabledTagsByListName = enabledTagsByPolicyID.get(policyID);
+        if (!enabledTagsByListName) {
+            enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(policyTagList);
+            enabledTagsByPolicyID.set(policyID, enabledTagsByListName);
+        }
+        return enabledTagsByListName;
+    };
+
     for (const transactionID of transactionIDs) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
         if (!transaction) {
@@ -573,6 +585,7 @@ function updateMultipleMoneyRequests({
             const customUnitRateID = isDistanceRequest(updatedTransaction) ? updatedTransaction.comment?.customUnit?.customUnitRateID : undefined;
             const distanceOriginalPolicy =
                 customUnitRateID && !getDistanceRateCustomUnitRate(transactionPolicy, customUnitRateID) ? getPolicyForDistanceRateID(customUnitRateID, allPolicies) : undefined;
+            const enabledTagsByListName = getEnabledTagsForPolicy(transactionPolicy.id, transactionPolicyTagList);
             optimisticViolationsData = ViolationsUtils.getViolationsOnyxData({
                 updatedTransaction,
                 transactionViolations: optimisticViolations,
@@ -587,6 +600,7 @@ function updateMultipleMoneyRequests({
                 isFromExpenseReport,
                 distanceOriginalPolicy,
                 isVendorMatchingBetaEnabled,
+                enabledTagsByListName,
             });
             optimisticData.push(optimisticViolationsData);
             failureData.push({

@@ -2517,14 +2517,16 @@ function pushTransactionViolationsOnyxData(
     // - not dependent tags (a toggle there can affect tag *combinations*), and
     // - the list keeps the same "has any enabled tag" state before/after — otherwise the list-wide
     //   `missingTag` calculation for *tagless* transactions changes and they'd be skipped incorrectly.
+    // Precompute once per batch whether each tag list has any enabled tag so the per-transaction loop stays O(1).
+    const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(optimisticTagLists);
+
     let affectedTagNames: Set<string> | undefined;
     const tagListNames = Object.keys(optimisticTagLists ?? {});
     if (isPolicyUpdateEmpty && isCategoriesUpdateEmpty && !isTagListsUpdateEmpty && isVendorsUpdateEmpty && !hasDependentTagsValue && tagListNames.length === 1) {
         const tagListName = tagListNames.at(0) ?? '';
         const originalTags = policyData.tags?.[tagListName]?.tags ?? {};
-        const updatedTags = optimisticTagLists?.[tagListName]?.tags ?? {};
-        const hadEnabledTagsBefore = Object.values(originalTags).some((tag) => !!tag.enabled);
-        const hasEnabledTagsAfter = Object.values(updatedTags).some((tag) => !!tag.enabled);
+        const hadEnabledTagsBefore = ViolationsUtils.hasEnabledTags(originalTags);
+        const hasEnabledTagsAfter = enabledTagsByListName.get(tagListName) ?? false;
         if (hadEnabledTagsBefore === hasEnabledTagsAfter) {
             affectedTagNames = new Set(Object.keys(tagListsUpdate[tagListName]?.tags ?? {}));
         }
@@ -2567,6 +2569,7 @@ function pushTransactionViolationsOnyxData(
                 ownerLogin: undefined,
                 isVendorMatchingBetaEnabled,
                 policyVendors: optimisticVendors,
+                enabledTagsByListName,
             });
 
             // Keep the pre-toggle taxOutOfPolicy state when the update isn't about tax tracking.
@@ -2583,7 +2586,7 @@ function pushTransactionViolationsOnyxData(
                 optimisticViolations.value = [...nonVendorViolations, ...vendorViolations];
             }
 
-            if (!isEmptyObject(optimisticViolations)) {
+            if (!isEmptyObject(optimisticViolations) && !deepEqual(existingViolations ?? [], optimisticViolations.value ?? [])) {
                 onyxData.optimisticData?.push(optimisticViolations);
                 onyxData.failureData?.push({
                     onyxMethod: Onyx.METHOD.SET,
