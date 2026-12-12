@@ -6423,6 +6423,9 @@ const CONST = {
             NOK: 'NO',
             SEK: 'SE',
             ZAR: 'ZA',
+            CHF: 'CH',
+            DKK: 'DK',
+            PLN: 'PL',
         },
         // The country that publishes fuel-band rates, which replace its standard rate on workspaces tracking distance tax
         GOVERNMENT_RATE_FUEL_BAND_COUNTRY: 'GB',
@@ -6438,7 +6441,7 @@ const CONST = {
         // Countries without a government rate whose reason is explained on the Add rate page
         DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE: ['FR', 'IT', 'GR', 'BG', 'SK', 'CZ', 'HU', 'RO', 'SG', 'HK'] as const,
         // Countries whose government rate summary on the Add rate page has a fixed note
-        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO'] as const,
+        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO', 'DK', 'PL'] as const,
         KILOMETERS_PER_SWEDISH_MIL: 10,
         DISTANCE_RATE_KIND: {
             GOVERNMENT: 'government',
@@ -6460,6 +6463,9 @@ const CONST = {
             NO: 'km',
             SE: 'km',
             ZA: 'km',
+            CH: 'km',
+            DK: 'km',
+            PL: 'km',
         },
         FAKE_P2P_ID: '_FAKE_P2P_ID_',
         UNSET_DISTANCE_RATE_ID: '-1',
