@@ -775,6 +775,7 @@ function MoneyRequestView({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
         });
     };
 
@@ -806,6 +807,7 @@ function MoneyRequestView({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
         });
     };
 
