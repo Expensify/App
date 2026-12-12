@@ -10,14 +10,15 @@ import {accountIDSelector} from '@selectors/Session';
 
 import useOnyx from './useOnyx';
 
+/** For each report with loaded expenses, whether at least one of them isn't being deleted. Reports with no loaded expenses aren't in the map. */
 function reportIDsWithActiveTransactionsSelector(transactions: OnyxCollection<Transaction>): Record<string, boolean> {
     const result: Record<string, boolean> = {};
     if (!transactions) {
         return result;
     }
     for (const transaction of Object.values(transactions)) {
-        if (transaction?.reportID && transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-            result[transaction.reportID] = true;
+        if (transaction?.reportID) {
+            result[transaction.reportID] = !!result[transaction.reportID] || transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
         }
     }
     return result;
@@ -47,3 +48,4 @@ function useShouldShowEmptyReportConfirmation(policyID: string | undefined, skip
 }
 
 export default useShouldShowEmptyReportConfirmation;
+export {reportIDsWithActiveTransactionsSelector};
