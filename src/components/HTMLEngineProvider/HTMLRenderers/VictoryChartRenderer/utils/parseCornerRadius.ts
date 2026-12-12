@@ -45,6 +45,9 @@ function parseCornerRadius(attribute: string, isHorizontal: boolean, pixelScale 
         } else if ('bottom' in cornerRadius) {
             bottomRight = Number(cornerRadius.bottom);
         }
+
+        // In horizontal mode the chart is rotated 90°, so each design-space corner maps to the
+        // adjacent physical corner; rotate the radii to keep the visual rounding consistent.
         return {
             topLeft: isHorizontal ? scalePixels(bottomLeft, pixelScale) : scalePixels(topLeft, pixelScale),
             topRight: isHorizontal ? scalePixels(topLeft, pixelScale) : scalePixels(topRight, pixelScale),

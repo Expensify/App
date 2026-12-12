@@ -43,6 +43,9 @@ function parseVictorySeriesNode(tnode: TNode, typeface: SkTypeface | null, rootP
             };
         }
 
+        // In horizontal mode, map string categories to their numeric category index so tickValues
+        // (which expects numeric indices) can be properly mapped via tickFormat; numeric x values
+        // are already usable as-is.
         const x = isHorizontal && typeof point.x === 'string' ? String(resolveCategoryIndex(categories, point.x)) : point.x;
         const y = point.y;
 

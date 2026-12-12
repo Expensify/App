@@ -1,5 +1,9 @@
 import type {ProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 
+/**
+ * Expand domainPadding to account for bar group span, because victory-native-xl centers bars on
+ * ticks whereas legacy Victory measured domainPadding from the outer bar edges.
+ */
 function resolveDomainPadding(
     domainPadding: ProcessNodeResult['domainPadding'],
     isHorizontal: ProcessNodeResult['isHorizontal'],
