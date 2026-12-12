@@ -1788,32 +1788,6 @@ describe('SearchPageNarrow', () => {
             expect(mockSearch).toHaveBeenLastCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}));
         });
 
-        it('saves the page it has for report navigation to page on from', async () => {
-            await seedTodoReports(CONST.SEARCH.RESULTS_PAGE_SIZE + 10);
-            await seedTodoSnapshot(true);
-
-            renderPage(TODO_QUERY);
-            await act(async () => {
-                jest.advanceTimersByTime(0);
-            });
-            await act(async () => {
-                listProps.onEndReached?.();
-            });
-            await act(async () => {
-                jest.advanceTimersByTime(0);
-            });
-
-            const report = lastWriteActionsRender()?.filteredData.at(0);
-            await act(async () => {
-                if (!report) {
-                    return;
-                }
-                listProps.onSelectRow?.(report);
-            });
-
-            expect(await getOnyxValue(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY)).toEqual(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}));
-        });
-
         describe('the panel width a row press marks for the screen it opens', () => {
             // A report with several expenses opens in a super-wide panel, and an expense opens its thread in a wide one.
             const reportRow = createMock<TransactionReportGroupListItemType>({

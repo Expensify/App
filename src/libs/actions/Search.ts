@@ -152,7 +152,6 @@ import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} 
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
-import {saveLastSearchParams} from './ReportNavigation';
 import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 import {setNameValuePair} from './User';
 
@@ -1475,6 +1474,21 @@ type InFlightSearchRequest = {
 // request to run immediately afterward.
 const inFlightSearchRequests = new Map<string, InFlightSearchRequest>();
 
+const searchPageRequestListeners = new Set<() => void>();
+
+function notifySearchPageRequestListeners() {
+    for (const listener of searchPageRequestListeners) {
+        listener();
+    }
+}
+
+function subscribeToSearchPageRequests(listener: () => void) {
+    searchPageRequestListeners.add(listener);
+    return () => {
+        searchPageRequestListeners.delete(listener);
+    };
+}
+
 /**
  * Invalidates sent Search snapshots before an inline edit applies its optimistic update. Requests waiting for writes
  * already include the edit when they are sent. Call synchronously before the edit's write so a Search cannot slip between them.
@@ -1495,7 +1509,7 @@ function markInFlightSearchRequestsStale(hash: number | undefined) {
  * A caller that needs any of those must still fire, or search() never re-fires the running request and that data never arrives.
  */
 function isFirstPageSearchInFlight(queryJSON: Readonly<SearchQueryJSON>, shouldCalculateTotals: boolean, shouldReturnTripRooms: boolean) {
-    const inFlightRequest = inFlightSearchRequests.get(`${queryJSON.hash}_0`);
+    const inFlightRequest = inFlightSearchRequests.get(getSearchDedupeKey(queryJSON.hash, 0));
     if (!inFlightRequest) {
         return false;
     }
@@ -1506,6 +1520,19 @@ function isFirstPageSearchInFlight(queryJSON: Readonly<SearchQueryJSON>, shouldC
     const hasDifferentTripRooms = isTripRoomsSearch !== inFlightRequest.shouldReturnTripRooms;
 
     return !isMissingTotals && !hasDifferentFooterTotal && !hasDifferentTripRooms;
+}
+
+/** True while a request for this page of the query is running, so a `loading` state a reload left behind isn't mistaken for one. */
+function isSearchPageInFlight(hash: number | undefined, offset: number) {
+    if (hash === undefined) {
+        return false;
+    }
+    return inFlightSearchRequests.has(getSearchDedupeKey(hash, offset));
+}
+
+/** The running request for this page of the query, so a caller whose own request joined it can still wait for it to settle. */
+function getSearchPageRequest(hash: number, offset: number) {
+    return inFlightSearchRequests.get(getSearchDedupeKey(hash, offset))?.promise;
 }
 
 // Search mounts only after the page's request has finished, so the map above no longer holds it.
@@ -1519,6 +1546,10 @@ function markPageRequestedSearch(hash: number, shouldCalculateTotals: boolean) {
 /** The part of an in-flight request's dedupe key shared by every page of the query */
 function getSearchDedupeKeyPrefix(hash: number) {
     return `${hash}_`;
+}
+
+function getSearchDedupeKey(hash: number, offset: number) {
+    return `${getSearchDedupeKeyPrefix(hash)}${offset}`;
 }
 
 /** Whether any page of this query is still waiting for its response */
@@ -1622,9 +1653,7 @@ function search({
     searchKey,
     offset,
     shouldCalculateTotals = false,
-    prevReportsLength,
     isLoading,
-    shouldUpdateLastSearchParams = false,
     skipWaitForWrites = false,
     shouldSaveRecentSearch = false,
     shouldShowLoading = true,
@@ -1634,9 +1663,7 @@ function search({
     searchKey: SearchKey | undefined;
     offset?: number;
     shouldCalculateTotals?: boolean;
-    prevReportsLength?: number;
     isLoading: boolean;
-    shouldUpdateLastSearchParams?: boolean;
     /**
      * Tells the backend whether this query was submitted by the user, so it may be saved to the recent searches NVP.
      * Only the Search page call site should pass true. Programmatic searches (home sections, post-action
@@ -1688,7 +1715,7 @@ function search({
     // The backend saves a flagged search as the account's recent search and its last filters and columns. Support agents
     // search a customer's account to troubleshoot, which must not change what the customer sees when they log in.
     const shouldSaveSearchToAccount = shouldSaveRecentSearch && !isSupportAuthToken();
-    const dedupeKey = `${getSearchDedupeKeyPrefix(queryJSON.hash)}${offset ?? 0}`;
+    const dedupeKey = getSearchDedupeKey(queryJSON.hash, offset ?? 0);
     const inFlightRequest = inFlightSearchRequests.get(dedupeKey);
     const isTripRoomsSearch = shouldReturnTripRooms && queryJSON.type === CONST.SEARCH.DATA_TYPES.TRIP;
     const {footerTotal} = getFooterSelectionFromQuery(queryJSON);
@@ -1721,9 +1748,7 @@ function search({
                     searchKey,
                     offset,
                     shouldCalculateTotals: inFlightRequest.pendingShouldCalculateTotals,
-                    prevReportsLength,
                     isLoading: false,
-                    shouldUpdateLastSearchParams,
                     // A replacement for a stale snapshot must include the edit, even if the joining call skipped writes.
                     skipWaitForWrites: skipWaitForWrites && !inFlightRequest.wasSnapshotDropped,
                     shouldSaveRecentSearch: inFlightRequest.pendingShouldSaveRecentSearch,
@@ -1746,9 +1771,7 @@ function search({
                 searchKey,
                 offset,
                 shouldCalculateTotals,
-                prevReportsLength,
                 isLoading: false,
-                shouldUpdateLastSearchParams,
                 shouldSaveRecentSearch,
                 shouldShowLoading: false,
                 skipWaitForWrites: true,
@@ -1780,16 +1803,8 @@ function search({
         isSent: false,
     };
     inFlightSearchRequests.set(dedupeKey, inFlightRequestState);
+    notifySearchPageRequestListeners();
     trackSearchSnapshotAccess([queryJSON.hash]);
-
-    if (shouldUpdateLastSearchParams) {
-        saveLastSearchParams({
-            queryJSON,
-            offset,
-            allowPostSearchRecount: false,
-            searchKey,
-        });
-    }
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_FILTERS>> = [...(onyxLoadingData.optimisticData ?? [])];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_FILTERS>> = [...(onyxLoadingData.failureData ?? [])];
@@ -1854,36 +1869,6 @@ function search({
                         .catch((error: unknown) => Log.hmmm('[Search] failed to record the counted reports', {error: String(error)}));
                 }
 
-                if (shouldUpdateLastSearchParams) {
-                    const reports = Object.keys(response?.data ?? {})
-                        .filter((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))
-                        .map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT, ''));
-                    if (response?.search?.offset) {
-                        // Indicates that search results are extended from the Report view (with navigation between reports),
-                        // using previous results to enable correct counter behavior.
-                        if (prevReportsLength) {
-                            saveLastSearchParams({
-                                queryJSON,
-                                offset,
-                                hasMoreResults: !!response?.search?.hasMoreResults,
-                                previousLengthOfResults: prevReportsLength,
-                                allowPostSearchRecount: false,
-                                searchKey,
-                            });
-                        }
-                    } else {
-                        // Applies to all searches from the Search View
-                        saveLastSearchParams({
-                            queryJSON,
-                            offset,
-                            hasMoreResults: !!response?.search?.hasMoreResults,
-                            previousLengthOfResults: reports.length,
-                            allowPostSearchRecount: true,
-                            searchKey,
-                        });
-                    }
-                }
-
                 return result?.jsonCode;
             })
             .catch(async (error) => {
@@ -1907,6 +1892,7 @@ function search({
                 trackSearchSnapshotAccess([queryJSON.hash]);
                 releaseSearchSnapshot(jsonQuery);
                 inFlightSearchRequests.delete(dedupeKey);
+                notifySearchPageRequestListeners();
                 return inFlightRequestState.pendingUpgradeRequest?.();
             });
     };
@@ -3406,6 +3392,9 @@ export {
     resolveSearchPayPaymentMethod,
     markPageRequestedSearch,
     isFirstPageSearchInFlight,
+    getSearchPageRequest,
+    isSearchPageInFlight,
+    subscribeToSearchPageRequests,
     consumePageRequestedSearch,
     hasInFlightSearch,
     waitForInFlightSearch,
