@@ -49,7 +49,7 @@ import type Account from '@src/types/onyx/Account';
 import type {Delegate, DelegateRole} from '@src/types/onyx/Account';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {ComponentRef, RefObject} from 'react';
+import type {ComponentRef} from 'react';
 
 import debounce from 'lodash/debounce';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -158,12 +158,12 @@ function CopilotPage() {
     };
 
     /** Keeps each mounted row's pressable in `rowRefs`, so a pressed row can anchor its popover. React Native Web ignores ref cleanups and passes `null` on detach, so `null` removes the entry. */
-    const getRowRef = (rowRefs: RefObject<Map<string, ComponentRef<typeof View>>>, email: string) => (element: ComponentRef<typeof View> | null) => {
+    const updateRowRef = (rowRefs: Map<string, ComponentRef<typeof View>>, email: string, element: ComponentRef<typeof View> | null) => {
         if (element) {
-            rowRefs.current.set(email, element);
+            rowRefs.set(email, element);
             return;
         }
-        rowRefs.current.delete(email);
+        rowRefs.delete(email);
     };
 
     const showPopoverMenu = (delegate: Delegate) => {
@@ -287,7 +287,7 @@ function CopilotPage() {
         const {titleText, descriptionText} = getCopilotRowText(personalDetail?.displayName, email, formatPhoneNumber);
         return {
             key: email,
-            ref: getRowRef(delegateRowRefs, email),
+            ref: (element: ComponentRef<typeof View> | null) => updateRowRef(delegateRowRefs.current, email, element),
             titleComponent: renderTitleWithRole(titleText, descriptionText, role),
             avatarID: personalDetail?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             icon: personalDetail?.avatar ?? (personalDetail ? getDefaultAvatarURL({accountID: personalDetail.accountID, accountEmail: email}) : undefined),
@@ -322,7 +322,7 @@ function CopilotPage() {
 
         return {
             key: email,
-            ref: getRowRef(delegatorRowRefs, email),
+            ref: (element: ComponentRef<typeof View> | null) => updateRowRef(delegatorRowRefs.current, email, element),
             titleComponent: renderTitleWithRole(titleText, descriptionText, role),
             avatarID: personalDetail?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             icon: personalDetail?.avatar ?? (personalDetail ? getDefaultAvatarURL({accountID: personalDetail.accountID, accountEmail: email}) : undefined),
