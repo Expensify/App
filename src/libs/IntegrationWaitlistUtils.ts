@@ -52,13 +52,5 @@ function getIntegrationWaitlistField(integration: WaitlistIntegration): Integrat
     return `${integration}Waitlist`;
 }
 
-export {
-    isWaitlistIntegration,
-    isATSWaitlistIntegration,
-    isConnectionWaitlistIntegration,
-    isOnboardingAccountingWaitlist,
-    getIntegrationWaitlistNVPKey,
-    getIntegrationWaitlistField,
-    getIntegrationWaitlistNames,
-};
+export {isWaitlistIntegration, isATSWaitlistIntegration, isOnboardingAccountingWaitlist, getIntegrationWaitlistNVPKey, getIntegrationWaitlistField, getIntegrationWaitlistNames};
 export type {WaitlistIntegration, ConnectionWaitlistIntegration, OnboardingAccountingWaitlist};
