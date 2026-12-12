@@ -93,6 +93,64 @@ describe('DynamicPayAndDowngradePage', () => {
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
 
+    it('keeps the user on the bill when the payment fails without a reason from the server', async () => {
+        // Given the final bill opened from the close account page
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the payment fails with no error from the server, such as a request that keeps failing until it stops retrying
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: true});
+        });
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: false, hasPaymentFailed: true});
+        });
+
+        // Then the user sees a fallback error and stays on the bill, since the unpaid bill would make closing the account fail
+        expect(screen.getByText(translateLocal('workspace.payAndDowngrade.genericFailureMessage'))).toBeOnTheScreen();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's reason instead of the fallback when the payment is declined", async () => {
+        // Given the final bill opened from the close account page
+        const declineReason = 'Your card was declined';
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the server declines the payment and says why
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: true});
+        });
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: false, errors: declineReason, hasPaymentFailed: true});
+        });
+
+        // Then the user sees the server's reason, which is more useful than the fallback, and stays on the bill
+        expect(screen.getByText(declineReason)).toBeOnTheScreen();
+        expect(screen.queryByText(translateLocal('workspace.payAndDowngrade.genericFailureMessage'))).toBeNull();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it("doesn't close the workspace bill when the payment fails without a reason from the server", async () => {
+        // Given the final bill opened while deleting the last paid workspace
+        mockUseDynamicBackPath.mockReturnValue(ROUTES.WORKSPACES_LIST.route);
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the payment fails with no error from the server
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: true});
+        });
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: false, hasPaymentFailed: true});
+        });
+
+        // Then the bill stays open with a fallback error, since closing it would look like the workspace was paid for and deleted
+        expect(screen.getByText(translateLocal('workspace.payAndDowngrade.genericFailureMessage'))).toBeOnTheScreen();
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+    });
+
     it('keeps the close account title after another page is opened on top of it', async () => {
         // Given the final bill opened from the close account page
         const {rerender} = renderPage();

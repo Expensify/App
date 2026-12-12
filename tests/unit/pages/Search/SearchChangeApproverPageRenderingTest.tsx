@@ -36,7 +36,6 @@ jest.mock(
         ({children}: {children: React.ReactNode}) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/RenderHTML', () => () => null);
 jest.mock('@components/FullscreenLoadingIndicator', () => jest.fn(() => null));
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => jest.fn(({shouldShow, children}: {shouldShow: boolean; children: React.ReactNode}) => (shouldShow ? null : children)));

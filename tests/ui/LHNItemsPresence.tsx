@@ -633,6 +633,7 @@ describe('SidebarLinksData', () => {
             // Given the SidebarLinks are rendered
             LHNTestUtils.getDefaultRenderedSidebarLinks();
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReportR14932.reportID,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,

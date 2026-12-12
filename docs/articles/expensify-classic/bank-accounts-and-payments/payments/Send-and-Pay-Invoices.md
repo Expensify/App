@@ -126,7 +126,7 @@ If you paid outside Expensify, you can update the invoice status:
 # FAQ
 
 ## Are there any fees for sending invoices in Expensify?
-No, invoices are included in the [Control Plan](https://help.expensify.com/articles/expensify-classic/expensify-billing/Change-Plan-Or-Subscription#change-group-plan).
+No, invoices are included in the [Control Plan](https://help.expensify.com/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/Change-Your-Workspace-Plan).
 
 ## Can invoices be revised after sending?
 Yes, click **Undo Send** to revoke an invoice. To add details, use [Report Comments](https://help.expensify.com/articles/expensify-classic/reports/Add-comments-and-attachments-to-a-report).
