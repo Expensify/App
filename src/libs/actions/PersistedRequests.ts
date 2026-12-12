@@ -1,4 +1,5 @@
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import canPersistRequest from '@libs/canPersistRequest';
 import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperties';
 import Log from '@libs/Log';
@@ -22,6 +23,10 @@ let isInitialized = false;
 // by other browser tabs (merge into memory).
 const knownRequestIDs = new Set<number>();
 const knownOngoingRequestIDs = new Set<number>();
+const ownRequestIDs = new Set<number>();
+const reportIDsTakenByLeader = new Set<string>();
+// The follower's in-memory queue never gets back a request the leader rolled back for a retry, so read the stored one
+let storedRequests: AnyRequest[] = [];
 let crossTabRequestsCallback: (() => void) | undefined;
 // Tracks the number of unresolved Onyx.set()/Onyx.multiSet() promises initiated
 // by this tab. While any own writes are pending, the Onyx callback must NOT
@@ -59,6 +64,39 @@ function onCrossTabRequestsMerged(callbackFunction: () => void) {
     crossTabRequestsCallback = callbackFunction;
 }
 
+function getOpenReportID(request: AnyRequest): string | undefined {
+    if (request.command !== WRITE_COMMANDS.OPEN_REPORT || typeof request.data?.reportID !== 'string' || !request.data.reportID) {
+        return undefined;
+    }
+    return request.data.reportID;
+}
+
+function trackOpenReportsTakenByLeader(removedRequests: AnyRequest[]) {
+    for (const removedRequest of removedRequests) {
+        const requestIndex = getClientRequestIndex(removedRequest);
+        const reportID = getOpenReportID(removedRequest);
+        if (reportID && requestIndex != null && ownRequestIDs.has(requestIndex)) {
+            reportIDsTakenByLeader.add(reportID);
+        }
+    }
+}
+
+/** Memory-only keys don't sync between tabs, so the leader's answer never clears this tab's loading flag. We don't know if it succeeded, so write only what failureData writes. */
+function endInitialReportLoadsAnsweredByLeader() {
+    if (reportIDsTakenByLeader.size === 0) {
+        return;
+    }
+    const inFlightRequests = ongoingRequest ? [...storedRequests, ongoingRequest] : storedRequests;
+    const inFlightReportIDs = new Set(inFlightRequests.map(getOpenReportID));
+    for (const reportID of reportIDsTakenByLeader) {
+        if (inFlightReportIDs.has(reportID)) {
+            continue;
+        }
+        reportIDsTakenByLeader.delete(reportID);
+        Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
+    }
+}
+
 function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
     if (isClientTheLeader()) {
         return;
@@ -87,6 +125,7 @@ function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
             removedCommands: getCommands(removedRequests),
             removedRequestIDs: removedRequests.map((r) => getClientRequestIndex(r)),
         });
+        trackOpenReportsTakenByLeader(removedRequests);
     }
 }
 
@@ -95,6 +134,7 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.PERSISTED_REQUESTS,
     callback: (val) => {
         Log.info('[PersistedRequests] hit Onyx connect callback', false, {isValNullish: val == null, isInitialized});
+        storedRequests = val ?? [];
 
         if (isInitialized && val == null && persistedRequests.length > 0) {
             Log.hmmm('[PersistedRequests] Onyx.clear dropped queued requests', {droppedCommands: getCommands(persistedRequests)});
@@ -216,6 +256,8 @@ Onyx.connectWithoutView({
             changed: previousOngoingRequest !== ongoingRequest,
         });
 
+        endInitialReportLoadsAnsweredByLeader();
+
         if (isInitialized && ongoingRequest && previousOngoingRequest !== ongoingRequest) {
             Log.info('[PersistedRequests] Triggering initialization callback from ongoing request', false);
             triggerInitializationCallback();
@@ -232,6 +274,9 @@ function clear() {
     pendingSaveOperations = [];
     knownRequestIDs.clear();
     knownOngoingRequestIDs.clear();
+    ownRequestIDs.clear();
+    reportIDsTakenByLeader.clear();
+    storedRequests = [];
     Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
     return trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
 }
@@ -248,6 +293,11 @@ function save<TKey extends OnyxKey>(requestToPersist: Request<TKey>): Promise<vo
         ongoingRequest: ongoingRequest?.command ?? 'null',
         isInitialized,
     });
+
+    const ownRequestIndex = getClientRequestIndex(requestToPersist);
+    if (ownRequestIndex != null) {
+        ownRequestIDs.add(ownRequestIndex);
+    }
 
     // A receipt that comes back from disk after a restart is uploaded from its name and type, so they must be stored with it
     for (const value of Object.values(requestToPersist.data ?? {})) {
@@ -386,6 +436,7 @@ function update<TKey extends OnyxKey>(oldRequestIndex: number, newRequest: Reque
     const requestIndex = getClientRequestIndex(newRequest as AnyRequest);
     if (requestIndex != null) {
         knownRequestIDs.add(requestIndex);
+        ownRequestIDs.add(requestIndex);
     }
     return trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, requests)).catch((error) => {
         // Swallow so the conflict promise resolves (in-memory queue is the source of truth); alert as a storage emergency.
