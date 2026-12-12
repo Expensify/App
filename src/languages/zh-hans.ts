@@ -11134,6 +11134,7 @@ ${reportName}`,
             unsupportedGrouping: '此搜索不支持分组或图表视图。请移除分组并使用表格视图。',
             invalidReportID: '请输入有效的报告ID。如需查找未归入报告的费用，请使用 status:unreported。',
             unsupportedFilter: '此搜索不支持 "is:" 筛选条件。如需查找未归入报告的费用，请使用 status:unreported。',
+            unsupportedFilterForType: '此搜索不支持一个或多个筛选条件。',
             emptyResults: {
                 title: '暂无内容',
                 subtitle: `请尝试调整搜索条件，或使用 “+” 按钮创建新项目。`,

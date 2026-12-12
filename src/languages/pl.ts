@@ -11665,6 +11665,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             unsupportedGrouping: 'To wyszukiwanie nie obsługuje grupowania ani widoku wykresu. Usuń grupowanie i użyj widoku tabeli.',
             invalidReportID: 'Wpisz prawidłowy identyfikator raportu. Aby znaleźć niezgłoszone wydatki, użyj status:unreported.',
             unsupportedFilter: 'Filtr "is:" nie jest obsługiwany w tym wyszukiwaniu. Aby znaleźć niezgłoszone wydatki, użyj status:unreported.',
+            unsupportedFilterForType: 'Co najmniej jeden filtr nie jest obsługiwany w tym wyszukiwaniu.',
             emptyResults: {
                 title: 'Brak danych do wyświetlenia',
                 subtitle: `Spróbuj zmienić kryteria wyszukiwania lub utworzyć coś za pomocą przycisku +.`,

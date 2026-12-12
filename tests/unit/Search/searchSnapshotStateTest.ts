@@ -199,10 +199,11 @@ describe('search snapshot terminal state', () => {
         expect(snapshot?.search?.responseJsonCode).toBe(CONST.JSON_CODE.INVALID_SEARCH_QUERY);
     });
 
-    it('keeps the localized reason for a rejected search', async () => {
+    it.each([
+        [CONST.SEARCH.QUERY_ERROR_UUID.TOO_MANY_KEYWORDS, 'search.searchResults.tooManyKeywords'],
+        [CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER_FOR_TYPE, 'search.searchResults.unsupportedFilterForType'],
+    ] as const)('keeps the localized reason for a rejected search (%s)', async (UUID, translationKey) => {
         // Given a query rejected by the server with a recognized validation error
-        const UUID = CONST.SEARCH.QUERY_ERROR_UUID.TOO_MANY_KEYWORDS;
-        const translationKey = 'search.searchResults.tooManyKeywords';
         const queryJSON = getQueryJSON();
         jest.mocked(makeRequestWithSideEffects).mockImplementationOnce(async (_command, _parameters, onyxData) => {
             await Onyx.update(onyxData?.optimisticData ?? []);
@@ -228,6 +229,12 @@ describe('search snapshot terminal state', () => {
         ['type:expense-report group-by:violation', 'search.searchResults.unsupportedGrouping'],
         ['type:expense status:drafts reportID:0', 'search.searchResults.invalidReportID'],
         ['type:expense is:unreported', 'search.searchResults.unsupportedFilter'],
+        ['type:chat sortBy:date sortOrder:desc status:all category:abcd', 'search.searchResults.unsupportedFilterForType'],
+        ['type:expense-report status:approved exported:never date<2026-08-01 expense-type:cash', 'search.searchResults.unsupportedFilterForType'],
+        ['type:expense-report merchant*:MVV', 'search.searchResults.unsupportedFilterForType'],
+        ['type:expense-report reimbursable:yes', 'search.searchResults.unsupportedFilterForType'],
+        ['type:expense-report amount:1014.60', 'search.searchResults.unsupportedFilterForType'],
+        ['type:expense workflowStage:created-submitted', 'search.searchResults.unsupportedFilterForType'],
         [`type:expense-report ${Array.from({length: 77}, (_, index) => `R00${String(index).padStart(9, '0')}`).join(' ')}`, 'search.searchResults.tooManyKeywords'],
     ] as const)('rejects invalid query %s before sending it', async (inputQuery, translationKey) => {
         // Given a raw query with one of the validation failures seen in production
@@ -267,6 +274,24 @@ describe('search snapshot terminal state', () => {
 
         // Then validation allows the server to perform the search
         expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects keyword filters on trip room searches before sending them', async () => {
+        // Given a trip query with a keyword when trip rooms are enabled
+        const queryJSON = buildSearchQueryJSON('type:trip sortBy:date sortOrder:desc max');
+        if (!queryJSON) {
+            throw new Error('Query JSON should be defined for test setup');
+        }
+
+        // When the search runs in trip rooms mode
+        const jsonCode = await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.TRIPS, offset: 0, isLoading: false, shouldReturnTripRooms: true});
+        await waitForBatchedUpdates();
+
+        // Then it settles locally with an unsupported filter error without calling the server
+        const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
+        expect(makeRequestWithSideEffects).not.toHaveBeenCalled();
+        expect(jsonCode).toBe(CONST.JSON_CODE.INVALID_SEARCH_QUERY);
+        expect(snapshot?.search?.errorTranslationKey).toBe('search.searchResults.unsupportedFilterForType');
     });
 
     it('does not write a response code in failureData', async () => {

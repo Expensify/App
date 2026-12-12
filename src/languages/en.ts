@@ -12090,6 +12090,7 @@ const translations = {
             unsupportedGrouping: "This search doesn't support grouping or chart views. Remove the grouping and use table view.",
             invalidReportID: 'Enter a valid report ID. To find unreported expenses, use status:unreported.',
             unsupportedFilter: `The "is:" filter isn't supported for this search. To find unreported expenses, use status:unreported.`,
+            unsupportedFilterForType: "One or more filters aren't supported for this search.",
             emptyResults: {
                 title: 'Nothing to show',
                 subtitle: `Try adjusting your search criteria or creating something with the + button.`,
