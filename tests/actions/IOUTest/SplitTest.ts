@@ -8247,128 +8247,136 @@ describe('updateSplitTransactions', () => {
             }
 
             // When both siblings are edited before the server responds, their deltas must be combined
-            mockFetch?.pause?.();
+            const pendingFetch = mockFetch;
+            pendingFetch?.pause?.();
             const writeSpy = jest.spyOn(APIlib, 'write');
-            updateSplitTransactions({
-                translate: translateLocal,
-                personalDetailsByLogins: {},
-                isVendorMatchingBetaEnabled: false,
-                shouldFlagNewSplitsForReportTable: true,
-                rules: undefined,
-                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                getCurrencySymbol: getCurrencySymbolLocal,
-                allTransactionsList: allTransactions,
-                allReportsList: allReports,
-                reportDrafts: {},
-                allReportActionsList: allReportActions,
-                allReportNameValuePairsList: allReportNameValuePairs,
-                transactionData: {reportID: expenseReport.reportID, originalTransactionID, splitExpenses, splitExpensesTotal: 12000},
-                searchContext: {currentSearchHash: -2},
-                policyCategories: undefined,
-                policy: undefined,
-                policyRecentlyUsedCategories: [],
-                iouReport: reports.expenseReport,
-                firstIOU: undefined,
-                isASAPSubmitBetaEnabled: false,
-                currentUserPersonalDetails,
-                transactionViolations: {},
-                policyRecentlyUsedCurrencies: [],
-                quickAction: undefined,
-                allPolicyTags: await getAllPolicyTags(),
-                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
-                transactionReport: reports.transactionReport,
-                expenseReport: reports.expenseReport,
-                isOffline: false,
-                delegateAccountID: undefined,
-                isTrackIntentUser: false,
-                formatPhoneNumber,
-            });
-            await waitForBatchedUpdates();
+            try {
+                updateSplitTransactions({
+                    translate: translateLocal,
+                    personalDetailsByLogins: {},
+                    isVendorMatchingBetaEnabled: false,
+                    shouldFlagNewSplitsForReportTable: true,
+                    rules: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                    allTransactionsList: allTransactions,
+                    allReportsList: allReports,
+                    reportDrafts: {},
+                    allReportActionsList: allReportActions,
+                    allReportNameValuePairsList: allReportNameValuePairs,
+                    transactionData: {reportID: expenseReport.reportID, originalTransactionID, splitExpenses, splitExpensesTotal: 12000},
+                    searchContext: {currentSearchHash: -2},
+                    policyCategories: undefined,
+                    policy: undefined,
+                    policyRecentlyUsedCategories: [],
+                    iouReport: reports.expenseReport,
+                    firstIOU: undefined,
+                    isASAPSubmitBetaEnabled: false,
+                    currentUserPersonalDetails,
+                    transactionViolations: {},
+                    policyRecentlyUsedCurrencies: [],
+                    quickAction: undefined,
+                    allPolicyTags: await getAllPolicyTags(),
+                    personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                    transactionReport: reports.transactionReport,
+                    expenseReport: reports.expenseReport,
+                    isOffline: false,
+                    delegateAccountID: undefined,
+                    isTrackIntentUser: false,
+                    formatPhoneNumber,
+                });
+                await waitForBatchedUpdates();
 
-            // Then every financial subtotal preserves unrelated spend and includes both edits, in either order
-            const firstAmount = amounts.at(0) ?? 0;
-            const secondAmount = amounts.at(1) ?? 0;
-            const expectedTotal = -(firstAmount + secondAmount + unrelatedAmount);
-            const expectedTotals = {
-                total: expectedTotal,
-                nonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
-                reimbursableTotal: mixedSubtotals ? -(firstAmount + unrelatedAmount) : expectedTotal,
-                unheldTotal: mixedSubtotals ? -(secondAmount + unrelatedAmount) : expectedTotal,
-                unheldNonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
-                unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : expectedTotal,
-            };
-            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
-            expect(optimisticReport).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
-            // Search report rows must use the same final sibling totals as the live report, including zero.
-            for (const snapshotKey of snapshotKeys) {
-                const snapshot = await getOnyxValue(snapshotKey);
-                expect(snapshot?.data[reportKey]).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
-                expect(snapshot?.data[reportKey]).toMatchObject(originalActivity);
-                expect(snapshot?.data[reportKey]?.transactionCount).toBe(unknownCount ? undefined : 5);
-                if (foreignCurrency) {
-                    expect(snapshot?.data[reportKey]?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-                }
-            }
-            expect(optimisticReport).toMatchObject(originalActivity);
-            expect(optimisticReport?.transactionCount).toBe(unknownCount ? undefined : 5);
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(originalActivity);
-            const splitOnyxData = writeSpy.mock.calls.at(-1)?.[2];
-            writeSpy.mockRestore();
-            expect(splitOnyxData).toBeDefined();
-            for (const updates of [splitOnyxData?.optimisticData, splitOnyxData?.failureData]) {
-                for (const update of updates ?? []) {
-                    if (update.key !== `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`) {
-                        continue;
+                // Then every financial subtotal preserves unrelated spend and includes both edits, in either order
+                const firstAmount = amounts.at(0) ?? 0;
+                const secondAmount = amounts.at(1) ?? 0;
+                // Normalize zero so Jest does not distinguish an expected -0 from the report's calculated 0.
+                const expectedTotal = -(firstAmount + secondAmount + unrelatedAmount) || 0;
+                const expectedTotals = {
+                    total: expectedTotal,
+                    nonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
+                    reimbursableTotal: mixedSubtotals ? -(firstAmount + unrelatedAmount) : expectedTotal,
+                    unheldTotal: mixedSubtotals ? -(secondAmount + unrelatedAmount) : expectedTotal,
+                    unheldNonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
+                    unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : expectedTotal,
+                };
+                const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+                expect(optimisticReport).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+                // Search report rows must use the same final sibling totals as the live report, including zero.
+                for (const snapshotKey of snapshotKeys) {
+                    const snapshot = await getOnyxValue(snapshotKey);
+                    expect(snapshot?.data[reportKey]).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+                    expect(snapshot?.data[reportKey]).toMatchObject(originalActivity);
+                    expect(snapshot?.data[reportKey]?.transactionCount).toBe(unknownCount ? undefined : 5);
+                    if (foreignCurrency) {
+                        expect(snapshot?.data[reportKey]?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
                     }
-                    expect(update.value).not.toHaveProperty('transactionCount');
-                    expect(update.value).not.toHaveProperty('lastReadTime');
-                    expect(update.value).not.toHaveProperty('lastVisibleActionCreated');
                 }
-            }
-            if (foreignCurrency) {
-                expect(optimisticReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            }
-            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(firstAmount);
-            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(secondAmount);
+                expect(optimisticReport).toMatchObject(originalActivity);
+                expect(optimisticReport?.transactionCount).toBe(unknownCount ? undefined : 5);
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(originalActivity);
+                const splitOnyxData = writeSpy.mock.calls.at(-1)?.[2];
+                expect(splitOnyxData).toBeDefined();
+                for (const updates of [splitOnyxData?.optimisticData, splitOnyxData?.failureData]) {
+                    for (const update of updates ?? []) {
+                        if (update.key !== `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`) {
+                            continue;
+                        }
+                        expect(update.value).not.toHaveProperty('transactionCount');
+                        expect(update.value).not.toHaveProperty('lastReadTime');
+                        expect(update.value).not.toHaveProperty('lastVisibleActionCreated');
+                    }
+                }
+                if (foreignCurrency) {
+                    expect(optimisticReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                }
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(firstAmount);
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(secondAmount);
 
-            // When an unrelated report update arrives while the split edit is pending, cleanup must preserve it
-            const newerActivity = {lastReadTime: '2026-01-02 00:00:00.000', lastVisibleActionCreated: '2026-01-02 00:00:00.000'};
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
-                ...newerActivity,
-                transactionCount: 7,
-                isPinned: true,
-                pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-            });
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, newerActivity);
-            const newerSnapshotData: NullishDeep<SearchResults['data']> = {};
-            newerSnapshotData[reportKey] = {...newerActivity, transactionCount: 7, isPinned: true, pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
-            for (const snapshotKey of snapshotKeys) {
-                await Onyx.merge(snapshotKey, {data: newerSnapshotData});
-            }
+                // When an unrelated report update arrives while the split edit is pending, cleanup must preserve it
+                const newerActivity = {lastReadTime: '2026-01-02 00:00:00.000', lastVisibleActionCreated: '2026-01-02 00:00:00.000'};
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+                    ...newerActivity,
+                    transactionCount: 7,
+                    isPinned: true,
+                    pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, newerActivity);
+                const newerSnapshotData: NullishDeep<SearchResults['data']> = {};
+                newerSnapshotData[reportKey] = {...newerActivity, transactionCount: 7, isPinned: true, pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
+                for (const snapshotKey of snapshotKeys) {
+                    await Onyx.merge(snapshotKey, {data: newerSnapshotData});
+                }
 
-            // When the server settles the edit, no intermediate sibling state may survive cleanup or rollback
-            if (shouldFail) {
-                mockFetch?.fail?.();
-            }
-            await mockFetch?.resume?.();
-            await waitForBatchedUpdates();
+                // When the server settles the edit, no intermediate sibling state may survive cleanup or rollback
+                if (shouldFail) {
+                    pendingFetch?.fail?.();
+                }
+                await pendingFetch?.resume?.();
+                await waitForBatchedUpdates();
 
-            // Then rejected edits restore the original amounts and totals, and the temporary total marker is cleared
-            const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
-            expect(settledReport).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
-            expect(settledReport?.pendingFields?.total).toBeFalsy();
-            expect(settledReport?.isPinned).toBe(true);
-            expect(settledReport).toMatchObject({...newerActivity, transactionCount: 7});
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(newerActivity);
-            for (const snapshotKey of snapshotKeys) {
-                const snapshot = await getOnyxValue(snapshotKey);
-                expect(snapshot?.data[reportKey]).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
-                expect(snapshot?.data[reportKey]).toMatchObject({...newerActivity, transactionCount: 7, isPinned: true});
-                expect(snapshot?.data[reportKey]?.pendingFields?.total).toBeFalsy();
-                expect(snapshot?.data[reportKey]?.pendingFields?.isPinned).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                // Then rejected edits restore the original amounts and totals, and the temporary total marker is cleared
+                const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+                expect(settledReport).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
+                expect(settledReport?.pendingFields?.total).toBeFalsy();
+                expect(settledReport?.isPinned).toBe(true);
+                expect(settledReport).toMatchObject({...newerActivity, transactionCount: 7});
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(newerActivity);
+                for (const snapshotKey of snapshotKeys) {
+                    const snapshot = await getOnyxValue(snapshotKey);
+                    expect(snapshot?.data[reportKey]).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
+                    expect(snapshot?.data[reportKey]).toMatchObject({...newerActivity, transactionCount: 7, isPinned: true});
+                    expect(snapshot?.data[reportKey]?.pendingFields?.total).toBeFalsy();
+                    expect(snapshot?.data[reportKey]?.pendingFields?.isPinned).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                }
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
+            } finally {
+                // A failed assertion must not leave the sequential request queue blocked for later tests.
+                writeSpy.mockRestore();
+                await pendingFetch?.resume?.();
+                await waitForBatchedUpdates();
             }
-            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
-            expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
         },
     );
 
