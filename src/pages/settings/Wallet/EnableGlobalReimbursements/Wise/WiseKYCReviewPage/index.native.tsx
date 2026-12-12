@@ -3,7 +3,7 @@ import FullScreenWebView from '@components/FullScreenWebView';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useEnvironment from '@hooks/useEnvironment';
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useWiseOnboardingEntryPath from '@hooks/useWiseOnboardingEntryPath';
 
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
@@ -19,7 +19,7 @@ import type SCREENS from '@src/SCREENS';
 
 import type {ShouldStartLoadRequest, WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 type WiseKYCReviewPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_KYC_REVIEW>;
 
@@ -37,13 +37,17 @@ function getRedirectParams(url: string, environmentURL: string): {status: string
 /** Shows Wise's hosted KYC form or direct-debit page in a WebView, as Wise's mobile guides describe, and closes it when the page ends */
 function WiseKYCReviewPage({route}: WiseKYCReviewPageProps) {
     const bankAccountID = Number(route.params.bankAccountID);
-    const [kycReviewURL] = useOnyx(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, {selector: (embeddedLink) => embeddedLink?.url});
-    const [paymentInstrumentURL] = useOnyx(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {selector: (embeddedLink) => embeddedLink?.url});
-    const [isDirectDebitRequired] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED,
-    });
     // The status underneath picks the content that opened this screen, so it also picks the link, since a KYC link fetched before the status changed can still arrive
-    const embeddedFlowURL = isDirectDebitRequired ? paymentInstrumentURL : kycReviewURL;
+    const statusURL = useOnyxState((state) => {
+        const isDirectDebitRequired = state[ONYXKEYS.BANK_ACCOUNT_LIST]?.[bankAccountID]?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
+        return (isDirectDebitRequired ? state[ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK] : state[ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK])?.url;
+    });
+
+    // A status change while the page is open swaps the content underneath, which clears its link, so the page keeps the link it opened with until Wise redirects
+    const [embeddedFlowURL, setEmbeddedFlowURL] = useState(statusURL);
+    if (!embeddedFlowURL && statusURL) {
+        setEmbeddedFlowURL(statusURL);
+    }
     const entryPath = useWiseOnboardingEntryPath();
     const {environmentURL} = useEnvironment();
 
