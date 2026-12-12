@@ -123,6 +123,168 @@ describe('actions/IOU', () => {
     });
 
     describe('shouldOptimisticallyUpdateSearch', () => {
+        it.each<[string, boolean]>([
+            ['from:200', true],
+            ['from:3', false],
+            ['from!=200', false],
+            ['from!=3', true],
+            ['from:200 from!=3', true],
+            ['from!=3 from:200', true],
+            ['from:200 from!=200', false],
+            ['from!=3,200', false],
+            ['from:3,200', true],
+            ['from:200 category:Travel', false],
+        ])('matches the report owner rather than the acting admin for %s', (filters, expected) => {
+            // Given an admin updating an employee's report, the displayed From user is the employee.
+            const report = {
+                ...createRandomReport(2),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 200,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const query = buildSearchQueryJSON(`type:expense-report ${filters}`);
+            if (!query) {
+                throw new Error('Expected a valid report query');
+            }
+
+            // When the admin's account differs from the report owner
+            const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+            // Then inclusions and exclusions describe the report owner without bypassing other filters.
+            expect(matches).toBe(expected);
+        });
+
+        it('does not guess an unknown report owner when matching From exclusions', () => {
+            // Given a partially loaded report, the acting admin is not proof of its owner.
+            const report = {...createRandomReport(2), type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: undefined};
+            const query = buildSearchQueryJSON('type:expense-report from!=200');
+            if (!query) {
+                throw new Error('Expected a valid report query');
+            }
+
+            // When an exclusion cannot be checked against an authoritative owner
+            const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+            // Then Search waits for server data rather than admitting an unknown owner.
+            expect(matches).toBe(false);
+        });
+
+        describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE])('%s repeated status filters', (type) => {
+            it.each<[string, boolean, boolean]>([
+                ['status:drafts,approved status!=drafts', false, true],
+                ['status!=drafts status:drafts,approved', false, true],
+                ['status:drafts,approved status:approved', false, true],
+                ['status:approved status:drafts,approved', false, true],
+                ['status!=paid status!=drafts', false, true],
+                ['status!=drafts status!=paid', false, true],
+                ['status:drafts status!=approved', true, false],
+                ['status!=approved status:drafts', true, false],
+                ['status:drafts status:approved', false, false],
+                ['status:invalid status:approved', false, true],
+                ['status:approved status:invalid', false, true],
+                ['status:invalid status!=approved', true, false],
+                ['status:invalid status:invalid', true, true],
+            ])('applies every clause in %s', (filters, matchesDraft, matchesApproved) => {
+                // Given separate status clauses, a match in the first clause must not bypass a later exclusion.
+                const query = buildSearchQueryJSON(`type:${type} from:${RORY_ACCOUNT_ID} ${filters}`);
+                if (!query) {
+                    throw new Error('Expected a valid status query');
+                }
+                const draft = {
+                    ...createRandomReport(2),
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    type: type === CONST.SEARCH.DATA_TYPES.INVOICE ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+                const approved = {...draft, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+                const transaction = createRandomTransaction(1);
+
+                // When both report states are checked through the shared optimistic Search helper
+                const draftMatches = shouldOptimisticallyUpdateSearch(query, draft, type === CONST.SEARCH.DATA_TYPES.INVOICE, RORY_ACCOUNT_ID, transaction);
+                const approvedMatches = shouldOptimisticallyUpdateSearch(query, approved, type === CONST.SEARCH.DATA_TYPES.INVOICE, RORY_ACCOUNT_ID, transaction);
+
+                // Then all clauses agree, regardless of their order, while invalid statuses retain their existing behavior.
+                expect(draftMatches).toBe(matchesDraft);
+                expect(approvedMatches).toBe(matchesApproved);
+            });
+        });
+
+        it('keeps status exclusions distinct from negated value matching for incomplete reports', () => {
+            // Given a cached report whose status has not loaded, no recognized expense status matches yet.
+            const report = {...createRandomReport(2), type: CONST.REPORT.TYPE.EXPENSE, stateNum: undefined, statusNum: undefined};
+            const excludedPaid = buildSearchQueryJSON('type:expense-report status!=paid');
+            const ignoredInvalidStatus = buildSearchQueryJSON('type:expense-report status:invalid');
+            if (!excludedPaid || !ignoredInvalidStatus) {
+                throw new Error('Expected valid status queries');
+            }
+
+            // When checking a valid exclusion and an unknown positive status
+            const matchesExclusion = shouldOptimisticallyUpdateSearch(excludedPaid, report, false, RORY_ACCOUNT_ID);
+            const matchesUnknownStatus = shouldOptimisticallyUpdateSearch(ignoredInvalidStatus, report, false, RORY_ACCOUNT_ID);
+
+            // Then the exclusion still requires a recognized remaining status, while unknown positive values are ignored.
+            expect(matchesExclusion).toBe(false);
+            expect(matchesUnknownStatus).toBe(true);
+        });
+
+        describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE])('%s workspace filters', (type) => {
+            it.each<[string, string | undefined, boolean]>([
+                ['policyID:5678', '5678', true],
+                ['policyID:9999', '5678', false],
+                ['policyID!=9999 policyID!=5678', '5678', false],
+                ['policyID!=5678 policyID!=9999', '5678', false],
+                ['policyID:5678 policyID!=5678', '5678', false],
+                ['policyID:5678 policyID!=9999', '5678', true],
+                ['policyID!=9999 policyID:5678', '5678', true],
+                ['policyID!=9999 policyID:8888', '5678', false],
+                ['policyID:5678,9999', '5678', true],
+                ['policyID!=5678,9999', '5678', false],
+                [`from:${RORY_ACCOUNT_ID} policyID:5678`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID} policyID!=9999`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID + 1} policyID:5678`, '5678', false],
+                [`from:${RORY_ACCOUNT_ID} policyID:5678 category:Travel`, '5678', false],
+                [`-from:${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID}`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1},${RORY_ACCOUNT_ID + 2}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1},${RORY_ACCOUNT_ID}`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1} from!=${RORY_ACCOUNT_ID + 2}`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID} from!=${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1} from:${RORY_ACCOUNT_ID}`, '5678', true],
+                [`from:${RORY_ACCOUNT_ID} from!=${RORY_ACCOUNT_ID}`, '5678', false],
+                [`from:${RORY_ACCOUNT_ID},${RORY_ACCOUNT_ID + 1}`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1} policyID:5678 status:drafts`, '5678', true],
+                [`from!=${RORY_ACCOUNT_ID + 1} policyID:9999`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1} status:approved`, '5678', false],
+                [`from!=${RORY_ACCOUNT_ID + 1} category:Travel`, '5678', false],
+                ['policyID!=9999', undefined, true],
+                ['policyID:5678', undefined, false],
+                ['policyID!=9999 policyID:5678', undefined, false],
+            ])('evaluates every clause in %s for policy %s', (filters, policyID, expected) => {
+                // Given a real parsed query, exclusions and inclusions must agree for every search type.
+                const query = buildSearchQueryJSON(`type:${type} ${filters}`);
+                if (!query) {
+                    throw new Error('Expected a valid workspace query');
+                }
+                const report = {
+                    ...createRandomReport(2),
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    type: type === CONST.SEARCH.DATA_TYPES.INVOICE ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    policyID,
+                };
+
+                // When the shared helper decides whether Search can display the optimistic item
+                const shouldUpdate = shouldOptimisticallyUpdateSearch(query, report, type === CONST.SEARCH.DATA_TYPES.INVOICE, RORY_ACCOUNT_ID, createRandomTransaction(1));
+
+                // Then matching From filters stay eligible without bypassing any workspace or restrictive filter.
+                expect(shouldUpdate).toBe(expected);
+            });
+        });
+
         it.each([
             ['merchant:Unique', true],
             ['merchant:unique', true],
@@ -201,7 +363,8 @@ describe('actions/IOU', () => {
             expect(narrowedByCategory && shouldOptimisticallyUpdateSearch(narrowedByCategory, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
         });
 
-        it('leaves a "from" search with a status filter as main had it, with or without a Spend footer selection', () => {
+        it('includes matching drafts with a From filter, with or without a Spend footer selection', () => {
+            // Given an open expense owned by the current user, a matching status must not make its From filter restrictive.
             const transaction = {...createRandomTransaction(1)};
             const iouReport: Report = {
                 ...createRandomReport(2, undefined),
@@ -210,13 +373,13 @@ describe('actions/IOU', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
 
-            // Given the current user's drafts, which pairs the "from" filter with a status
+            // When filtering the current user's drafts with or without a footer display setting
             const myDrafts = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts`);
             const myDraftsWithFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts footer-currency:EUR`);
 
-            // Then neither gets a new expense inserted: the footer keys are ignored, and nothing else is widened
-            expect(myDrafts && shouldOptimisticallyUpdateSearch(myDrafts, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
-            expect(myDraftsWithFooterSelection && shouldOptimisticallyUpdateSearch(myDraftsWithFooterSelection, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
+            // Then both queries include the draft because its status has already been checked.
+            expect(myDrafts && shouldOptimisticallyUpdateSearch(myDrafts, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
+            expect(myDraftsWithFooterSelection && shouldOptimisticallyUpdateSearch(myDraftsWithFooterSelection, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
         });
 
         it('when the current hash is submit action query it should only return true if the iou report is in draft state', () => {
@@ -1281,6 +1444,47 @@ describe('actions/IOU', () => {
             const groupedUpdate = result?.optimisticData?.find((update) => update.key === groupedSnapshotKey);
             expect(groupedUpdate?.value).toHaveProperty(['data', groupKey, 'count'], 2);
             expect(groupedUpdate?.value).toHaveProperty(['data', groupKey, 'total'], 20000);
+        });
+
+        it.each<[string, boolean]>([
+            ['from!=200', false],
+            ['from:200', true],
+            ['from!=3', true],
+            ['from:3', false],
+            ['from:200 from!=3', true],
+            ['from:200 from!=200', false],
+        ])('updates cached Reports snapshots by owner when an admin moves an expense: %s', async (filters, expected) => {
+            // Given a cached Reports search and an employee's destination report, the admin is only the actor.
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const queryText = `type:expense-report ${filters}`;
+            const query = buildSearchQueryJSON(queryText);
+            if (!query) {
+                throw new Error('Expected a valid cached report query');
+            }
+            const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+            await Onyx.merge(snapshotKey, {search: {hash: query.hash, type: query.type, inputQuery: queryText}});
+            await waitForBatchedUpdates();
+            const report: Report = {
+                ...createRandomReport(2),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 200,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+
+            // When the shared action builds updates using the admin's current session
+            const result = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), reportID: report.reportID},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: report,
+                transactionThreadReportID: undefined,
+            });
+
+            // Then the report is only inserted into matching snapshots, including any success updates.
+            expect(result?.optimisticData.some((update) => update.key === snapshotKey) ?? false).toBe(expected);
+            if (!expected) {
+                expect(result?.successData.some((update) => update.key === snapshotKey) ?? false).toBe(false);
+            }
         });
 
         it('patches a loaded snapshot that is not the active search using the query recorded on it', async () => {
