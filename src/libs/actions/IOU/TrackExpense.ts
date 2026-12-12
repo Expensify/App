@@ -1083,7 +1083,8 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
             activePolicy,
             conciergeChat,
             // This workspace is created by AddTrackedExpenseToPolicy, which does not apply CreatePolicy's
-            // paid-workspace check, so the #admins room keeps starting out pinned here.
+            // paid-workspace check. #admins still starts out unpinned for Submit and Track workspaces,
+            // because buildPolicyData passes the policy type and engagement choice.
             hasOwnedPaidPolicy: undefined,
             isSelfTourViewed,
             delegateAccountID,

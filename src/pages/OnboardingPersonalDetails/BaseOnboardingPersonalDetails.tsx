@@ -22,9 +22,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {getEmailDomain} from '@libs/LoginUtils';
-import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
+import {navigateAfterOnboardingWithMicrotaskQueue, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
-import {getJoinWorkspaceMessage, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceMessage, isAutoJoinSubmitPolicy, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasURL} from '@libs/Url';
 import {expensifyLoginsSelector, isCurrentUserValidated} from '@libs/UserUtils';
 import {doesContainReservedWord, isValidDisplayName} from '@libs/ValidationUtils';
@@ -52,6 +53,9 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
     const [onboardingPolicyID] = useOnyx(ONYXKEYS.ONBOARDING_POLICY_ID);
     const [onboardingPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${onboardingPolicyID}`);
     const [onboardingAdminsChatReportID] = useOnyx(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID);
+    const [isOnboardingPolicyAutoJoinSubmit = false] = useOnyx(ONYXKEYS.JOINABLE_POLICIES, {
+        selector: (joinablePolicies) => !!onboardingPolicyID && isAutoJoinSubmitPolicy(joinablePolicies?.[onboardingPolicyID]),
+    });
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const delegateAccountID = useDelegateAccountID();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
@@ -98,10 +102,19 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
 
         setIsLoading(true);
         try {
-            const joinWorkspaceMessage = getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated});
+            // The join response can drop the workspace from the joinable list before the name is submitted, so a joined Submit workspace also counts.
+            // Asking to join doesn't add the workspace to Onyx, so onboardingPolicy is only a Submit workspace once the user is a member.
+            const isJoiningSubmitPolicy = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && (isOnboardingPolicyAutoJoinSubmit || isSubmitPolicy(onboardingPolicy));
+            let onboardingMessage =
+                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE
+                    ? getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated})
+                    : onboardingMessages[onboardingPurposeSelected];
+            if (isJoiningSubmitPolicy) {
+                onboardingMessage = EMPTY_ONBOARDING_MESSAGE;
+            }
             await completeOnboardingReport({
                 engagementChoice: onboardingPurposeSelected,
-                onboardingMessage: onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE ? joinWorkspaceMessage : onboardingMessages[onboardingPurposeSelected],
+                onboardingMessage,
                 firstName,
                 lastName,
                 adminsChatReportID: onboardingAdminsChatReportID,
@@ -113,10 +126,17 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
                 workEmail,
                 currentUserAccountID,
                 delegateAccountID,
+                shouldSkipConciergeOnboarding: isJoiningSubmitPolicy,
             });
 
             setOnboardingAdminsChatReportID();
             setOnboardingPolicyID();
+
+            if (isJoiningSubmitPolicy) {
+                navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(onboardingPolicyID, conciergeChatReportID);
+                setIsLoading(false);
+                return;
+            }
 
             navigateAfterOnboardingWithMicrotaskQueue(
                 isSmallScreenWidth,

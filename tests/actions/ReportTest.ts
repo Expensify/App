@@ -13688,6 +13688,25 @@ describe('actions/Report', () => {
             expect(result?.optimisticData.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING)).toBeUndefined();
         });
 
+        it('should return undefined for a Submit workspace invite whose onboarding is already complete', async () => {
+            // Given a new account created by a Submit workspace invite, which gets the Submit welcome in Concierge from the server
+            // with its invite onboarding already marked complete, so the App must not add the Submit checklist on top of it
+            await setupUserWithConciergeChat();
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await waitForBatchedUpdates();
+            const introSelected: OnyxTypes.IntroSelected = {
+                choice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
+                isInviteOnboardingComplete: true,
+            };
+
+            // When the Concierge DM is opened for the first time
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+
+            // Then no guided setup data is sent, so no checklist is posted
+            expect(result).toBeUndefined();
+        });
+
         it('should complete regular onboarding for first-time pending invite onboarding', async () => {
             await setupUserWithConciergeChat();
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
