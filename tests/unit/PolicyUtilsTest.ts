@@ -13,6 +13,7 @@ import {
     arePolicyRulesEnabled,
     areSettingsInErrorFields,
     canAdminPayReport,
+    canChangeMemberTravelAccess,
     canCreateCategoryInSitu,
     canEditWorkspaceSettings,
     canMemberAssignRole,
@@ -10368,6 +10369,36 @@ describe('PolicyUtils', () => {
                 // Then the user starts from the beginning
                 expect(getTravelStep(travelPolicy, travelSettings, false, travelPolicies, currentUserLogin)).toBe(CONST.TRAVEL.STEPS.GET_STARTED_TRAVEL);
             });
+        });
+    });
+    describe('canChangeMemberTravelAccess', () => {
+        const travelPolicy = {
+            ...createRandomPolicy(1),
+            role: CONST.POLICY.ROLE.ADMIN,
+            travelSettings: {spotnanaCompanyID: 'spotnana-company-uuid'},
+        } as Policy;
+        const member = {email: 'member@example.com', role: CONST.POLICY.ROLE.USER};
+
+        it('lets an admin of a workspace set up for travel change a member who has joined, with the beta on', () => {
+            // Given an admin, a workspace set up for travel, a member who has joined, and the beta
+            // When checking whether the admin can change that member's travel access
+            // Then they can
+            expect(canChangeMemberTravelAccess(travelPolicy, member, true)).toBe(true);
+        });
+
+        it('blocks the change without the beta, for a non-admin, before travel is set up, or while the member is being added', () => {
+            // Given each condition that should hide the control, one at a time
+            const nonAdminPolicy = {...travelPolicy, role: CONST.POLICY.ROLE.USER} as Policy;
+            const unprovisionedPolicy = {...travelPolicy, travelSettings: undefined} as Policy;
+            const invitedMember = {...member, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+
+            // When checking whether the change is allowed
+            // Then each is blocked, since the server would reject it or the member has no accountID the server knows yet
+            expect(canChangeMemberTravelAccess(travelPolicy, member, false)).toBe(false);
+            expect(canChangeMemberTravelAccess(nonAdminPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(unprovisionedPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, invitedMember, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, undefined, true)).toBe(false);
         });
     });
 });

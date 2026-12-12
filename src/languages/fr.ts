@@ -41,6 +41,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `a envoyé cette facture à ${receiver}`,
         invoiceCreated: ({sender}) => `a créé cette facture au nom de ${sender}`,
         invoiceSubmitted: ({receiver}) => `a envoyé cette facture à ${receiver}`,
+        paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1388,6 +1389,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Bien au-dessus',
             farBelow: 'Bien en dessous',
             average: 'de la moyenne',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} dépense signalée`,
+                other: (count: number) => `${formattedCount ?? count} dépenses signalées`,
+            }),
+            violationRate: (percentage: string) => `Taux de violation de ${percentage}`,
         },
         generatingAIInsights: 'Génération d’analyses IA...',
         generatingAIInsightsSubtitle: 'Cela ne devrait pas prendre plus d’une minute',
@@ -1891,7 +1897,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `approuvé${memo ? `, indiquant « ${memo} »` : ''}`,
         rejectedThisReport: 'rejeté',
         waitingOnBankAccount: (submitterDisplayName: string) => `a commencé le paiement, mais attend que ${submitterDisplayName} ajoute un compte bancaire personnel.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `a commencé le paiement, mais attend que ${vendorDisplayName} ajoute un compte bancaire.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `a commencé le paiement, mais attend que ${vendorDisplayName} ajoute un compte bancaire.`
+                : 'a commencé le paiement, mais attend que le fournisseur ajoute un compte bancaire.',
         adminCanceledRequest: 'a annulé le paiement',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `a annulé le paiement de ${amount}, car ${submitterDisplayName} n’a pas activé son Portefeuille Expensify dans un délai de 30 jours`,
@@ -5692,6 +5701,11 @@ ${amount} pour ${merchant} - ${date}`,
             hotelBlockCard:
                 'Saviez-vous que vous pouvez réserver et gérer des voyages de groupe comme celui-ci directement dans Expensify ? Évitez-vous des ennuis la prochaine fois et essayez notre outil <a href="https://help.expensify.com/travel/hubs/event-management/">Événements de voyage</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Voyages est désactivé pour vous',
+            message: 'L’administrateur de votre espace de travail a désactivé Expensify Travel pour vous. Contactez votre administrateur pour obtenir l’accès.',
+            adminMessage: 'Expensify Travel est désactivé pour vous dans cet espace de travail. Vous pouvez l’activer dans Membres > Accès à Travel.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Vous ne pouvez pas encore réserver de voyage',
             message:
@@ -5821,6 +5835,7 @@ ${amount} pour ${merchant} - ${date}`,
             topLevel: 'Niveau supérieur',
             appliedOnExport: 'Non importé dans Expensify, appliqué à l’export',
             shareNote: {
+                preApproveJoinRequests: (domain: string) => `Pré-approuver les demandes d’adhésion provenant de <strong>${domain}</strong>`,
                 header: 'Partagez votre espace de travail avec d’autres membres',
                 content: (adminsRoomLink: string) =>
                     `Partagez ce code QR ou copiez le lien ci-dessous pour permettre aux membres de demander facilement l’accès à votre espace de travail. Toutes les demandes pour rejoindre l’espace de travail apparaîtront dans le salon <a href="${adminsRoomLink}">${CONST.REPORT.WORKSPACE_CHAT_ROOMS.ADMINS}</a> pour votre examen.`,
@@ -6118,7 +6133,7 @@ ${amount} pour ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify se synchronisera automatiquement avec QuickBooks Desktop chaque jour.',
                 createEntities: 'Créer automatiquement les entités',
-                createEntitiesDescription: "Expensify créera automatiquement des fournisseurs dans QuickBooks Desktop s'ils n'existent pas déjà.",
+                createEntitiesDescription: "Créer automatiquement les fiches fournisseurs des employés dans QuickBooks Desktop si elles n'existent pas déjà.",
                 fxExpenseAccount: 'Compte de frais de conversion de devise',
                 fxExpenseAccountDescription:
                     'Lorsque votre entreprise prend en charge les frais de conversion de devise pour un remboursement payé à l’étranger, nous l’ajouterons à l’export comme une ligne supplémentaire imputée à ce compte.',
@@ -6214,7 +6229,7 @@ ${amount} pour ${merchant} - ${date}`,
                     `Importer les fiches des employés ${integrationName} et inviter les employés dans cet espace de travail.`,
                 createEntities: 'Créer automatiquement les entités',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify créera automatiquement les fournisseurs dans ${integrationName} s’ils n’existent pas encore, et créera automatiquement les clients lors de l’exportation des factures.`,
+                    `Créer automatiquement les fiches fournisseurs des employés dans ${integrationName} si elles n’existent pas déjà, et créer automatiquement les clients lors de l’exportation des factures.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Chaque fois qu’une note de frais est payée via Expensify ACH, le paiement de facture correspondant sera créé dans le compte ${integrationName} ci-dessous.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Compte de paiement de facture ${integrationName}`,
@@ -7101,7 +7116,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 accountRequiredError: 'Veuillez sélectionner un compte de remboursement Rillet.',
             },
             autoCreateVendor: 'Créer automatiquement des fournisseurs',
-            autoCreateVendorDescription: "Expensify créera automatiquement des fournisseurs dans Rillet s'ils n'existent pas déjà.",
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans Rillet si elles n'existent pas déjà.",
             achPaymentAccount: {label: 'Compte de paiement ACH', description: 'Choisissez l’origine de paiement des notes de frais et nous créerons le paiement dans Rillet.'},
         },
         dualEntry: {
@@ -7207,7 +7222,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 },
             },
             autoCreateVendor: 'Créer automatiquement des fournisseurs',
-            autoCreateVendorDescription: "Expensify créera automatiquement des fournisseurs dans DualEntry s'ils n'existent pas déjà.",
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans DualEntry si elles n'existent pas déjà.",
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un règlement de facture sera généré dans ce compte.',
             billPaymentAccount: {label: 'Compte de paiement des factures', description: 'Choisissez d’où payer les factures et nous créerons le paiement dans DualEntry.'},
@@ -7555,6 +7570,8 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Aucun flux de carte disponible',
             noCardFeedsAvailableDescription: 'Aucun flux de carte n’est disponible pour cet espace de travail.',
+            addCardFeed: 'Ajouter un flux de cartes',
+            shareCardFeedPrompt: 'Confirmez que vous souhaitez partager ce flux de carte et ces transactions avec les administrateurs de cet espace de travail.',
         },
         categories: {
             deleteCategories: 'Supprimer des catégories',
@@ -7685,6 +7702,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                             'Envoyez les catégories, tags et champs de note de frais de cet espace de travail vers Expensify Travel pour que les voyageurs y répondent au moment de la réservation.',
                     },
                 },
+                members: {offDescription: 'Impossible de réserver un voyage', onDescription: 'Peut réserver des voyages', travelAccess: 'Accès aux déplacements'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Réservation de voyage',
@@ -9556,6 +9574,7 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
         },
         payAndDowngrade: {
             title: 'Payer et rétrograder',
+            payAndCloseAccount: 'Payer et fermer le compte',
             headline: 'Votre dernier paiement',
             description1: (formattedAmount: string) => `Votre facture finale pour cet abonnement sera de <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Voici la répartition pour le ${date} :`,
@@ -11570,6 +11589,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 : `a modifié le flux d'approbation pour ${member} afin d'arrêter de transférer les notes de frais au-delà de ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `a modifié le circuit d’approbation pour ${member} afin de transférer les notes de frais supérieures à ${limit} (auparavant ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `a activé la réservation de voyages pour ${displayName}` : `a désactivé la réservation de voyage pour ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `a modifié l’organisation du travail de ${displayName} en ${newArrangement} (auparavant ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

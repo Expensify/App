@@ -84,7 +84,7 @@ function NetSuiteImportMappingPage({
 
     const updateImportMapping = ({value}: ImportListItem) => {
         if (value !== importValue) {
-            updateNetSuiteImportMapping(policyID, importField as keyof typeof importMappings, value, importValue);
+            updateNetSuiteImportMapping(policyID, importField, value, importValue);
         }
 
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT.getRoute(policyID));
@@ -98,7 +98,7 @@ function NetSuiteImportMappingPage({
             displayName="NetSuiteImportMappingPage"
             data={inputSectionData}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
-            onSelectRow={(selection: SelectorType) => updateImportMapping(selection as ImportListItem)}
+            onSelectRow={updateImportMapping}
             initiallyFocusedOptionKey={inputSectionData.find((inputOption) => inputOption.isSelected)?.keyForList}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT.getRoute(policyID))}
