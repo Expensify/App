@@ -6,18 +6,32 @@ import InputWrapper from '@components/Form/InputWrapper';
 import useOnyx from '@hooks/useOnyx';
 
 import {setDraftValues} from '@libs/actions/FormActions';
+import {SettingsModalStackNavigator} from '@libs/Navigation/AppNavigator/ModalStackNavigators';
+import Navigation from '@libs/Navigation/Navigation';
 
 import PrivatePersonalDetailsPage from '@pages/settings/Profile/PersonalDetails/PrivatePersonalDetailsPage';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
+import {useRoute} from '@react-navigation/native';
 import React from 'react';
 
+const mockStackScreen = jest.fn<null, [{name: string; getComponent: () => React.ComponentType}]>(() => null);
+
+jest.mock('@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator', () => () => ({
+    Navigator: ({children}: React.PropsWithChildren) => children,
+    Screen: (props: {name: string; getComponent: () => React.ComponentType}) => mockStackScreen(props),
+}));
+jest.mock('@libs/Navigation/AppNavigator/withAgentAccessDenied', () => (component: React.ComponentType) => component);
+jest.mock('@libs/Navigation/AppNavigator/ModalStackNavigators/useModalStackScreenOptions', () => () => jest.fn());
+jest.mock('@hooks/useResponsiveLayout', () => () => ({isSmallScreenWidth: false}));
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
-jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({})));
-jest.mock('@react-navigation/native', () => ({useRoute: () => ({params: {}})}));
+jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({modalStackNavigatorContainerWidth: () => undefined})));
+jest.mock('@react-navigation/native', () => ({useRoute: jest.fn()}));
 jest.mock('@libs/actions/FormActions', () => ({setDraftValues: jest.fn(), clearDraftValues: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
 jest.mock('@components/Form/FormProvider', () => jest.fn(({children}: React.PropsWithChildren) => children));
@@ -50,6 +64,7 @@ function getInputProps(inputID: string) {
 describe('PrivatePersonalDetailsPage state validation', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(useRoute).mockReturnValue({key: 'private-details', name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS, params: {}});
         jest.mocked(useOnyx).mockImplementation((key) => {
             if (key === ONYXKEYS.IS_LOADING_APP) {
                 return [false, {status: 'loaded'}];
@@ -59,6 +74,42 @@ describe('PrivatePersonalDetailsPage state validation', () => {
             }
             return [undefined, {status: 'loaded'}];
         });
+    });
+
+    it('requires verification for edits from the Preferences home address route', () => {
+        // Given the Preferences alias, which must not bypass private-details verification
+        jest.mocked(useRoute).mockReturnValue({key: 'home-address', name: SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS});
+        render(<SettingsModalStackNavigator />);
+        const HomeAddressPage = mockStackScreen.mock.calls.find(([props]) => props.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS)?.[0].getComponent();
+        if (!HomeAddressPage) {
+            throw new Error('Home address route is not registered');
+        }
+        render(<HomeAddressPage />);
+        const form = jest.mocked(FormProvider).mock.lastCall?.[0];
+
+        // When an address change is saved
+        act(() => form?.onSubmit({country: 'US', state: 'CA', addressLine1: '123 Main St'}));
+
+        // Then the full draft goes to verification, and offline submission is not enabled
+        expect(setDraftValues).toHaveBeenLastCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {country: 'US', state: 'CA', addressLine1: '123 Main St'});
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE);
+        expect(form?.enabledWhenOffline).not.toBe(true);
+        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).not.toEqual(expect.objectContaining({autoFocus: true}));
+    });
+
+    it('preserves field focus when opened from Profile', () => {
+        // Given a Profile entry point requesting address focus
+        jest.mocked(useRoute).mockReturnValue({
+            key: 'private-details',
+            name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS,
+            params: {fieldToFocus: INPUT_IDS.ADDRESS_LINE_1},
+        });
+
+        // When the form opens
+        render(<PrivatePersonalDetailsPage />);
+
+        // Then the requested address input still receives focus
+        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).toEqual(expect.objectContaining({autoFocus: true}));
     });
 
     it('clears a foreign state from the selector and draft when switching back to the US', () => {
