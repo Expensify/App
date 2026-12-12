@@ -21,7 +21,6 @@ import styles from '@src/styles';
 import {defaultTheme} from '@src/styles/theme';
 import type {Form} from '@src/types/form';
 
-import type {ComponentType} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {Meta, StoryFn} from 'storybook-react-rsbuild';
 
@@ -53,19 +52,21 @@ type FormProviderOnyxProps = {
 
 type StorybookFormErrors = Partial<Record<keyof StorybookFormValues, string>>;
 
+// The story uses a test form ID that the app's form registry does not list on purpose: a real form key would overwrite that form's saved draft in the deployed Storybook.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const STORYBOOK_FORM_ID = 'TestForm' as keyof OnyxFormValuesMapping;
 
 const story: Meta<typeof FormProvider> = {
     title: 'Components/Form',
     component: FormProvider,
     subcomponents: {
-        InputWrapper: InputWrapper as ComponentType<unknown>,
-        TextInput: TextInput as ComponentType<unknown>,
-        AddressSearch: AddressSearch as ComponentType<unknown>,
-        CheckboxWithLabel: CheckboxWithLabel as ComponentType<unknown>,
-        Picker: Picker as ComponentType<unknown>,
-        StateSelector: StateSelector as ComponentType<unknown>,
-        DatePicker: DatePicker as ComponentType<unknown>,
+        InputWrapper,
+        TextInput,
+        AddressSearch,
+        CheckboxWithLabel,
+        Picker,
+        StateSelector,
+        DatePicker,
     },
 };
 
@@ -76,8 +77,8 @@ function Template(props: FormProviderProps & FormProviderOnyxProps) {
     setIsLoading(props.formID, !!props.formState?.isLoading);
     setDraftValues(props.formID, props.draftValues);
 
-    if (props.formState?.error) {
-        setErrors(props.formID, {error: props.formState.error as string});
+    if (typeof props.formState?.error === 'string' && props.formState.error) {
+        setErrors(props.formID, {error: props.formState.error});
     } else {
         clearErrors(props.formID);
     }
@@ -188,8 +189,8 @@ function WithNativeEventHandler(props: FormProviderProps & FormProviderOnyxProps
     setIsLoading(props.formID, !!props.formState?.isLoading);
     setDraftValues(props.formID, props.draftValues);
 
-    if (props.formState?.error) {
-        setErrors(props.formID, {error: props.formState.error as string});
+    if (typeof props.formState?.error === 'string' && props.formState.error) {
+        setErrors(props.formID, {error: props.formState.error});
     } else {
         clearErrors(props.formID);
     }

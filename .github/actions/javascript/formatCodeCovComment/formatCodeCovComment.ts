@@ -180,9 +180,9 @@ async function run() {
         }
 
         const commentId = context.payload.comment?.id;
-        const commentBody = context.payload.comment?.body as string | undefined;
-        const commentUser = context.payload.comment?.user as {login?: string} | undefined;
-        const commentAuthor = commentUser?.login;
+        const commentBody: unknown = context.payload.comment?.body;
+        const commentAuthorLogin: unknown = context.payload.comment?.user?.login;
+        const commentAuthor = typeof commentAuthorLogin === 'string' ? commentAuthorLogin : undefined;
 
         // Validate required fields
         if (!commentBody || !commentId || typeof commentBody !== 'string' || typeof commentId !== 'number') {

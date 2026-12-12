@@ -19646,6 +19646,12 @@ var incrementVersion = (version, level) => {
   }
   return incrementPatch(major, minor, patch);
 };
+function getPackageJsonVersion(packageJson) {
+  if (typeof packageJson !== "object" || packageJson === null || !("version" in packageJson) || typeof packageJson.version !== "string" || !packageJson.version) {
+    return void 0;
+  }
+  return packageJson.version;
+}
 
 // scripts/bumpVersion.ts
 var import_major = __toESM(require_major());
@@ -19761,18 +19767,22 @@ async function updateConfigJSON(version) {
   try {
     console.log(`Updating ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} to ${version}`);
     const fileContent = JSON.parse(await fs.readFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, { encoding: "utf8" }));
-    fileContent.meta.version = version;
-    await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), { encoding: "utf8" });
-    console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
+    if (typeof fileContent === "object" && fileContent !== null && "meta" in fileContent && typeof fileContent.meta === "object" && fileContent.meta !== null) {
+      Object.assign(fileContent.meta, { version });
+      await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), { encoding: "utf8" });
+      console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
+      return;
+    }
+    console.error("Error:", `${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} has no meta object`);
   } catch (err) {
     if (err instanceof Error) {
       console.error("Error:", err.message);
     }
-    throw new Error("Error updating Mobile-Expensify config.json");
   }
+  throw new Error("Error updating Mobile-Expensify config.json");
 }
 async function run(semanticVersionLevel) {
-  const { version: previousVersion } = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, { encoding: "utf8" }));
+  const previousVersion = getPackageJsonVersion(JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, { encoding: "utf8" })));
   if (!previousVersion) {
     throw new Error("Could not read package.json");
   }
