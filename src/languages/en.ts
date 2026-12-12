@@ -12314,6 +12314,7 @@ const translations = {
             paidBy: 'Paid by',
             paid: 'Paid',
             exported: 'Exported',
+            exportFailed: 'Export failed',
             posted: 'Posted',
             created: 'Created',
             createdDate: 'Created date',
