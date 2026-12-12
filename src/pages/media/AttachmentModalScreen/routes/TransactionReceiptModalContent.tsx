@@ -419,7 +419,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 } else if (shouldEditAsPage) {
                     replaceDraftReceiptPage(transaction.transactionID, receiptPages, pageIndex, {source: durableUri, filename, type: fileType});
                 } else if (isDraftTransaction) {
-                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, fileType);
+                    setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, file.type);
                 } else {
                     replaceReceipt({
                         isVendorMatchingBetaEnabled,
