@@ -1,5 +1,6 @@
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
@@ -7,7 +8,7 @@ import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {canUseSingleExpenseTableView, getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getIOUActionForTransactionID, getLinkedTransactionID, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {canEditFieldOfMoneyRequest, canUserPerformWriteAction as canUserPerformWriteActionReportUtils, isReportTransactionThread} from '@libs/ReportUtils';
+import {canEditFieldOfMoneyRequest, canUserPerformWriteAction as canUserPerformWriteActionReportUtils, getReportNameValuePairsCollection, isReportTransactionThread} from '@libs/ReportUtils';
 import {getTransactionID} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -47,7 +48,6 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
     const [rawReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`);
     const isTransactionThreadView = isReportTransactionThread(report);
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isTransactionThreadView ? report?.parentReportID : undefined)}`);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const {iouAction, linkedTransactionID, hasSingleTransaction} = getReceiptReportData(report, rawReportActions, allReportTransactions, isOffline, shouldUseSingleExpenseTableView);
     const transactionID = getTransactionID(report) ?? linkedTransactionID;
@@ -56,18 +56,22 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
     const isSingleTransactionView = !!transaction && hasSingleTransaction;
     const parentReportAction = getParentReportActionSelector(parentReportActions, report?.parentReportActionID);
     const effectiveParentReportAction = isSingleTransactionView ? iouAction : parentReportAction;
+    const moneyRequestReportID = effectiveParentReportAction?.reportID;
     const canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(report, isReportArchived);
-    const canEditReceipt =
-        canUserPerformWriteAction &&
-        canEditFieldOfMoneyRequest({
+    const canEditReceipt = useOnyxState((state) => {
+        if (!canUserPerformWriteAction || transaction?.receipt?.isTestDriveReceipt) {
+            return false;
+        }
+        const nameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReportID)}` as const;
+        return canEditFieldOfMoneyRequest({
             reportAction: effectiveParentReportAction,
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
             transaction,
-            rules,
-            reportNameValuePairs: undefined,
+            rules: state[ONYXKEYS.COLLECTION.RULE],
+            reportNameValuePairs: getReportNameValuePairsCollection(moneyRequestReportID, state[nameValuePairsKey]),
             reportActions: isSingleTransactionView ? rawReportActions : parentReportActions,
-        }) &&
-        !transaction?.receipt?.isTestDriveReceipt;
+        });
+    });
     const shouldAddOrReplaceReceipt = (isTransactionThreadView || isSingleTransactionView) && canEditReceipt;
 
     return {shouldAddOrReplaceReceipt, transactionID};
