@@ -1,5 +1,5 @@
 /** Which Search table columns users can pick, which they can't remove, and which an export leaves out. Reads only CONST, so the query utils can use it without importing the UI utils. */
-import type {SearchColumnType, SearchCustomColumnIds, SearchGroupBy, SearchSortBy} from '@components/Search/types';
+import type {ReportFieldTextKey, SearchColumnType, SearchCustomColumnIds, SearchGroupBy, SearchSortBy} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
@@ -66,6 +66,43 @@ function getCustomColumns(value?: SearchDataTypes | SearchGroupBy): SearchCustom
     }
 }
 
+/** Names each report field column after its field. Workspaces name their own fields, so these labels aren't translations. */
+type ReportFieldColumnNames = Record<ReportFieldTextKey, string>;
+
+/** Whether a column shows a report field, which only reports have. */
+function isReportFieldColumn(column: string): column is ReportFieldTextKey {
+    return column.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX);
+}
+
+/** The part of a report field's search keys that names the field, after the prefix saying how it's filtered. */
+function getReportFieldNameAsKey(fieldName: string): string {
+    return fieldName.toLowerCase().replaceAll(' ', '-');
+}
+
+/** Rebuilds a readable report field name from the part of its keys that names it, for when the field itself isn't at hand. */
+function getReportFieldNameFromKey(nameAsKey: string): string {
+    return nameAsKey
+        .split('-')
+        .map((word, index) => (index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
+        .join(' ');
+}
+
+/** The key a report field's filter and column share, so fields with the same name in different workspaces share one. */
+function getReportFieldKeyFromName(fieldName: string): ReportFieldTextKey {
+    return `${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}${getReportFieldNameAsKey(fieldName)}`;
+}
+
+/**
+ * Whether users can pick a column for a table of this data type, or of this grouping. Reports can also show any report field,
+ * and which ones exist depends on the user's workspaces, so those columns aren't listed in CONST.
+ */
+function isCustomColumn(column: SearchSortBy, value?: SearchDataTypes | SearchGroupBy): boolean {
+    if (value === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && isReportFieldColumn(column)) {
+        return true;
+    }
+    return getCustomColumns(value).some((customColumn) => customColumn === column);
+}
+
 /**
  * Columns users can't remove. At least one column has to flex for the table to lay out, and the totals make sense in
  * every expense table, so they always stay. A search filtering by violations also keeps the column showing them.
@@ -114,4 +151,17 @@ function getSortByForColumn(column: SearchColumnType): SearchSortBy {
     return column;
 }
 
-export {groupByRequiredColumns, getCustomColumns, getExportableColumns, getRequiredSearchColumns, getSortByForColumn, isColumnAvailableForViolationFilter};
+export {
+    groupByRequiredColumns,
+    getCustomColumns,
+    getExportableColumns,
+    getReportFieldKeyFromName,
+    getReportFieldNameAsKey,
+    getReportFieldNameFromKey,
+    getRequiredSearchColumns,
+    getSortByForColumn,
+    isColumnAvailableForViolationFilter,
+    isCustomColumn,
+    isReportFieldColumn,
+};
+export type {ReportFieldColumnNames};

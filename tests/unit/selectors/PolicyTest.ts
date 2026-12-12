@@ -1,7 +1,7 @@
 import CONST from '@src/CONST';
 import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {FullPolicySnapshot, Policy} from '@src/types/onyx';
+import type {FullPolicySnapshot, Policy, PolicyReportField} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -19,6 +19,7 @@ import {
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
     hasOnlyPersonalPoliciesSelector,
     hasReusablePoliciesConnectedToSelector,
+    reportFieldColumnNamesSelector,
     reusablePoliciesConnectedToSelector,
 } from '@selectors/Policy';
 
@@ -979,5 +980,23 @@ describe('createPolicyViolationVisibilitySelector', () => {
         // When the row builds the policy for violation visibility
         // Then it gets undefined, like the full policy read would
         expect(createPolicyViolationVisibilitySelector(currentUserEmail)(undefined)).toBeUndefined();
+    });
+});
+
+describe('reportFieldColumnNamesSelector', () => {
+    it('names one column per report field name, leaving out formula fields', () => {
+        // Given two workspaces that both have a field named "AFE Code", one with a formula field as well
+        const afeCode = createMock<PolicyReportField>({fieldID: 'field_id_AFE_CODE', name: 'AFE Code', type: CONST.REPORT_FIELD_TYPES.TEXT, defaultValue: ''});
+        const title = createMock<PolicyReportField>({fieldID: 'text_title', name: 'Title', type: CONST.REPORT_FIELD_TYPES.FORMULA});
+        const policies: OnyxCollection<Policy> = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', fieldList: {[afeCode.fieldID]: afeCode, [title.fieldID]: title}}),
+            [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({id: '2', fieldList: {[afeCode.fieldID]: {...afeCode, defaultValue: 'None'}}}),
+        };
+
+        // When the report field columns are named
+        const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
+
+        // Then both workspaces' field shares one column, keyed the way its filter is, and the formula field gets no column since search can't read it
+        expect(reportFieldColumnNames).toEqual({[`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}afe-code`]: 'AFE Code'});
     });
 });

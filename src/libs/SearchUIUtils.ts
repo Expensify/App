@@ -123,6 +123,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {TransactionPreviewData} from './actions/Search';
 import type {CardFeedForDisplay} from './CardFeedUtils';
+import type {ReportFieldColumnNames} from './SearchColumnsUtils';
 import type {ReportKey, SearchKey} from './SearchKeyUtils';
 import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 
@@ -239,7 +240,15 @@ import {
     shouldReportShowSubscript,
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
-import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
+import {
+    getCustomColumns,
+    getReportFieldNameFromKey,
+    getSortByForColumn,
+    groupByRequiredColumns,
+    isColumnAvailableForViolationFilter,
+    isCustomColumn,
+    isReportFieldColumn,
+} from './SearchColumnsUtils';
 import {FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -4974,6 +4983,10 @@ function getSortedReportData(
         });
     }
 
+    if (isReportFieldColumn(sortBy)) {
+        return data.sort((a, b) => compareValues(a.reportFieldValues?.[sortBy], b.reportFieldValues?.[sortBy], sortOrder, sortBy, localeCompare));
+    }
+
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.DECLINED) {
         return data.sort((a, b) => {
             // Ranked as 'yes'/'no' to match the backend, with a report that never got the field ranked as not rejected.
@@ -5419,6 +5432,27 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;
     }
+}
+
+/**
+ * Returns the label a column shows under. A report field column is labelled with its field's name. A field no workspace of the
+ * user's still has gets a name rebuilt from its column key, the way its filter is described.
+ */
+function getSearchColumnLabel(
+    column: SearchSortBy,
+    translate: LocalizedTranslate,
+    reportFieldColumnNames: ReportFieldColumnNames | undefined,
+    type?: SearchDataTypes,
+    shouldReturnTripRooms = false,
+): string {
+    if (!isReportFieldColumn(column)) {
+        return translate(getSearchColumnTranslationKey(column, type, shouldReturnTripRooms));
+    }
+    const columnName = reportFieldColumnNames?.[column];
+    if (columnName) {
+        return columnName;
+    }
+    return getReportFieldNameFromKey(column.slice(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX.length));
 }
 
 function isColumnSortable(column: SearchColumnType) {
@@ -6296,11 +6330,11 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     return shouldHideInvoiceOption ? typeOptions.filter((typeOption) => typeOption.value !== CONST.SEARCH.DATA_TYPES.INVOICE) : typeOptions;
 }
 
-function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes) {
+function getSortByOptions(columns: SearchColumnType[], translate: LocalizedTranslate, type?: SearchDataTypes, reportFieldColumnNames?: ReportFieldColumnNames) {
     const sortableColumns: Array<SingleSelectItem<SearchSortBy>> = [];
     for (const column of columns) {
         if (isColumnSortable(column)) {
-            sortableColumns.push({text: translate(getSearchColumnTranslationKey(column, type)), value: getSortByForColumn(column)});
+            sortableColumns.push({text: getSearchColumnLabel(column, translate, reportFieldColumnNames, type), value: getSortByForColumn(column)});
         }
     }
     return sortableColumns;
@@ -7156,15 +7190,14 @@ function getReportFieldDisplayValue(form: Partial<SearchAdvancedFiltersForm>, tr
             continue;
         }
 
-        const fieldName = fieldKey
-            .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
-            .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, '')
-            .split('-')
-            .map((word, index) => (index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
-            .join(' ');
+        const fieldName = getReportFieldNameFromKey(
+            fieldKey
+                .replace(CONST.SEARCH.REPORT_FIELD.ON_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.AFTER_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.BEFORE_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.RANGE_PREFIX, '')
+                .replace(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX, ''),
+        );
 
         if (fieldKey.startsWith(CONST.SEARCH.REPORT_FIELD.ON_PREFIX)) {
             const dateString = isSearchDatePreset(fieldValue) ? translate(`search.filters.date.presets.${fieldValue}`) : translate('search.filters.date.on', fieldValue);
@@ -7857,9 +7890,7 @@ function getColumnsToShow({
         ];
 
         // If there are no visible columns, everything should be visible
-        const filteredVisibleColumns = visibleColumns.filter((column) => {
-            return Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE_REPORT).some((customColumn) => customColumn === column);
-        });
+        const filteredVisibleColumns = visibleColumns.filter((column) => isCustomColumn(column, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT));
 
         if (!filteredVisibleColumns.length) {
             return defaultReportColumns;
@@ -9079,6 +9110,7 @@ export {
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
+    getSearchColumnLabel,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,

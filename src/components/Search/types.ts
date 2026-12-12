@@ -187,7 +187,8 @@ type BulkPaySelectionData = {
 };
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
-type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
+/** Report fields are columns too, each keyed like its filter since workspaces name their own fields. */
+type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS> | ReportFieldTextKey;
 
 /** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
 type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
@@ -217,6 +218,9 @@ type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
 type SearchColumnConfig = {
     columnName: SearchColumnType;
     translationKey: TranslationPaths | undefined;
+
+    /** Shown instead of a translation, for a column named after something users name themselves, like a report field */
+    label?: string;
     icon?: IconAsset;
     isColumnSortable: boolean;
     sortColumnName?: SearchSortBy;
@@ -244,7 +248,8 @@ type SearchCustomColumnIds =
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.YEAR>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.QUARTER>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.APPROVER>
-    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>;
+    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>
+    | ReportFieldTextKey;
 
 type SearchQueryContextValue = {
     currentSearchHash: number;

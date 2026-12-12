@@ -4,7 +4,8 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getSearchColumnTranslationKey, isLabelMatchingSearchValue} from '@libs/SearchUIUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
+import {getSearchColumnLabel, isLabelMatchingSearchValue} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
@@ -81,6 +82,9 @@ type ColumnsSettingsListProps = {
 
     /** The active Search type, used to resolve type-specific column labels */
     type?: SearchDataTypes;
+
+    /** Labels for the report field columns, which are named after workspace fields rather than translated */
+    reportFieldColumnNames?: ReportFieldColumnNames;
 };
 
 function ColumnsSettingsList({
@@ -95,11 +99,13 @@ function ColumnsSettingsList({
     onReset,
     shouldShowResetColumns,
     type,
+    reportFieldColumnNames,
 }: ColumnsSettingsListProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['DragHandles']);
     const {translate, localeCompare} = useLocalize();
+    const getColumnLabel = (columnId: SearchCustomColumnIds) => getSearchColumnLabel(columnId, translate, reportFieldColumnNames, type);
 
     const isGrouped = !!groupBy;
     const [searchValue, setSearchValue] = useState('');
@@ -112,8 +118,8 @@ function ColumnsSettingsList({
         const unselected = columnsToSort
             .filter((col) => !col.isSelected)
             .sort((a, b) => {
-                const textA = translate(getSearchColumnTranslationKey(a.value, type));
-                const textB = translate(getSearchColumnTranslationKey(b.value, type));
+                const textA = getColumnLabel(a.value);
+                const textB = getColumnLabel(b.value);
                 return localeCompare(textA, textB);
             });
         return [...selected, ...unselected];
@@ -153,7 +159,7 @@ function ColumnsSettingsList({
             // Reordering a filtered subset is ambiguous because the hidden columns keep their positions.
             const isDragDisabled = !isEffectivelySelected || isSearching;
             return {
-                text: translate(getSearchColumnTranslationKey(columnId, type)),
+                text: getColumnLabel(columnId),
                 value: columnId,
                 keyForList: columnId,
                 isSelected: isEffectivelySelected,
@@ -201,8 +207,8 @@ function ColumnsSettingsList({
                 const selectedCols = prevColumns.filter((col) => col.isSelected);
                 const unselected = prevColumns.filter((col) => !col.isSelected && col.columnId !== updatedColumnId);
                 const unselectedSorted = unselected.sort((a, b) => {
-                    const textA = translate(getSearchColumnTranslationKey(a.columnId, type));
-                    const textB = translate(getSearchColumnTranslationKey(b.columnId, type));
+                    const textA = getColumnLabel(a.columnId);
+                    const textB = getColumnLabel(b.columnId);
                     return localeCompare(textA, textB);
                 });
                 return [...selectedCols, {columnId: updatedColumnId, isSelected: true}, ...unselectedSorted];
