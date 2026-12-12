@@ -15,7 +15,7 @@ import type {ParamListBase} from '@react-navigation/native';
 import type {NativeStackHeaderItem, NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useEffectEvent, useLayoutEffect} from 'react';
+import React, {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type VerticalBarActionItemsProps from './types';
@@ -69,13 +69,49 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
     // fits there, so the scan button leaves the bar while a keyboard is open.
     const isBarShortOfRoomForKeyboard = windowHeight > windowWidth;
     const shouldShowScanItem = hasRoomForScanItem && !(isBarShortOfRoomForKeyboard && isKeyboardActive);
+    // Whether the screen with the tabs is on top and no screen moves over it or away from it.
+    const [isSettledOnTop, setIsSettledOnTop] = useState(() => navigation.isFocused());
+    // Whether a screen pushed over the tabs covers them, so they settle only once it has animated away. A transparent
+    // modal is presented over the tabs without a transition of their screen, so they settle as soon as it closes.
+    const isCoveredByPushedScreenRef = useRef(false);
+    useEffect(() => {
+        const removeTransitionStartListener = navigation.addListener('transitionStart', (event) => {
+            if (!event.data.closing) {
+                return;
+            }
+            isCoveredByPushedScreenRef.current = true;
+            setIsSettledOnTop(false);
+        });
+        const removeTransitionEndListener = navigation.addListener('transitionEnd', (event) => {
+            if (event.data.closing) {
+                return;
+            }
+            isCoveredByPushedScreenRef.current = false;
+            setIsSettledOnTop(true);
+        });
+        const removeFocusListener = navigation.addListener('focus', () => {
+            if (isCoveredByPushedScreenRef.current) {
+                return;
+            }
+            setIsSettledOnTop(true);
+        });
+        return () => {
+            removeTransitionStartListener();
+            removeTransitionEndListener();
+            removeFocusListener();
+        };
+    }, [navigation]);
     // The handler gets a new identity on every render. Read through an effect event, a press runs the latest one without
     // the items being set again, which would make UIKit lay them out again.
     const pressCreateButton = useEffectEvent(onCreateButtonPress);
 
     useLayoutEffect(() => {
         // The items are the floating buttons themselves, so they look and react to a press as they do over the content.
-        // The buttons bring their own glass, so UIKit adds none behind them.
+        // The buttons bring their own glass. When a screen over the tabs opens or closes, UIKit morphs the bar's items
+        // with their glass only if one of them has glass UIKit draws. Otherwise it fades them, and the buttons' own glass
+        // shows only once the fade ends, over bare icons. So UIKit draws its glass behind the create button while the
+        // tabs are covered or moving. Once the tabs settle on top, UIKit's glass is hidden again. Otherwise it would darken
+        // the button's edge and bulge when a press on the open create menu lands over the button.
         const createItem: NativeStackHeaderItem = {
             type: 'custom',
             element: (
@@ -84,7 +120,7 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
                     onPress={() => pressCreateButton()}
                 />
             ),
-            hidesSharedBackground: true,
+            hidesSharedBackground: isSettledOnTop,
         };
         const scanItem: NativeStackHeaderItem = {
             type: 'custom',
@@ -100,7 +136,7 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
         setVerticalBarActionItems(navigation, shouldShowScanItem ? [scanItem, createItem] : [createItem]);
         // This unmounts when the tab bar stops being a column or hides, and the floating buttons take over then.
         return () => setVerticalBarActionItems(navigation, undefined);
-    }, [navigation, createButtonRef, styles.verticalBarItem, styles.verticalBarItemButton, shouldShowScanItem]);
+    }, [navigation, createButtonRef, styles.verticalBarItem, styles.verticalBarItemButton, shouldShowScanItem, isSettledOnTop]);
 
     return null;
 }
