@@ -12500,6 +12500,18 @@ const translations = {
                 noEligibleReportsFoundSubtitle: "You don't have any reports that can be merged.",
             },
         },
+        mergeReportsSuggestion: {
+            title: 'Merge these reports instead?',
+            description: "You're moving all the expenses from this report to another one. Merging does it in one step.",
+            findMergeReports: 'Next time, go to Spend > Reports, select both reports, and choose Merge reports.',
+            deletesEmptyReport: 'Merging also deletes the empty report.',
+            justMove: 'Just move',
+            mergeReports: 'Merge reports',
+            destinationUnavailableTitle: 'Report unavailable',
+            destinationUnavailableDescription: 'The selected report is no longer available. Choose another report to move your expenses.',
+            mergeBlockedTitle: "Couldn't merge reports",
+            mergeBlockedDescription: 'The reports or expense selection changed, so these reports can no longer be merged.',
+        },
     },
     genericErrorPage: {
         title: 'Uh-oh, something went wrong!',

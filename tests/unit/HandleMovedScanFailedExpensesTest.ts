@@ -32,6 +32,8 @@ const mockRootState = {
     ],
 };
 
+jest.mock('@expensify/react-native-hybrid-app', () => ({__esModule: true, default: {isHybridApp: () => false}}));
+
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
