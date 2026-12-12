@@ -55,7 +55,7 @@ import enhanceParameters from '@libs/Network/enhanceParameters';
 import {isSupportAuthToken} from '@libs/Network/NetworkStore';
 import {getIsOffline} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
-import {canPayOffline, getActivePaymentType} from '@libs/PaymentUtils';
+import {canPayOffline, getActivePaymentType, selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {getLoginsFromOnyxUpdates} from '@libs/PersonalDetailsUtils';
 import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
 import {
@@ -3191,6 +3191,14 @@ function handleBulkPayItemSelected(params: {
     // KYC wall, which only accepts the policy-linked account and would bounce the user to the bank account setup.
     const selectedBankAccountID = (item?.additionalData as BulkPaySelectionData | undefined)?.bankAccountID;
     const selectedBankAccountData = selectedBankAccountID ? bankAccountList?.[selectedBankAccountID]?.accountData : undefined;
+
+    if (
+        item.key === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT &&
+        selectPartiallySetupBankAccount({accountData: selectedBankAccountData, methodID: selectedBankAccountID, policy: policyFromPaymentMethod ?? policyFromContext})
+    ) {
+        return;
+    }
+
     const isPayingWithSelectedOpenBusinessBankAccount =
         item.key === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT &&
         selectedBankAccountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&

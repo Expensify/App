@@ -12,7 +12,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {AccountData, BillingGraceEndPeriod, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type BankAccount from '@src/types/onyx/BankAccount';
 import type Fund from '@src/types/onyx/Fund';
@@ -27,8 +27,10 @@ import type {Merge, ValueOf} from 'type-fest';
 import isEmpty from 'lodash/isEmpty';
 
 import {approveMoneyRequest} from './actions/IOU/ReportWorkflow';
+import {navigateToBankAccountRoute} from './actions/ReimbursementAccount';
 import {isBankAccountPartiallySetup} from './BankAccountUtils';
 import BankAccountModel from './models/BankAccount';
+import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from './Navigation/Navigation';
 import {shouldRestrictUserBillableActions} from './SubscriptionUtils';
 
@@ -203,13 +205,11 @@ function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[],
                 return false;
             }
             const accountData = method.accountData;
-            const isPartiallySetup = isBankAccountPartiallySetup(accountData.state);
             return (
                 accountData.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
                 !accountData.additionalData?.isForABA &&
-                (accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN || accountData.state === CONST.BANK_ACCOUNT.STATE.LOCKED) &&
+                accountData.state !== CONST.BANK_ACCOUNT.STATE.DELETED &&
                 method?.methodID != null &&
-                !isPartiallySetup &&
                 matchesCurrency(method, currency)
             );
         })
@@ -228,6 +228,44 @@ function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[],
     }
 
     return [defaultOption, ...options.filter((option) => option !== defaultOption)];
+}
+
+/**
+ * Select a partially-setup BBA toggles either BBA setup flow to continue setup or fixing instructions when validation failed.
+ *
+ * @param policy - the workspace the report is paid from
+ * @returns true when it navigated, meaning the caller must abandon its payment flow.
+ */
+function selectPartiallySetupBankAccount({
+    accountData,
+    methodID,
+    policy,
+}: {
+    accountData: Pick<AccountData, 'state' | 'policyIDs'> | undefined;
+    methodID: number | undefined;
+    policy: OnyxEntry<Pick<Policy, 'id' | 'achAccount'>>;
+}): boolean {
+    if (!methodID) {
+        return false;
+    }
+
+    if (accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(methodID.toString())));
+        return true;
+    }
+
+    if (isBankAccountPartiallySetup(accountData?.state)) {
+        // Finishing setup with a policyID connects the account to that workspace, so setup resumes in the workspace the account
+        // already belongs to: the paying workspace when it is that workspace's account, otherwise the one in `policyIDs`. The backend
+        // only lists workspaces the user owns there, so an admin's standalone account resumes by its ID alone and can't replace the
+        // paying workspace's bank account.
+        const resumePolicyID = methodID === policy?.achAccount?.bankAccountID ? policy?.id : accountData?.policyIDs?.at(0);
+        const backTo = Navigation.getActiveRoute();
+        navigateToBankAccountRoute(resumePolicyID ? {policyID: resumePolicyID, backTo} : {bankAccountID: methodID, backTo});
+        return true;
+    }
+
+    return false;
 }
 
 function calculateWalletTransferBalanceFee(currentBalance: number, methodType: string): number {
@@ -394,6 +432,7 @@ export {
     formatPaymentMethods,
     getBankAccountData,
     getBusinessBankAccountOptions,
+    selectPartiallySetupBankAccount,
     matchesCurrency,
     calculateWalletTransferBalanceFee,
     selectPaymentType,

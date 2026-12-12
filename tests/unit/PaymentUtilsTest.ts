@@ -1,8 +1,16 @@
 import type {BankAccountMenuItem} from '@components/Search/types';
 
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
+import {navigateToBankAccountRoute} from '@libs/actions/ReimbursementAccount/navigation';
 import Navigation from '@libs/Navigation/Navigation';
-import {getActivePaymentType, getBusinessBankAccountOptions, getWalletTransferBankAccounts, isSecondaryActionAPaymentOption, selectPaymentType} from '@libs/PaymentUtils';
+import {
+    getActivePaymentType,
+    getBusinessBankAccountOptions,
+    getWalletTransferBankAccounts,
+    isSecondaryActionAPaymentOption,
+    selectPartiallySetupBankAccount,
+    selectPaymentType,
+} from '@libs/PaymentUtils';
 import type {SelectPaymentTypeParams} from '@libs/PaymentUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
@@ -10,7 +18,7 @@ import CONST from '@src/CONST';
 import {calculateWalletTransferBalanceFee} from '@src/libs/PaymentUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccount, Report} from '@src/types/onyx';
+import type {BankAccount, Policy, Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 
@@ -30,6 +38,12 @@ jest.mock('@libs/SubscriptionUtils', () => ({
 
 jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({
     approveMoneyRequest: jest.fn(),
+}));
+
+// The leaf module is mocked because requiring the actual ReimbursementAccount index here runs into an import cycle through BankAccounts.
+jest.mock('@libs/actions/ReimbursementAccount/navigation', () => ({
+    goToWithdrawalAccountSetupStep: jest.fn(),
+    navigateToBankAccountRoute: jest.fn(),
 }));
 
 describe('PaymentUtils', () => {
@@ -438,40 +452,36 @@ describe('PaymentUtils', () => {
             expect(getBusinessBankAccountOptions(methods)).toHaveLength(0);
         });
 
-        it('drops partially setup accounts', () => {
+        it.each([CONST.BANK_ACCOUNT.STATE.SETUP, CONST.BANK_ACCOUNT.STATE.VERIFYING, CONST.BANK_ACCOUNT.STATE.PENDING, CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED])(
+            'keeps partially setup accounts in %s state',
+            (state) => {
+                expect(
+                    getBusinessBankAccountOptions([
+                        createMockPaymentMethod({
+                            accountData: {
+                                type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                                state,
+                            },
+                        }),
+                    ]),
+                ).toHaveLength(1);
+            },
+        );
+
+        it('drops DELETED accounts', () => {
             expect(
                 getBusinessBankAccountOptions([
                     createMockPaymentMethod({
                         accountData: {
                             type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
-                            state: CONST.BANK_ACCOUNT.STATE.SETUP,
-                        },
-                    }),
-                ]),
-            ).toHaveLength(0);
-            expect(
-                getBusinessBankAccountOptions([
-                    createMockPaymentMethod({
-                        accountData: {
-                            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
-                            state: CONST.BANK_ACCOUNT.STATE.VERIFYING,
-                        },
-                    }),
-                ]),
-            ).toHaveLength(0);
-            expect(
-                getBusinessBankAccountOptions([
-                    createMockPaymentMethod({
-                        accountData: {
-                            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
-                            state: CONST.BANK_ACCOUNT.STATE.PENDING,
+                            state: CONST.BANK_ACCOUNT.STATE.DELETED,
                         },
                     }),
                 ]),
             ).toHaveLength(0);
         });
 
-        it('drops non-OPEN and non-LOCKED state', () => {
+        it('keeps every non-deleted state', () => {
             const methods: PaymentMethod[] = [
                 createMockPaymentMethod({
                     accountData: {
@@ -492,7 +502,7 @@ describe('PaymentUtils', () => {
                     },
                 }),
             ];
-            expect(getBusinessBankAccountOptions(methods)).toHaveLength(2);
+            expect(getBusinessBankAccountOptions(methods)).toHaveLength(3);
         });
 
         it('drops methods with null or undefined methodID', () => {
@@ -576,7 +586,7 @@ describe('PaymentUtils', () => {
             expect(result).toHaveLength(0);
         });
 
-        it('filters to only valid BUSINESS OPEN or LOCKED with methodID and maps rest correctly', () => {
+        it('filters to only BUSINESS accounts with a methodID and maps rest correctly', () => {
             const methods: PaymentMethod[] = [
                 createMockPaymentMethod({
                     accountData: {
@@ -603,8 +613,8 @@ describe('PaymentUtils', () => {
             ];
             const result = getBusinessBankAccountOptions(methods);
 
-            expect(result).toHaveLength(2);
-            expect(result.at(0)?.text).toBe('Valid Business');
+            // The personal account is dropped; the business ones are kept whatever their state.
+            expect(result.map((option) => option.text)).toEqual(['Valid Business', 'Setup', 'Locked']);
         });
 
         it('moves the eligible workspace default bank account to the top and keeps the order of the other accounts', () => {
@@ -698,6 +708,68 @@ describe('PaymentUtils', () => {
 
             // Then it is not offered, matching hasExpensifyPaymentMethod which hides the transfer view in that state
             expect(result).toEqual({});
+        });
+    });
+
+    describe('selectPartiallySetupBankAccount', () => {
+        const PAYING_POLICY_ID = 'paying-workspace';
+        const WORKSPACE_BANK_ACCOUNT_ID = 100;
+        const OTHER_BANK_ACCOUNT_ID = 200;
+        const REPORT_ROUTE = 'r/1';
+        const payingPolicy = createMock<Policy>({id: PAYING_POLICY_ID, achAccount: {bankAccountID: WORKSPACE_BANK_ACCOUNT_ID}});
+
+        beforeEach(() => {
+            jest.clearAllMocks();
+            jest.mocked(Navigation.getActiveRoute).mockReturnValue(REPORT_ROUTE);
+        });
+
+        it('resumes the paying workspace’s own account in that workspace', () => {
+            // Given the paying workspace's bank account is still being set up, and the admin doesn't own the workspace
+            const accountData = {state: CONST.BANK_ACCOUNT.STATE.PENDING, policyIDs: []};
+
+            // When the admin selects it to pay
+            const didNavigate = selectPartiallySetupBankAccount({accountData, methodID: WORKSPACE_BANK_ACCOUNT_ID, policy: payingPolicy});
+
+            // Then setup continues with the workspace's policyID, which the validation step needs to open directly
+            expect(didNavigate).toBe(true);
+            expect(navigateToBankAccountRoute).toHaveBeenCalledWith({policyID: PAYING_POLICY_ID, backTo: REPORT_ROUTE});
+        });
+
+        it('resumes an account linked to another workspace in that workspace', () => {
+            // Given the admin owns another workspace whose bank account setup they haven't finished
+            const accountData = {state: CONST.BANK_ACCOUNT.STATE.SETUP, policyIDs: ['another-workspace']};
+
+            // When the admin selects that account to pay a report on the paying workspace
+            const didNavigate = selectPartiallySetupBankAccount({accountData, methodID: OTHER_BANK_ACCOUNT_ID, policy: payingPolicy});
+
+            // Then setup continues for the workspace it belongs to, so finishing it can't replace the paying workspace's account
+            expect(didNavigate).toBe(true);
+            expect(navigateToBankAccountRoute).toHaveBeenCalledWith({policyID: 'another-workspace', backTo: REPORT_ROUTE});
+        });
+
+        it('resumes a standalone account without linking it to the paying workspace', () => {
+            // Given the admin has their own account that isn't linked to any workspace
+            const accountData = {state: CONST.BANK_ACCOUNT.STATE.SETUP, policyIDs: []};
+
+            // When the admin selects it to pay
+            const didNavigate = selectPartiallySetupBankAccount({accountData, methodID: OTHER_BANK_ACCOUNT_ID, policy: payingPolicy});
+
+            // Then setup continues by the account's ID alone, so finishing it can't replace the paying workspace's account
+            expect(didNavigate).toBe(true);
+            expect(navigateToBankAccountRoute).toHaveBeenCalledWith({bankAccountID: OTHER_BANK_ACCOUNT_ID, backTo: REPORT_ROUTE});
+        });
+
+        it('lets an open account proceed to payment', () => {
+            // Given the selected account is fully set up
+            const accountData = {state: CONST.BANK_ACCOUNT.STATE.OPEN, policyIDs: []};
+
+            // When the admin selects it to pay
+            const didNavigate = selectPartiallySetupBankAccount({accountData, methodID: OTHER_BANK_ACCOUNT_ID, policy: payingPolicy});
+
+            // Then the caller continues its payment flow because no setup is needed
+            expect(didNavigate).toBe(false);
+            expect(navigateToBankAccountRoute).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
         });
     });
 });

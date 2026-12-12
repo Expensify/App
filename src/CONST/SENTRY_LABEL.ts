@@ -3584,6 +3584,8 @@ const SENTRY_LABEL = {
             WORKSPACES_LIST: 'SettingsWallet-AddCompanyCards-WorkspacesList',
         },
         BANK_ACCOUNT_MENU_MAKE_DEFAULT: 'SettingsWallet-BankAccountMenuMakeDefault',
+        FIX_BANK_ACCOUNT_RESEND: 'SettingsWallet-FixBankAccountResend',
+        FIX_BANK_ACCOUNT_SUCCESS_GOT_IT: 'SettingsWallet-FixBankAccountSuccessGotIt',
         UPDATE_PERSONAL_BANK_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-UpdatePersonalBankAccountSuccessContinue',
         PERSONAL_CARD_ADDED_CONTINUE: 'SettingsWallet-PersonalCardAddedContinue',
         INTERNATIONAL_DEPOSIT_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-InternationalDepositAccountSuccessContinue',
