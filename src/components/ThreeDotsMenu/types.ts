@@ -47,6 +47,9 @@ type ThreeDotsMenuProps = WithRequiredSentryLabel & {
     testID?: string;
     onIconPress?: (() => void) | ((e?: GestureResponderEvent | KeyboardEvent | undefined) => void);
 
+    /** Called once the menu has opened and its modal is on the screen */
+    onModalShow?: () => void;
+
     /** Called once the menu has fully closed and its modal is gone from the screen */
     onModalHide?: () => void;
 
@@ -71,7 +74,6 @@ type ThreeDotsMenuProps = WithRequiredSentryLabel & {
     isNested?: boolean;
 
     threeDotsMenuRef?: React.RefObject<ThreeDotsMenuHandle | null>;
-    isContainerFocused?: boolean;
 };
 
 type ThreeDotsMenuWithOptionalAnchorProps =

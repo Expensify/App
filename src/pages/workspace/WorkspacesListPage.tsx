@@ -18,14 +18,13 @@ import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearDuplicateWorkspace, dismissWorkspaceError} from '@libs/actions/Policy/Policy';
+import {dismissWorkspaceError} from '@libs/actions/Policy/Policy';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import openInternalRouteInNewTab from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {WorkspaceNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {isPaidGroupPolicyByType} from '@libs/PolicyUtils';
@@ -37,13 +36,14 @@ import type SCREENS from '@src/SCREENS';
 import {createDisplayDetailsByAccountIDsSelector} from '@src/selectors/PersonalDetails';
 import {createCopySettingsEligibleTargetsSelector, createWorkspaceListPoliciesSelector} from '@src/selectors/Policy';
 
-import {useIsFocused, useRoute} from '@react-navigation/native';
-import React, {useEffect, useRef, useState} from 'react';
+import {useRoute} from '@react-navigation/native';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ArchiveWorkspaceFlow from './archiveWorkspace/ArchiveWorkspaceFlow';
 import CopyPolicySettingsProgressModal from './copyPolicySettings/CopyPolicySettingsProgressModal';
 import DeleteWorkspaceFlow from './deleteWorkspace/DeleteWorkspaceFlow';
+import WorkspacesListFocusEffects from './WorkspacesListFocusEffects';
 
 function WorkspacesListPage() {
     const tableRef = useRef<TableHandle<WorkspaceRowData, WorkspaceTableColumnKey, string>>(null);
@@ -52,7 +52,6 @@ function WorkspacesListPage() {
     const {translate, formatPhoneNumber} = useLocalize();
     useDocumentTitle(translate('common.workspaces'));
     const {isOffline} = useNetwork();
-    const isFocused = useIsFocused();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
@@ -178,48 +177,6 @@ function WorkspacesListPage() {
         }
     }
 
-    const duplicateWorkspacePolicyID = duplicateWorkspace?.policyID;
-    useEffect(() => {
-        const duplicatedWSPolicyID = duplicateWorkspacePolicyID;
-        const filteredWorkspaces = tableRef.current?.getProcessedData() ?? [];
-
-        if (!duplicatedWSPolicyID || !filteredWorkspaces.length || !isFocused) {
-            return;
-        }
-
-        const duplicateWorkspaceIndex = filteredWorkspaces.findIndex((workspace) => workspace.policyID === duplicatedWSPolicyID);
-
-        if (duplicateWorkspaceIndex < 0) {
-            return;
-        }
-
-        tableRef.current?.scrollToIndex({index: duplicateWorkspaceIndex, animated: false, viewPosition: 0.5});
-        const handle = TransitionTracker.runAfterTransitions({
-            callback: () => clearDuplicateWorkspace(),
-        });
-
-        return () => handle.cancel();
-    }, [duplicateWorkspacePolicyID, isFocused, workspaceRows.length]);
-
-    // Scroll to the top when the list gets its first workspace, so it's visible. On web, returning from the create
-    // flow restores the scroll position the empty list had (it was scrolled down to reach the "New workspace" button),
-    // which would otherwise hide the new row — so reset after the navigation transition, once that restore has run.
-    const wasWorkspaceListEmptyRef = useRef(workspaceRows.length === 0);
-    useEffect(() => {
-        if (workspaceRows.length === 0) {
-            wasWorkspaceListEmptyRef.current = true;
-            return;
-        }
-        if (!wasWorkspaceListEmptyRef.current || !isFocused) {
-            return;
-        }
-        wasWorkspaceListEmptyRef.current = false;
-        const handle = TransitionTracker.runAfterTransitions({
-            callback: () => tableRef.current?.scrollToOffset({offset: 0, animated: false}),
-        });
-        return () => handle.cancel();
-    }, [workspaceRows.length, isFocused]);
-
     const headerButton = !isRestrictedPolicyCreation && !!workspaceRows.length && (
         <Button
             variant={CONST.BUTTON_VARIANT.SUCCESS}
@@ -285,6 +242,11 @@ function WorkspacesListPage() {
                     />
                 )}
                 <CopyPolicySettingsProgressModal />
+                <WorkspacesListFocusEffects
+                    tableRef={tableRef}
+                    duplicateWorkspacePolicyID={duplicateWorkspace?.policyID}
+                    workspaceRowsCount={workspaceRows.length}
+                />
             </>
         </WorkspaceListLayout>
     );

@@ -43,6 +43,7 @@ import TableContext, {TableActionsContext} from './TableContext';
 import TableEmptyState from './TableEmptyStates/TableEmptyState';
 import TableNoResultsState from './TableEmptyStates/TableNoResultsState';
 import TableListHeader from './TableListHeader';
+import TableSelectionModeSync from './TableSelectionModeSync';
 import TableSemanticContainer from './TableSemanticContainer';
 import useDynamicColumnWidths from './useDynamicColumnWidths';
 
@@ -241,14 +242,16 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     });
     const sortedData = sortMiddleware(searchedData);
 
-    const {methods: selectionMethods, middleware: selectionMiddleware} = useSelection<DataType>({
+    const {
+        methods: selectionMethods,
+        middleware: selectionMiddleware,
+        selectableCount,
+    } = useSelection<DataType>({
         data: sortedData,
-        originalSelectableCount,
         currentFilters,
         activeSearchString,
         selectedKeys,
         onRowSelectionChange,
-        shouldEnableSelectionInNarrowPaneModal,
         isSelectionModeEnabled: isMobileSelectionEnabled,
         setSelectionModeEnabled: setMobileSelectionModeEnabled,
         shouldPreserveSelectionOnSearchAndFilter,
@@ -454,6 +457,14 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
 
     return (
         <TableContext.Provider value={contextValue as unknown as TableContextValue<TableData, string, string>}>
+            <TableSelectionModeSync
+                shouldEnableSelectionInNarrowPaneModal={shouldEnableSelectionInNarrowPaneModal}
+                isSelectionModeEnabled={isMobileSelectionEnabled}
+                setSelectionModeEnabled={setMobileSelectionModeEnabled}
+                selectedCount={selectedKeys.length}
+                selectableCount={selectableCount}
+                originalSelectableCount={originalSelectableCount}
+            />
             <TableActionsContext.Provider value={{showSelectionMenu}}>
                 <ColumnResizeContext.Provider value={columnResize}>
                     <TableSemanticContainer

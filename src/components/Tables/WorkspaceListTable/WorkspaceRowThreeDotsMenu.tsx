@@ -29,9 +29,9 @@ import {createOwnedPaidPoliciesCountsSelector} from '@src/selectors/Policy';
 import type {RefObject} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import {useIsFocused} from '@react-navigation/core';
+import {NavigationContext} from '@react-navigation/core';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useState} from 'react';
+import React, {use, useEffect, useState} from 'react';
 
 import type {WorkspaceRowData} from '.';
 
@@ -65,7 +65,6 @@ type WorkspaceRowThreeDotsMenuProps = {
 function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace, pendingDeletePolicyID, threeDotsMenuRef}: WorkspaceRowThreeDotsMenuProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const styles = useThemeStyles();
-    const isFocused = useIsFocused();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowCircleClockwise', 'Box', 'Building', 'Exit', 'Plus', 'Copy', 'Star', 'Trashcan', 'Transfer']);
@@ -86,6 +85,18 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
     const wouldBlockDeletion = (amountOwed ?? 0) > 0 && ownedPaidPoliciesCounts?.active === 1;
 
     const [activeAction, setActiveAction] = useState<ActiveAction>();
+
+    // Read from the context rather than useNavigation, so the row also renders outside a navigator
+    const navigation = use(NavigationContext);
+
+    // Close the menu, or drop an open that is still pending, when its screen loses focus. A listener, unlike useIsFocused,
+    // doesn't re-render the row on every focus change.
+    useEffect(() => {
+        if (!navigation) {
+            return undefined;
+        }
+        return navigation.addListener('blur', () => threeDotsMenuRef.current?.hidePopoverMenu());
+    }, [navigation, threeDotsMenuRef]);
 
     useEffect(() => {
         if (isLoadingBill) {
@@ -214,7 +225,6 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                 shouldOverlay
                 shouldSelfPosition
                 disabled={item.disabled}
-                isContainerFocused={isFocused}
                 threeDotsMenuRef={threeDotsMenuRef}
                 menuItems={menuItems}
                 iconStyles={styles.h7}
