@@ -3,6 +3,7 @@ import Visibility from '@libs/Visibility';
 
 import {getUnreadMarkerReportAction} from '@pages/inbox/report/shouldDisplayNewMarkerOnReportAction';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -74,6 +75,8 @@ function useUnreadMarker({
     });
 
     const [unreadMarkerTime, setUnreadMarkerTime] = useState(reportLastReadTime);
+    // Messages up to this time were read by "Mark all as read", so they no longer get the offline "New" line.
+    const [markedAllAsReadUpToTime, setMarkedAllAsReadUpToTime] = useState('');
 
     useEffect(() => {
         if (isAnonymousUser) {
@@ -86,10 +89,20 @@ function useUnreadMarker({
         const readNewestActionSubscription = DeviceEventEmitter.addListener(`readNewestAction_${reportID}`, (newLastReadTime: string) => {
             setUnreadMarkerTime(newLastReadTime);
         });
+        // "Mark all as read" only moves the marker forward, so a message that arrives later still shows the "New" line.
+        const markAllAsReadSubscription = DeviceEventEmitter.addListener(CONST.EVENTS.MARK_ALL_AS_READ, (readUpToTimes: Record<string, string>) => {
+            const readUpToTime = readUpToTimes[reportID];
+            if (!readUpToTime) {
+                return;
+            }
+            setUnreadMarkerTime((currentTime) => (readUpToTime > currentTime ? readUpToTime : currentTime));
+            setMarkedAllAsReadUpToTime(readUpToTime);
+        });
 
         return () => {
             unreadActionSubscription.remove();
             readNewestActionSubscription.remove();
+            markAllAsReadSubscription.remove();
         };
     }, [reportID, isAnonymousUser]);
 
@@ -110,6 +123,7 @@ function useUnreadMarker({
         const message = offlineBoundaryActions.at(i);
         if (
             message &&
+            message.created > markedAllAsReadUpToTime &&
             canReportActionTriggerUnreadMarker(message, currentUserAccountID) &&
             wasMessageReceivedWhileOffline(message, isOffline, lastOfflineAt.current, lastOnlineAt.current, getLocalDateFromDatetime, currentUserAccountID)
         ) {
