@@ -28,7 +28,7 @@ import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
-import {useEffect, useEffectEvent, useState} from 'react';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import useIsMobileWebLandscape from './useIsMobileWebLandscape';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
@@ -178,6 +178,7 @@ function useReportActionsScroll({
     const prevIsLoadingInitialReportActions = usePrevious(reportLoadingState?.isLoadingInitialReportActions);
 
     const [actionIdToHighlight, setActionIdToHighlight] = useState('');
+    const hasScrolledAwayRef = useRef(false);
 
     const lastAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
@@ -244,6 +245,10 @@ function useReportActionsScroll({
         shouldDisablePillTracking: shouldDisablePillTracking || isComposerFullSize,
         onTrackScrolling: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
             const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+            // Tell scheduleInitialScrollToBottom to keep the reader's place if they reach older messages (a positive offset on this inverted list).
+            if (contentOffset.y > 0) {
+                hasScrolledAwayRef.current = true;
+            }
             scrollOffsetRef.current = contentOffset.y;
             syncScrollSharedValues({
                 offset: contentOffset.y,
@@ -334,7 +339,8 @@ function useReportActionsScroll({
 
         return TransitionTracker.runAfterTransitions({
             callback: () => {
-                if (shouldFocusToTopOnMount) {
+                // The list can already be visible and scrollable while the opening transition is pending.
+                if (shouldFocusToTopOnMount || hasScrolledAwayRef.current) {
                     return;
                 }
                 setIsFloatingMessageCounterVisible(false);
