@@ -13,14 +13,13 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import Navigation from '@libs/Navigation/Navigation';
 import {
     canEditReportTitle,
     getAvailableReportFields,
     getInvoiceReceiverPolicyID,
     getParentNavigationSubtitle,
     getReportFieldKey,
+    getTitleFieldWithFallback,
     isInvoiceReport as isInvoiceReportUtil,
     isMoneyRequest as isMoneyRequestUtil,
     isMoneyRequestReport as isMoneyRequestReportUtil,
@@ -34,7 +33,6 @@ import {clearPolicyRoomNameErrors} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {loginSelector} from '@src/selectors/PersonalDetails';
 import type * as OnyxTypes from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -43,6 +41,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import getReportDetailsCaseID from './getReportDetailsCaseID';
+import ReportDetailsTitleInput from './ReportDetailsTitleInput';
 import {CASES} from './types';
 import useReportDetailsReportName from './useReportDetailsReportName';
 
@@ -114,32 +113,26 @@ function ReportDetailsTitleSectionContent({report}: ReportDetailsTitleSectionCon
                 onClose={() => clearPolicyRoomNameErrors(report.reportID)}
             >
                 <View style={[styles.flex1]}>
-                    <MenuItem.Root
-                        sentryLabel={CONST.SENTRY_LABEL.REPORT_DETAILS.TITLE}
-                        accessibilityLabel={[translate('task.title'), reportName].filter(Boolean).join(', ')}
-                        onPress={
-                            shouldShowEditableTitleField && !isFieldDisabled && report.policyID
-                                ? () => {
-                                      if (!report.policyID) {
-                                          return;
-                                      }
-
-                                      Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EDIT_REPORT_FIELD.getRoute(report.policyID, CONST.REPORT_FIELD_TITLE_FIELD_ID)));
-                                  }
-                                : undefined
-                        }
-                    >
-                        <MenuItem.Row>
-                            <MenuItemField.Content name={translate('task.title')}>
-                                {!!reportName && <MenuItem.FieldValue style={styles.newKansasLarge}>{reportName}</MenuItem.FieldValue>}
-                            </MenuItemField.Content>
-                            {shouldShowEditableTitleField && !isFieldDisabled && (
-                                <MenuItem.Trailing>
-                                    <MenuItem.Chevron />
-                                </MenuItem.Trailing>
-                            )}
-                        </MenuItem.Row>
-                    </MenuItem.Root>
+                    {shouldShowEditableTitleField && !isFieldDisabled ? (
+                        <ReportDetailsTitleInput
+                            key={report.reportID}
+                            report={report}
+                            reportName={reportName ?? ''}
+                            fieldName={(titleField ?? getTitleFieldWithFallback(policy)).name}
+                            fieldList={policy?.fieldList}
+                        />
+                    ) : (
+                        <MenuItem.Root
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT_DETAILS.TITLE}
+                            accessibilityLabel={[translate('task.title'), reportName].filter(Boolean).join(', ')}
+                        >
+                            <MenuItem.Row>
+                                <MenuItemField.Content name={translate('task.title')}>
+                                    {!!reportName && <MenuItem.FieldValue style={styles.newKansasLarge}>{reportName}</MenuItem.FieldValue>}
+                                </MenuItemField.Content>
+                            </MenuItem.Row>
+                        </MenuItem.Root>
+                    )}
                 </View>
             </OfflineWithFeedback>
             {shouldShowFurtherDetailsContent && (

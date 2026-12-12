@@ -12071,6 +12071,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         genericAddCommentFailureMessage: 'Erro inesperado ao publicar o comentário. Tente novamente mais tarde.',
         genericUpdateReportFieldFailureMessage: 'Erro inesperado ao atualizar o campo. Tente novamente mais tarde.',
         genericUpdateReportNameEditFailureMessage: 'Erro inesperado ao renomear o relatório. Tente novamente mais tarde.',
+        titleUpdated: 'Título do relatório atualizado',
         noActivityYet: 'Ainda não há atividade',
         collapsedSystemMessages: () => ({
             one: 'mostrar 1 atualização',

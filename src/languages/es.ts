@@ -12030,6 +12030,7 @@ ${reportName}`,
         genericAddCommentFailureMessage: 'Error inesperado al añadir el comentario. Por favor, inténtalo más tarde.',
         genericUpdateReportFieldFailureMessage: 'Error inesperado al actualizar el campo. Por favor, inténtalo más tarde.',
         genericUpdateReportNameEditFailureMessage: 'Error inesperado al cambiar el nombre del informe. Por favor, intentarlo más tarde.',
+        titleUpdated: 'Título del informe actualizado',
         noActivityYet: 'Sin actividad todavía',
         collapsedSystemMessages: () => ({
             one: 'mostrar 1 actualización',

@@ -12181,6 +12181,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         genericAddCommentFailureMessage: 'Erreur inattendue lors de la publication du commentaire. Veuillez réessayer plus tard.',
         genericUpdateReportFieldFailureMessage: 'Erreur inattendue lors de la mise à jour du champ. Veuillez réessayer plus tard.',
         genericUpdateReportNameEditFailureMessage: 'Erreur inattendue lors du renommage de la note de frais. Veuillez réessayer plus tard.',
+        titleUpdated: 'Titre de la note de frais mis à jour',
         noActivityYet: 'Aucune activité pour le moment',
         collapsedSystemMessages: () => ({
             one: 'afficher 1 mise à jour',

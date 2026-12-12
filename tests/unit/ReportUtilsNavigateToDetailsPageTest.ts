@@ -48,6 +48,17 @@ describe('navigateToDetailsPage', () => {
     });
 
     describe('outside the Side Panel', () => {
+        it('requests title focus without losing the Search context', () => {
+            // Given a report opened from Search rather than the Inbox
+            mockGetActiveRoute.mockReturnValue('search/all/12345');
+
+            // When its pencil opens Details
+            navigateToDetailsPage(adminsRoom, false, true);
+
+            // Then only this entry requests focus and Search remains the parent
+            expect(mockNavigate).toHaveBeenCalledWith('search/all/12345/details?shouldFocusTitle=true');
+        });
+
         it('opens details in the context of the active route', () => {
             mockGetActiveRoute.mockReturnValue(`r/${REPORT_ID}`);
 
