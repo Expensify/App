@@ -24,7 +24,7 @@ import {View} from 'react-native';
 
 import type {SearchFooterCount, SearchFooterTotal, SelectedTransactionInfo, SelectedTransactions} from './types';
 
-import useSharedGroupUnion from './hooks/useSharedGroupUnion';
+import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionContext} from './SearchContext';
 import SearchPageFooter from './SearchPageFooter';
 import {getClaimedGroupKeys, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
@@ -231,7 +231,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const isGroupedSearch = !isReportsSearch && !!currentSearchQueryJSON?.groupBy;
 
     // Where one expense can sit in several groups, adding up the selected groups counts a shared expense once per group, so the footer shows the groups' union
-    const {sharedGroupUnion, currency: sharedGroupCurrency, answer: sharedGroupAnswer, hasFailed: hasSharedGroupUnionFailed} = useSharedGroupUnion();
+    const {sharedGroupUnion, currency: sharedGroupCurrency, answer: sharedGroupAnswer, status: sharedGroupUnionStatus} = useSharedGroupUnion();
 
     const metadata = searchResults?.search;
 
@@ -450,6 +450,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
 
     // The most recent conversion request for this currency failed, so stop waiting on a converted value that isn't coming.
     const hasConversionFailed = hasCustomFooterCurrency && !!selectedCurrency && !!failedConversionCurrencies?.[selectedCurrency];
+    // The whole-search total's own failure, which a request for another figure in the currency can't clear
+    const hasSearchTotalFailed = hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedSearchTotals?.[currentSearchHash]?.[selectedCurrency];
 
     const selectedCurrencyConvertedTotal = hasCustomFooterCurrency && selectedCurrency ? convertedSearchTotal?.[selectedCurrency] : undefined;
 
@@ -504,7 +506,9 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         !hasConversionFailed &&
         hasCustomFooterCurrency &&
         (shouldUseClientTotal || canConvertExcludedReports) &&
-        (shouldUseClientTotal ? hasConvertibleSelection && !areAllSelectedConverted : !isSearchTotalFresh || ((hasExcludedExpenses || hasExcludedReports) && !areAllExcludedConverted));
+        (shouldUseClientTotal
+            ? hasConvertibleSelection && !areAllSelectedConverted
+            : (!isSearchTotalFresh && !hasSearchTotalFailed) || ((hasExcludedExpenses || hasExcludedReports) && !areAllExcludedConverted));
     const shouldShowFooter = (!areAllMatchingItemsSelected && selectedTransactionsKeys.length > 0) || (shouldAllowFooterTotals && !!metadata?.count);
 
     // The union comes in the currency the query names, which a picked currency reaches a moment after the footer shows it. Expenses checked on their own
@@ -514,9 +518,20 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         !hasCustomFooterCurrency ||
         (!!selectedCurrency &&
             !!sharedGroupUnion?.looseEntries.every((transaction) => !!transaction.transaction?.transactionID && isTransactionFresh(transaction.transaction.transactionID, selectedCurrency)));
-    const sharedGroupAnswerToShow = isSharedGroupUnionInFooterCurrency && areSharedGroupLooseEntriesConverted ? sharedGroupAnswer : undefined;
-    // Offline, or once the request has failed, no answer is coming, so the footer says how many groups are selected rather than a figure it can't know.
-    const shouldShowSelectedGroupCount = !!sharedGroupUnion && !sharedGroupAnswerToShow && (isOffline || hasSharedGroupUnionFailed);
+    const sharedGroupAnswerToShow =
+        sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && isSharedGroupUnionInFooterCurrency && areSharedGroupLooseEntriesConverted ? sharedGroupAnswer : undefined;
+    // With no answer coming, the footer says how many groups are selected rather than a figure it can't know. That includes an answer it can't show yet
+    // while offline, or once the conversion of an expense checked on its own failed, since the conversion it waits on can't arrive either.
+    // Each expense's own failure is read, since the currency's failure is cleared by any later request in it, the union's included
+    const hasLooseEntryConversionFailed =
+        hasCustomFooterCurrency &&
+        !!selectedCurrency &&
+        !!sharedGroupUnion?.looseEntries.some(
+            (transaction) => !!transaction.transaction?.transactionID && !!footerConversion?.failedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency],
+        );
+    const shouldShowSelectedGroupCount =
+        sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE ||
+        (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && (isOffline || hasLooseEntryConversionFailed));
     const isSharedGroupUnionLoading = !!sharedGroupUnion && !sharedGroupAnswerToShow && !shouldShowSelectedGroupCount;
     const isSharedGroupUnionSelected = !!sharedGroupUnion;
 
@@ -766,6 +781,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 searchKey: currentSearchKey,
                 targetCurrency: selectedCurrency,
                 sources: metadataTotal !== undefined ? {searchTotals: {[currentSearchHash]: {[selectedCurrency]: metadataTotal}}} : undefined,
+                // The new stamp would otherwise vouch for the total an earlier request left, such as one from before an inline edit, so it is cleared until this request answers
+                shouldTrackQueryTotal: true,
             });
         }
     }, [
@@ -892,7 +909,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
             queryJSON: union.unionQueryJSON,
             searchKey: currentSearchKey,
             targetCurrency: sharedGroupCurrency,
-            sources: {searchTotals: {[union.unionQueryJSON.hash]: {[sharedGroupCurrency]: union.groupsTotal}}},
+            shouldTrackQueryTotal: true,
         });
     }, [currentSearchKey, isOffline, sharedGroupCurrency, sharedGroupUnionHash, sharedGroupsFigures]);
 
