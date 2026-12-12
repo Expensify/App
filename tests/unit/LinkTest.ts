@@ -583,6 +583,43 @@ describe('Link.openLink', () => {
         await expect(getOpenedClassicURL()).resolves.toBe(`${SHARED_PRODUCT_HOST_ORIGIN}/reports?param=%7B%7D&authToken=short-lived-token&email=`);
     });
 
+    it.each([
+        'api/DeleteReport?reportID=1',
+        'api?command=DeleteReport&reportID=1',
+        'api.php?command=DeleteReport&reportID=1',
+        '%61pi/DeleteReport?reportID=1',
+        '/api/DeleteReport?reportID=1',
+        'inbox%2F..%2F%61pi/DeleteReport?reportID=1',
+        'api/ConnectPolicyToXero/../DeleteReport?reportID=1',
+        '%23%2F..%2F%61pi/DeleteReport?reportID=1',
+        'api/ConnectPolicyToXero?%63%6F%6D%6D%61%6E%64=DeleteReport&reportID=1',
+        'api/ConnectPolicyToXero?%20command=DeleteReport&reportID=1',
+        'api/ConnectPolicyToXero/&command=DeleteReport?reportID=1',
+        '_support/awardCredits.php',
+    ])('opens the Expensify Classic endpoint %s without signing the user in', async (path) => {
+        // Given a link to a Classic endpoint that runs a command, which anyone can post in a chat
+        const href = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${path}`;
+
+        // When the user opens it
+        openLink(href, environmentURL, false, TEST_SESSION);
+
+        // Then it opens as a plain link without a token, so it can't run the command as the user
+        expect(mockedMakeRequestWithSideEffects).not.toHaveBeenCalled();
+        await expect(getOpenedClassicURL()).resolves.toBe(href);
+    });
+
+    it('opens an integration setup link in Expensify Classic signed in', async () => {
+        // Given the link App opens to connect a workspace to Xero, which needs the user signed in to Classic
+        const href = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}api/ConnectPolicyToXero?policyID=1`;
+
+        // When the user opens it
+        openLink(href, environmentURL, false, TEST_SESSION);
+
+        // Then it opens in Expensify Classic with a token
+        expect(mockedMakeRequestWithSideEffects).toHaveBeenCalled();
+        await expect(getOpenedClassicURL()).resolves.toContain('api/ConnectPolicyToXero?policyID=1&authToken=short-lived-token');
+    });
+
     it('navigates for a signed-in session passed in', () => {
         // Given a signed-in session passed in, so the anonymous restriction must not apply
         const session = {accountID: 1, authToken: 'token'};
