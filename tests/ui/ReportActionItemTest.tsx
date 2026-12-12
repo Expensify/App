@@ -13,6 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openLink} from '@libs/actions/Link';
 import DateUtils from '@libs/DateUtils';
+import Navigation from '@libs/Navigation/Navigation';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import {getIOUActionForReportID} from '@libs/ReportActionsUtils';
@@ -31,6 +32,7 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {BankAccountList, DecisionName, Report, ReportAction} from '@src/types/onyx';
 import type {OriginalMessage} from '@src/types/onyx/ReportAction';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
@@ -3463,6 +3465,39 @@ describe('ReportActionItem', () => {
             // Then they can still read the alert without being sent to an inaccessible page
             expect(screen.getByText('1 report failed to export. Please fix the issue in workspace settings.')).toBeOnTheScreen();
             expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
+        });
+
+        it('opens the oldest failed report when the export alert requires manual retry', async () => {
+            // Given a manual retry alert and a cached policy that still has Auto Sync enabled
+            const policyID = 'manual-export-policy';
+            const report = createMock<Report>({reportID: 'manual-export-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {
+                policyID,
+                failedReportCount: 2,
+                failedReportIDs: [123, 456],
+                actionableForAccountIDs: [ACTOR_ACCOUNT_ID],
+                isManualRetryOnly: true,
+            });
+            const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                    id: policyID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: 'test-realm', autoSync: {enabled: true}}, lastSync: {isConnected: true}}},
+                });
+            });
+            // When an assigned admin views the alert
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they can retry from the oldest failed report
+            expect(screen.queryByText(translateLocal('report.actions.type.reExportFailedReports'))).toBeNull();
+            fireEvent.press(screen.getByText(translateLocal('iou.viewDetails')));
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('123'));
+            navigate.mockRestore();
         });
 
         it.each([CONST.REPORT.TYPE.CHAT, CONST.REPORT.TYPE.SUPPORT_TICKET])('shows the appropriate mention invite options for %s', async (type) => {

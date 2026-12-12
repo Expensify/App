@@ -1,4 +1,4 @@
-/** Shows the workspace export failure and lets its assigned admins retry. */
+/** Shows the workspace export failure and gives assigned admins a way to retry. */
 import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
 import RenderHTML from '@components/RenderHTML';
@@ -13,6 +13,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getExportLabelForConnection} from '@libs/AccountingUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import Navigation from '@libs/Navigation/Navigation';
 import {canOpenWorkspaceConnections, getExportReadyIntegration} from '@libs/PolicyUtils';
 import {getExportFailedMessage, getOriginalMessage} from '@libs/ReportActionsUtils';
 
@@ -22,6 +23,7 @@ import {reExportFailedReports} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {ReportAction} from '@src/types/onyx';
 
 import React, {useState} from 'react';
@@ -43,7 +45,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
     const [didSkipRetry, setDidSkipRetry] = useState(false);
     const isReportArchived = useReportIsArchived(reportID);
     const originalMessage = getOriginalMessage(action);
-    const [exportSettings] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {
+    const [exportSettings] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID || policyID)}`, {
         selector: (policy) => {
             const connectionName = getExportReadyIntegration(policy);
             return {
@@ -59,7 +61,10 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
 
     const message = getExportFailedMessage(translate, action, accessibleConnectionsPolicyID);
     const failedReportIDs = originalMessage?.failedReportIDs ?? [];
-    const canRetry = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
+    const [oldestFailedReportID] = failedReportIDs;
+    const canActOnFailure = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
+    const isManualRetryOnly = originalMessage?.isManualRetryOnly ?? false;
+    const canRetry = canActOnFailure && !isManualRetryOnly;
     const skippedRetryMessage = canRetry && didSkipRetry ? translate('report.actions.type.reportsAlreadyExporting') : undefined;
     useAccessibilityAnnouncement(skippedRetryMessage, !!skippedRetryMessage, {shouldAnnounceOnWeb: true, shouldAnnounceOnNative: true, politeness: 'polite'});
     const isRetryQueuedOffline = isOffline && !!retryState?.isLoading;
@@ -91,6 +96,16 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             <ReportActionItemBasicMessage message="">
                 <RenderHTML html={`<comment><muted-text>${message}</muted-text></comment>`} />
             </ReportActionItemBasicMessage>
+            {!!canActOnFailure && isManualRetryOnly && !!oldestFailedReportID && (
+                <ActionableItemButtons>
+                    <Button
+                        onPress={() => Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(String(oldestFailedReportID)))}
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.VIEW_FAILED_EXPORT_REPORT_BUTTON}
+                    >
+                        <Button.Text>{translate('iou.viewDetails')}</Button.Text>
+                    </Button>
+                </ActionableItemButtons>
+            )}
             {!!canRetry && !!exportDestination && failedReportIDs.length > 0 && (
                 <ActionableItemButtons>
                     <Button
