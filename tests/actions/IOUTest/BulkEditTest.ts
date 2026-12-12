@@ -2823,6 +2823,97 @@ describe('actions/IOU/BulkEdit', () => {
             await Onyx.clear();
         });
 
+        it('recalculates a formula title from the RNVP passed by the caller when Onyx has none', async () => {
+            // Given an expense report whose title is a trip formula, with its RNVP passed by the caller but not stored in Onyx,
+            // so the title can only be recalculated from the passed collection
+            const iouReportID = 'iou-trip-bulk-passed-rnvp';
+            const policyID = 'policy-trip-bulk-passed-rnvp';
+            const txn1ID = 'txn-bulk-passed-rnvp-1';
+            const txn2ID = 'txn-bulk-passed-rnvp-2';
+
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP,
+                fieldList: {
+                    [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {
+                        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                        name: 'Title',
+                        type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                        defaultValue: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+                        deletable: false,
+                        target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                        values: [],
+                        keys: [],
+                        externalIDs: [],
+                        disabledOptions: [],
+                        orderWeight: 1,
+                        isTax: false,
+                    },
+                },
+            };
+
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                total: 0,
+                currency: CONST.CURRENCY.USD,
+            };
+
+            const txn1: Transaction = {...createRandomTransaction(1), transactionID: txn1ID, reportID: iouReportID, created: '2025-01-10'};
+            const txn2: Transaction = {...createRandomTransaction(2), transactionID: txn2ID, reportID: iouReportID, created: '2025-01-20'};
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn1ID}`, txn1);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn2ID}`, txn2);
+            await waitForBatchedUpdates();
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When both expenses are bulk-edited to the same date
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionIDs: [txn1ID, txn2ID],
+                changes: {created: '2025-01-15'},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${txn1ID}`]: txn1,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${txn2ID}`]: txn2,
+                },
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                personalDetailsList: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+                reportNameValuePairs: {
+                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`]: {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]},
+                },
+            });
+
+            const iouReportNames = getOptimisticReportNamesFromWriteSpy(writeSpy, iouReportID);
+
+            // Then the title is recalculated from the passed RNVP, with both expenses on the new date
+            expect(iouReportNames.at(-1)).toBe('Trip from Jan 15 to Jan 15, 2025');
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            await Onyx.clear();
+        });
+
         it('skips optimistic title recompute on currency edits so stale totals are not baked into the title', async () => {
             const iouReportID = 'iou-trip-currency';
             const policyID = 'policy-trip-currency';
