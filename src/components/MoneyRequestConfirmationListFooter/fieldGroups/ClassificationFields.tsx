@@ -4,6 +4,7 @@ import CategoryField from '@components/MoneyRequestConfirmationList/sections/Cat
 import DateField from '@components/MoneyRequestConfirmationList/sections/DateField';
 import TagFields from '@components/MoneyRequestConfirmationList/sections/TagFields';
 import TaxFields from '@components/MoneyRequestConfirmationList/sections/TaxFields';
+import VendorField from '@components/MoneyRequestConfirmationList/sections/VendorField';
 import type {ErrorState} from '@components/MoneyRequestConfirmationListFooter/fieldGroupTypes';
 
 import type * as OnyxTypes from '@src/types/onyx';
@@ -102,7 +103,7 @@ type ClassificationFieldsProps = {
     isCompactMode: boolean;
 
     /** Per-field visibility decisions resolved by `computeFieldVisibility` */
-    fieldVisibility: Pick<FieldVisibility, 'categoryRequired' | 'categoryOptional' | 'date' | 'tagsRequired' | 'tagsOptional' | 'tax' | 'attendees'>;
+    fieldVisibility: Pick<FieldVisibility, 'categoryRequired' | 'categoryOptional' | 'date' | 'tagsRequired' | 'tagsOptional' | 'tax' | 'attendees' | 'vendor'>;
 };
 
 function ClassificationFields({
@@ -206,6 +207,17 @@ function ClassificationFields({
                     iouType={iouType}
                     reportID={reportID}
                     fieldError={errorState.fieldErrors.attendees}
+                />
+            )}
+
+            {!isCompactMode && fieldVisibility.vendor && (
+                <VendorField
+                    policy={policy}
+                    isReadOnly={isReadOnly}
+                    transactionID={transactionID}
+                    action={action}
+                    iouType={iouType}
+                    reportID={reportID}
                 />
             )}
         </>

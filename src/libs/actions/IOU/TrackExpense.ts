@@ -1817,6 +1817,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         reimbursable,
         created,
         attendees,
+        vendor,
         actionableWhisperReportActionID,
         linkedTrackedExpenseReportAction,
         linkedTrackedExpenseReportID,
@@ -2063,6 +2064,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
                       }
                     : {}),
                 shouldDeferAutoSubmit,
+                ...(vendor?.externalID ? {vendorID: vendor.externalID, vendorName: vendor.name ?? ''} : {}),
             };
 
             write = {command: WRITE_COMMANDS.REQUEST_MONEY, parameters, onyxData};

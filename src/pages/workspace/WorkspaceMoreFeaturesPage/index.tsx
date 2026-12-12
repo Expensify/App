@@ -27,7 +27,6 @@ import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {
     arePolicyRulesEnabled,
     canPolicyAccessFeature,
-    getActiveVendorMatchingIntegration,
     getConnectedIntegration,
     getDistanceRateCustomUnit,
     getPerDiemCustomUnit,
@@ -138,47 +137,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     // connection, and when the data has already been fetched.
     usePolicyConnectionsPrefetch(policy, true);
 
-    // Visibility is gated on a supported integration (QBO / Xero / Sage Intacct / DualEntry) being connected,
-    // not on the export config actually scoping vendors. That way members on a supported workspace
-    // still see the row so they can discover the feature even when the row is locked OFF (export
-    // config not yet set). NetSuite / QuickBooks Desktop / no connection hide the row.
-    // `hasVendorFeature` stays as the narrower `isActive` predicate (is the export config scoping
-    // vendors right now), so it can't double as the visibility gate.
-    //
-    // Use the active vendor source so a stale GA connection cannot bypass the beta for another
-    // integration. When no source is active, keep the connected integration's discovery row.
-    // QBO (R1), Sage Intacct (R2), Xero (R3), Rillet, DualEntry, Campfire, Zoho Books, Digits and Certinia are GA. Business Central requires the vendorMatching beta.
-    // Certinia is deliberately not in the discovery list. It reaches the row only through
-    // getActiveVendorMatchingIntegration's strict FFA gate, so PSA connections never see it.
-    // QBD is also not in the discovery list. It reaches the row only through
-    // getActiveVendorMatchingIntegration when beta + Codat + CREDIT_CARD_CHARGE are all true.
-    // NetSuite is also not in the discovery list. It reaches the row only through
-    // getActiveVendorMatchingIntegration when beta + REST (oauth2) + CREDIT_CARD_CHARGE are all true.
-    const vendorMatchingConnection =
-        getActiveVendorMatchingIntegration(policy) ??
-        getConnectedIntegration(policy, [
-            CONST.POLICY.CONNECTIONS.NAME.QBO,
-            CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
-            CONST.POLICY.CONNECTIONS.NAME.XERO,
-            CONST.POLICY.CONNECTIONS.NAME.RILLET,
-            CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
-            CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
-            CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
-            CONST.POLICY.CONNECTIONS.NAME.DIGITS,
-            CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
-        ]);
-    const isGenerallyAvailableVendorConnection =
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.QBO ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.XERO ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.RILLET ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DUALENTRY ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DIGITS ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA;
-
-    const shouldShowVendorsFeature = isGenerallyAvailableVendorConnection || (!!isVendorMatchingBetaEnabled && !!vendorMatchingConnection);
+    const shouldShowVendorsFeature = !!getConnectedIntegration(policy);
 
     const warnAccountingManagesOrganizeFeature = async () => {
         if (!hasAccountingConnection || !policyID) {

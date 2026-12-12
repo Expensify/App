@@ -375,6 +375,10 @@ function shouldReportFieldBeEditable(outstandingReports: Array<OnyxEntry<OnyxTyp
     return isUnreportedOrNew ? outstandingReports.length >= 1 : outstandingReports.some((report) => report?.reportID !== currentReportID);
 }
 
+// --- VendorField ---
+
+const vendorSliceSelector = (t: OnyxEntry<Transaction>) => t?.comment?.vendor;
+
 export {
     amountSliceSelector,
     attendeeSliceSelector,
@@ -387,6 +391,7 @@ export {
     distanceMapSliceSelector,
     invoiceSenderSliceSelector,
     merchantStateSelector,
+    vendorSliceSelector,
     perDiemSliceSelector,
     receiptSliceSelector,
     reportFieldTransactionStateSelector,
