@@ -421,6 +421,9 @@ const CONST = {
     ADVANCED_FILTERS_ARROW_ROWS_ELEMENT: 'advanced-filters-arrow-rows',
     TOOLTIP_ANIMATION_DURATION: 500,
     DROPDOWN_SCROLL_THRESHOLD: 5,
+    // How much earlier than the skew-adjusted start of a report action a workflow failure can be stamped and still belong to it, in ms.
+    // The measured skew can overshoot by a slow request's duration; a failure from an earlier attempt that arrives late within this window is accepted as a trade-off.
+    REPORT_ACTION_ATTEMPT_SKEW_TOLERANCE: 60_000,
     // Multiplier for gyroscope animation in order to make it a bit more subtle
     ANIMATION_GYROSCOPE_VALUE: 0.4,
     ANIMATION_PAID_DURATION: 200,

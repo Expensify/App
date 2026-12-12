@@ -4,7 +4,10 @@ import {render} from '@testing-library/react-native';
 import MoneyReportHeaderActions from '@components/MoneyReportHeaderActions';
 import MoneyReportHeaderSecondaryActions from '@components/MoneyReportHeaderActions/MoneyReportHeaderSecondaryActions';
 import MoneyReportHeaderSelectionDropdown from '@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown';
+import ReportHeaderActionFeedback from '@components/MoneyReportHeaderActions/ReportHeaderActionFeedback';
 import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimaryAction';
+
+import type {PaymentAnimation} from '@hooks/usePaymentAnimations';
 
 import CONST from '@src/CONST';
 
@@ -15,6 +18,7 @@ let mockIsSingleExpenseTableView = true;
 let mockShouldUseNarrowLayout = false;
 let mockSelectedTransactionIDs = ['transaction1'];
 let mockTransactionThreadReportID: string | undefined = 'thread1';
+let mockFeedback: PaymentAnimation | undefined;
 
 jest.mock('@components/MoneyReportTransactionThreadContext', () => ({
     useMoneyReportTransactionThread: () => ({transactionThreadReportID: mockTransactionThreadReportID, isSingleExpenseTableView: mockIsSingleExpenseTableView}),
@@ -26,8 +30,9 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@components/MoneyReportHeaderPrimaryAction', () => jest.fn(() => null));
 jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSecondaryActions', () => jest.fn(() => null));
 jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportHeaderActions/ReportHeaderActionFeedback', () => jest.fn(() => null));
 jest.mock('@components/PaymentAnimationsContext', () => ({
-    usePaymentAnimationsContext: () => ({isApprovedAnimationRunning: false, isPaidAnimationRunning: false, isSubmittingAnimationRunning: false}),
+    usePaymentAnimationsContext: () => ({feedback: mockFeedback}),
 }));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useLayoutSpacing', () => () => ({pageGutter: {}}));
@@ -52,6 +57,7 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
         mockShouldUseNarrowLayout = false;
         mockSelectedTransactionIDs = ['transaction1'];
         mockTransactionThreadReportID = 'thread1';
+        mockFeedback = undefined;
     });
 
     it('preserves table selection and disables both report action buttons on a wide layout', () => {
@@ -130,5 +136,35 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
         // Then legacy inline-expense cleanup still runs and its actions are not selection-disabled
         expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
         expect(jest.mocked(MoneyReportHeaderPrimaryAction).mock.calls.at(-1)?.[0].isDisabled).toBe(false);
+    });
+
+    it.each(['', CONST.REPORT.PRIMARY_ACTIONS.PAY] as const)('keeps feedback mounted without synthesizing the next action (%s)', (primaryAction) => {
+        // Given approval feedback with either a payable report or a bill without a next action
+        mockSelectedTransactionIDs = [];
+        mockFeedback = {id: 1, type: 'approved'};
+        const view = render(
+            <MoneyReportHeaderActions
+                reportID="report1"
+                primaryAction={primaryAction}
+            />,
+        );
+        expect(ReportHeaderActionFeedback).toHaveBeenCalled();
+        expect(MoneyReportHeaderPrimaryAction).not.toHaveBeenCalled();
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].primaryAction).toBe(primaryAction);
+        // More must keep its compact width while feedback occupies the primary slot, even with no next action
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].hasFeedback).toBe(true);
+
+        // When feedback dismisses independently of the action button
+        mockFeedback = undefined;
+        view.rerender(
+            <MoneyReportHeaderActions
+                reportID="report1"
+                primaryAction={primaryAction}
+            />,
+        );
+
+        // Then only a genuine available action is rendered
+        expect(MoneyReportHeaderPrimaryAction).toHaveBeenCalledTimes(primaryAction ? 1 : 0);
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].hasFeedback).toBe(false);
     });
 });

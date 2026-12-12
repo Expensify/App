@@ -8,6 +8,7 @@ import ReportSubmitToContent from '@pages/ReportSubmitToContent';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import calculateModalHeightInLandscapeMode from '@src/utils/calculateModalHeightInLandscapeMode';
 
@@ -44,7 +45,7 @@ const DEFAULT_ANCHOR_ALIGNMENT = {
 };
 
 type ReportSubmitToPopoverOpenOptions = {
-    onSubmitSuccess?: () => void;
+    onSubmitSuccess?: (attempt?: ReportActionAttempt) => void;
     /** When provided, called with the selected submit-to email instead of `submitReport`. */
     onSubmitWithManagerEmail?: (managerEmail: string, managerAccountID?: number, shouldResolveAcknowledgedViolations?: boolean) => void;
     /**
@@ -56,7 +57,7 @@ type ReportSubmitToPopoverOpenOptions = {
 
 type UseReportSubmitToPopoverParams = {
     reportID: string | undefined;
-    onSubmitSuccess?: () => void;
+    onSubmitSuccess?: (attempt?: ReportActionAttempt) => void;
     anchorAlignment?: AnchorAlignment;
     /** When provided, resolves the anchor at open time (used by the shared Search host). */
     getAnchorRef?: () => RefObject<ComponentRef<typeof View> | null> | null;
@@ -84,7 +85,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         submitToPopoverContentHeight = Math.min(popoverDimensions.height, contentHeightLandscapeMode);
     }
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
-    const oneShotOnSubmitSuccessRef = useRef<(() => void) | undefined>(undefined);
+    const oneShotOnSubmitSuccessRef = useRef<UseReportSubmitToPopoverParams['onSubmitSuccess']>(undefined);
     const onSubmitWithManagerEmailRef = useRef<ReportSubmitToPopoverOpenOptions['onSubmitWithManagerEmail']>(undefined);
     const [shouldResolveViolationsOnOpen, setShouldResolveViolationsOnOpen] = useState<boolean | undefined>(undefined);
     const canSubmitRef = useRef(true);
@@ -159,7 +160,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         clearDismissGuard();
     };
 
-    const handleCombinedSubmitSuccess = () => {
+    const handleCombinedSubmitSuccess = (attempt?: ReportActionAttempt) => {
         if (!canSubmitRef.current) {
             return;
         }
@@ -167,8 +168,8 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         oneShotOnSubmitSuccessRef.current = undefined;
         onSubmitWithManagerEmailRef.current = undefined;
         setIsSearchSubmitFlow(false);
-        oneShot?.();
-        onSubmitSuccess?.();
+        oneShot?.(attempt);
+        onSubmitSuccess?.(attempt);
     };
 
     const handleSearchSubmitWithManagerEmail = (managerEmail: string, managerAccountID?: number, shouldResolveAcknowledgedViolations?: boolean) => {

@@ -1,37 +1,48 @@
 import HapticFeedback from '@libs/HapticFeedback';
 
-import {useState} from 'react';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
+
+import {useRef, useState} from 'react';
+
+type PaymentAnimation = {
+    id: number;
+    type: 'paid' | 'approved' | 'submitted';
+    attempt?: ReportActionAttempt;
+    /** Payments do not have a workflow attempt, but their feedback still belongs to one report. */
+    reportID?: string;
+};
 
 function usePaymentAnimations() {
-    const [isPaidAnimationRunning, setIsPaidAnimationRunning] = useState(false);
-    const [isApprovedAnimationRunning, setIsApprovedAnimationRunning] = useState(false);
-    const [isSubmittingAnimationRunning, setIsSubmittingAnimationRunning] = useState(false);
+    const [feedback, setFeedback] = useState<PaymentAnimation>();
+    const nextFeedbackID = useRef(0);
 
     const stopAnimation = () => {
-        setIsPaidAnimationRunning(false);
-        setIsApprovedAnimationRunning(false);
-        setIsSubmittingAnimationRunning(false);
+        setFeedback(undefined);
     };
 
-    const startAnimation = () => {
-        setIsPaidAnimationRunning(true);
-        HapticFeedback.longPress();
+    const stopFeedback = (animation: PaymentAnimation) => {
+        setFeedback((current) => (current?.id === animation.id ? undefined : current));
     };
 
-    const startApprovedAnimation = () => {
-        setIsApprovedAnimationRunning(true);
+    const startFeedback = (result: Omit<PaymentAnimation, 'id'>) => {
+        const animation = {...result, id: ++nextFeedbackID.current};
+        setFeedback(animation);
         HapticFeedback.longPress();
+        return () => stopFeedback(animation);
     };
 
-    const startSubmittingAnimation = () => {
-        setIsSubmittingAnimationRunning(true);
-        HapticFeedback.longPress();
-    };
+    const startAnimation = (reportID?: string) => startFeedback({type: 'paid', reportID});
+
+    const startApprovedAnimation = (attempt?: ReportActionAttempt) => startFeedback({type: 'approved', attempt});
+
+    const startSubmittingAnimation = (attempt?: ReportActionAttempt) => startFeedback({type: 'submitted', attempt});
 
     return {
-        isPaidAnimationRunning,
-        isApprovedAnimationRunning,
-        isSubmittingAnimationRunning,
+        isPaidAnimationRunning: feedback?.type === 'paid',
+        isApprovedAnimationRunning: feedback?.type === 'approved',
+        isSubmittingAnimationRunning: feedback?.type === 'submitted',
+        feedback,
+        stopFeedback,
         stopAnimation,
         startAnimation,
         startApprovedAnimation,
@@ -40,3 +51,4 @@ function usePaymentAnimations() {
 }
 
 export default usePaymentAnimations;
+export type {PaymentAnimation};
