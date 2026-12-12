@@ -34,6 +34,7 @@ import {
     isActionableTrackExpense,
     isModifiedExpenseAction,
 } from '@libs/ReportActionsUtils';
+import {getReportTransactions} from '@libs/ReportTransactions';
 import {
     buildOptimisticCreatedReportAction,
     buildOptimisticDismissedViolationReportAction,
@@ -47,7 +48,6 @@ import {
     findSelfDMReportID,
     getIOUReportActionMessage,
     getReimbursableTotal,
-    getReportTransactions,
     getTransactionDetails,
     getUnheldReimbursableTotal,
     hasViolations as hasViolationsReportUtils,

@@ -6,8 +6,9 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import {getHRAdvancedModeFinalApprover} from '@libs/merge/HRUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
+import {getAllSortedTransactions} from '@libs/ReportTransactions';
 import {isApprovalWorkflowRule, isRuleFilterComparison} from '@libs/RuleUtils';
-import {getAllSortedTransactions, getCategory, getTag} from '@libs/TransactionUtils';
+import {getCategory, getTag} from '@libs/TransactionUtils/fields';
 import {isValidAccountRoute} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';

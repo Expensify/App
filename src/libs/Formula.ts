@@ -19,7 +19,8 @@ import getBase62ReportID from './getBase62ReportID';
 import Log from './Log';
 import {isDelayedSubmissionEnabled} from './PolicyUtils/workflows';
 import {getAllReportActions} from './ReportActionsUtils';
-import {getHumanReadableStatus, getMoneyRequestSpendBreakdown, getReportTransactions} from './ReportUtils';
+import {getReportTransactions} from './ReportTransactions';
+import {getHumanReadableStatus, getMoneyRequestSpendBreakdown} from './ReportUtils';
 import {getAutoReportingOffsetsForFrequency, sortSemiMonthlyOffsets} from './SubmissionScheduleUtils';
 import {getCreated, isPartialTransaction, isTransactionPendingDelete} from './TransactionUtils';
 
