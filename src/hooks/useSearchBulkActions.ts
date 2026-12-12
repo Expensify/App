@@ -1684,11 +1684,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const [conciergeReportID, introSelected, onboarding, reportAttributes] = await Onyx.multiGet([
+            // Moving an IOU report recalculates its expense violations with the categories and tags of the workspace it moves to.
+            const [conciergeReportID, introSelected, onboarding, reportAttributes, allPolicyCategories, allPolicyTags] = await Onyx.multiGet([
                 ONYXKEYS.CONCIERGE_REPORT_ID,
                 ONYXKEYS.NVP_INTRO_SELECTED,
                 ONYXKEYS.NVP_ONBOARDING,
                 ONYXKEYS.DERIVED.REPORT_ATTRIBUTES,
+                ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
             ]);
             const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(reportAttributes);
             const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
@@ -1698,6 +1701,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const policyExpenseChatReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
             // Group once so each selected item doesn't scan every transaction in Onyx.
             const onyxTransactionsByReportID = getTransactionsByReportID(allTransactions ?? {});
+            // Selected expenses can share an IOU report, and a report can only move once.
+            const movedIOUReportIDs = new Set<string>();
+            const navigateToSelectedReport = (reportID: string) => Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: activeRoute}));
             for (const item of bulkPaySelectedOptions) {
                 const itemPolicyID = item.policyID;
                 const itemReportID = item.reportID;
@@ -1716,12 +1722,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
                 if (!lastPolicyPaymentMethod) {
                     Log.info('[BulkPay] Aborting bulk pay: no last payment method for policy, redirecting to the report', false, {policyID: itemPolicyID, reportID: itemReportID});
-                    Navigation.navigate(
-                        ROUTES.SEARCH_REPORT.getRoute({
-                            reportID: itemReportID,
-                            backTo: activeRoute,
-                        }),
-                    );
+                    navigateToSelectedReport(itemReportID);
                     return;
                 }
 
@@ -1736,44 +1737,45 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         policyID: itemPolicyID,
                         reportID: itemReportID,
                     });
-                    Navigation.navigate(
-                        ROUTES.SEARCH_REPORT.getRoute({
-                            reportID: item.reportID,
-                            backTo: activeRoute,
-                        }),
-                    );
+                    navigateToSelectedReport(itemReportID);
                     return;
                 }
                 const isPolicyPaymentMethod = !Object.values(CONST.IOU.PAYMENT_TYPE).includes(lastPolicyPaymentMethod as ValueOf<typeof CONST.IOU.PAYMENT_TYPE>);
-                if (isPolicyPaymentMethod && isIOUReport) {
+                if (isPolicyPaymentMethod && isIOUReport && !movedIOUReportIDs.has(itemReportID)) {
+                    movedIOUReportIDs.add(itemReportID);
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${lastPolicyPaymentMethod}`];
                     if (!adminPolicy) {
                         Log.info('[BulkPay] Aborting bulk pay: last payment method points to an unknown policy, redirecting to the report', false, {reportID: item.reportID});
-                        Navigation.navigate(
-                            ROUTES.SEARCH_REPORT.getRoute({
-                                reportID: item.reportID,
-                                backTo: activeRoute,
-                            }),
-                        );
+                        navigateToSelectedReport(itemReportID);
                         return;
                     }
                     const reportPreviewAction = itemReport?.parentReportActionID
                         ? allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${itemReport?.chatReportID}`]?.[itemReport?.parentReportActionID]
                         : undefined;
+                    const submitterLogin = getLoginByAccountID(itemReport?.ownerAccountID, personalDetails);
+                    const expenseData = {
+                        policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicy.id}`],
+                        policyTagList: allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${adminPolicy.id}`],
+                        transactionViolations: allTransactionViolations,
+                        reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${itemReportID}`],
+                        getCurrencySymbol,
+                        getCurrencyDecimals,
+                        isVendorMatchingBetaEnabled: isBetaEnabled(CONST.BETAS.VENDOR_MATCHING),
+                    };
                     const invite = moveIOUReportToPolicyAndInviteSubmitter(
                         itemReport,
                         adminPolicy,
                         policyExpenseChatReportActions,
                         reportPreviewAction,
                         accountID,
-                        getLoginByAccountID(itemReport?.ownerAccountID, personalDetails),
+                        submitterLogin,
                         doesPersonalDetailExistSelector(itemReport?.ownerAccountID)(personalDetails),
-                        getCurrencyDecimals,
                         rules,
+                        expenseData,
                         reportTransactions,
                     );
                     if (!invite?.policyExpenseChatReportID) {
-                        moveIOUReportToPolicy(itemReport, adminPolicy, reportPreviewAction, getCurrencyDecimals, rules, false, reportTransactions);
+                        moveIOUReportToPolicy(itemReport, adminPolicy, reportPreviewAction, accountID, submitterLogin, rules, expenseData, false, reportTransactions);
                     }
                 }
             }
@@ -2097,6 +2099,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             personalPolicyID,
             lastPaymentMethods,
             allTransactions,
+            allTransactionViolations,
             allReportsTransactionsAndViolations,
             policyIDsWithVBBA,
             clearSelectedTransactions,
@@ -2115,6 +2118,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             delegateAccountID,
             isTrackIntentUser,
             getCurrencyDecimals,
+            getCurrencySymbol,
             rules,
             translate,
             payReportsViaABA,

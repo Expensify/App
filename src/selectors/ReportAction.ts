@@ -8,6 +8,7 @@ import {
     getSortedReportActions,
     isActionOfType,
     isForwardedAction,
+    isMoneyRequestAction,
     isSubmittedAction,
 } from '@libs/ReportActionsUtils';
 import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
@@ -189,6 +190,17 @@ function getReceiptScanFailedIOUActionDataSelector(
 const transactionThreadReportIDSelector = (transactionID: string | undefined) => (reportActions: OnyxEntry<ReportActions>) =>
     transactionID ? getIOUActionForTransactionID(Object.values(reportActions ?? {}), transactionID)?.childReportID : undefined;
 
+/** Keeps only a report's money request actions, so a new comment doesn't re-render components that look up an expense's action. */
+function moneyRequestActionsSelector(reportActions: OnyxEntry<ReportActions>): ReportActions {
+    const moneyRequestActions: ReportActions = {};
+    for (const [reportActionID, reportAction] of Object.entries(reportActions ?? {})) {
+        if (isMoneyRequestAction(reportAction)) {
+            moneyRequestActions[reportActionID] = reportAction;
+        }
+    }
+    return moneyRequestActions;
+}
+
 /**
  * Returns the messages whose reply from the agent is saved under the ID the client reserved for it.
  * A reply that is still being sent does not count, because it can still fail.
@@ -317,6 +329,7 @@ export {
     getReimbursedExpectedDateSelector,
     getReportActionByIDSelector,
     getReceiptScanFailedIOUActionDataSelector,
+    moneyRequestActionsSelector,
     reportVisibleActionsSelector,
     relatedReportActionsSelector,
     forwardedSinceLastSubmitReportIDsSelector,

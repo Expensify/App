@@ -17,6 +17,7 @@ import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
 import type ChangeReportPolicyParams from '@libs/API/parameters/ChangeReportPolicyParams';
+import type MoveIOUReportToExistingPolicyParams from '@libs/API/parameters/MoveIOUReportToExistingPolicyParams';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
@@ -282,6 +283,8 @@ const emptyChangePolicyExpenseData = {
     getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
     isVendorMatchingBetaEnabled: false,
 };
+
+const emptyMoveIOUReportExpenseData = {...emptyChangePolicyExpenseData, getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal};
 
 /**
  * Seeds a report with an older comment, a newer whisper aimed at `whisperTargetAccountID`, and the actionable whisper
@@ -6623,7 +6626,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             // When moving iou to a workspace
-            Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Then MOVED report action should be added to the expense report
@@ -6645,7 +6648,7 @@ describe('actions/Report', () => {
                 type: CONST.REPORT.TYPE.EXPENSE,
             };
             const policy: OnyxTypes.Policy = {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN};
-            const result = Report.moveIOUReportToPolicy(expenseReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined);
+            const result = Report.moveIOUReportToPolicy(expenseReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData);
             expect(result).toBeUndefined();
         });
 
@@ -6670,7 +6673,7 @@ describe('actions/Report', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`, {[iouReportAction.reportActionID]: iouReportAction});
             await waitForBatchedUpdates();
 
-            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined, false);
+            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData, false);
             expect(result).toBeUndefined();
         });
 
@@ -6707,7 +6710,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // When isFromSettlementButton is true, it should proceed despite hasRequestFromCurrentAccount being true
-            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, TestHelper.getCurrencyDecimalsLocal, undefined, true);
+            const result = Report.moveIOUReportToPolicy(iouReport, policy, undefined, CONST.DEFAULT_NUMBER_ID, undefined, undefined, emptyMoveIOUReportExpenseData, true);
             expect(result).toBeDefined();
             expect(result?.policyExpenseChatReportID).toBeDefined();
         });
@@ -6743,8 +6746,10 @@ describe('actions/Report', () => {
                     policyID,
                     'expenseChat123',
                     undefined,
-                    TestHelper.getCurrencyDecimalsLocal,
+                    CONST.DEFAULT_NUMBER_ID,
                     undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
                     [],
                 );
 
@@ -6784,8 +6789,10 @@ describe('actions/Report', () => {
                     policyID,
                     'expenseChat124',
                     undefined,
-                    TestHelper.getCurrencyDecimalsLocal,
+                    CONST.DEFAULT_NUMBER_ID,
                     undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
                     [],
                 );
 
@@ -6822,7 +6829,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat302', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat302',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then every total column flips sign together with `total`
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -6866,7 +6884,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat303', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat303',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then only `total` is negated. Writing the missing siblings as -0 would make `getReimbursableTotal`
                 // return -0 instead of falling back to `total`, and the Total would render as $0.00.
@@ -6910,7 +6939,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat305', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat305',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then the expense report is open, because Auth always reopens a moved IOU so the workspace's approval workflow can run on it
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -6954,7 +6994,18 @@ describe('actions/Report', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When converting the IOU report to an expense report
-                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat304', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policyID,
+                    'expenseChat304',
+                    undefined,
+                    CONST.DEFAULT_NUMBER_ID,
+                    undefined,
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [],
+                );
 
                 // Then the unheld columns flip on their own value rather than tracking `total`
                 const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
@@ -6995,7 +7046,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             // When moving iou to a workspace and invite the submitter
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Then MOVED report action should be added to the expense report
@@ -7060,7 +7111,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call moveIOUReportToPolicyAndInviteSubmitter
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData);
             await waitForBatchedUpdates();
 
             // Simulate network failure
@@ -7118,9 +7169,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 
             // When moving IOU to a workspace with reportTransactions
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined, [
-                transaction,
-            ]);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData, [transaction]);
             await waitForBatchedUpdates();
 
             // Then the transaction amounts should be negated optimistically
@@ -7166,9 +7215,7 @@ describe('actions/Report', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 
             // When moving IOU to a workspace with transactions
-            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, TestHelper.getCurrencyDecimalsLocal, undefined, [
-                transaction,
-            ]);
+            Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, TEST_USER_ACCOUNT_ID, ownerEmail, true, undefined, emptyMoveIOUReportExpenseData, [transaction]);
             await waitForBatchedUpdates();
 
             // Then the report should be converted to an expense report with the new policyID
@@ -7196,7 +7243,7 @@ describe('actions/Report', () => {
 
         it('should return undefined when iouReport is missing', () => {
             const policy: OnyxTypes.Policy = {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN};
-            const result = Report.moveIOUReportToPolicyAndInviteSubmitter(undefined, policy, {}, undefined, TEST_USER_ACCOUNT_ID, '', false, TestHelper.getCurrencyDecimalsLocal, undefined);
+            const result = Report.moveIOUReportToPolicyAndInviteSubmitter(undefined, policy, {}, undefined, TEST_USER_ACCOUNT_ID, '', false, undefined, emptyMoveIOUReportExpenseData);
             expect(result).toBeUndefined();
         });
     });
@@ -7846,28 +7893,18 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
         });
 
-        it('updates a pending waypoint rate without repricing and restores its metadata on failure', async () => {
-            // Given an expense awaiting waypoints with manually edited price fields
-            const transaction = {
-                ...createDistanceTransaction(),
-                pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                modifiedAmount: -700,
-                modifiedMerchant: 'Edited distance',
-                modifiedCurrency: 'EUR',
-            };
+        it('keeps the rate of an expense awaiting waypoints and posts no rate message', async () => {
+            // Given an expense awaiting waypoints, whose price on the workspace rate needs their distance
+            const transaction = {...createDistanceTransaction(), pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
 
-            // When changing workspace before the waypoint response, then failing the move
-            const {threadMap} = await changeWorkspace({transactions: [transaction]});
+            // When changing workspace before the waypoint response
+            const {params, threadMap} = await changeWorkspace({transactions: [transaction]});
+
+            // Then the expense keeps its rate and nothing announces a new one, because the new price rounds to zero
             const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
-            expect(updated).toMatchObject({amount: -500, modifiedAmount: -700, modifiedMerchant: 'Edited distance', modifiedCurrency: 'EUR'});
-            expect(updated?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(updated?.comment?.customUnit?.customUnitRateID).toBe('sourceRate');
+            expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
             expect(threadMap).toEqual({});
-            mockFetch.fail();
-            await mockFetch.resume();
-            await waitForBatchedUpdates();
-
-            // Then neither the original metadata nor the pending price fields are lost
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
         });
 
         it('counts only unheld non-reimbursable expenses in their subtotal and restores totals on failure', async () => {
@@ -8139,6 +8176,351 @@ describe('actions/Report', () => {
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-500);
             const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
             expect(params.distanceRateUpdatedReportActionID && actions?.[params.distanceRateUpdatedReportActionID]).toBeUndefined();
+        });
+    });
+
+    describe.each([false, true])('IOU report distance rates (invite submitter: %s)', (inviteSubmitter) => {
+        const reportID = 'iouDistanceReport';
+        const transactionID = 'iouDistanceExpense';
+        const ownerLogin = 'iou-distance-owner@example.com';
+        const adminAccountID = 2;
+        let mockFetch: MockFetch;
+
+        function createDestinationPolicy(rate: number, currency: string): OnyxTypes.Policy {
+            return {
+                ...createRandomPolicy(3),
+                id: 'iouDestination',
+                name: 'IOU destination',
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                outputCurrency: currency,
+                employeeList: inviteSubmitter ? {} : {[ownerLogin]: {email: ownerLogin, role: CONST.POLICY.ROLE.USER}},
+                customUnits: {
+                    distance: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitID: 'distance',
+                        enabled: true,
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {destinationRate: {customUnitRateID: 'destinationRate', name: 'Distance rate', enabled: true, currency, rate}},
+                    },
+                },
+            };
+        }
+
+        function createP2PDistanceTransaction(): OnyxTypes.Transaction {
+            return {
+                transactionID,
+                reportID,
+                created: '2026-03-15',
+                amount: 500,
+                currency: 'USD',
+                merchant: '10.00 mi @ $0.50 / mi',
+                reimbursable: true,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                        defaultP2PRate: 50,
+                        quantity: 10,
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                    },
+                },
+            };
+        }
+
+        const iouAction: OnyxTypes.ReportAction = {
+            reportActionID: 'iouDistanceAction',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: 1,
+            created: '2026-03-15 00:00:00.000',
+            originalMessage: {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 500, currency: 'USD'},
+        };
+
+        async function moveIOUReport({
+            rate = 80,
+            workspaceCurrency = 'USD',
+            transaction = createP2PDistanceTransaction(),
+            transactionViolations = {},
+            reportTotals = {},
+        }: {
+            rate?: number;
+            workspaceCurrency?: string;
+            transaction?: OnyxTypes.Transaction;
+            transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
+            reportTotals?: Pick<OnyxTypes.Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'transactionCount'>;
+        } = {}) {
+            const policy = createDestinationPolicy(rate, workspaceCurrency);
+            const iouReport: OnyxTypes.Report = {
+                ...createRandomReport(1, undefined),
+                reportID,
+                chatReportID: 'iouDistanceChat',
+                type: CONST.REPORT.TYPE.IOU,
+                currency: 'USD',
+                total: 500,
+                unheldTotal: 500,
+                transactionCount: 1,
+                ...reportTotals,
+                ownerAccountID: 1,
+                managerID: adminAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+            const reportActions = {[iouAction.reportActionID]: iouAction};
+            mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            mockFetch.pause();
+            await Promise.all([
+                Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {1: {accountID: 1, login: ownerLogin}}),
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, iouReport),
+                Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy),
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, reportActions),
+                Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction),
+                Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] ?? null),
+            ]);
+            await waitForBatchedUpdates();
+            const expenseData = {
+                policyCategories: {},
+                policyTagList: {},
+                transactionViolations,
+                reportActions,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                isVendorMatchingBetaEnabled: false,
+            };
+            if (inviteSubmitter) {
+                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [transaction]);
+            } else {
+                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction]);
+            }
+            await waitForBatchedUpdates();
+            const command = inviteSubmitter ? WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY;
+            const call = apiWriteSpy.mock.calls.find(([name]) => name === command);
+            function isMoveParams(value: unknown): value is MoveIOUReportToExistingPolicyParams {
+                return !!value && typeof value === 'object' && 'iouReportID' in value && 'policyID' in value && 'changePolicyReportActionID' in value;
+            }
+            type ThreadMap = Record<string, {modifiedExpenseReportActionID: string; transactionThreadReportID?: string; transactionThreadCreatedReportActionID?: string}>;
+            function isThreadMap(value: unknown): value is ThreadMap {
+                return (
+                    !!value &&
+                    typeof value === 'object' &&
+                    Object.values(value).every(
+                        (entry: unknown) => !!entry && typeof entry === 'object' && 'modifiedExpenseReportActionID' in entry && typeof entry.modifiedExpenseReportActionID === 'string',
+                    )
+                );
+            }
+            const params = call?.[1];
+            if (!isMoveParams(params)) {
+                throw new Error('Expected move IOU report API parameters');
+            }
+            const threadMap: unknown = JSON.parse(params.transactionIDToReportActionAndThreadData ?? '{}');
+            if (!isThreadMap(threadMap)) {
+                throw new Error('Expected transaction thread map');
+            }
+            return {params, threadMap, requestData: call?.[2], transaction};
+        }
+
+        afterEach(async () => {
+            mockFetch?.succeed();
+            await mockFetch?.resume();
+        });
+
+        it('reprices a P2P distance expense onto the default rate and sends the optimistic action IDs', async () => {
+            // Given an IOU distance expense on a $0.50 P2P rate and a workspace whose only rate is $0.80
+            // When the IOU report moves to that workspace
+            const {params, threadMap, requestData} = await moveIOUReport();
+
+            // Then the expense uses the workspace rate and is repriced
+            const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(updatedTransaction?.comment?.customUnit?.defaultP2PRate).toBeUndefined();
+            expect(updatedTransaction?.modifiedAmount).toBe(-800);
+            expect(updatedTransaction?.modifiedCurrency).toBe('USD');
+            expect(updatedTransaction?.modifiedMerchant).toContain('0.80');
+
+            // And the expense report total includes the new price
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-800);
+
+            // And the report explains the fallback after the moved action, with the ID sent in the request
+            const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+            const distanceRateAction = params.distanceRateUpdatedReportActionID ? reportActions?.[params.distanceRateUpdatedReportActionID] : undefined;
+            const movedAction = Object.values(reportActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MOVED);
+            expect(distanceRateAction?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE);
+            expect(movedAction && distanceRateAction && distanceRateAction.created > movedAction.created).toBe(true);
+
+            // And the expense thread, which didn't exist yet, gets the Concierge explanation and its IDs are sent in the request
+            const entry = threadMap[transactionID];
+            expect(entry?.transactionThreadReportID).toBeDefined();
+            expect(entry?.transactionThreadCreatedReportActionID).toBeDefined();
+            const threadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${entry?.transactionThreadReportID}`);
+            expect(entry && threadActions?.[entry.modifiedExpenseReportActionID]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE);
+
+            // And the expense's violations are recalculated for the workspace
+            expect(requestData?.optimisticData?.some((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toBe(true);
+        });
+
+        it('adds the new price to the reimbursable subtotal when the expense has no reimbursable flag', async () => {
+            // Given an IOU with cached reimbursement subtotals and an expense without the optional reimbursable flag, which defaults to reimbursable
+            // When the IOU report moves to a workspace that reprices the expense from $5.00 to $8.00
+            await moveIOUReport({
+                transaction: {...createP2PDistanceTransaction(), reimbursable: undefined},
+                reportTotals: {reimbursableTotal: 500, nonReimbursableTotal: 0},
+            });
+
+            // Then the $3.00 difference goes to the reimbursable subtotal, so the reimbursement amount matches the total
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport?.reimbursableTotal).toBe(-800);
+            expect(expenseReport?.nonReimbursableTotal).toBe(0);
+        });
+
+        it('totals the report in the workspace currency when the new price is in it', async () => {
+            // Given a USD IOU with a $5.00 distance expense
+            // When the IOU report moves to a CAD workspace whose rate reprices the expense to CA$8.00
+            await moveIOUReport({workspaceCurrency: 'CAD'});
+
+            // Then the report total is CA$8.00 like the expense, since the report switches to the workspace currency
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'CAD', total: -800, unheldTotal: -800});
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the IOU gets its USD total back
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: 500});
+        });
+
+        it('counts an expense in another currency at its new price when the new price is in the report currency', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00
+            const transaction = {...createP2PDistanceTransaction(), currency: 'EUR', convertedAmount: 600};
+
+            // When the IOU report moves to a USD workspace whose rate reprices the expense to $8.00
+            await moveIOUReport({transaction, reportTotals: {reimbursableTotal: 600}});
+
+            // Then the report total is $8.00, because the new price no longer needs a conversion
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'USD', total: -800, reimbursableTotal: -800});
+        });
+
+        it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
+            // Given a $25.00 IOU with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the IOU report moves to a workspace that reprices the distance expense to $8.00
+            await moveIOUReport({reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
+
+            // Then the total is $28.00, because the expense that isn't loaded still counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
+        });
+
+        it('keeps the total pending until the server totals an expense repriced into another currency', async () => {
+            // Given a US$25.00 IOU with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the IOU report moves to a CAD workspace that reprices the distance expense to CA$8.00
+            await moveIOUReport({workspaceCurrency: 'CAD', reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
+
+            // Then the US$25.00 total can't include the CA$8.00 price yet, so it shows as pending instead of final
+            const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(expenseReport).toMatchObject({currency: 'USD', total: -2500});
+            expect(expenseReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the server accepts the move
+            mockFetch.succeed();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the total is no longer pending
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.pendingFields?.total).toBeUndefined();
+        });
+
+        it('clears the cached conversion of an expense with an unchanged price when the report currency changes', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00
+            const transaction = {...createP2PDistanceTransaction(), currency: 'EUR', convertedAmount: 600};
+
+            // When the IOU report moves to a EUR workspace whose rate keeps the price
+            await moveIOUReport({rate: 50, workspaceCurrency: 'EUR', transaction});
+
+            // Then the report is in EUR and the $6.00 conversion is gone, so it doesn't show next to a €5.00 total
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'EUR', total: -500});
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+        });
+
+        it('clears the subtotals the move added when the move fails', async () => {
+            // Given an IOU without a reimbursable subtotal
+            // When the IOU report moves to a workspace that reprices its expense, which adds the subtotal
+            await moveIOUReport();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.reimbursableTotal).toBe(-800);
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the IOU has no reimbursable subtotal again, so readers fall back to its total
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.reimbursableTotal).toBeUndefined();
+        });
+
+        it('clears the cached conversion of a repriced expense and restores it when the move fails', async () => {
+            // Given an IOU distance expense with a cached conversion of its $5.00 price
+            // When the IOU report moves to a workspace that reprices the expense to $8.00
+            await moveIOUReport({transaction: {...createP2PDistanceTransaction(), convertedAmount: 500}});
+
+            // Then the old conversion is gone, so the Total column doesn't show $5.00 next to an $8.00 report total
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense gets its original conversion back
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBe(500);
+        });
+
+        it('keeps the price of an expense that matches a workspace rate and sends no Concierge action IDs', async () => {
+            // Given a workspace rate equal to the expense's $0.50 P2P rate
+            // When the IOU report moves to that workspace
+            const {params, threadMap} = await moveIOUReport({rate: 50});
+
+            // Then the expense points at the matching rate without a new price
+            const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(updatedTransaction?.amount).toBe(-500);
+            expect(updatedTransaction?.modifiedMerchant).toBeUndefined();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-500);
+
+            // And the request has no IDs, because a matching rate gets no Concierge messages
+            expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
+            expect(threadMap).toEqual({});
+        });
+
+        it('restores the IOU expense, its violations and the new thread when the move fails', async () => {
+            // Given an IOU distance expense with an existing violation that will be repriced by the move
+            const originalViolations: OnyxTypes.TransactionViolations = [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            const {params, threadMap, transaction} = await moveIOUReport({
+                transactionViolations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: originalViolations},
+            });
+            const entry = threadMap[transactionID];
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense is back on its P2P rate with its positive IOU amount and no repriced fields
+            const restoredTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(restoredTransaction?.amount).toBe(transaction.amount);
+            expect(restoredTransaction?.comment?.customUnit).toEqual(transaction.comment?.customUnit);
+            expect(restoredTransaction?.modifiedMerchant).toBeUndefined();
+            expect(restoredTransaction?.modifiedCurrency).toBeUndefined();
+            expect(restoredTransaction?.transactionThreadReportID).toBeUndefined();
+            expect(restoredTransaction?.pendingAction).toBeUndefined();
+
+            // And its violations, the IOU total, the new thread and the Concierge action are restored or removed
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toEqual(originalViolations);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(500);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${entry?.transactionThreadReportID}`)).toBeUndefined();
+            const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+            expect(params.distanceRateUpdatedReportActionID && reportActions?.[params.distanceRateUpdatedReportActionID]).toBeUndefined();
         });
     });
 
