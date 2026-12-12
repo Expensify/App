@@ -462,6 +462,8 @@ function SubmitDetailsPage({
                     delegateAccountID,
                     reportActionsList: undefined,
                     rules,
+                    // Only used for the optimistic manager of a new workspace expense report, and expenses tracked in the self DM never create one
+                    personalDetailsByLogins: undefined,
                 });
             } else {
                 const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;

@@ -1376,6 +1376,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Muy por encima',
             farBelow: 'Muy por debajo',
             average: 'de la media',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} gasto marcado`,
+                other: (count: number) => `${formattedCount ?? count} gastos marcados`,
+            }),
+            violationRate: (percentage: string) => `Tasa de infracciones del ${percentage}`,
         },
         generatingAIInsights: 'Generando información con IA...',
         generatingAIInsightsSubtitle: 'Esto no debería llevar más de un minuto',
@@ -5645,6 +5650,11 @@ ${amount} para ${merchant} - ${date}`,
             hotelBlockCard:
                 '¿Sabías que puedes reservar y gestionar viajes en grupo como este directamente en Expensify? Evita complicaciones la próxima vez y prueba nuestra herramienta de <a href="https://help.expensify.com/travel/hubs/event-management/">Eventos de viaje</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Los viajes están desactivados para ti',
+            message: 'El administrador de tu espacio de trabajo ha desactivado Expensify Travel para ti. Contacta con tu administrador para obtener acceso.',
+            adminMessage: 'Expensify Travel está desactivado para ti en este espacio de trabajo. Puedes activarlo en Miembros > Acceso a viajes.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Aún no puedes reservar viajes',
             message:
@@ -7466,6 +7476,8 @@ ${amount} para ${merchant} - ${date}`,
             goToConcierge: 'Ir a Concierge',
             noCardFeedsAvailable: 'No hay feeds de tarjetas disponibles',
             noCardFeedsAvailableDescription: 'No hay feeds de tarjetas disponibles para este espacio de trabajo.',
+            addCardFeed: 'Añadir flujo de tarjeta',
+            shareCardFeedPrompt: 'Confirma que quieres compartir este flujo de tarjetas y transacciones con los administradores de este espacio de trabajo.',
         },
         categories: {
             deleteCategories: 'Eliminar categorías',
@@ -7552,6 +7564,9 @@ ${amount} para ${merchant} - ${date}`,
                 title: 'Organizar',
                 subtitle: 'Agrupa y analiza el gasto, registra cada impuesto pagado.',
             },
+            configureSection: {
+                title: 'Configurar',
+            },
             distanceRates: {
                 title: 'Tasas de distancia',
                 subtitle: 'Añade, actualiza y haz cumplir las tasas.',
@@ -7593,6 +7608,11 @@ ${amount} para ${merchant} - ${date}`,
                         subtitle:
                             'Envía las categorías, etiquetas y campos de informe de este espacio de trabajo a Expensify Travel para que los viajeros los completen en el momento de la reserva.',
                     },
+                },
+                members: {
+                    offDescription: 'No puede reservar viajes',
+                    onDescription: 'Puede reservar viajes',
+                    travelAccess: 'Acceso a viajes',
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -9625,6 +9645,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: 'Pagar y bajar de categoría',
+            payAndCloseAccount: 'Pagar y cerrar cuenta',
             headline: 'Tu pago final',
             description1: (formattedAmount) => `Tu factura final por esta suscripción será <strong>${formattedAmount}</strong>`,
             description2: (date) => `Consulta el desglose a continuación para ${date}:`,
@@ -11423,6 +11444,8 @@ ${reportName}`,
                 : `cambió el flujo de aprobación para ${member} para dejar de reenviar informes por encima de ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `cambió el flujo de aprobación para ${member} para reenviar los informes superiores a ${limit} (previamente ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `activó la reserva de viajes para ${displayName}` : `desactivó la reserva de viajes para ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `cambió el acuerdo de trabajo de ${displayName} a ${newArrangement} (previamente ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

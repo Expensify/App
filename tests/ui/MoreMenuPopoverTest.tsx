@@ -1,9 +1,11 @@
-import {render} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import FocusableMenuItem from '@components/FocusableMenuItem';
+import type {MenuItemProps} from '@components/MenuItem';
+import {createMoreMenuCardVisibility} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
-import PopoverMenu from '@components/PopoverMenu';
-import type {PopoverMenuItem} from '@components/PopoverMenu';
 
+import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {FLAT_NAV_SECTION_DEFINITIONS} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
@@ -12,16 +14,23 @@ import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
 
+import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
+import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
+
+import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
+import {BackHandler} from 'react-native';
+
+import createMock from '../utils/createMock';
 
 const mockNavigateToSection = jest.fn();
 const mockNavigateToInsights = jest.fn();
 const mockNavigateToWorkspaces = jest.fn();
 
-jest.mock('@components/PopoverMenu', () => jest.fn(() => null));
+jest.mock('@components/FocusableMenuItem', () => jest.fn(() => null));
 jest.mock('@hooks/useLocalize', () => () => ({translate: (path: string) => path}));
 jest.mock('@libs/Navigation/FlatNav/useFlatNavSections', () => jest.fn());
 jest.mock('@libs/Navigation/FlatNav/useActiveFlatNavItem', () =>
@@ -32,6 +41,25 @@ jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', ()
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({startNavigateToReportsTabSpans: jest.fn()}));
+jest.mock('@libs/actions/Modal', () => ({willAlertModalBecomeVisible: jest.fn()}));
+
+// The keyboard shortcut manager listens for real key events, which the test renderer never dispatches, so the menu's
+// active handlers are captured by key to be invoked directly.
+const mockShortcutHandlers = new Map<string, () => void>();
+jest.mock('@hooks/useKeyboardShortcut', () => ({
+    __esModule: true,
+    default: (shortcut: {shortcutKey: string}, callback: () => void, config: {isActive?: boolean} = {}) => {
+        if (config.isActive) {
+            mockShortcutHandlers.set(shortcut.shortcutKey, callback);
+            return;
+        }
+        mockShortcutHandlers.delete(shortcut.shortcutKey);
+    },
+}));
+
+// The arrow keys move the focus through key events too, so the row they would have reached is set directly.
+let mockFocusedIndex = -1;
+jest.mock('@hooks/useArrowKeyFocusManager', () => () => [mockFocusedIndex, jest.fn()]);
 
 /** The More menu lists a section only when it has a search to open, and any item that can be opened will do here. */
 const SAVED_SEARCH_ITEM: FlatNavSavedSearchItem = {
@@ -54,19 +82,48 @@ const SECTIONS: FlatNavSection[] = FLAT_NAV_SECTION_DEFINITIONS.filter((definiti
     badgeText: id === FLAT_NAV.SECTION.ACCOUNTING ? '3' : undefined,
 }));
 
-function renderMenu(isVisible: boolean, focusedTabRouteName: string) {
-    render(
+const ROW_SENTRY_LABELS = CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU;
+
+/** The rows in the order the card draws them, keyed by the More menu entry each one opens. */
+const ROW_KEYS = {
+    [ROW_SENTRY_LABELS.INVOICES]: MORE_MENU.ITEM.INVOICES,
+    [ROW_SENTRY_LABELS.ACCOUNTING]: MORE_MENU.ITEM.ACCOUNTING,
+    [ROW_SENTRY_LABELS.SAVED]: MORE_MENU.ITEM.SAVED,
+    [ROW_SENTRY_LABELS.INSIGHTS]: MORE_MENU.ITEM.INSIGHTS,
+    [ROW_SENTRY_LABELS.WORKSPACES]: MORE_MENU.ITEM.WORKSPACES,
+} as Record<string, string>;
+
+const onClose = jest.fn();
+
+const visibility = createMoreMenuCardVisibility();
+
+function getMenu(isVisible: boolean, focusedTabRouteName: string) {
+    return (
         <MoreMenuPopover
             isVisible={isVisible}
-            onClose={jest.fn()}
-            onModalHide={jest.fn()}
+            onClose={onClose}
+            visibility={visibility}
             focusedTabRouteName={focusedTabRouteName}
-        />,
+            tabBarItemIconWidths={[]}
+        />
     );
 }
 
-function getMenuItems(): PopoverMenuItem[] {
-    return jest.mocked(PopoverMenu).mock.calls.at(-1)?.[0].menuItems ?? [];
+function renderMenu(isVisible: boolean, focusedTabRouteName: string) {
+    return render(getMenu(isVisible, focusedTabRouteName));
+}
+
+const hardwareBackHandlers: Array<(event: HardwareBackPressEvent) => boolean | null | undefined> = [];
+
+/** React Native calls `hardwareBackPress` subscribers newest first and stops at the first one that returns true, so this does the same. */
+function pressHardwareBack(): boolean {
+    return hardwareBackHandlers.toReversed().some((handler) => handler({type: 'hardwareBackPress', timeStamp: 0}) === true);
+}
+
+/** The props of each row of the last render. */
+function getMenuItems(): Array<MenuItemProps & {key: string}> {
+    const rows = jest.mocked(FocusableMenuItem).mock.calls.map(([props]) => ({...props, key: ROW_KEYS[props.sentryLabel ?? ''] ?? ''}));
+    return rows.slice(-Object.keys(ROW_KEYS).length);
 }
 
 function getMenuItem(key: string) {
@@ -81,25 +138,95 @@ describe('MoreMenuPopover', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
+        mockShortcutHandlers.clear();
+        mockFocusedIndex = -1;
+        hardwareBackHandlers.length = 0;
+        jest.spyOn(BackHandler, 'addEventListener').mockImplementation((event, handler) => {
+            hardwareBackHandlers.push(handler);
+            return {
+                remove: () => {
+                    const index = hardwareBackHandlers.indexOf(handler);
+                    if (index < 0) {
+                        return;
+                    }
+                    hardwareBackHandlers.splice(index, 1);
+                },
+            };
+        });
     });
 
-    it('highlights the entry the user is on and navigates once the sheet has closed', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('highlights the entry the user is on', () => {
         // Given Search focused on an Accounting search
         renderMenu(true, NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
 
         // When the menu is shown
-        // Then every row navigates only once the sheet has closed, so no screen moves under the closing sheet
-        expect(getMenuItems().every((item) => item.shouldCallAfterModalHide)).toBe(true);
-        // And only Accounting is highlighted, since that is where the user is, and it carries its todo badge in green
+        // Then only Accounting keeps its highlight on press, since that is where the user is, and it carries its todo badge in green
         expect(
             getMenuItems()
-                .filter((item) => item.isSelected)
+                .filter((item) => item.shouldRemoveHoverBackground)
                 .map((item) => item.key),
         ).toEqual([MORE_MENU.ITEM.ACCOUNTING]);
         expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).badgeText).toBe('3');
         expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).isBadgeSuccess).toBe(true);
-        // And Workspaces shows the dot the More item shows in the bar
-        expect(getMenuItem(MORE_MENU.ITEM.WORKSPACES).shouldShowRightComponent).toBe(true);
+        // And only Accounting has a bold title, so the highlighted row reads as the selected one as in the bar
+        expect(
+            getMenuItems()
+                .filter((item) => !item.shouldShowBasicTitle)
+                .map((item) => item.key),
+        ).toEqual([MORE_MENU.ITEM.ACCOUNTING]);
+        // And only Accounting is announced as selected, so screen readers hear what the highlight shows
+        expect(
+            getMenuItems()
+                .filter((item) => item.accessibilityState?.selected)
+                .map((item) => item.key),
+        ).toEqual([MORE_MENU.ITEM.ACCOUNTING]);
+    });
+
+    it('shows the Workspaces dot on the Workspaces icon and announces it', () => {
+        // Given workspaces that need the user's attention
+        renderMenu(true, SCREENS.HOME);
+
+        // When the icons of the rows are drawn
+        render(
+            <>
+                {getMenuItems().map((item) => (
+                    <React.Fragment key={item.key}>{item.leftComponent}</React.Fragment>
+                ))}
+            </>,
+        );
+
+        // Then the dot sits on the Workspaces icon only, as on the Workspaces tab of the wide bar
+        expect(screen.getAllByTestId(/^MoreMenuItemStatusIndicator-/)).toHaveLength(1);
+        expect(screen.getByTestId(`MoreMenuItemStatusIndicator-${MORE_MENU.ITEM.WORKSPACES}`)).toBeOnTheScreen();
+        // And a screen reader hears why the dot is there, since it carries no text of its own
+        expect(getMenuItem(MORE_MENU.ITEM.WORKSPACES).accessibilityLabel).toBe('common.workspacesTabTitle. common.yourReviewIsRequired');
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).accessibilityLabel).toBe(getMenuItem(MORE_MENU.ITEM.INSIGHTS).title);
+    });
+
+    it('draws a pressed entry like a hovered row of the wide layout until the press ends', () => {
+        // Given the menu open on Home, so no entry is the active one
+        renderMenu(true, SCREENS.HOME);
+        const restingInsights = getMenuItem(MORE_MENU.ITEM.INSIGHTS);
+
+        // When the user puts a finger on Insights
+        act(() => getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPressIn?.());
+
+        // Then Insights takes the hover background and its title loses the supporting color, while the other rows stay as they were
+        const pressedInsights = getMenuItem(MORE_MENU.ITEM.INSIGHTS);
+        expect(pressedInsights.wrapperStyle).not.toEqual(restingInsights.wrapperStyle);
+        expect(pressedInsights.titleStyle).not.toEqual(restingInsights.titleStyle);
+        expect(getMenuItem(MORE_MENU.ITEM.SAVED).titleStyle).toEqual(restingInsights.titleStyle);
+
+        // When the finger lifts
+        act(() => getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPressOut?.());
+
+        // Then Insights rests again
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).wrapperStyle).toEqual(restingInsights.wrapperStyle);
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).titleStyle).toEqual(restingInsights.titleStyle);
     });
 
     it.each([true, false])('reads the sections only while it is open: open %s', (isVisible) => {
@@ -116,9 +243,9 @@ describe('MoreMenuPopover', () => {
         renderMenu(true, SCREENS.HOME);
 
         // When each row is pressed
-        getMenuItem(MORE_MENU.ITEM.SAVED).onSelected?.();
-        getMenuItem(MORE_MENU.ITEM.INSIGHTS).onSelected?.();
-        getMenuItem(MORE_MENU.ITEM.WORKSPACES).onSelected?.();
+        getMenuItem(MORE_MENU.ITEM.SAVED).onPress?.(createMock<GestureResponderEvent>({}));
+        getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPress?.(createMock<GestureResponderEvent>({}));
+        getMenuItem(MORE_MENU.ITEM.WORKSPACES).onPress?.(createMock<GestureResponderEvent>({}));
 
         // Then Saved opens its section in Search with the Spend spans, Insights its last dashboard and Workspaces what
         // the Workspaces tab restores
@@ -126,5 +253,112 @@ describe('MoreMenuPopover', () => {
         expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
+        // And each press closes the menu, so it does not cover the screen the row opens
+        expect(onClose).toHaveBeenCalledTimes(3);
+    });
+
+    it('closes on a tap outside the card, and takes no touches or screen reader focus while closing', () => {
+        // Given the menu open over Home
+        renderMenu(true, SCREENS.HOME);
+
+        // When the user taps the screen outside the card
+        fireEvent(screen.getByLabelText('modal.backdropLabel'), 'pressIn');
+
+        // Then the menu closes
+        expect(onClose).toHaveBeenCalledTimes(1);
+
+        // When the menu is closing, its card fading out
+        renderMenu(false, SCREENS.HOME);
+
+        // Then the area that takes the outside tap is gone and the card takes no touches, so the screen takes them again
+        expect(screen.queryByLabelText('modal.backdropLabel')).toBeNull();
+        expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('pointerEvents', 'none');
+        // And screen readers no longer reach its rows, which would otherwise tap the screen under the fading card
+        expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('importantForAccessibility', 'no-hide-descendants');
+    });
+
+    it('closes on Android back while open, and leaves the press to the screen while closing', () => {
+        // Given the menu open over Home
+        const {rerender} = renderMenu(true, SCREENS.HOME);
+
+        // When the user presses the system back button
+        const wasPressConsumed = pressHardwareBack();
+
+        // Then the menu closes and keeps the press, so the screen under it does not go back as well
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(wasPressConsumed).toBe(true);
+
+        // When back is pressed again while the card fades out
+        rerender(getMenu(false, SCREENS.HOME));
+        const wasSecondPressConsumed = pressHardwareBack();
+
+        // Then the press goes to the screen, since a closing menu no longer covers it
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(wasSecondPressConsumed).toBe(false);
+    });
+
+    it('closes on Escape only while open', () => {
+        // Given the menu open over Home
+        const {rerender} = renderMenu(true, SCREENS.HOME);
+
+        // When the user presses Escape
+        mockShortcutHandlers.get(CONST.KEYBOARD_SHORTCUTS.ESCAPE.shortcutKey)?.();
+
+        // Then the menu closes
+        expect(onClose).toHaveBeenCalledTimes(1);
+
+        // When the menu is closing
+        rerender(getMenu(false, SCREENS.HOME));
+
+        // Then it no longer takes Escape, which belongs to the screen under it again
+        expect(mockShortcutHandlers.has(CONST.KEYBOARD_SHORTCUTS.ESCAPE.shortcutKey)).toBe(false);
+    });
+
+    it('opens the row the keyboard focus is on with Enter', () => {
+        // Given the menu open over Home with no row focused
+        const {rerender} = renderMenu(true, SCREENS.HOME);
+
+        // When no arrow key has moved the focus yet
+        // Then the menu does not take Enter, which would otherwise open a row the user did not pick
+        expect(mockShortcutHandlers.has(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)).toBe(false);
+
+        // When the arrow keys reach Insights and the user presses Enter
+        mockFocusedIndex = getMenuItems().findIndex((item) => item.key === MORE_MENU.ITEM.INSIGHTS);
+        rerender(getMenu(true, SCREENS.HOME));
+        mockShortcutHandlers.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.();
+
+        // Then Insights opens the way a press on it does, and the menu closes
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).focused).toBe(true);
+        expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
+        expect(mockNavigateToWorkspaces).not.toHaveBeenCalled();
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports itself as an open popover only while open', () => {
+        // Given the menu open over Home
+        const {rerender} = renderMenu(true, SCREENS.HOME);
+
+        // When it is shown
+        // Then it is reported as a popover, which hides the product training tooltips that would cover it
+        expect(willAlertModalBecomeVisible).toHaveBeenCalledTimes(1);
+        expect(willAlertModalBecomeVisible).toHaveBeenLastCalledWith(true, true);
+
+        // When the menu starts closing
+        rerender(getMenu(false, SCREENS.HOME));
+
+        // Then the report is taken back before the card is gone, so the tooltips return with the screen
+        expect(willAlertModalBecomeVisible).toHaveBeenCalledTimes(2);
+        expect(willAlertModalBecomeVisible).toHaveBeenLastCalledWith(false);
+    });
+
+    it('takes back its popover report when it is removed while open', () => {
+        // Given the menu open over Home
+        const {unmount} = renderMenu(true, SCREENS.HOME);
+
+        // When the menu is removed without closing first, as when the tabs unmount
+        unmount();
+
+        // Then no popover stays reported, which would keep every tooltip hidden
+        expect(willAlertModalBecomeVisible).toHaveBeenLastCalledWith(false);
     });
 });
