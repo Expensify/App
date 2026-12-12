@@ -4156,6 +4156,7 @@ function openPolicyWorkflowsPage(policyID: string, includeAllBankAccounts?: bool
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
                     isLoading: false,
+                    hasLoadedMembers: true,
                 },
             },
         ],
@@ -4457,7 +4458,9 @@ function openWorkspace(policyID: string, clientMemberAccountIDs: number[]) {
         clientMemberAccountIDs: JSON.stringify(clientMemberAccountIDs),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`, value: {hasLoadedMembers: true}}],
+    });
 }
 
 function openPolicyTaxesPage(policyID: string) {
@@ -6292,7 +6295,9 @@ function openDuplicatePolicyPage(policyID: string) {
 function openPolicyInitialPage(policyID: string) {
     const params: OpenPolicyInitialPageParams = {policyID};
 
-    API.read(READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`, value: {hasLoadedMembers: true}}],
+    });
 }
 
 function setPolicyCustomTaxName(policyID: string, customTaxName: string, currentCustomTaxName: string | undefined) {

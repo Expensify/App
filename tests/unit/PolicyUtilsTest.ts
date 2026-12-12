@@ -3846,9 +3846,21 @@ describe('PolicyUtils', () => {
             const policy = createMock<Policy>({
                 id: '1',
                 owner: ownerEmail,
+                hasLoadedMembers: true,
                 employeeList: {
                     [employeeEmail]: {email: employeeEmail, role: CONST.POLICY.ROLE.USER},
                 },
+            });
+
+            it.each([undefined, false])('does not infer non-membership before members have loaded (%s)', (hasLoadedMembers) => {
+                // Given an inactive workspace summary can already have reimbursement settings but only one employee
+                const partialPolicy = {...policy, hasLoadedMembers, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+
+                // When checking an approver absent from that partial list
+                const isNonMember = isNonMemberApprover(partialPolicy, 'approver@example.com');
+
+                // Then unknown membership must not show an error, regardless of the reimbursement or loading settings
+                expect(isNonMember).toBe(false);
             });
 
             it('flags an approver who is no longer on the workspace, but not a member', () => {

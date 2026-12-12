@@ -97,7 +97,8 @@ function getDefaultApprover(policy: OnyxEntry<Policy>): string {
  * and HR advanced (manager) mode is excluded, because its final approver doesn't have to be a workspace member.
  */
 function isNonMemberApprover(policy: OnyxEntry<Policy>, approverEmail: string | undefined): boolean {
-    return !!approverEmail && !isPolicyMember(policy, approverEmail) && !getHRAdvancedModeFinalApprover(policy);
+    // Inactive workspaces initially have a partial employeeList, so an absent entry does not establish non-membership.
+    return !!policy?.hasLoadedMembers && !!approverEmail && !isPolicyMember(policy, approverEmail) && !getHRAdvancedModeFinalApprover(policy);
 }
 
 /**

@@ -1560,7 +1560,9 @@ function openWorkspaceMembersPage(policyID: string, clientMemberEmails: string[]
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`, value: {hasLoadedMembers: true}}],
+    });
 }
 
 function openPolicyMemberProfilePage(policyID: string, accountID: number) {
