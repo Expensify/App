@@ -110,6 +110,18 @@ describe('tokenizeForReveal', () => {
         }
     });
 
+    it('reveals a table one whole row at a time', () => {
+        // Given a table with a header row and one body row
+        const html = 'Your spend:<table><tr><th>Category</th></tr><tr><td>Meals</td></tr></table>';
+
+        // When it is split into reveal stages
+        const stages = getAllStages(html);
+
+        // Then the table shows the header row alone before the body row, and no stage holds a partly written row
+        const tableContents = stages.flatMap((s) => Array.from(s.matchAll(/<table>(.*?)<\/table>/g)).map((m) => m[1]));
+        expect(tableContents).toEqual(['<tr><th>Category</th></tr>', '<tr><th>Category</th></tr><tr><td>Meals</td></tr>']);
+    });
+
     it('reveals each top-level child progressively (multi-paragraph + list shape)', () => {
         const html = '<p>Intro paragraph here.</p><ol><li>First step.</li><li>Second step.</li></ol><p>Closing line.</p>';
         const stages = getAllStages(html);

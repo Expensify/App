@@ -63,6 +63,8 @@ type ConciergeDraftEvent = {
     created: string;
     bodyMarkdown?: string;
     finalRenderedHTML?: string;
+    /** HTML of the streamed draft, made the same way as the saved reply's HTML */
+    bodyHTML?: string;
     startedAt?: string;
     terminalReason?: string;
     updatedAt?: string;
