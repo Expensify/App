@@ -2699,6 +2699,7 @@ const SENTRY_LABEL = {
                 EXPORT_EXPENSES_CREDIT_CARD_ACCOUNT: 'WorkspaceAccountingNetSuite-ExportExpensesCreditCardAccount',
                 EXPORT_EXPENSES_DEFAULT_VENDOR: 'WorkspaceAccountingNetSuite-ExportExpensesDefaultVendor',
                 EXPORT_EXPENSES_EXPORT_AS: 'WorkspaceAccountingNetSuite-ExportExpensesExportAs',
+                EXPORT_EXPENSES_GUEST_REPORT_ENTITY: 'WorkspaceAccountingNetSuite-ExportExpensesGuestReportEntity',
                 EXPORT_EXPENSES_JOURNAL_POSTING_PREFERENCE: 'WorkspaceAccountingNetSuite-ExportExpensesJournalPostingPreference',
                 EXPORT_EXPENSES_NON_REIMBURSABLE_JOURNAL_POSTING_ACCOUNT: 'WorkspaceAccountingNetSuite-ExportExpensesNonReimbursableJournalPostingAccount',
                 EXPORT_EXPENSES_REIMBURSABLE_JOURNAL_POSTING_ACCOUNT: 'WorkspaceAccountingNetSuite-ExportExpensesReimbursableJournalPostingAccount',
