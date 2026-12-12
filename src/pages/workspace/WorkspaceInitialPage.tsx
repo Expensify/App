@@ -16,7 +16,6 @@ import SidePanelButton from '@components/SidePanel/SidePanelButton';
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useFailedExportsToRetry from '@hooks/useFailedExportsToRetry';
 import useGetReceiptPartnersIntegrationData from '@hooks/useGetReceiptPartnersIntegrationData';
 import useHasApprovalWorkflowWithNonMemberApprover from '@hooks/useHasApprovalWorkflowWithNonMemberApprover';
 import useIsWorkspacesTabFocused from '@hooks/useIsWorkspacesTabFocused';
@@ -106,7 +105,6 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
 
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const policy = policyDraft?.id ? policyDraft : policyProp;
-    const {hasFailedExportsToRetry} = useFailedExportsToRetry(policy);
     const policyID = policy?.id;
     const routePolicyID = route.params?.policyID;
 
@@ -216,7 +214,6 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
         hasApprovalWorkflowWithNonMemberApprover,
         isVendorMatchingBetaEnabled: isBetaEnabled(CONST.BETAS.VENDOR_MATCHING),
         shouldShowNewRolesBadge,
-        hasFailedExportsToRetry,
         convertToDisplayString,
     }).map((item) => ({
         ...item,
@@ -303,6 +300,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                         />
                     )}
                     <Header.Title
+                        shouldShowTooltip
                         title={policyName}
                         titleStyles={[styles.textHeadlineH2, styles.noWrap]}
                     />

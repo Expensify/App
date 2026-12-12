@@ -299,6 +299,8 @@ const FILTER_KEYS = {
 
     DECLINED_NOT: 'declinedNot',
     DECLINED: 'declined',
+    DECLINED_UNRESOLVED: 'declinedUnresolved',
+    DECLINED_UNRESOLVED_NOT: 'declinedUnresolvedNot',
     HELD_NOT: 'heldNot',
     HELD: 'held',
 
@@ -438,6 +440,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.BILLABLE_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.HELD,
         FILTER_KEYS.HELD_NOT,
         FILTER_KEYS.REPORT_ID,
@@ -560,7 +564,6 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.AMOUNT_REIMBURSED_LESS_THAN_OR_EQUAL_TO,
         FILTER_KEYS.CURRENCY,
         FILTER_KEYS.CURRENCY_NOT,
-        FILTER_KEYS.GROUP_CURRENCY,
         FILTER_KEYS.PAYER,
         FILTER_KEYS.PAYER_NOT,
         FILTER_KEYS.PAID_BY,
@@ -573,6 +576,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.PAID_STATUS_NOT,
         FILTER_KEYS.DECLINED,
         FILTER_KEYS.DECLINED_NOT,
+        FILTER_KEYS.DECLINED_UNRESOLVED,
+        FILTER_KEYS.DECLINED_UNRESOLVED_NOT,
         FILTER_KEYS.WITHDRAWN_AFTER,
         FILTER_KEYS.WITHDRAWN_BEFORE,
         FILTER_KEYS.WITHDRAWN_ON,
@@ -1127,6 +1132,8 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.DECLINED]: BooleanValue;
         [FILTER_KEYS.DECLINED_NOT]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED]: BooleanValue;
+        [FILTER_KEYS.DECLINED_UNRESOLVED_NOT]: BooleanValue;
         [FILTER_KEYS.HELD]: BooleanValue;
         [FILTER_KEYS.HELD_NOT]: BooleanValue;
 
@@ -1182,15 +1189,12 @@ export type {
     HasFilterValue,
     HasFilterValues,
     IsFilterValue,
-    IsFilterValues,
     ExpenseTypeValue,
-    ExpenseTypeValues,
     MerchantMatchType,
     ReceiptTypeValue,
     TransactionStatusValue,
     TravelTypeValue,
     TravelPlatformValue,
-    SearchNegatableFilterKeys,
 };
 export default FILTER_KEYS;
 export {TEXT_FILTER_KEYS, DATE_FILTER_KEYS, ALLOWED_TYPE_FILTERS, AMOUNT_FILTER_KEYS, NEGATABLE_FILTERS};

@@ -42,11 +42,11 @@ Spend uses expense dates, Compliance uses submission or approval dates, and Effi
 
 Insights summarize spending data, while **Spend** lets you review individual expenses and analyze spending in more detail.
 
-For Spend and Compliance insights, select a data point or table row to open **Details**. Compliance lists **Flagged expenses**. Select an expense to investigate it, or **View all** when available to open matching results in **Spend**.
+For Spend and Compliance insights, select a data point or table row to open the details panel. Compliance lists **Flagged expenses**. Select an expense to investigate it, or **View all** when available to open matching results in **Spend**.
 
 To explore the expenses behind an insight, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can review individual expenses, apply additional filters, and use grouping options to analyze spending from different perspectives.
 
-Efficiency visualizations don't open **Details** or offer **View on Spend**.
+Efficiency visualizations don't open a details panel or offer **View on Spend**.
 
 [Learn how to use search operators to analyze spend](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
 

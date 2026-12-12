@@ -138,6 +138,8 @@ export default {
     iconNativeTabBarIOSLandscape: 18,
     /** Icon box size in the iOS native tab bar in landscape. */
     nativeTabIconBoxIOSLandscape: 21,
+    /** Glyph size in the iPad floating tab bar, which clips every tab image to a 24pt circle: the largest square that fits inside it. */
+    iconNativeTabBarIPad: 17,
     /** Radius of the status dot drawn into a native tab bar icon. */
     nativeTabIconDotRadius: 4,
     /** Width of the ring cut out of a native tab bar icon around its status dot, as the JS tab bar's dot border does, and around a glyph drawn over its corner. */
@@ -148,12 +150,50 @@ export default {
     nativeTabIconPillEdgeAccessorySize: 10,
     /** Space between a glyph drawn at the right edge of the selected pill and that edge. */
     nativeTabIconPillEdgeAccessoryInset: 6,
+    /** Space between the More menu card and the top of the native tab bar. */
+    moreMenuCardGap: 8,
+    /** The More menu card's padding, `styles.p2`, by which its rows' corners are less round than the card's. */
+    moreMenuCardPadding: 8,
+    /** The stiffness of the spring the More menu card comes in on, which settles it with a slight overshoot, as iOS menus do. */
+    moreMenuCardSpringStiffness: 900,
+    /** The damping of the spring the More menu card comes in on. */
+    moreMenuCardSpringDamping: 35,
+    /** How long the More menu card takes to animate out once the menu closes. */
+    moreMenuCardOutDuration: 180,
+    /** How far below its place the hidden More menu card sits, which it comes in from and goes back to. */
+    moreMenuCardHiddenOffset: 24,
+    /** The scale of the hidden More menu card, which it grows from and shrinks back to. */
+    moreMenuCardHiddenScale: 0.85,
+    /** The scale of the hidden More menu card drawn in liquid glass, which stays opaque, so it grows from further out of the More item. */
+    moreMenuCardGlassHiddenScale: 0.6,
+    /** The share of the More menu card's entry spent fading it in. */
+    moreMenuCardFadeShare: 0.4,
+    /** The share of the liquid glass More menu card's entry spent fading the glass itself in, before its rows fade in. */
+    moreMenuCardGlassFadeShare: 0.1,
+    /** The share of the liquid glass More menu card's entry after which its rows are fully shown. */
+    moreMenuCardGlassRowsFadeShare: 0.4,
+    /** The share of the More menu card's exit, at its end, spent fading it out. */
+    moreMenuCardExitFadeShare: 0.45,
+    /** How far through the liquid glass More menu card's exit its rows start fading out, counted from its end, so they are gone before the glass fades. */
+    moreMenuCardGlassRowsExitFadeStart: 0.8,
+    /** How strongly the card color tints the liquid glass of the More menu card. */
+    moreMenuCardGlassTintOpacity: 0.5,
+    /** Above the floating buttons the native tab bar overlay draws at zIndex 10. */
+    moreMenuAreaZIndex: 11,
     /** Gap between the glyph and the label drawn under it, or beside it in landscape, in an iOS native tab bar icon. */
     nativeTabIconLabelGap: 6,
     /** UIKit puts this much more space before a landscape tab's icon than after it, so the icon adds it after its label to even out the selected pill. */
     nativeTabIconTrailingInsetIOSLandscape: 8,
     /** Space between the screen edge and the first tab of the iOS 26 floating tab bar. */
     iosNativeTabBarHorizontalInset: 25,
+    /** Space between the screen edge and the edge of the iOS 26 floating tab bar, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarEdgeInset: 21,
+    /** Space between the edge of the iOS 26 floating tab bar and its first and last item in landscape, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarLandscapePadding: 4,
+    /** Space UIKit adds around the icon of an item of the iOS 26 floating tab bar in landscape: 12 before it and 6 after it. */
+    iosNativeTabBarLandscapeItemPadding: 18,
+    /** Space between two items of the iOS 26 floating tab bar in landscape. */
+    iosNativeTabBarLandscapeItemSpacing: 5,
     // UITabBar sizes its items to their icons and gives the selected pill a minimum width, so a label as wide as an even
     // share of the bar lets that pill reach over the label next to it.
     iosNativeTabBarLabelInset: 8,
@@ -174,6 +214,8 @@ export default {
     iosVerticalBarItemViewPadding: 5,
     /** The size UIKit draws its own items at in the vertical bar. The floating buttons take it there so they match the items of other apps. */
     iosVerticalBarItemSize: 48,
+    /** Narrowest navigation bar that keeps vertical bar items full size and centered (Duo's bar is 84 wide). */
+    iosVerticalBarNavigationBarMinWidth: 92,
     iconHeader: 48,
     iconSection: 68,
     iouAmountTextSize: 40,
@@ -208,8 +250,6 @@ export default {
     conciergeAskColumnMaxWidth: 720,
     centeredContentMaxWidth: 1200,
     insightsEmptyStateIllustrationSize: 136,
-    insightsSummaryHistoryIllustrationWidth: 36,
-    insightsSummaryHistoryIllustrationHeight: 48,
     insightsAICardWidth: 250,
     insightsAILoadingAnimationSize: 40,
     insightsAIReservedTextLines: 2,
@@ -441,6 +481,7 @@ export default {
     reportActionImagesMultipleImageHeight: 110,
     reportActionItemImagesMoreCornerTriangleWidth: 40,
     growlNotificationZIndex: 10001,
+    modalVerticalBarZIndex: 10002,
     popoverZIndex: 10000,
     modalBaseZIndex: 9999,
     autoCompleteSuggestionsZIndex: 9999,

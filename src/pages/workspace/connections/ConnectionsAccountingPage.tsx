@@ -1,6 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import UserAvatar from '@components/Avatar/UserAvatar';
-import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
 import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
@@ -20,7 +19,6 @@ import Navigation from '@navigation/Navigation';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {AccountingContextProvider} from '@pages/workspace/accounting/AccountingContext';
-import FailedExportsRetryRow from '@pages/workspace/accounting/FailedExportsRetryRow';
 import type {ConnectionsAccountingPageProps} from '@pages/workspace/accounting/types';
 import useConnectedAccountingIntegration from '@pages/workspace/accounting/useConnectedAccountingIntegration';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -51,9 +49,6 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         synchronizationError,
         canWriteAccounting,
         overflowMenu,
-        hasAuthError,
-        credentialsActionText,
-        openCredentialsFlow,
         connectionDetails,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,
@@ -66,7 +61,6 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     const configurationRows = connectionDetails?.configurationRows ?? [];
     const entityPressProps = entityRow?.onPress ? {onPress: callIfAuthenticated(entityRow.onPress, session), sentryLabel: entityRow.sentryLabel} : {};
     const connectionHint = qboTokenExpiryHint ?? netSuiteOAuthMigrationHint;
-    const shouldShowCredentialsButton = hasAuthError && canWriteAccounting && !isSyncInProgress;
 
     return (
         <AccessOrNotFoundWrapper
@@ -105,35 +99,17 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                 >
                     <View style={styles.flex1}>
                         {!!synchronizationError && (
-                            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph5, styles.mb3]}>
-                                <FormHelpMessage
-                                    isError
-                                    message={synchronizationError}
-                                    style={styles.flex1}
-                                />
-                                {shouldShowCredentialsButton && (
-                                    <Button
-                                        size={CONST.BUTTON_SIZE.SMALL}
-                                        variant={CONST.BUTTON_VARIANT.DANGER}
-                                        onPress={openCredentialsFlow}
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CREDENTIALS_BUTTON}
-                                    >
-                                        <Button.Text>{credentialsActionText}</Button.Text>
-                                    </Button>
-                                )}
-                            </View>
+                            <FormHelpMessage
+                                isError
+                                message={synchronizationError}
+                                style={[styles.ph5, styles.mb3]}
+                            />
                         )}
                         {!!connectionHint && (
                             <FormHelpMessage
                                 isError={false}
                                 shouldShowRedDotIndicator={false}
                                 message={connectionHint}
-                                style={[styles.ph5, styles.mb3]}
-                            />
-                        )}
-                        {!!policyID && canWriteAccounting && (
-                            <FailedExportsRetryRow
-                                policyID={policyID}
                                 style={[styles.ph5, styles.mb3]}
                             />
                         )}

@@ -1,6 +1,6 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {SubstitutionMap} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
-import type {SearchFilterKey, UserFriendlyKey} from '@components/Search/types';
+import type {SearchFilterKey, SearchQueryTextKey, UserFriendlyKey} from '@components/Search/types';
 
 import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName, getExportedToPickerValue} from '@libs/AccountingUtils';
 import {getBankAccountSearchLabel, isFilterableBankAccount} from '@libs/BankAccountUtils';
@@ -38,6 +38,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import type {FeedKeysWithAssignedCards} from './useFeedKeysWithAssignedCards';
 
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import {useCurrencyListActions, useCurrencyListState} from './useCurrencyList';
 import useExportedToFilterOptions from './useExportedToFilterOptions';
 import useLoadSearchCategoryData from './useLoadSearchCategoryData';
@@ -46,7 +47,7 @@ import useOnyx from './useOnyx';
 import useSortedReportActionsData from './useSortedReportActionsData';
 
 type AutocompleteItemData = {
-    filterKey: UserFriendlyKey;
+    filterKey: SearchQueryTextKey;
     text: string;
     autocompleteID?: string;
     mapKey?: SearchFilterKey;
@@ -165,6 +166,7 @@ function useAutocompleteSuggestions({
 }: UseAutocompleteSuggestionsParams): AutocompleteItemData[] {
     const {localeCompare, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
+    const accountIDToName = useAccountIDToNameMap();
     const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [allRecentCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES);
     const [recentCurrencyAutocompleteList] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
@@ -333,6 +335,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                accountIDToName,
                 bankAccountList,
             }).options.personalDetails.filter((participant) => participant.text && !alreadyAutocompletedKeys.has(participant.text.toLowerCase()));
 
@@ -390,6 +393,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                accountIDToName,
                 bankAccountList,
             }).options.recentReports.filter((chat) => {
                 if (!chat.text) {
