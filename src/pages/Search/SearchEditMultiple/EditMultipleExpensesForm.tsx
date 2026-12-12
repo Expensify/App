@@ -7,7 +7,7 @@ import Button from '@components/Button';
 import DatePicker from '@components/DatePicker';
 import DropdownField from '@components/DropdownField';
 import DropdownFieldRow from '@components/DropdownFieldRow';
-import Header from '@components/Header';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sections/ExpenseFieldContainer';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -412,10 +412,10 @@ function EditMultipleExpensesForm({
             testID="SearchEditMultiplePage"
             includeSafeAreaPaddingBottom
         >
-            <Header>
-                <Header.BackButton onPress={onBackButtonPress} />
-                <Header.Title title={translate('search.bulkActions.editMultipleTitle')} />
-            </Header>
+            <HeaderWithBackButtonAndTitle
+                title={translate('search.bulkActions.editMultipleTitle')}
+                onBackButtonPress={onBackButtonPress}
+            />
             <IOURequestStepCurrencyModal
                 isPickerVisible={isCurrencyPickerVisible}
                 hidePickerModal={hideCurrencyPicker}

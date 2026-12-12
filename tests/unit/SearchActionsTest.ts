@@ -860,17 +860,48 @@ describe('SearchActions', () => {
             expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
         });
 
-        it('clears the search total it re-stamps until the request answers', () => {
-            // Given a whole-search total stamped against new source figures, while an earlier answer is still cached
-            const sources = {searchTotals: {hash1: {EUR: 600}}};
+        it('clears the total of a query it tracks, and the failure recorded for that query, until the request answers', () => {
+            // Given an answer and a failure cached for a query's own total, as the union of the violation groups the footer shows has
+            const queryJSON = getQueryJSON();
 
-            // When the conversion is requested
-            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', sources});
+            // When that query's total is asked for again
+            getFooterConvertedAmounts({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', shouldTrackQueryTotal: true});
 
-            // Then the earlier answer is cleared with the new stamp, so neither the request in flight nor a failed one leaves it looking fresh
+            // Then both are cleared, so neither an earlier answer nor an earlier failure stands in for this request while it is in flight
             const {optimisticData} = getReadOptions();
             const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
-            expect(conversionUpdate?.value).toEqual({sources, searchTotals: {hash1: {EUR: null}}, failedCurrencies: {EUR: null}});
+            expect(conversionUpdate?.value).toEqual({
+                searchTotals: {[queryJSON.hash]: {EUR: null}},
+                failedSearchTotals: {[queryJSON.hash]: {EUR: null}},
+                failedCurrencies: {EUR: null},
+            });
+        });
+
+        it('records the failure of a query it tracks under the query own hash', () => {
+            // Given a request for a query's own total
+            const queryJSON = getQueryJSON();
+
+            // When the request is sent
+            getFooterConvertedAmounts({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', shouldTrackQueryTotal: true});
+
+            // Then a failure is kept under the query's hash as well, where a later request for another query in the currency can't clear it
+            const {failureData} = getReadOptions();
+            const conversionUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            expect(conversionUpdate?.value).toEqual({failedCurrencies: {EUR: true}, failedSearchTotals: {[queryJSON.hash]: {EUR: true}}});
+        });
+
+        it('records the failure of each transaction it converts under the transaction, and clears it when the transaction is asked for again', () => {
+            // Given a request converting two transactions by ID
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', transactionIDList: 'transactionA,transactionB'});
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each transaction's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: null}, transactionB: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: true}, transactionB: {EUR: true}}}));
         });
 
         it('marks the target currency as failed on failureData', () => {

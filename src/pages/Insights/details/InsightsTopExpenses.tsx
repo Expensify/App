@@ -1,4 +1,5 @@
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
+import ChartErrorState from '@components/Search/ChartErrorState';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchQueryString} from '@components/Search/types';
@@ -35,7 +36,6 @@ import {View} from 'react-native';
 
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 
-import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 import InsightsDetailsViewAllLink from './InsightsDetailsViewAllLink';
@@ -113,15 +113,6 @@ function InsightsTopExpenses({expenses, violationsByTransactionID, state, title,
         });
     };
 
-    if (state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) {
-        return (
-            <InsightsDetailsSectionError
-                isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
-                onRetry={onRetry}
-            />
-        );
-    }
-
     if (isEmpty && !emptyText) {
         return null;
     }
@@ -137,56 +128,66 @@ function InsightsTopExpenses({expenses, violationsByTransactionID, state, title,
                     />
                 )}
             </InsightsDetailsSectionHeader>
-            {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && (
-                <SearchRowSkeleton
-                    shouldAnimate
-                    fixedNumItems={TOP_EXPENSES_LIMIT}
-                    shouldUseNarrowLayout
-                />
-            )}
-            {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
-            {isEmpty && (
-                <Text
-                    variant="label"
-                    style={[styles.textSupporting, styles.p4]}
-                >
-                    {emptyText}
-                </Text>
-            )}
-            {expenses.map((item, index) => (
-                <PressableWithFeedback
-                    key={item.keyForList}
-                    onPress={() => openExpense(item)}
-                    accessibilityRole={CONST.ROLE.BUTTON}
-                    accessibilityLabel={getRowAccessibilityLabel(item)}
-                    sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_TOP_EXPENSE}
-                    wrapperStyle={styles.w100}
-                    hoverStyle={styles.hoveredComponentBG}
-                    style={[styles.ph4, styles.pv3, index < expenses.length - 1 && styles.borderBottom]}
-                >
-                    {violationsByTransactionID ? (
-                        <InsightsFlaggedExpenseRow
-                            expense={item}
-                            violations={violationsByTransactionID[item.transactionID] ?? []}
+            <View style={styles.borderTop}>
+                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && (
+                    <SearchRowSkeleton
+                        shouldAnimate
+                        fixedNumItems={TOP_EXPENSES_LIMIT}
+                        shouldUseNarrowLayout
+                    />
+                )}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
+                {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
+                    <View style={styles.pt5}>
+                        <ChartErrorState
+                            isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
+                            onRetry={onRetry}
                         />
-                    ) : (
-                        <TransactionItemRow
-                            transactionItem={item}
-                            report={item.report}
-                            policy={item.policy}
-                            shouldUseNarrowLayout
-                            isSelected={false}
-                            shouldShowTooltip
-                            shouldShowErrors={false}
-                            shouldShowCategoryOnNarrowLayout={false}
-                            dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            style={[styles.p0, styles.noBorderRadius]}
-                        />
-                    )}
-                </PressableWithFeedback>
-            ))}
+                    </View>
+                )}
+                {isEmpty && (
+                    <Text
+                        variant="label"
+                        style={[styles.textSupporting, styles.p4]}
+                    >
+                        {emptyText}
+                    </Text>
+                )}
+                {expenses.map((item, index) => (
+                    <PressableWithFeedback
+                        key={item.keyForList}
+                        onPress={() => openExpense(item)}
+                        accessibilityRole={CONST.ROLE.BUTTON}
+                        accessibilityLabel={getRowAccessibilityLabel(item)}
+                        sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_TOP_EXPENSE}
+                        wrapperStyle={styles.w100}
+                        hoverStyle={styles.hoveredComponentBG}
+                        style={[styles.ph4, styles.pv3, index < expenses.length - 1 && styles.borderBottom]}
+                    >
+                        {violationsByTransactionID ? (
+                            <InsightsFlaggedExpenseRow
+                                expense={item}
+                                violations={violationsByTransactionID[item.transactionID] ?? []}
+                            />
+                        ) : (
+                            <TransactionItemRow
+                                transactionItem={item}
+                                report={item.report}
+                                policy={item.policy}
+                                shouldUseNarrowLayout
+                                isSelected={false}
+                                shouldShowTooltip
+                                shouldShowErrors={false}
+                                shouldShowCategoryOnNarrowLayout={false}
+                                dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                                amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                                taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                                style={[styles.p0, styles.noBorderRadius]}
+                            />
+                        )}
+                    </PressableWithFeedback>
+                ))}
+            </View>
         </View>
     );
 }

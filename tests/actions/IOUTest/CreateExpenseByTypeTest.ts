@@ -289,6 +289,27 @@ describe('actions/IOU/createExpenseByType', () => {
             expect(PerDiem.submitPerDiemExpense).not.toHaveBeenCalled();
         });
 
+        it('plans the distance request with the given optimistic transaction draft, not the draft in the request params', () => {
+            // Given a distance expense to duplicate, the draft at the optimistic transaction ID, and request params carrying the draft of a tracked expense
+            const {transaction, transactionDetails, params} = buildBaseParams({comment: {comment: 'road trip', customUnit: {distanceUnit: 'mi'}}});
+            const optimisticTransactionDraft = buildBaseTransaction({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID});
+            const trackedExpenseDraft = buildBaseTransaction({transactionID: 'tracked-expense-draft'});
+
+            // When the duplicate path routes it by its transaction type
+            callCreateExpenseByType({
+                transactionType: CONST.SEARCH.TRANSACTION_TYPE.DISTANCE,
+                params: {...params, existingTransactionDraft: trackedExpenseDraft},
+                transaction,
+                transactionDetails,
+                waypoints,
+                participants: [{login: PARTICIPANT_EMAIL, accountID: PARTICIPANT_ACCOUNT_ID}],
+                optimisticTransactionDraft,
+            });
+
+            // Then the distance request is planned with the optimistic transaction draft
+            expect(getLastDistanceRequestParams().existingTransactionDraft).toBe(optimisticTransactionDraft);
+        });
+
         it('sets created to empty string on the existingTransaction', () => {
             const {transaction, transactionDetails, params} = buildBaseParams();
 

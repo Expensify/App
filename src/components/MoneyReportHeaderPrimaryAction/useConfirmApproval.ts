@@ -82,8 +82,7 @@ function useConfirmApproval(
         violationsCollection: warningViolations,
     });
 
-    // The approved animation keeps Pay as the primary action until AnimatedSettlementButton ends it. Bills don't show
-    // Pay, so nothing would end the animation on a bill.
+    // Bills show BillPaymentButton, which doesn't end the approved animation, so the animation would never end on a bill.
     const shouldAnimateApproval = !isBillReport(moneyRequestReport);
 
     const onApprove = (full: boolean) => {

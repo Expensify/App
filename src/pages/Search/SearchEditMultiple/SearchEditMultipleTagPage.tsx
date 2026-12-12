@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TagPicker from '@components/TagPicker';
 
@@ -81,7 +81,7 @@ function SearchEditMultipleTagPage({backPath}: SearchEditMultipleTagPageProps) {
             shouldEnableMaxHeight
             testID="SearchEditMultipleTagPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={headerTitle}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />

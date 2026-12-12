@@ -1,12 +1,11 @@
 import DragAndDropConsumer from '@components/DragAndDrop/Consumer';
 import DragAndDropProvider from '@components/DragAndDrop/Provider';
 import DropZoneUI from '@components/DropZone/DropZoneUI';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import LoadingIndicator from '@components/LoadingIndicator';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
 import ScreenWrapper from '@components/ScreenWrapper';
-import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -136,7 +135,7 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
                 (participant.policyID === reportOptions.policy?.id ? reportOptions.policy : undefined);
             // Phone contacts have an optimistic accountID but no reportID, so keep their participant text.
             return participant.accountID || !participant.reportID
-                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate)
+                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate, reportOptions.localize.formatPhoneNumber)
                 : getReportOption({
                       ...reportOptions,
                       participant,
@@ -745,25 +744,22 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                      * so this inner header must be hidden to prevent duplicate back buttons and title layout issues.
                      */}
                     {!shouldHideHeader && (
-                        <HeaderWithBackButton
-                            title={headerTitle}
-                            subtitle={hasMultipleTransactions ? `${currentTransactionIndex + 1} ${translate('common.of')} ${transactions.length}` : undefined}
-                            onBackButtonPress={navigateBack}
-                            /** Skip focus of the first interactive element in the header to make sure that Enter key submits the expense on the confirmation page instead of navigating back.  */
-                            shouldSkipFocusAfterTransition
-                        >
-                            {hasMultipleTransactions ? (
-                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
-                                    <ThreeDotsMenu
-                                        shouldSelfPosition
-                                        anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
-                                        sentryLabel={CONST.SENTRY_LABEL.HEADER.MORE_BUTTON}
+                        // Skip focus of the first interactive element in the header to make sure that Enter key submits the expense on the confirmation page instead of navigating back.
+                        <Header shouldSkipFocusAfterTransition>
+                            <Header.BackButton onPress={navigateBack} />
+                            <Header.Title
+                                title={headerTitle}
+                                subtitle={hasMultipleTransactions ? `${currentTransactionIndex + 1} ${translate('common.of')} ${transactions.length}` : undefined}
+                            />
+                            {hasMultipleTransactions && (
+                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.pr2]}>
+                                    <Header.ThreeDotsMenu
                                         onIconPress={() => {
                                             // The merchant and description inputs stay focused otherwise, which keeps the keyboard over the menu
                                             blurActiveElement();
                                             KeyboardUtils.dismiss();
                                         }}
-                                        menuItems={[
+                                        items={[
                                             {
                                                 icon: expensifyIcons.Pencil,
                                                 text: translate('search.bulkActions.editMultiple'),
@@ -797,8 +793,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                                         nextAccessibilityLabel={translate('common.nextExpense')}
                                     />
                                 </View>
-                            ) : null}
-                        </HeaderWithBackButton>
+                            )}
+                        </Header>
                     )}
                     <View style={styles.flex1}>
                         {(isLoading || (isScanRequest(transaction) && !Object.values(receiptFiles).length)) && <LoadingIndicator />}

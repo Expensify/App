@@ -287,6 +287,70 @@ describe('PopoverMenu integration — submenu open/close behaviors', () => {
             />,
         );
 
+    it('masks a sensitive header directly, including the measurement copy', () => {
+        // Given sensitive header data that can render before the popover itself is mounted
+        render(
+            <PopoverMenu
+                isVisible
+                headerText="Synthetic card header"
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                menuItems={baseMenu}
+                onClose={() => {}}
+                anchorPosition={anchorPosition}
+                anchorRef={anchorRef}
+            />,
+        );
+
+        // When the same header content is used for measurement or the visible menu
+        const header = screen.getByText('Synthetic card header');
+
+        // Then the text protects itself without relying on the popover wrapper
+        expect(header).toHaveProp('fsClass', CONST.FULLSTORY.CLASS.MASK);
+    });
+
+    it.each([undefined, CONST.FULLSTORY.CLASS.UNMASK])('preserves the requested privacy setting for an ordinary header: %s', (forwardedFSClass) => {
+        // Given an ordinary menu that does not request masking
+        render(
+            <PopoverMenu
+                isVisible
+                headerText="Ordinary menu header"
+                forwardedFSClass={forwardedFSClass}
+                menuItems={baseMenu}
+                onClose={() => {}}
+                anchorPosition={anchorPosition}
+                anchorRef={anchorRef}
+            />,
+        );
+
+        // When the header is rendered without sensitive input
+        const header = screen.getByText('Ordinary menu header');
+
+        // Then the fix forwards the existing setting instead of masking every menu
+        expect(header.props.fsClass).toBe(forwardedFSClass);
+    });
+
+    it.each([CONST.FULLSTORY.CLASS.MASK, CONST.FULLSTORY.CLASS.UNMASK, CONST.FULLSTORY.CLASS.EXCLUDE])(
+        'updates the header privacy setting without dropping its content: %s',
+        (forwardedFSClass) => {
+            // Given an already rendered menu whose privacy setting can change with its caller.
+            const props = {isVisible: true, headerText: 'Review header', menuItems: baseMenu, onClose: () => {}, anchorPosition, anchorRef};
+            const {rerender} = render(<PopoverMenu {...props} />);
+
+            // When the caller supplies a new privacy setting to the same mounted header.
+            rerender(
+                <PopoverMenu
+                    {...props}
+                    forwardedFSClass={forwardedFSClass}
+                />,
+            );
+
+            // Then the current setting reaches the text directly and the readable UI label stays unchanged.
+            expect(screen.getByText('Review header')).toHaveProp('fsClass', forwardedFSClass);
+            rerender(<PopoverMenu {...props} />);
+            expect(screen.getByText('Review header').props.fsClass).toBeUndefined();
+        },
+    );
+
     it('keeps submenu open when root item is added', async () => {
         const {rerender} = renderPopover(baseMenu);
 

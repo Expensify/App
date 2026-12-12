@@ -4,6 +4,7 @@
  * properties so React doesn't render mid-drag, and the layout is saved to Onyx once the column settles.
  */
 import getDraggedSize from '@components/ResizeHandle/getDraggedSize';
+import {getResizeHandleInput} from '@components/ResizeHandle/ResizeHandleBase';
 import useKeyboardResize from '@components/ResizeHandle/useKeyboardResize';
 import type {KeyboardResize} from '@components/ResizeHandle/useKeyboardResize';
 import usePointerDrag from '@components/ResizeHandle/usePointerDrag';
@@ -19,7 +20,7 @@ import type React from 'react';
 
 import {useRef} from 'react';
 
-import type {ColumnResizeController, ColumnResizeHandleDOMProps, UseColumnResizeParams} from './types';
+import type {ColumnResizeController, ColumnResizeHandleParts, UseColumnResizeParams} from './types';
 
 import useLiveColumnWidths from './useLiveColumnWidths';
 import useResizeIndicator, {setGripHovered, trackHeadingHover} from './useResizeIndicator';
@@ -118,7 +119,7 @@ function useColumnResize({
     // Shared by pointerup, lost capture and cancel, so every way a drag can end keeps the width the user sees.
     const endDrag = (drag: Drag) => {
         // A keyboard-focused edge keeps its line, the same as before the drag.
-        if (!drag.handle.matches(':focus-visible')) {
+        if (!getResizeHandleInput(drag.handle)?.matches(':focus-visible')) {
             hideIndicator();
         }
 
@@ -156,7 +157,7 @@ function useColumnResize({
         settleColumn(columnKey, resetWidth, false);
     };
 
-    const {getKeyboardHandleProps} = useKeyboardResize<string>({
+    const {getKeyboardInputProps} = useKeyboardResize<string>({
         keyboardResizeRef,
         isDragging: () => !!dragRef.current,
         readSize: readColumnWidth,
@@ -229,26 +230,25 @@ function useColumnResize({
 
     const hasHandle = (columnKey: string) => resizableColumnKeys.includes(columnKey);
 
-    const getHandleProps = (columnKey: string): ColumnResizeHandleDOMProps | undefined => {
+    const getHandleParts = (columnKey: string): ColumnResizeHandleParts | undefined => {
         if (!hasHandle(columnKey)) {
             return undefined;
         }
 
-        const width = readColumnWidth(columnKey) ?? 0;
-
         return {
-            // Columns have no widest width, and a focusable separator's maximum otherwise defaults to 100.
-            ...getKeyboardHandleProps(columnKey, {size: width, min: getMinWidth(columnKey), max: Number.MAX_SAFE_INTEGER}),
-            style: {...getHandleStyle(columnGap), ...styles.cursorColResize},
-            ref: trackHeadingHover,
-            onPointerDown: (event) => handlePointerDown(columnKey, event),
-            ...pointerDrag.handlers,
+            handleProps: {
+                style: {...getHandleStyle(columnGap), ...styles.cursorColResize},
+                ref: trackHeadingHover,
+                onPointerDown: (event) => handlePointerDown(columnKey, event),
+                ...pointerDrag.handlers,
+            },
+            inputProps: getKeyboardInputProps(columnKey, readColumnWidth(columnKey) ?? 0),
         };
     };
 
     const resetColumnWidths = hasStoredColumnWidths ? () => setTableColumnWidths(columnResizingID, null) : undefined;
 
-    return {setScopeElement, getHandleProps, hasHandle, resetColumnWidths};
+    return {setScopeElement, getHandleParts, hasHandle, resetColumnWidths};
 }
 
 export default useColumnResize;
