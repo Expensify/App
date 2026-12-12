@@ -4,17 +4,12 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import {loadIllustration} from '@components/Icon/IllustrationLoader';
 import type {IllustrationName} from '@components/Icon/IllustrationLoader';
 import {useMultifactorAuthenticationActions} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationActionsContext';
-import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
-import Text from '@components/Text';
 
-import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useMemoizedLazyAsset} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
-
-import Parser from '@libs/Parser';
 
 import CONST from '@src/CONST';
 
@@ -22,6 +17,8 @@ import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
+
+import HTMLSubtitle from './HTMLSubtitle';
 
 type OutcomeScreenBaseProps = {
     headerTitle: string;
@@ -46,25 +43,6 @@ type OutcomeScreenBaseProps = {
     onClose?: () => void;
     titleStyle?: StyleProp<TextStyle>;
 };
-
-function HTMLSubtitle({htmlString = '', style}: {htmlString?: string; style?: ViewStyle}) {
-    const styles = useThemeStyles();
-    const accountIDToName = useMentionedAccountIDToNameMap(htmlString);
-
-    // RenderHTML expands vertically beyond its content height. We render
-    // invisible Text to establish natural height, then overlay RenderHTML
-    // absolutely positioned to support HTML features (links, formatting).
-    return (
-        <View>
-            <View style={[styles.opacity0, style]}>
-                <Text style={[styles.textAlignCenter]}>{Parser.htmlToText(htmlString, {accountIDToName})}</Text>
-            </View>
-            <View style={[styles.pAbsolute, style]}>
-                <RenderHTML html={`<centered-text><muted-text>${htmlString}</muted-text></centered-text>`} />
-            </View>
-        </View>
-    );
-}
 
 function OutcomeScreenBaseContent({
     headerTitle,
