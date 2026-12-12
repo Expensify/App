@@ -2,18 +2,23 @@
  * Finds the expense reports whose export to the accounting integration failed before the latest successful sync.
  * An admin can then export these reports again.
  */
+import type {SearchQueryString} from '@components/Search/types';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type {Policy, Report, ReportActions} from '@src/types/onyx';
 import type {ConnectionLastSync, ConnectionName} from '@src/types/onyx/Policy';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {startOfDay, subDays} from 'date-fns';
+import {formatInTimeZone} from 'date-fns-tz';
 
 import {isAuthenticationError} from './actions/connections';
 import {getValidConnectedIntegration} from './PolicyUtils';
 import {getOriginalMessage, isIntegrationMessageAction} from './ReportActionsUtils';
+import {buildQueryStringFromFilterFormValues} from './SearchQueryUtils';
 
 type RetryWindow = {
     /** The connection that the reports can export to now */
@@ -173,6 +178,19 @@ function isFailedExportToRetry(report: OnyxEntry<Report>, retryWindow: RetryWind
 }
 
 /**
+ * Returns the Search query for the policy's expense reports with a current failed export on or after the first day of the retry window.
+ */
+function getFailedExportsSearchQuery(policyID: string, retryWindow: RetryWindow): SearchQueryString {
+    return buildQueryStringFromFilterFormValues({
+        type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+        [FILTER_KEYS.POLICY_ID]: [policyID],
+        // Search compares the UTC date of the failure. The UTC date of `fromTime` starts on or before `fromTime` in all timezones.
+        // Therefore the query matches every report that the retry window holds.
+        [FILTER_KEYS.EXPORT_FAILED_RANGE]: formatInTimeZone(retryWindow.fromTime, 'UTC', CONST.DATE.FNS_FORMAT_STRING),
+    });
+}
+
+/**
  * Returns the error text of the latest failed export of each report, keyed by reportID.
  */
 function getExportFailureMessages(allReportActions: OnyxCollection<ReportActions>, reportIDs: string[]): Record<string, string> {
@@ -203,6 +221,7 @@ export {
     hasFailedExportToRetry,
     hasFailedExportToRetryForPolicy,
     isFailedExportToRetry,
+    getFailedExportsSearchQuery,
     getExportFailureMessages,
 };
 export type {RetryWindow};

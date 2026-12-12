@@ -20,6 +20,7 @@ function useFailedExportsToRetry(policy: OnyxEntry<Policy>, lookbackDays: number
     return {
         connectionName,
         integrationName: connectionName ? CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName] : undefined,
+        retryWindow,
         reports,
         hasFailedExportsToRetry: reports.length > 0,
     };

@@ -6348,6 +6348,8 @@ const CONST = {
             FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS: 30,
             /** The lookback periods, in days, that an admin can pick when they review failed exports */
             FAILED_EXPORT_RETRY_LOOKBACK_DAYS_OPTIONS: [7, 30, 60, 90],
+            /** The admin gets a link to the failed exports in Search when the list has more reports than this number */
+            FAILED_EXPORT_RETRY_SEARCH_LINK_THRESHOLD: 10,
         },
         ACCESS_VARIANTS: {
             PAID: 'paid',
@@ -9160,6 +9162,11 @@ const CONST = {
                     search: true,
                     reportView: false,
                 },
+                EXPORT_FAILED: {
+                    column: this.TABLE_COLUMNS.EXPORT_FAILED,
+                    search: true,
+                    reportView: false,
+                },
                 MERCHANT: {
                     column: this.TABLE_COLUMNS.MERCHANT,
                     search: true,
@@ -9354,6 +9361,7 @@ const CONST = {
                     PAID: this.TABLE_COLUMNS.PAID,
                     PAID_BY: this.TABLE_COLUMNS.PAID_BY,
                     EXPORTED: this.TABLE_COLUMNS.EXPORTED,
+                    EXPORT_FAILED: this.TABLE_COLUMNS.EXPORT_FAILED,
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     PAID_STATUS: this.TABLE_COLUMNS.PAID_STATUS,
                     DECLINED: this.TABLE_COLUMNS.DECLINED,
@@ -9627,6 +9635,7 @@ const CONST = {
             PAID_BY: 'paidBy',
             POSTED: 'posted',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             MERCHANT: 'merchant',
             VENDOR: 'vendor',
             DESCRIPTION: 'description',
@@ -9820,6 +9829,7 @@ const CONST = {
             PAID: 'paid',
             WORKFLOW_STAGE: 'workflowStage',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             POSTED: 'posted',
             WITHDRAWAL_TYPE: 'withdrawalType',
             WITHDRAWAL_STATUS: 'withdrawalStatus',
@@ -9928,6 +9938,7 @@ const CONST = {
             ANY_SUBMISSION: 'any-submission',
             PAID: 'paid',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'export-failed',
             POSTED: 'posted',
             WITHDRAWAL_TYPE: 'withdrawal-type',
             WITHDRAWAL_STATUS: 'withdrawal-status',
@@ -9973,6 +9984,7 @@ const CONST = {
                 [this.TABLE_COLUMNS.APPROVED]: 'approved',
                 [this.TABLE_COLUMNS.POSTED]: 'posted',
                 [this.TABLE_COLUMNS.EXPORTED]: 'exported',
+                [this.TABLE_COLUMNS.EXPORT_FAILED]: 'export-failed',
                 [this.TABLE_COLUMNS.MERCHANT]: 'merchant',
                 [this.TABLE_COLUMNS.VENDOR]: 'vendor',
                 [this.TABLE_COLUMNS.DESCRIPTION]: 'description',

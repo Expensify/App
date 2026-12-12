@@ -1,4 +1,4 @@
-import {getExportFailedTime, getFailedExportReportsByPolicyID, getFailedExportsToRetry, getRetryWindow} from '@libs/FailedExportRetryUtils';
+import {getExportFailedTime, getFailedExportReportsByPolicyID, getFailedExportsSearchQuery, getFailedExportsToRetry, getRetryWindow} from '@libs/FailedExportRetryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -96,6 +96,23 @@ describe('FailedExportRetryUtils', () => {
             // Then only the report that failed 2 days ago is offered. The 45-day failure is too old, the newest
             // failure happened after the sync, and the exported report is excluded.
             expect(reportsToRetry.map((report) => report.reportID)).toEqual(['1']);
+        });
+    });
+
+    describe('getFailedExportsSearchQuery', () => {
+        it('asks Search for the expense reports of the policy that failed to export from the first day of the lookback', () => {
+            // Given a QBO connection that synced successfully one hour ago, and a 30-day lookback that starts on 2026-09-15
+            const policy = buildPolicy({successfulDate: new Date(NOW.getTime() - 60 * 60 * 1000).toISOString()});
+            const retryWindow = getRetryWindow(policy, 30, NOW);
+            if (!retryWindow) {
+                throw new Error('Expected a retry window');
+            }
+
+            // When we build the Search query for the failed exports of the policy
+            const query = getFailedExportsSearchQuery(POLICY_ID, retryWindow);
+
+            // Then the query matches the expense reports of this policy with a current failed export on or after the first day of the lookback
+            expect(query).toBe(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} policyID:${POLICY_ID} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}>=2026-09-15`);
         });
     });
 });

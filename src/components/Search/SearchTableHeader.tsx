@@ -57,6 +57,11 @@ const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): S
         isColumnSortable: true,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED,
+        translationKey: 'search.filters.exportFailed',
+        isColumnSortable: true,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.SUBMITTED,
         translationKey: 'common.submitted',
         isColumnSortable: true,
@@ -402,6 +407,11 @@ const getExpenseReportHeaders = (profileIcon?: IconAsset): SearchColumnConfig[] 
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.EXPORTED,
         translationKey: 'search.filters.exported',
+        isColumnSortable: true,
+    },
+    {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED,
+        translationKey: 'search.filters.exportFailed',
         isColumnSortable: true,
     },
     {
