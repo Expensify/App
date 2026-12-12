@@ -4,6 +4,8 @@ import ComposeProviders from '@components/ComposeProviders';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {PinnedColumnsContext} from '@components/Search/PinnedColumnsContext';
+import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import type {SearchColumnType} from '@components/Search/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
@@ -11,6 +13,7 @@ import type {TransactionWithOptionalSearchFields} from '@components/TransactionI
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, TransactionViolations} from '@src/types/onyx';
+import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -43,9 +46,9 @@ const defaultProps = {
 };
 
 // Helper function to render TransactionItemRow with providers
-const renderTransactionItemRow = (transactionItem: TransactionWithOptionalSearchFields, reportActions?: ReportAction[]) => {
+const renderTransactionItemRow = (transactionItem: TransactionWithOptionalSearchFields, reportActions?: ReportAction[], extraProviders: Array<React.ComponentType<ChildrenProps>> = []) => {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider, ...extraProviders]}>
             <TransactionItemRow
                 transactionItem={transactionItem}
                 violations={transactionItem.violations}
@@ -96,6 +99,17 @@ const createErrorReportAction = () =>
         },
         actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
     });
+
+const RIGHT_PINNED_MERCHANT = {left: [], right: [CONST.SEARCH.TABLE_COLUMNS.MERCHANT]};
+
+/** A list that scrolls both ways with Merchant pinned right, where rows hold a right group. */
+function RightPinnedTableProvider({children}: ChildrenProps) {
+    return (
+        <ListScrollAxesContext.Provider value>
+            <PinnedColumnsContext.Provider value={RIGHT_PINNED_MERCHANT}>{children}</PinnedColumnsContext.Provider>
+        </ListScrollAxesContext.Provider>
+    );
+}
 
 describe('TransactionItemRowRBR', () => {
     beforeAll(async () => {
@@ -385,5 +399,28 @@ describe('TransactionItemRowRBR', () => {
 
         // Then the RBR message should be displayed with transaction errors, missing merchant error, and violations
         expect(screen.getByText('Unexpected error posting the comment. Please try again later. Missing merchant. Missing category.')).toBeOnTheScreen();
+    });
+
+    it("ends the error line with the right group's edge while right pins hold, and adds no empty line to a row without errors", async () => {
+        // Given a table with a right pin, and a row with a violation
+        const mockViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+        const mockTransaction = createBaseTransaction({violations: mockViolations});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${MOCK_TRANSACTION_ID}`, mockTransaction);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${MOCK_TRANSACTION_ID}`, mockViolations);
+        renderTransactionItemRow(mockTransaction, undefined, [RightPinnedTableProvider]);
+        await waitForBatchedUpdates();
+        // The strip is hidden from screen readers, so the query has to include hidden elements.
+        const hasEndWithMessage = !!screen.queryByTestId('TransactionItemRowRBRPinnedEnd', {includeHiddenElements: true});
+        screen.unmount();
+
+        // When a row without violations renders in the same table
+        const cleanTransaction = createBaseTransaction({violations: []});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${MOCK_TRANSACTION_ID}`, []);
+        renderTransactionItemRow(cleanTransaction, undefined, [RightPinnedTableProvider]);
+        await waitForBatchedUpdates();
+
+        // Then only the line with a message ends with the group's edge, so a clean row keeps its height
+        expect(hasEndWithMessage).toBe(true);
+        expect(screen.queryByTestId('TransactionItemRowRBRPinnedEnd', {includeHiddenElements: true})).not.toBeOnTheScreen();
     });
 });
