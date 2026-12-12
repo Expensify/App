@@ -6,14 +6,16 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchResults} from '@src/types/onyx';
+import type {ReportNameValuePairs, SearchResults} from '@src/types/onyx';
 
 import createMock from '../../utils/createMock';
 
 const mockReportCollectionKey = ONYXKEYS.COLLECTION.REPORT;
 const mockRulesByPolicyIDKey = ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID;
 const mockRuleCollectionKey = ONYXKEYS.COLLECTION.RULE;
+const mockReportNameValuePairsCollectionKey = ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS;
 let mockReports: Record<string, {reportID: string}> = {};
+let mockReportNameValuePairs: Record<string, ReportNameValuePairs> = {};
 let mockHasRules = true;
 let mockAreApprovalRulesComputed = true;
 
@@ -26,6 +28,9 @@ function mockOnyxValue(key: string) {
     }
     if (key === mockRulesByPolicyIDKey) {
         return mockAreApprovalRulesComputed ? {} : undefined;
+    }
+    if (key === mockReportNameValuePairsCollectionKey) {
+        return mockReportNameValuePairs;
     }
     return undefined;
 }
@@ -69,6 +74,7 @@ describe('useTodoSearchResults', () => {
     beforeEach(() => {
         mockHasRules = true;
         mockAreApprovalRulesComputed = true;
+        mockReportNameValuePairs = {};
         listReports([]);
     });
 
@@ -160,5 +166,19 @@ describe('useTodoSearchResults', () => {
 
         // Then it comes off the count, because with no rules there is nothing left to wait for
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
+    });
+
+    it("includes each listed report's own name value pairs, so Submit can tell a card statement report", () => {
+        // Given Drafts listing report A, which is a card statement report
+        listReports(['A']);
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}A` as const;
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+        mockReportNameValuePairs = {[reportNameValuePairsKey]: {expensify_statementCardID: 1}};
+
+        // When the list builds its live data
+        const {result} = renderDrafts();
+
+        // Then the data carries A's statement flag, which Submit reads to block held company card expenses
+        expect(result.current?.data[reportNameValuePairsKey]?.expensify_statementCardID).toBe(1);
     });
 });

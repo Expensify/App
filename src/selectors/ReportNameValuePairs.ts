@@ -88,10 +88,15 @@ function isLinkedToBillSelector(reportNameValuePairs: OnyxEntry<ReportNameValueP
     return !!reportNameValuePairs?.billID;
 }
 
+function isCardStatementReportSelector(reportNameValuePairs: OnyxEntry<ReportNameValuePairs>): boolean {
+    return !!reportNameValuePairs?.expensify_statementCardID;
+}
+
 export {
     getAgentZeroProcessingLabel,
     agentZeroProcessingAgentIDsSelector,
     hasPersistedAgentZeroProcessingLabelSelector,
+    isCardStatementReportSelector,
     isLinkedToBillSelector,
     latestCalendlyCallSelector,
     reportNameValuePairsArchivedSelector,

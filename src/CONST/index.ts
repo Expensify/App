@@ -2296,6 +2296,12 @@ const CONST = {
             SUBMIT: 'submit',
             SUBMIT_VIA_PDF: 'submitViaPDF',
         },
+        // Why Submit is blocked before any API call, so every Submit entry point shows the same modal.
+        SUBMIT_BLOCK_REASON: {
+            PENDING_CARD: 'pendingCard',
+            ALL_HELD: 'allHeld',
+            HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
+        },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',
             REVIEW_DUPLICATES: 'reviewDuplicates',

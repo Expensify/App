@@ -5,8 +5,8 @@ import SubmitActionButton from '@components/ReportActionItem/MoneyRequestReportP
 import useOnyx from '@hooks/useOnyx';
 
 import {isSubmitPolicy} from '@libs/PolicyUtils';
-import {hasOnlyHeldExpenses, hasViolations, shouldBlockSubmitDueToPreventSelfApproval, shouldBlockSubmitDueToStrictPolicyRules} from '@libs/ReportUtils';
-import {getTransactionViolations, hasOnlyPendingCardTransactions, showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {hasViolations, shouldBlockSubmitDueToPreventSelfApproval, shouldBlockSubmitDueToStrictPolicyRules} from '@libs/ReportUtils';
+import {getSubmitBlockReason, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -101,9 +101,8 @@ jest.mock('@libs/PolicyUtils', () => {
 jest.mock('@libs/TransactionUtils', () => ({
     __esModule: true,
     getTransactionViolations: jest.fn(),
-    hasOnlyPendingCardTransactions: jest.fn(() => false),
-    showPendingCardTransactionsBlockModal: jest.fn(),
-    showHeldExpensesBlockModal: jest.fn(),
+    getSubmitBlockReason: jest.fn(() => undefined),
+    showSubmitBlockModal: jest.fn(),
     // Same first-match indexing as the real helper, so the violations filter sees the transactions the test supplies
     getTransactionsByID: jest.fn((transactions: Transaction[]) => {
         const transactionsByID = new Map<string, Transaction>();
@@ -125,7 +124,6 @@ jest.mock('@libs/ReportUtils', () => {
         __esModule: true,
         hasViolations: jest.fn(() => false),
         shouldShowMarkAsDone: jest.fn(() => false),
-        hasOnlyHeldExpenses: jest.fn(() => false),
         // These two reach into TransactionUtils (hasViolation / hasNoticeTypeViolation / hasWarningTypeViolation), which
         // is fully mocked below with only the exports this component needs, so the real implementations would blow
         // up as soon as a test supplies transactions. The violation math itself is covered by ReportUtilsTest; what
@@ -191,10 +189,8 @@ jest.mock('@hooks/usePersonalDetails', () => {
 const mockedUseOnyx = jest.mocked(useOnyx);
 const mockedSubmitReport = jest.mocked(submitReport);
 const mockedIsSubmitPolicy = jest.mocked(isSubmitPolicy);
-const mockedHasOnlyPendingCardTransactions = jest.mocked(hasOnlyPendingCardTransactions);
-const mockedShowPendingCardTransactionsBlockModal = jest.mocked(showPendingCardTransactionsBlockModal);
-const mockedHasOnlyHeldExpenses = jest.mocked(hasOnlyHeldExpenses);
-const mockedShowHeldExpensesBlockModal = jest.mocked(showHeldExpensesBlockModal);
+const mockedGetSubmitBlockReason = jest.mocked(getSubmitBlockReason);
+const mockedShowSubmitBlockModal = jest.mocked(showSubmitBlockModal);
 const mockedHasViolations = jest.mocked(hasViolations);
 const mockedGetTransactionViolations = jest.mocked(getTransactionViolations);
 const mockedShouldBlockSubmitDueToStrictPolicyRules = jest.mocked(shouldBlockSubmitDueToStrictPolicyRules);
@@ -211,8 +207,7 @@ describe('SubmitActionButton', () => {
         mockShouldAutoProceedConfirmSubmit = true;
         mockCapturedConfirmSubmitOnProceed = undefined;
         mockedIsSubmitPolicy.mockReturnValue(false);
-        mockedHasOnlyPendingCardTransactions.mockReturnValue(false);
-        mockedHasOnlyHeldExpenses.mockReturnValue(false);
+        mockedGetSubmitBlockReason.mockReturnValue(undefined);
         mockedHasViolations.mockReturnValue(false);
         // jest.clearAllMocks() only clears recorded calls, so a mockReturnValue set by one test would otherwise leak
         // into every test that runs after it.
@@ -294,28 +289,58 @@ describe('SubmitActionButton', () => {
         expect(mockOpenReportSubmitToPopover).toHaveBeenCalledWith(expect.objectContaining({shouldResolveAcknowledgedViolations: true}));
     });
 
-    it('shows the pending card transactions block modal instead of submitting', () => {
-        mockedHasOnlyPendingCardTransactions.mockReturnValue(true);
+    it('shows the submit block modal instead of submitting when Submit is blocked', () => {
+        // Given a report whose expenses block Submit
+        mockedGetSubmitBlockReason.mockReturnValue(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
         render(<SubmitActionButton />);
 
+        // When the submitter presses Submit
         act(() => {
             mockSubmitButtonPropsHolder.current?.onPress?.();
         });
 
-        expect(mockedShowPendingCardTransactionsBlockModal).toHaveBeenCalled();
+        // Then the modal for that reason shows, instead of a submission the backend rejects
+        expect(mockedShowSubmitBlockModal).toHaveBeenCalledWith(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, expect.any(Function), expect.any(Function), false);
         expect(mockedSubmitReport).not.toHaveBeenCalled();
     });
 
-    it('shows the held expenses block modal instead of submitting', () => {
-        mockedHasOnlyHeldExpenses.mockReturnValue(true);
+    it('checks the submit block for a card statement report', () => {
+        // Given a card statement report
+        mockedUseOnyx.mockImplementation((key) => {
+            if (key === `${ONYXKEYS.COLLECTION.REPORT}${TEST_IOU_REPORT_ID}`) {
+                return createOnyxResult<Report>(iouReport);
+            }
+
+            // The mocked useOnyx skips the selector, so this is the selector's result for a statement report
+            if (key === `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${TEST_IOU_REPORT_ID}`) {
+                return createOnyxResult(true);
+            }
+            return createOnyxResult(undefined);
+        });
         render(<SubmitActionButton />);
 
+        // When the submitter presses Submit
         act(() => {
             mockSubmitButtonPropsHolder.current?.onPress?.();
         });
 
-        expect(mockedShowHeldExpensesBlockModal).toHaveBeenCalled();
-        expect(mockedSubmitReport).not.toHaveBeenCalled();
+        // Then the block check knows it is a statement report, because only there held corporate card expenses block Submit
+        expect(mockedGetSubmitBlockReason).toHaveBeenCalledWith(expect.any(Array), true);
+    });
+
+    it('checks the submit block for a regular report and submits when nothing blocks it', () => {
+        // Given a regular report that nothing blocks
+        render(<SubmitActionButton />);
+
+        // When the submitter presses Submit
+        act(() => {
+            mockSubmitButtonPropsHolder.current?.onPress?.();
+        });
+
+        // Then the block check treats it as a regular report and the report submits
+        expect(mockedGetSubmitBlockReason).toHaveBeenCalledWith(expect.any(Array), false);
+        expect(mockedShowSubmitBlockModal).not.toHaveBeenCalled();
+        expect(mockedSubmitReport).toHaveBeenCalled();
     });
 
     it('computes hasViolations from the context violations and forwards the result to submitReport', () => {

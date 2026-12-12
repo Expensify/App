@@ -192,7 +192,8 @@ const mockClearSelectedTransactions = jest.fn();
 const mockSelectAllMatchingItems = jest.fn();
 let mockSelectedReports: SelectedReports[] = [];
 let mockSelectedTransactions: SelectedTransactions = {};
-let mockCurrentSearchResults: {data: Record<string, {reportName: string}>; search: {type: string}} | undefined;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+let mockCurrentSearchResults: {data: Record<string, {reportName?: string; expensify_statementCardID?: number}>; search: {type: string}} | undefined;
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionContext: () => ({
@@ -389,6 +390,30 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
                 shouldShowCancelButton: false,
             }),
         );
+    });
+
+    it('skips a card statement report with a held corporate card expense and lists it', async () => {
+        // Given a card statement report with a held corporate card expense next to an unheld one, and a regular report
+        mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID)];
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+            data: {...mockCurrentSearchResults?.data, [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_A_ID}`]: {expensify_statementCardID: 1234}},
+        };
+        await mergeTransaction('txHeldCard', REPORT_A_ID, {managedCard: true, comment: {hold: 'holdReportAction1'}});
+        await mergeTransaction('txCard', REPORT_A_ID, {managedCard: true});
+        await mergeTransaction('txNormal', REPORT_B_ID);
+
+        // When the user bulk submits both reports
+        await triggerBulkSubmit();
+
+        // Then only the regular report submits, and the statement report is listed, because the backend rejects
+        // moving its held corporate card expense off the statement
+        await waitFor(() => {
+            expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(1);
+        });
+        expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledWith(expect.objectContaining({reportList: [expect.objectContaining({reportID: REPORT_B_ID})]}));
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: `${CONST.DOT_SEPARATOR} Report A & travel`}));
     });
 
     it('lists every skipped report when the selection mixes held-only and pending-only reports', async () => {
