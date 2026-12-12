@@ -347,3 +347,11 @@
 - E/App issue: 🛑 (found while migrating the report actions list in https://github.com/Expensify/App/pull/100733)
 - PR introducing patch: https://github.com/Expensify/App/pull/109517
 - Removal: drop this patch once the adopted React Native release contains the change from [react-native#58187](https://github.com/react/react-native/pull/58187).
+
+### [react-native+0.88.1+041+transform-rich-text-paste.patch](react-native+0.88.1+041+transform-rich-text-paste.patch)
+
+- Reason: Opted-in multiline inputs can convert pasted HTML before the platform commits the edit. Without this, a rich clipboard item pastes as plain text and a Markdown composer loses the link target. The patch adds `acceptsPasteHTML`, a non-coalescing `onPasteHTML` event, and a `completePasteHTML` command. iOS uses `UITextPasteDelegate` on the item the system supplies. Android records the selection with spans and replaces that range when JavaScript returns the converted text. Inputs that do not opt in keep the existing paste path.
+- Upstream PR/issue: none. React Native still inserts the plain representation and has no HTML transform.
+- E/App issue: https://github.com/Expensify/App/issues/104772
+- PR introducing patch: follow-up to https://github.com/Expensify/App/pull/106742
+- Removal: drop this patch once React Native can convert a pasted HTML item before insertion and return the result to the originating view.

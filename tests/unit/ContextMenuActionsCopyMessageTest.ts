@@ -1,5 +1,4 @@
 import type Clipboard from '@libs/Clipboard';
-import type * as ClipboardTextWebModule from '@libs/Clipboard/getClipboardText/index';
 import type {CanSetHtml} from '@libs/Clipboard/types';
 
 import type * as ContextMenuActionsModule from '@pages/inbox/report/ContextMenu/ContextMenuActions';
@@ -22,8 +21,7 @@ jest.mock('expo-web-browser', () => ({
 jest.mock('@components/Reactions/MiniQuickEmojiReactions', () => 'MiniQuickEmojiReactions');
 jest.mock('@components/Reactions/QuickEmojiReactions', () => 'QuickEmojiReactions');
 
-// Copy message HTML is asserted as the web plain-text flavor. Native Markdown is covered by getClipboardTextTest.
-jest.mock('@libs/Clipboard/getClipboardText', () => jest.requireActual<typeof ClipboardTextWebModule>('@libs/Clipboard/getClipboardText/index.ts'));
+// Copy message HTML is asserted as readable plain text. Both platforms now share that formatter.
 
 const mockCanSetHtml = jest.fn<ReturnType<Extract<CanSetHtml, () => boolean>>, Parameters<typeof Clipboard.canSetHtml>>();
 const mockSetString = jest.fn<ReturnType<typeof Clipboard.setString>, Parameters<typeof Clipboard.setString>>();
