@@ -7153,6 +7153,15 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 label: 'Λογαριασμός διακανονισμού κάρτας Expensify',
                 description: 'Επιλέξτε τον λογαριασμό διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο Rillet.',
             },
+            settlementStream: {
+                sync: (currency: string) => `Συγχρονισμός διακανονισμών κάρτας Expensify σε ${currency}`,
+                description: (currency: string) => `Θα δημιουργούμε κάθε διακανονισμό σε ${currency} ως τραπεζική συναλλαγή στον παρακάτω λογαριασμό.`,
+                selectAccountFirst: 'Επιλέξτε έναν τραπεζικό λογαριασμό για να το ενεργοποιήσετε.',
+                bankAccount: {
+                    label: (currency: string) => `λογαριασμός διακανονισμού ${currency}`,
+                    description: (currency: string) => `Επιλέξτε τον τραπεζικό λογαριασμό σε ${currency} από τον οποίο καταβάλλονται οι διακανονισμοί της Κάρτας Expensify.`,
+                },
+            },
             syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών συγκεντρωτικής χρέωσης ταξιδιών',
             travelBillingSettlementAccount: {
                 label: 'λογαριασμός διακανονισμού ενοποιημένης χρέωσης ταξιδιών',

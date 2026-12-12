@@ -20,10 +20,11 @@ import {
     updateRilletSyncReimbursedReports,
     updateRilletSyncTravelBillingSettlements,
 } from '@libs/actions/connections/Rillet';
-import {getCardSettings, isExpensifyCardFullySetUp} from '@libs/CardUtils';
+import {getCardSettings} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+import {hasRilletUSExpensifyCardProgram} from '@libs/RilletUtils';
 import {getIsTravelBillingEnabled, getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -40,6 +41,8 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+
+import RilletSettlementStreamSection from './RilletSettlementStreamSection';
 
 function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -60,7 +63,7 @@ function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const syncTravelInvoicingSettlements = rilletConfig?.sync?.syncTravelInvoicingSettlements ?? true;
     const travelBillingSettlementsBankAccount = rilletData?.bankAccounts?.find((bankAccount) => bankAccount.id === rilletConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+    const hasUSExpensifyCardProgram = hasRilletUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -181,7 +184,7 @@ function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </OfflineWithFeedback>
                 )}
             </Accordion>
-            {isExpensifyCardsEnabled && (
+            {hasUSExpensifyCardProgram && (
                 <>
                     <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
                     <ToggleSettingOptionRow
@@ -213,6 +216,18 @@ function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
                             </MenuItemField>
                         </OfflineWithFeedback>
                     </Accordion>
+                </>
+            )}
+            {!!policyID && (
+                <>
+                    <RilletSettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.GBP}
+                    />
+                    <RilletSettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.EUR}
+                    />
                 </>
             )}
             {isTravelBillingEnabled && (

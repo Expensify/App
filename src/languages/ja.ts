@@ -6927,6 +6927,15 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みとしてマークされると、この口座に支払いが作成されます。',
             syncExpensifyCardSettlements: 'Expensify カードの清算を同期する',
             settlementAccount: {label: 'Expensify カードの決済口座', description: '精算用の口座を選択すると、Rillet で支払いを作成します。'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}の Expensify カードの決済を同期します`,
+                description: (currency: string) => `各${currency}の清算は、下記の口座の銀行取引として作成します。`,
+                selectAccountFirst: '有効にする銀行口座を選択してください。',
+                bankAccount: {
+                    label: (currency: string) => `${currency}の決済口座`,
+                    description: (currency: string) => `Expensify カードの精算額が引き落とされる${currency}建ての銀行口座を選択してください。`,
+                },
+            },
             syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
             travelBillingSettlementAccount: {label: 'コンソリデーテッド・トラベル・ビリングの決済口座', description: '精算用の口座を選択すると、Rillet で支払いを作成します。'},
             exportToMultipleAccounts: '複数アカウントへのエクスポートを設定',
