@@ -114,7 +114,7 @@ const TEST_INTRO_SELECTED: IntroSelected = {
 };
 
 // These watchers live at module scope because no-multiple-api-calls counts API tokens in every enclosing function, and the
-// describe below already has one. Neither replaces the method, so a committed write still applies its optimistic data to Onyx.
+// describe below already has one. None replaces the method, so a committed write still applies its optimistic data to Onyx.
 
 /** Watches API.write, which moving a tracked expense out of the self DM goes through. */
 function watchWrite() {
@@ -124,6 +124,11 @@ function watchWrite() {
 /** Watches API.writeWhenReady, which tracking an expense goes through. */
 function watchWriteWhenReady() {
     return jest.spyOn(API, 'writeWhenReady');
+}
+
+/** Watches API.makeRequestWithSideEffects, so a plan is also shown not to send a request that answers with data. */
+function watchSideEffectRequest() {
+    return jest.spyOn(API, 'makeRequestWithSideEffects');
 }
 
 OnyxUpdateManager();
@@ -2623,7 +2628,15 @@ describe('actions/IOU/TrackExpense', () => {
                 const trackExpenseParams = getDefaultTrackExpenseParams(selfDMReport);
                 const writeSpy = watchWrite();
                 const writeWhenReadySpy = watchWriteWhenReady();
-                const onyxWriteSpies = [jest.spyOn(Onyx, 'merge'), jest.spyOn(Onyx, 'set'), jest.spyOn(Onyx, 'update'), jest.spyOn(Onyx, 'multiSet'), jest.spyOn(Onyx, 'mergeCollection')];
+                const sideEffectRequestSpy = watchSideEffectRequest();
+                const onyxWriteSpies = [
+                    jest.spyOn(Onyx, 'merge'),
+                    jest.spyOn(Onyx, 'set'),
+                    jest.spyOn(Onyx, 'update'),
+                    jest.spyOn(Onyx, 'multiSet'),
+                    jest.spyOn(Onyx, 'mergeCollection'),
+                    jest.spyOn(Onyx, 'setCollection'),
+                ];
 
                 try {
                     // When it is only planned
@@ -2636,6 +2649,7 @@ describe('actions/IOU/TrackExpense', () => {
                     // Then no request is queued and nothing is in Onyx yet, so planning has no effect a caller could depend on
                     expect(writeSpy).not.toHaveBeenCalled();
                     expect(writeWhenReadySpy).not.toHaveBeenCalled();
+                    expect(sideEffectRequestSpy).not.toHaveBeenCalled();
                     for (const onyxWriteSpy of onyxWriteSpies) {
                         expect(onyxWriteSpy).not.toHaveBeenCalled();
                     }
@@ -2653,6 +2667,7 @@ describe('actions/IOU/TrackExpense', () => {
                 } finally {
                     writeSpy.mockRestore();
                     writeWhenReadySpy.mockRestore();
+                    sideEffectRequestSpy.mockRestore();
                     for (const onyxWriteSpy of onyxWriteSpies) {
                         onyxWriteSpy.mockRestore();
                     }

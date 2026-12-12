@@ -778,6 +778,31 @@ describe('MoneyRequest', () => {
             expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(1)?.at(0)?.existingReportPreviewAction).toBe(firstReportPreviewAction);
         });
 
+        it('should commit each planned tracked receipt and carry its report to the next receipt, skipping a receipt that cannot be planned', () => {
+            // Given a two-receipt tracked batch where only the first receipt can be planned
+            const firstIOUReport = createRandomReport(60, undefined);
+            const firstReportPreviewAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({reportActionID: 'track-preview-1'});
+            const firstPlan = createMock<NonNullable<ReturnType<typeof TrackExpense.planTrackExpense>>>({
+                iouReport: firstIOUReport,
+                reportPreviewAction: firstReportPreviewAction,
+                transactionID: 'track-tx-1',
+            });
+            jest.mocked(TrackExpense.planTrackExpense).mockReturnValueOnce(firstPlan).mockReturnValueOnce(undefined);
+            const files = [
+                {...fakeReceiptFile, transactionID: '111'},
+                {...fakeReceiptFile, transactionID: '222'},
+            ];
+
+            // When createTransaction tracks the batch
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK, files, allTransactionDrafts: {}, delegateAccountID: undefined});
+
+            // Then only the planned receipt is written, and the second receipt is planned against the first receipt's report and preview
+            expect(TrackExpense.commitTrackExpense).toHaveBeenCalledTimes(1);
+            expect(TrackExpense.commitTrackExpense).toHaveBeenCalledWith(firstPlan);
+            expect(jest.mocked(TrackExpense.planTrackExpense).mock.calls.at(1)?.at(0)?.existingIOUReport).toBe(firstIOUReport);
+            expect(jest.mocked(TrackExpense.planTrackExpense).mock.calls.at(1)?.at(0)?.existingReportPreviewAction).toBe(firstReportPreviewAction);
+        });
+
         it('should not defer auto-submit for multi-file scan batches on a chat report when ASAP Submit beta is enabled', () => {
             // Given two scan transactions submitted on a chat report under ASAP Submit beta
             const firstReceiptTransaction = {...createRandomTransaction(11), transactionID: '111', iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN};
