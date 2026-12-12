@@ -10,6 +10,7 @@ import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import EmptySearchView from '@pages/Search/EmptySearchView';
 
@@ -172,6 +173,56 @@ describe('EmptySearchView', () => {
                 setParams.mockRestore();
             },
         );
+
+        it.each([
+            ['Missing receipt', 'unchanged', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, 'search.searchResults.emptyMissingReceiptResults'],
+            ['Missing receipt', 'edited', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, 'search.searchResults.emptyOutOfPolicyResults'],
+            ['Out of policy', 'edited', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['approved:last-30-days', 'approved:last-month'], 'search.searchResults.emptyResults'],
+        ] as const)('shows the %s copy only while its filter values are %s', async (_, state, searchKey, edit, expectedCopy) => {
+            // Given a search whose copy names its default filter values, and a query that keeps or changes one of them
+            const search = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[searchKey];
+            const defaultQueryJSON = search.searchQueryJSON;
+            const queryJSON = buildSearchQueryJSON(edit ? search.searchQuery.replace(edit[0], edit[1]) : search.searchQuery);
+            expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
+            const emptyStatePath =
+                searchKey === CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT ? 'search.searchResults.emptyMissingReceiptResults' : 'search.searchResults.emptyOutOfPolicyResults';
+            const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
+                {
+                    translationPath: 'search.tabs.accounting',
+                    menuItems: [
+                        {
+                            ...search,
+                            emptyState: {
+                                title: `${emptyStatePath}.title`,
+                                subtitle: `${emptyStatePath}.subtitle`,
+                                shouldMatchFilterValues: true,
+                            },
+                        },
+                    ],
+                },
+            ]);
+
+            // When the search has no results
+            render(
+                <Wrapper
+                    queryJSON={queryJSON}
+                    defaultQueryJSON={defaultQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={queryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                        hasResults
+                        queryJSON={queryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then an edited view shows the generic copy instead of one that names filters it no longer has
+            expect(screen.getByText(translateLocal(`${expectedCopy}.title`))).toBeVisible();
+            menuSections.mockRestore();
+        });
 
         it('does not offer reset when the filters match the view default', async () => {
             // Given a view with unchanged default filters

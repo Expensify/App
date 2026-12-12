@@ -240,7 +240,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -987,6 +987,9 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: shouldShowUnapprovedCardSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
+            // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
             // Home builds this chart from the dashboard's saved level, not a canned Search suggestion.
@@ -5456,6 +5459,8 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_MERCHANTS,
@@ -5489,6 +5494,8 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_MERCHANTS,
@@ -5859,6 +5866,29 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 },
             });
         }
+        // Shown to everyone who sees another Accounting search, so they grant no access the section doesn't
+        if (accountingSection.menuItems.length > 0) {
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingReceiptResults.title',
+                        subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY],
+                    emptyState: {
+                        title: 'search.searchResults.emptyOutOfPolicyResults.title',
+                        subtitle: 'search.searchResults.emptyOutOfPolicyResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+        }
 
         if (accountingSection.menuItems.length > 0) {
             typeMenuSections.push(accountingSection);
@@ -5932,11 +5962,11 @@ function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchType
 }
 
 /**
- * Removes the suggested searches that exist only for the flatNav beta (or a subset of them). The searches keep their
- * lazy getters, because only the top level is copied.
+ * Removes the suggested searches that exist only for a beta, by default those of the flatNav beta. The searches keep
+ * their lazy getters, because only the top level is copied.
  */
-function omitFlatNavOnlySuggestedSearches(
-    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>,
+function omitSuggestedSearches(
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
     keysToOmit: ReadonlySet<SearchKey> = FLAT_NAV_ONLY_SEARCH_KEYS,
 ): Partial<Record<SearchKey, SearchTypeMenuItem>> {
     const availableSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = {};
@@ -5946,6 +5976,11 @@ function omitFlatNavOnlySuggestedSearches(
         }
     }
     return availableSearches;
+}
+
+/** Removes the items that exist only for the flatNav and accountingWorkflows betas */
+function omitAccountingWorkflowsMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
+    return omitMenuItems(sections, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
 }
 
 /**
@@ -9036,7 +9071,8 @@ export {
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
-    omitFlatNavOnlySuggestedSearches,
+    omitSuggestedSearches,
+    omitAccountingWorkflowsMenuItems,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,
