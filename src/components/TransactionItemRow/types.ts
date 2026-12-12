@@ -71,6 +71,9 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
 
     /** Whether the expense was ever rejected, provided on search transactions when the Rejected column is shown or sorted by */
     declined?: SearchTransaction['declined'];
+
+    /** The feed name provided on search transactions */
+    feedName?: SearchTransaction['feedName'];
 };
 
 /**

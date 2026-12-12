@@ -390,6 +390,9 @@ type SearchGroup =
 type SearchTransaction = Transaction & {
     /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** The display name of the feed that imported the expense, if any */
+    feedName?: string;
 };
 
 /** Model of a report in the search results */

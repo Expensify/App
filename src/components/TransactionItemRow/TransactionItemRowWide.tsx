@@ -536,6 +536,15 @@ function TransactionItemRowWide({
                         <TextCell text={cardName} />
                     </View>
                 );
+            case CONST.SEARCH.TABLE_COLUMNS.FEED:
+                return (
+                    <View
+                        key={column}
+                        style={columnStyle}
+                    >
+                        <TextCell text={transactionItem.feedName ?? ''} />
+                    </View>
+                );
             case CONST.SEARCH.TABLE_COLUMNS.ATTENDEES:
                 return (
                     <View

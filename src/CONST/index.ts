@@ -9078,6 +9078,7 @@ const CONST = {
             TAG_GL_CODE: 'tagglcode',
             AVERAGE_TIME: 'groupaverageduration',
         },
+        FEED_COLUMN_TRANSLATION_KEY: 'search.filters.feed',
         GROUP_BY: {
             FROM: 'from',
             CARD: 'card',
@@ -9185,6 +9186,11 @@ const CONST = {
                     column: this.TABLE_COLUMNS.CARD,
                     search: true,
                     reportView: true,
+                },
+                FEED: {
+                    column: this.TABLE_COLUMNS.FEED,
+                    search: true,
+                    reportView: false,
                 },
                 CATEGORY: {
                     column: this.TABLE_COLUMNS.CATEGORY,

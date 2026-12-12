@@ -109,6 +109,11 @@ const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): S
         isColumnSortable: true,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.FEED,
+        translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
+        isColumnSortable: false,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
         translationKey: 'common.category',
         isColumnSortable: true,
@@ -549,7 +554,7 @@ const getTransactionGroupHeaders = (groupBy: SearchGroupBy, icons: SearchHeaderI
                 },
                 {
                     columnName: CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED,
-                    translationKey: 'search.filters.feed',
+                    translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
                     isColumnSortable: true,
                 },
                 ...commonGroupHeaders,
