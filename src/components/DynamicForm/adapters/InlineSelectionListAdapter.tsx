@@ -7,10 +7,12 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 
 import useDebouncedState from '@hooks/useDebouncedState';
+import useInitialValue from '@hooks/useInitialValue';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import searchOptions from '@libs/searchOptions';
+import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import StringUtils from '@libs/StringUtils';
 import toggleArrayItem from '@libs/toggleArrayItem';
 
@@ -60,26 +62,31 @@ type InlineSelectionListAdapterMultipleProps = {
 
 type InlineSelectionListAdapterProps = InlineSelectionListAdapterBaseProps & (InlineSelectionListAdapterSingleProps | InlineSelectionListAdapterMultipleProps);
 
+function getSelectedKeys({canSelectMultiple, value}: InlineSelectionListAdapterProps): string[] {
+    if (canSelectMultiple) {
+        return Array.isArray(value) ? value : [];
+    }
+    return value ? [value] : [];
+}
+
 /** A choice list shown as the page itself, for a choice field that is alone on its page */
 function InlineSelectionListAdapter(props: InlineSelectionListAdapterProps) {
     const {items, errorText = '', isSearchable = false, searchInputLabel, forwardedFSClass, ref} = props;
     const styles = useThemeStyles();
     const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
 
-    let selectedKeys: string[] = [];
-    if (props.canSelectMultiple) {
-        selectedKeys = Array.isArray(props.value) ? props.value : [];
-    } else if (props.value) {
-        selectedKeys = [props.value];
-    }
+    // Keep the opening selection first so the keyboard cannot hide it. Tapping a row should leave the list order stable.
+    const initialSelectedKeys = useInitialValue(() => getSelectedKeys(props));
+    const selectedKeys = getSelectedKeys(props);
+    const selectedKeySet = new Set(selectedKeys);
     const options = items.map((item) => ({
         value: item.value,
         keyForList: item.value,
         text: item.label,
-        isSelected: selectedKeys.includes(item.value),
+        isSelected: selectedKeySet.has(item.value),
         searchValue: StringUtils.sanitizeString(item.label),
     }));
-    const data: ListItem[] = isSearchable ? searchOptions(debouncedSearchValue, options) : options;
+    const data: ListItem[] = isSearchable ? searchOptions(debouncedSearchValue, moveInitialSelectionToTop(options, initialSelectedKeys, 1)) : options;
 
     const selectItem = (item: ListItem) => {
         const key = item.keyForList;
