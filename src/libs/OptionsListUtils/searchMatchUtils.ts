@@ -26,6 +26,11 @@ function getCurrentUserSearchTerms(item: PersonalDetailFilterRankFields, transla
     return [item.text ?? item.displayName ?? '', item.login ?? '', item.login?.replace(CONST.EMAIL_SEARCH_REGEX, '') ?? '', translate('common.you'), translate('common.me')];
 }
 
+/** The name a person other than the current user is searchable by. */
+function getPersonalDetailSearchDisplayName(item: PersonalDetailFilterRankFields): string {
+    return item.participantsList?.[0]?.displayName ?? item.displayName ?? '';
+}
+
 /**
  * For the current user, delegates to getCurrentUserSearchTerms.
  * For others, includes display name and login with dots stripped
@@ -37,7 +42,7 @@ function getPersonalDetailSearchTerms(item: PersonalDetailFilterRankFields, curr
     if (item.accountID === currentUserAccountID) {
         return getCurrentUserSearchTerms(item, translate);
     }
-    return [item.participantsList?.[0]?.displayName ?? item.displayName ?? '', item.login ?? '', item.login?.replace(CONST.EMAIL_SEARCH_REGEX, '') ?? ''];
+    return [getPersonalDetailSearchDisplayName(item), item.login ?? '', item.login?.replace(CONST.EMAIL_SEARCH_REGEX, '') ?? ''];
 }
 
 /**
@@ -63,4 +68,4 @@ function doesPersonalDetailMatchSearchTerm(
     return searchText.includes(searchTerm);
 }
 
-export {getCurrentUserSearchTerms, getPersonalDetailSearchTerms, doesPersonalDetailMatchSearchTerm};
+export {getCurrentUserSearchTerms, getPersonalDetailSearchDisplayName, getPersonalDetailSearchTerms, doesPersonalDetailMatchSearchTerm};
