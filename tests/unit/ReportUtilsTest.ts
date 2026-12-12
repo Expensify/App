@@ -23030,6 +23030,116 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getNextApproverAccountID with approvedAccountIDs', () => {
+        const policyID = 'next-approver-approved-ids';
+        const submitterEmail = 'submitter@test.com';
+        const submitterAccountID = 41;
+        const firstApproverEmail = 'first-approver@test.com';
+        const firstApproverAccountID = 42;
+        const personalDetailsByLogins: PersonalDetailsByLogin = {
+            [submitterEmail]: {accountID: submitterAccountID, login: submitterEmail},
+            [firstApproverEmail]: {accountID: firstApproverAccountID, login: firstApproverEmail},
+            [currentUserEmail]: {accountID: currentUserAccountID, login: currentUserEmail},
+        };
+
+        // The report goes from the submitter to the first approver and then to the current user, so the current user
+        // is last in the chain and the first approver is ahead of them
+        const advancedApprovalPolicy: Policy = {
+            ...createRandomPolicy(102),
+            id: policyID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [submitterEmail]: {email: submitterEmail, role: CONST.POLICY.ROLE.USER, submitsTo: firstApproverEmail},
+                [firstApproverEmail]: {email: firstApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: currentUserEmail},
+                [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ''},
+            },
+        };
+        const processingReport: Report = {
+            ...createExpenseReport(1),
+            reportID: 'next-approver-approved-ids-report',
+            ownerAccountID: submitterAccountID,
+            managerID: currentUserAccountID,
+            policyID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+
+        beforeEach(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, advancedApprovalPolicy);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [submitterAccountID]: {accountID: submitterAccountID, login: submitterEmail},
+                [firstApproverAccountID]: {accountID: firstApproverAccountID, login: firstApproverEmail},
+                [currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail},
+            });
+            await waitForBatchedUpdates();
+        });
+
+        it('should return the approver ahead of the current user when Auth says they have not approved', () => {
+            // Given a report the current user holds, where Auth says nobody is done with the current approval round,
+            // as happens when a category rule adds an approver ahead of the current user after the report was submitted
+            const report: Report = {...processingReport, approvedAccountIDs: []};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then it's the first approver, because they still have to approve even though they come first in the chain
+            expect(nextApproverAccountID).toBe(firstApproverAccountID);
+        });
+
+        it('should make the current user the final approver when Auth says everyone ahead of them has approved', () => {
+            // Given a report the current user holds, where Auth says the first approver is done with it
+            const report: Report = {...processingReport, approvedAccountIDs: [firstApproverAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then there is nobody left, so the current user's approval is the final one
+            expect(nextApproverAccountID).toBeUndefined();
+        });
+
+        it('should keep the approver pending when their account has no personal details', () => {
+            // Given Auth lists an approver whose login the client doesn't know
+            const unknownAccountID = 999;
+            const report: Report = {...processingReport, approvedAccountIDs: [unknownAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the first approver is still next, because an account that can't be matched to the chain must not
+            // make the report look fully approved
+            expect(nextApproverAccountID).toBe(firstApproverAccountID);
+        });
+
+        it('should assume approvers ahead of the current user have approved when Auth sent no list', () => {
+            // Given a report without the list, as sent by an older server
+            const report: Report = {...processingReport, approvedAccountIDs: undefined};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the current user is treated as the final approver, since they are last in the chain
+            expect(nextApproverAccountID).toBeUndefined();
+        });
+
+        it('should ignore the list on a report that is not waiting on approvals', () => {
+            // Given an open report that still carries a list
+            const report: Report = {
+                ...processingReport,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                approvedAccountIDs: [],
+            };
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the list is ignored, because it only describes a report that waits on approvals
+            expect(nextApproverAccountID).toBeUndefined();
+        });
+    });
+
     describe('canRejectReportAction', () => {
         const managerAccountID = 1;
         const buildReportToReject = (): Report => ({
