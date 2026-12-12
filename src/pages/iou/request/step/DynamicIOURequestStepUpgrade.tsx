@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -66,7 +66,7 @@ function DynamicIOURequestStepUpgrade({
 }: DynamicIOURequestStepUpgradeProps) {
     const styles = useThemeStyles();
 
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const {isOffline} = useNetwork();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -287,7 +287,7 @@ function DynamicIOURequestStepUpgrade({
     const participant = transaction?.participants?.[0];
     const adminParticipant =
         isDistanceRateUpgrade && participant?.accountID
-            ? {participant: getParticipantsOption(participant, personalDetails, translate), doesPersonalDetailExist: !!personalDetails?.[participant.accountID]}
+            ? {participant: getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber), doesPersonalDetailExist: !!personalDetails?.[participant.accountID]}
             : undefined;
 
     const getWorkspaceCreationOnyxData = async () => {
@@ -386,12 +386,7 @@ function DynamicIOURequestStepUpgrade({
             offlineIndicatorStyle={styles.mtAuto}
             shouldShowOfflineIndicatorInWideScreen={!isUpgraded && !showConfirmationForm}
         >
-            {(!!isUpgraded || !showConfirmationForm) && (
-                <HeaderWithBackButton
-                    title={translate('common.upgrade')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
-            )}
+            {(!!isUpgraded || !showConfirmationForm) && <HeaderWithBackButtonAndTitle title={translate('common.upgrade')} />}
             {!showConfirmationForm && (
                 <ScrollView contentContainerStyle={styles.flexGrow1}>
                     {!!isUpgraded && (

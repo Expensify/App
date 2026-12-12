@@ -1,7 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
-import October2026AdminPromoImage from '@assets/images/october2026-admin-promo.png';
-import October2026PromoImage from '@assets/images/october2026-promo.png';
+import InsightsLaunchPromoImage from '@assets/images/insights-launch-promo.png';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -19,8 +18,10 @@ import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 
 import {openPolicyAccountingPage} from '@libs/actions/PolicyConnections';
 import {dismissMarketingWindow} from '@libs/actions/User';
+import Navigation from '@libs/Navigation/Navigation';
 import openExternalLink from '@libs/openExternalLink';
-import {getActiveProductMarketingAnnouncement} from '@libs/ProductMarketingWindowUtils';
+import {getActiveProductMarketingAnnouncement, getProductMarketingAnnouncementEligibleAt} from '@libs/ProductMarketingWindowUtils';
+import * as ProductMarketingWindowUtils from '@libs/ProductMarketingWindowUtils';
 
 import colors from '@styles/theme/colors';
 import type {ThemePreferenceWithoutSystem} from '@styles/theme/types';
@@ -30,6 +31,7 @@ import CONST from '@src/CONST';
 import en from '@src/languages/en';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 
@@ -45,7 +47,7 @@ const USER_EMAIL = 'user@example.com';
 const USER_ACCOUNT_ID = 7;
 const SECOND_USER_EMAIL = 'second-user@example.com';
 const SECOND_USER_ACCOUNT_ID = 8;
-const OLDER_UPDATE_KEY = 'productUpdateAugust2026';
+const OLDER_UPDATE_KEY = CONST.MARKETING_WINDOW_UPDATE_KEYS.PRODUCT_UPDATE_OCTOBER_2026;
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useSafeAreaPaddings', () => jest.fn());
@@ -80,22 +82,21 @@ jest.mock('@libs/actions/User', () => {
     };
 });
 
-const announcement = getActiveProductMarketingAnnouncement(false);
+const announcement = getActiveProductMarketingAnnouncement(true);
 if (!announcement) {
     throw new Error('These tests require an active product marketing announcement; update them if the active announcement is removed.');
 }
 const mockDismissMarketingWindow = jest.mocked(dismissMarketingWindow);
+const mockNavigate = jest.mocked(Navigation.navigate);
 const mockOpenExternalLink = jest.mocked(openExternalLink);
 const mockOpenPolicyAccountingPage = jest.mocked(openPolicyAccountingPage);
 const mockUseNetwork = jest.mocked(useNetwork);
 const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 const mockUseSafeAreaPaddings = jest.mocked(useSafeAreaPaddings);
 
-const windowHeading = en.productMarketingWindow.member.heading;
-const windowBody = en.productMarketingWindow.member.body;
-const adminWindowHeading = en.productMarketingWindow.admin.heading;
-const adminWindowBody = en.productMarketingWindow.admin.body;
-const ctaLabel = en.common.learnMore;
+const windowHeading = en.productMarketingWindow.insights.heading;
+const windowBody = en.productMarketingWindow.insights.body;
+const ctaLabel = en.productMarketingWindow.tryItOut;
 
 function buildAdminPolicy(): Policy {
     return {
@@ -131,6 +132,9 @@ async function setupOnyxBaseline() {
     await Onyx.clear();
     await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
     await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+    // An old first sign-in so the account-age gate is satisfied by default, letting these baseline cases exercise the
+    // other guards. Cases that specifically test the age gate override this marker.
+    await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, '2026-01-01 00:00:00');
     await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
         [USER_ACCOUNT_ID]: buildPersonalDetails(USER_EMAIL, USER_ACCOUNT_ID, 'User'),
     });
@@ -139,6 +143,7 @@ async function setupOnyxBaseline() {
         accountID: USER_ACCOUNT_ID,
     });
     await Onyx.set(ONYXKEYS.BETAS, []);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildAdminPolicy());
 }
 
 describe('ProductMarketingWindowManager', () => {
@@ -162,6 +167,7 @@ describe('ProductMarketingWindowManager', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
+        jest.restoreAllMocks();
         await act(async () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
@@ -228,6 +234,10 @@ describe('ProductMarketingWindowManager', () => {
                 email: SECOND_USER_EMAIL,
                 accountID: SECOND_USER_ACCOUNT_ID,
             });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                owner: SECOND_USER_EMAIL,
+                employeeList: {[SECOND_USER_EMAIL]: {email: SECOND_USER_EMAIL, role: CONST.POLICY.ROLE.ADMIN}},
+            });
             await waitForBatchedUpdatesWithAct();
         });
 
@@ -247,6 +257,7 @@ describe('ProductMarketingWindowManager', () => {
                 email: USER_EMAIL,
                 accountID: USER_ACCOUNT_ID,
             });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildAdminPolicy());
             await Onyx.set(ONYXKEYS.BETAS, []);
             await waitForBatchedUpdatesWithAct();
         });
@@ -448,42 +459,83 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.getByText(windowHeading)).toBeTruthy();
         expect(screen.getByText(windowBody)).toBeTruthy();
         expect(screen.getByText(ctaLabel)).toBeTruthy();
-        expect(screen.UNSAFE_getByType(Image).props.source).toBe(October2026PromoImage);
+        expect(screen.UNSAFE_getByType(Image).props.source).toBe(InsightsLaunchPromoImage);
     });
 
-    it('renders the admin variant for a user who is an admin of a workspace', async () => {
-        // Given an eligible account that is an admin of an active workspace
+    it('hides the announcement after losing the admin role and preserves dismissal when it is regained', async () => {
+        // Given an admin who has not dismissed Insights
         await act(async () => {
             await setupOnyxBaseline();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        renderManager();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(windowHeading)).toBeTruthy();
+
+        // When their only admin workspace is removed
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, null);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then there is no member announcement and losing eligibility does not dismiss Insights
+        expect(screen.queryByTestId('ProductMarketingWindow')).toBeNull();
+        expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
+
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildAdminPolicy());
+            await waitForBatchedUpdatesWithAct();
+        });
+        fireEvent.press(screen.getByText(en.common.dismiss));
+        await waitForBatchedUpdatesWithAct();
+
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, null);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildAdminPolicy());
             await waitForBatchedUpdatesWithAct();
         });
 
-        // When the marketing window is rendered
+        // Then regaining the admin role cannot undo an explicit dismissal
+        expect(mockDismissMarketingWindow).toHaveBeenCalledWith(announcement.updateKey);
+        expect(screen.queryByTestId('ProductMarketingWindow')).toBeNull();
+    });
+
+    it.each(['member', 'no workspace'] as const)('renders nothing for a user with %s access', async (audience) => {
+        // Given a user without any active admin workspace
+        await act(async () => {
+            await setupOnyxBaseline();
+            await Onyx.set(
+                `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
+                audience === 'member'
+                    ? {
+                          ...buildAdminPolicy(),
+                          role: CONST.POLICY.ROLE.USER,
+                          owner: SECOND_USER_EMAIL,
+                          employeeList: {[USER_EMAIL]: {email: USER_EMAIL, role: CONST.POLICY.ROLE.USER}},
+                      }
+                    : null,
+            );
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the marketing manager is mounted
         renderManager();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the admin-targeted content is shown instead of the member content, since admin prevails
-        expect(screen.getByText(adminWindowHeading)).toBeTruthy();
-        expect(screen.getByText(adminWindowBody)).toBeTruthy();
-        expect(screen.queryByText(windowHeading)).toBeNull();
-        expect(screen.queryByText(windowBody)).toBeNull();
-        expect(screen.UNSAFE_getByType(Image).props.source).toBe(October2026AdminPromoImage);
-
-        // When the admin dismisses the window
-        fireEvent.press(screen.getByText(en.common.dismiss));
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the shared update key is stored, so the member variant stays hidden too if the user loses the admin role
-        expect(mockDismissMarketingWindow).toHaveBeenCalledWith(announcement.updateKey);
+        // Then members cannot see or dismiss the admin-only announcement
+        expect(screen.queryByTestId('ProductMarketingWindow')).toBeNull();
+        expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
     });
 
-    it('renders the admin variant even when the current user personal details are not hydrated yet', async () => {
+    it('renders Insights even when the current user personal details are not hydrated yet', async () => {
         // Given an admin of an active workspace whose personal details have not loaded, so only the session knows their login
         await act(async () => {
             await setupOnyxBaseline();
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildAdminPolicy());
             await waitForBatchedUpdatesWithAct();
         });
 
@@ -491,9 +543,8 @@ describe('ProductMarketingWindowManager', () => {
         renderManager();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the admin variant is chosen from the session login, so the admin is never shown the member variant
-        expect(screen.getByText(adminWindowHeading)).toBeTruthy();
-        expect(screen.queryByText(windowHeading)).toBeNull();
+        // Then eligibility comes from the session login rather than personal details hydration
+        expect(screen.getByText(windowHeading)).toBeTruthy();
     });
 
     it('shows a loading spinner until the promotional image finishes loading', async () => {
@@ -513,7 +564,7 @@ describe('ProductMarketingWindowManager', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(screen.queryByTestId('ProductMarketingWindowImageLoading')).toBeNull();
-        expect(screen.UNSAFE_getByType(Image).props.source).toBe(October2026PromoImage);
+        expect(screen.UNSAFE_getByType(Image).props.source).toBe(InsightsLaunchPromoImage);
 
         fireEvent(image, 'onLoadStart');
         await waitForBatchedUpdatesWithAct();
@@ -576,6 +627,8 @@ describe('ProductMarketingWindowManager', () => {
                 email: USER_EMAIL,
                 accountID: USER_ACCOUNT_ID,
             });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildAdminPolicy());
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
             await waitForBatchedUpdatesWithAct();
         });
 
@@ -837,6 +890,7 @@ describe('ProductMarketingWindowManager', () => {
 
         expect(mockDismissMarketingWindow).toHaveBeenCalledTimes(1);
         expect(mockDismissMarketingWindow).toHaveBeenCalledWith(announcement.updateKey);
+        expect(mockNavigate).not.toHaveBeenCalled();
         expect(mockOpenExternalLink).not.toHaveBeenCalled();
         // The optimistic NVP write hides the window immediately.
         expect(screen.queryByText(windowHeading)).toBeNull();
@@ -847,30 +901,35 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
     });
 
-    it('stores the current update key before opening the help article after the CTA is pressed', async () => {
+    it('dismisses before navigating to Insights Spend and stays hidden after remounting', async () => {
         // Given an eligible account that has not dismissed the announcement
         await act(async () => {
             await setupOnyxBaseline();
             await waitForBatchedUpdatesWithAct();
         });
 
-        renderManager();
+        const {unmount} = renderManager();
         await waitForBatchedUpdatesWithAct();
 
         // When the CTA is pressed
         fireEvent.press(screen.getByText(ctaLabel));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the dismissal is persisted before the article opens, so the window cannot flash back while the tab opens
+        // Then dismissal precedes internal navigation so the window cannot flash back on the destination
         expect(mockDismissMarketingWindow).toHaveBeenCalledTimes(1);
         expect(mockDismissMarketingWindow).toHaveBeenCalledWith(announcement.updateKey);
-        expect(mockOpenExternalLink).toHaveBeenCalledTimes(1);
-        expect(mockOpenExternalLink).toHaveBeenCalledWith(CONST.DISTANCE_EXPENSES_FREQUENT_TRIPS_HELP_URL);
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INSIGHTS.getRoute(CONST.INSIGHTS.DASHBOARD.SPEND));
+        expect(mockOpenExternalLink).not.toHaveBeenCalled();
 
         const dismissCallOrder = mockDismissMarketingWindow.mock.invocationCallOrder.at(0) ?? Number.NaN;
-        const openLinkCallOrder = mockOpenExternalLink.mock.invocationCallOrder.at(0) ?? Number.NaN;
-        expect(dismissCallOrder).toBeLessThan(openLinkCallOrder);
+        const navigateCallOrder = mockNavigate.mock.invocationCallOrder.at(0) ?? Number.NaN;
+        expect(dismissCallOrder).toBeLessThan(navigateCallOrder);
 
+        expect(screen.queryByText(windowHeading)).toBeNull();
+        unmount();
+        renderManager();
+        await waitForBatchedUpdatesWithAct();
         expect(screen.queryByText(windowHeading)).toBeNull();
     });
 
@@ -890,7 +949,7 @@ describe('ProductMarketingWindowManager', () => {
         renderManager();
         await waitForBatchedUpdatesWithAct();
 
-        // Then no connections are fetched, because the CTA destination is a fixed external link that needs no workspace data
+        // Then targeting does not depend on the selected workspace or fetching its connections
         expect(mockOpenPolicyAccountingPage).not.toHaveBeenCalled();
 
         // When the CTA is pressed on the very first render
@@ -898,8 +957,33 @@ describe('ProductMarketingWindowManager', () => {
         fireEvent.press(screen.getByText(ctaLabel));
         await waitForBatchedUpdatesWithAct();
 
-        // Then it works right away instead of waiting on data it never needed, and opens the admin help section
-        expect(mockOpenExternalLink).toHaveBeenCalledWith(CONST.DISTANCE_RATES_AUTO_UPDATE_HELP_URL);
+        // Then the fixed Spend destination works without waiting for workspace connections
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INSIGHTS.getRoute(CONST.INSIGHTS.DASHBOARD.SPEND));
+    });
+
+    it('still dismisses before opening an external-link destination', async () => {
+        // Given a future campaign that uses the existing external-link destination
+        const externalUrl = 'https://help.expensify.com';
+        jest.spyOn(ProductMarketingWindowUtils, 'getActiveProductMarketingAnnouncement').mockReturnValue({
+            ...announcement,
+            ctaDestination: {type: 'externalLink', url: externalUrl},
+        });
+        await act(async () => {
+            await setupOnyxBaseline();
+            await waitForBatchedUpdatesWithAct();
+        });
+        renderManager();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the CTA is pressed
+        fireEvent.press(screen.getByText(ctaLabel));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the route branch does not intercept external links or bypass dismissal
+        expect(mockOpenExternalLink).toHaveBeenCalledWith(externalUrl);
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockDismissMarketingWindow.mock.invocationCallOrder.at(0)).toBeLessThan(mockOpenExternalLink.mock.invocationCallOrder.at(0) ?? Number.NaN);
+        expect(screen.queryByText(windowHeading)).toBeNull();
     });
 
     it('uses the fixed-width bottom-right overlay on wide layouts', async () => {
@@ -1063,5 +1147,118 @@ describe('ProductMarketingWindowManager', () => {
         });
 
         expect(screen.getByText(windowHeading)).toBeTruthy();
+    });
+
+    it('hides the window while the first sign-in date is unavailable', async () => {
+        // Given a signed-in account whose first-sign-in marker is missing
+        await act(async () => {
+            await setupOnyxBaseline();
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, null);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the manager renders
+        renderManager();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the window stays hidden and no dismissal fires, because account age can't be proven without the marker
+        expect(screen.queryByText(windowHeading)).toBeNull();
+        expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
+    });
+
+    it('hides the window for accounts that signed in less than seven days ago', async () => {
+        // Given an announcement released after the first sign-in, so only the seven-day rule can hide the window,
+        // and a first sign-in only three days ago, inside the seven-day shield
+        const now = Date.now();
+        const toUTCMarker = (time: number) => new Date(time).toISOString().replace('T', ' ').slice(0, 19);
+        jest.spyOn(ProductMarketingWindowUtils, 'getActiveProductMarketingAnnouncement').mockReturnValue({
+            ...announcement,
+            releasedAt: toUTCMarker(now - 2 * 24 * 60 * 60 * 1000),
+        });
+        await act(async () => {
+            await setupOnyxBaseline();
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, toUTCMarker(now - 3 * 24 * 60 * 60 * 1000));
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the manager renders
+        renderManager();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the window stays hidden and no dismissal fires, because new accounts are shielded for their first seven days
+        expect(screen.queryByText(windowHeading)).toBeNull();
+        expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
+    });
+
+    it('hides the window when the announcement was released before the account first signed in', async () => {
+        // Given a first sign-in that happened after the announcement was released
+        await act(async () => {
+            await setupOnyxBaseline();
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE, '2026-12-02 00:00:00');
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the manager renders
+        renderManager();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the window stays hidden and no dismissal fires, because the announcement predates the account
+        expect(screen.queryByText(windowHeading)).toBeNull();
+        expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
+    });
+});
+
+describe('getProductMarketingAnnouncementEligibleAt', () => {
+    const SEVEN_DAYS_IN_MS = 7 * 24 * 60 * 60 * 1000;
+    const eligibleAnnouncement = getActiveProductMarketingAnnouncement(true);
+    const releasedMs = Date.parse('2026-12-01T00:00:00Z');
+
+    it('returns undefined when there is no announcement', () => {
+        // Given no active announcement
+        // When the eligibility timestamp is computed
+        // Then it is undefined, because there is nothing that could ever become eligible
+        expect(getProductMarketingAnnouncementEligibleAt(null, '2020-01-01 00:00:00')).toBeUndefined();
+    });
+
+    it('returns undefined when the first sign-in date is missing', () => {
+        // Given an announcement but no first-sign-in marker
+        // When the eligibility timestamp is computed
+        // Then it is undefined, because the seven-day gate can't be anchored without a first sign-in
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, undefined)).toBeUndefined();
+    });
+
+    it('returns undefined when the first sign-in date is invalid', () => {
+        // Given a first-sign-in marker that is not a valid date
+        // When the eligibility timestamp is computed
+        // Then it is undefined, because an unparseable marker can't anchor the gate
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, 'not-a-date')).toBeUndefined();
+    });
+
+    it('returns null (never) for an announcement released before the first sign-in', () => {
+        // Given a first sign-in that happened after the announcement was released
+        // When the eligibility timestamp is computed
+        // Then it is null, because the announcement predates the account and must never show for it
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-12-02 00:00:00')).toBeNull();
+    });
+
+    it('becomes eligible at the release when that is later than seven days after first sign-in', () => {
+        // Given a first sign-in long before release, so the seven-day gate clears before the release date
+        // When the eligibility timestamp is computed
+        // Then it equals the release time, because that is the later of the two bounds
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-11-01 00:00:00')).toBe(releasedMs);
+    });
+
+    it('becomes eligible seven days after first sign-in when that is later than the release', () => {
+        // Given a first sign-in close enough to release that the seven-day gate clears after the release date
+        // When the eligibility timestamp is computed
+        // Then it equals first sign-in plus seven days, because that is the later of the two bounds
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-11-28 00:00:00')).toBe(Date.parse('2026-11-28T00:00:00Z') + SEVEN_DAYS_IN_MS);
+    });
+
+    it('treats a release equal to first sign-in as eligible exactly seven days later', () => {
+        // Given a first sign-in at the exact release moment, so both bounds coincide
+        // When the eligibility timestamp is computed
+        // Then it equals release plus seven days, because the seven-day gate is the binding bound
+        expect(getProductMarketingAnnouncementEligibleAt(eligibleAnnouncement, '2026-12-01 00:00:00')).toBe(releasedMs + SEVEN_DAYS_IN_MS);
     });
 });

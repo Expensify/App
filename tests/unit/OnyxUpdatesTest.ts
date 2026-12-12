@@ -266,12 +266,15 @@ describe('OnyxUpdatesTest', () => {
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}2` as const;
         const failureErrorKey = '3';
 
-        const searchResponse = (jsonCode: number): OnyxUpdatesFromServer<OnyxKey> => ({
+        const searchResponse = (
+            jsonCode: number,
+            command: typeof READ_COMMANDS.SEARCH | typeof READ_COMMANDS.GET_INSIGHTS | typeof READ_COMMANDS.GET_INSIGHTS_DETAILS = READ_COMMANDS.SEARCH,
+        ): OnyxUpdatesFromServer<OnyxKey> => ({
             type: CONST.ONYX_UPDATE_TYPES.HTTPS,
             previousUpdateID: 0,
             lastUpdateID: 0,
             request: {
-                command: READ_COMMANDS.SEARCH,
+                command,
                 data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
                 successData: [{onyxMethod: 'merge', key: snapshotKey, value: {search: {footerTotal: CONST.SEARCH.FOOTER_TOTAL.TOTAL}}}],
                 failureData: [{onyxMethod: 'merge', key: snapshotKey, value: {errors: {[failureErrorKey]: 'error'}}}],
@@ -283,30 +286,33 @@ describe('OnyxUpdatesTest', () => {
             },
         });
 
-        it('writes the results, total and loading state of a successful Search in one update', async () => {
-            // Given a subscriber that counts how often the Search snapshot changes
-            let snapshotChanges = 0;
-            const connection = Onyx.connectWithoutView({
-                key: snapshotKey,
-                callback: () => {
-                    snapshotChanges++;
-                },
-            });
-            await waitForBatchedUpdates();
-            snapshotChanges = 0;
+        it.each([READ_COMMANDS.SEARCH, READ_COMMANDS.GET_INSIGHTS, READ_COMMANDS.GET_INSIGHTS_DETAILS])(
+            'writes the results and request data of a successful %s in one update',
+            async (command) => {
+                // Given a subscriber that counts how often the Search snapshot changes
+                let snapshotChanges = 0;
+                const connection = Onyx.connectWithoutView({
+                    key: snapshotKey,
+                    callback: () => {
+                        snapshotChanges++;
+                    },
+                });
+                await waitForBatchedUpdates();
+                snapshotChanges = 0;
 
-            // When a successful Search response is applied
-            await OnyxUpdates.apply(searchResponse(CONST.JSON_CODE.SUCCESS));
-            await waitForBatchedUpdates();
-            connection.unsubscribe();
+                // When a successful response is applied
+                await OnyxUpdates.apply(searchResponse(CONST.JSON_CODE.SUCCESS, command));
+                await waitForBatchedUpdates();
+                connection.unsubscribe();
 
-            // Then the list is notified once, because every extra snapshot change renders the results again
-            expect(snapshotChanges).toBe(1);
-            expect(await getOnyxValue(snapshotKey)).toStrictEqual({
-                search: {offset: 0, footerTotal: CONST.SEARCH.FOOTER_TOTAL.TOTAL, isLoading: false},
-                data: {[transactionKey]: {transactionID: '2'}},
-            });
-        });
+                // Then the snapshot changes once, because a render between the results and the request data can show them as still loading
+                expect(snapshotChanges).toBe(1);
+                expect(await getOnyxValue(snapshotKey)).toStrictEqual({
+                    search: {offset: 0, footerTotal: CONST.SEARCH.FOOTER_TOTAL.TOTAL, isLoading: false},
+                    data: {[transactionKey]: {transactionID: '2'}},
+                });
+            },
+        );
 
         it('still applies the failure data of a failed Search', async () => {
             // Given a Search whose request carries success, failure and finally data

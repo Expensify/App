@@ -14,6 +14,8 @@ import ROUTES from '@src/ROUTES';
 
 import type {ValueOf} from 'type-fest';
 
+import {de} from 'date-fns/locale/de';
+import {enUS} from 'date-fns/locale/en-US';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
@@ -78,6 +80,7 @@ import {
     getPolicyWorkArrangementMessage,
     getUpdatedCommuterExclusionsMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getUpdatedCardFeedLiabilityMessage,
     getUpdatedCardFeedReimbursableMessage,
     getUpdatedCardFeedStatementPeriodMessage,
@@ -1719,6 +1722,19 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says a Mark as exported queued offline already marked the report', () => {
+            // Given a Mark as exported to Odoo made offline, so its action is still pending
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, []);
+            action.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), markedManually: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it says the report was marked as exported, because marking doesn't start an export in Odoo
+            expect(fragments).toEqual([{text: `marked this report as manually exported to ${CONST.EXPORT_LABELS.ODOO}.`, url: ''}]);
+        });
+
         it.each([CONST.EXPORT_LABELS.INTACCT, CONST.EXPORT_LABELS.SAGE_INTACCT, CONST.EXPORT_LABELS.QBD])('does not link ID-based %s company card export records', (label) => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, buildExportedToIntegrationAction(label, ['SI-123', 'SI-456']));
 
@@ -1767,6 +1783,21 @@ describe('ReportActionsUtils', () => {
                 {text: `exported to ${CONST.EXPORT_LABELS.DIGITS}`, url: ''},
                 {text: 'and successfully created a record for', url: ''},
                 {text: 'company card expenses', url: 'https://my.digits.com/@acme/transactions/ledger'},
+            ]);
+        });
+
+        it('links several Odoo card journal entries to their Odoo journal entries list', () => {
+            // Given an Odoo export that created a journal entry for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, ['https://acme.odoo.com/odoo/journal-entries/101', 'https://acme.odoo.com/odoo/journal-entries/102']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the Odoo journal entries list instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.ODOO}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://acme.odoo.com/odoo/journal-entries'},
             ]);
         });
 
@@ -2641,6 +2672,48 @@ describe('ReportActionsUtils', () => {
 
             // Then the employee sees it in the report
             expect(isVisible).toBe(true);
+        });
+
+        it('should write the delivery estimate the way the language does', async () => {
+            // cspell:ignore Zahlung freigegeben werden voraussichtlich eingehen
+            // Given a Wise release action with a delivery estimate, read by a German user
+            await IntlStore.load(CONST.LOCALES.DE);
+            const action: Parameters<typeof ReportActionsUtils.getMessageOfOldDotReportAction>[1] = {
+                reportActionID: '1',
+                created: '2026-08-10 00:00:00.000',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED,
+                originalMessage: {expectedDate: '2026-08-20'},
+            };
+
+            // When the message is built
+            const message = ReportActionsUtils.getMessageOfOldDotReportAction(translateLocal, action);
+
+            // Then the date puts the day first and names the month in German, instead of the English "August 20, 2026"
+            expect(message).toBe('Zahlung freigegeben, die Gelder werden voraussichtlich bis zum 20. August 2026 eingehen.');
+        });
+    });
+
+    describe('getActionableCardFraudAlertMessage', () => {
+        const fraudAlertAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT> = {
+            reportActionID: '1',
+            created: '2026-10-05 15:45:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT,
+            originalMessage: {cardID: 1, maskedCardNumber: 'XXXXXXXXXXXX1234', triggerAmount: 4200, triggerMerchant: 'Coffee Shop', currency: CONST.CURRENCY.USD},
+        };
+
+        // The tests run in UTC, so reading `created` as UTC keeps the shown time the same as the stored one
+        const getLocalDateFromDatetime = (datetime?: string) => new Date(`${datetime ?? ''}Z`);
+
+        it.each([
+            ['English', enUS, 'Oct 5, 2026, 3:45 PM'],
+            ['German', de, '5. Okt. 2026 15:45'],
+        ])('should write the charge date and time the way %s does', (_, dateFnsLocale, expectedDate) => {
+            // Given a card fraud alert for a charge made on October 5, 2026 at 15:45
+            // When the alert message is built with the language's date-fns locale
+            const message = ReportActionsUtils.getActionableCardFraudAlertMessage(translateLocal, dateFnsLocale, fraudAlertAction, getLocalDateFromDatetime, convertToDisplayString);
+
+            // Then the date and time follow the language's own order and clock, instead of the US order and 12-hour clock for everyone
+            expect(message).toContain(`Coffee Shop - ${expectedDate}`);
         });
     });
 
@@ -6127,6 +6200,67 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceUpdateFieldMessage', () => {
+        it.each([
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: undefined,
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 'lastDayOfMonth',
+                newValue: '20',
+                expected: 'updated the second semi-monthly report submission date to "20th" (previously "Last day of the month")',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 20,
+                newValue: 'lastBusinessDayOfMonth',
+                expected: 'updated the second semi-monthly report submission date to "Last business day of the month" (previously "20th")',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'establecer la segunda fecha de envío del informe semimensual a "Último día del mes"',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: 'lastDayOfMonth',
+                newValue: 20,
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'actualizar la segunda fecha de envío del informe semimensual a "20º" (previamente "Último día del mes")',
+            },
+        ])('localizes the second submission date in $locale from $oldValue to $newValue', async ({locale, oldValue, newValue, expected}) => {
+            // Given a second-date action whose server message contains untranslated internal keys
+            await IntlStore.load(locale);
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FIELD,
+                reportActionID: '1',
+                created: '',
+                message: [{type: 'COMMENT', text: 'set autoReportingOffsetSecondSemiMonthly to "lastDayOfMonth"'}],
+                originalMessage: {
+                    updatedField: CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY,
+                    oldValue,
+                    newValue,
+                },
+            } as ReportAction;
+
+            // When formatting the admins-room entry in the selected language
+            const result = getWorkspaceUpdateFieldMessage(translateLocal, action);
+
+            // Then the second date and any previous date are localized rather than using server text
+            expect(result).toBe(expected);
+        });
+
         describe.each([
             [1, '1st'],
             [2, '2nd'],
@@ -6592,6 +6726,58 @@ describe('ReportActionsUtils', () => {
 
             // Then the text the server sent is shown instead of a half-built sentence
             expect(result).toBe('raw text');
+        });
+    });
+
+    describe('getUpdatedMemberTravelAccessMessage', () => {
+        const buildAction = (originalMessage: Record<string, unknown>, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS) =>
+            ({
+                actionName,
+                reportActionID: '1',
+                created: '',
+                originalMessage,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'fallback message', html: 'fallback message'}],
+            }) as ReportAction;
+
+        it('falls back to the report action text for another action type or a malformed message', () => {
+            // Given actions this message doesn't apply to, or whose new value isn't a boolean
+            const otherAction = buildAction({name: 'Member One', newValue: true}, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING);
+            const malformedAction = buildAction({name: 'Member One', newValue: 'on'});
+
+            // When the message is built
+            // Then it falls back to the text the server sent
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, otherAction)).toBe(ReportActionsUtils.getReportActionText(otherAction));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, malformedAction)).toBe(ReportActionsUtils.getReportActionText(malformedAction));
+        });
+
+        it('names the member, falling back to their formatted email', () => {
+            // Given a member turned off by name, and another turned on with only a phone login
+            const email = '+919383833920@expensify.sms';
+            const turnedOff = buildAction({name: 'Member One', newValue: false, oldValue: true});
+            const turnedOn = buildAction({email, newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then each says whether travel booking was turned on or off for that member
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOff)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: 'Member One', canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOn)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: true}),
+            );
+        });
+
+        it('uses the email when the name is empty, and the server text when neither is sent', () => {
+            // Given one action with an empty name and an email, and one with neither
+            const email = 'member@example.com';
+            const emptyName = buildAction({name: '', email, newValue: false, oldValue: true});
+            const noMember = buildAction({newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then the empty name falls back to the email, and an action naming no member keeps the server's text
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, emptyName)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
         });
     });
 
@@ -7331,6 +7517,58 @@ describe('ReportActionsUtils', () => {
             };
             const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
             expect(actual).toBe('updated the distance rate "Default Rate" to apply for all dates (previously March 1, 2026 - April 30, 2026)');
+        });
+
+        it('should show the tax rate names instead of their codes when the log has them', () => {
+            // Given a rate moved from an integration tax rate to one created in Expensify, with both names stored
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: 'INPUT2',
+                    newValue: 'id_STANDARD_VAT__20__',
+                    oldTaxPercentage: '5%',
+                    newTaxPercentage: '20%',
+                    oldTaxRateName: 'Reduced',
+                    newTaxRateName: 'Standard VAT (20%)',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the names are shown, each with its percentage once
+            expect(actual).toBe('changed the tax rate on the distance rate "Default Rate" to "Standard VAT (20%)" (previously "Reduced (5%)")');
+        });
+
+        it('should show the tax rate code when the stored name is empty', () => {
+            // Given a log whose old tax rate name is empty, which the backend stores when it can't find the tax rate's name
+            const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE> = {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE,
+                created: '',
+                originalMessage: {
+                    customUnitName: 'Distance',
+                    customUnitRateName: 'Default Rate',
+                    updatedField: 'taxRateExternalID',
+                    oldValue: 'INPUT2',
+                    newValue: 'id_VAT_20',
+                    oldTaxPercentage: '5%',
+                    newTaxPercentage: '20%',
+                    oldTaxRateName: '',
+                    newTaxRateName: 'VAT 20',
+                },
+            };
+
+            // When the log message is built
+            const actual = ReportActionsUtils.getWorkspaceCustomUnitRateUpdatedMessage(translateLocal, undefined, action);
+
+            // Then the old tax rate falls back to its code, because an empty name would leave nothing to show
+            expect(actual).toBe('changed the tax rate on the distance rate "Default Rate" to "VAT 20 (20%)" (previously "INPUT2 (5%)")');
         });
 
         it('should not repeat the percentage when a tax rate added to a rate already ends with it', () => {
@@ -9278,16 +9516,6 @@ describe('ReportActionsUtils', () => {
             ).toEqual(['newest', 0]);
         });
 
-        it('skips the concierge greeting action during a forward scan', () => {
-            const visibleReportActions = [makeAction({reportActionID: CONST.CONCIERGE_GREETING_ACTION_ID}), makeAction({reportActionID: 'real-unread'})];
-            expect(
-                getUnreadMarkerReportAction({
-                    ...baseScanParams,
-                    visibleReportActions,
-                }),
-            ).toEqual(['real-unread', 1]);
-        });
-
         it('starts the forward scan at earliestReceivedOfflineMessageIndex', () => {
             const visibleReportActions = [makeAction({reportActionID: 'before-offline'}), makeAction({reportActionID: 'offline-anchor'})];
             expect(
@@ -10124,23 +10352,6 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([newer, older], persisted([newer, older]))).toBe('200');
         });
 
-        it('shows nothing when the newest Concierge comment is the client-built greeting', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            const real = conciergeComment('200', '2026-09-02 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting, real], persisted([real]))).toBeUndefined();
-        });
-
-        it('uses the real comment when the greeting sits below it, as the session list orders them', () => {
-            const real = conciergeComment('200', '2026-09-04 00:00:00.000');
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([real, greeting], persisted([real]))).toBe('200');
-        });
-
-        it('returns undefined when the greeting is the only Concierge comment', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting], persisted([]))).toBeUndefined();
-        });
-
         it('shows nothing while a Concierge draft streams, then moves to it once it lands in Onyx', () => {
             const draft = conciergeComment('300', '2026-09-04 00:00:00.000');
             const previous = conciergeComment('200', '2026-09-02 00:00:00.000');
@@ -10227,6 +10438,19 @@ describe('ReportActionsUtils', () => {
 
             // Then the older agent comment does not stand in for the unsaved one, which would ask the user to rate an older reply
             expect(actionIDs).toEqual(['200']);
+        });
+
+        it('returns the same empty list for every report without a comment to rate', () => {
+            // Given two renders of a chat where only a person wrote, so no comment can carry the prompt
+            const sorted = [conciergeComment('100', '2026-09-01 00:00:00.000', {actorAccountID: 12345})];
+
+            // When the comments that show the prompt are picked on each render
+            const firstActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+            const secondActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+
+            // Then both renders get the same empty list, because a new list on each render makes the report list re-render every row
+            expect(firstActionIDs).toHaveLength(0);
+            expect(secondActionIDs).toBe(firstActionIDs);
         });
 
         it('picks the newest comment of the given author out of a report actions collection', () => {
@@ -10620,6 +10844,24 @@ describe('ReportActionsUtils', () => {
             // When the trip room message is built
             // Then it still reads as a booking instead of falling through to the generic "was updated" copy
             expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
+        });
+    });
+
+    describe('getDismissedViolationMessageText', () => {
+        it('returns the key path without translating a dismissal pair that has no text', () => {
+            // Given a dismissal reason that no language has text for, and a translator that counts its calls
+            let translateCalls = 0;
+            const countingTranslate: LocalizedTranslate = (path, ...parameters) => {
+                translateCalls += 1;
+                return translateLocal(path, ...parameters);
+            };
+
+            // When the message is built for that pair
+            const message = ReportActionsUtils.getDismissedViolationMessageText(countingTranslate, {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'});
+
+            // Then it shows the same key path production showed before, without asking for a translation that does not exist
+            expect(message).toBe('violationDismissal.rter.unknownReason');
+            expect(translateCalls).toBe(0);
         });
     });
 });
