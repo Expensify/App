@@ -185,6 +185,7 @@ import {
     isReportManuallyReimbursed,
     isReportNotFound,
     isSelfDM,
+    isTripRoom,
     getUploadingAttachmentIDsRemovedFromDraft,
     getUploadingAttachmentLabelsRenamedInDraft,
     isValidReportIDFromPath,
@@ -6284,6 +6285,12 @@ function leaveRoom(
     };
 
     API.write(WRITE_COMMANDS.LEAVE_ROOM, parameters, {optimisticData, successData, failureData});
+
+    // Trip rooms appear directly in Search, so leaving should not open their parent workspace chat.
+    if (isTripRoom(report) && isSearchTopmostFullScreenRoute()) {
+        Navigation.dismissModal();
+        return;
+    }
 
     const searchThreadLeaveRoute = getSearchThreadLeaveRoute(report, activeRoute);
     if (searchThreadLeaveRoute) {
