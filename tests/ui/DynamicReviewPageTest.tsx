@@ -8,6 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useNetwork from '@hooks/useNetwork';
 
+import {openReport} from '@libs/actions/Report';
 import {getDuplicateTransactionDetails} from '@libs/actions/Transaction';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -56,6 +57,11 @@ type MockDuplicateTransactionsListProps = {
     selectedTransactionID?: string;
     onSelectTransaction: (transactionID: string) => void;
 };
+
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
+    openReport: jest.fn(),
+}));
 
 // The tests only check which row is selected and which buttons show, so each row is a plain pressable
 jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
@@ -162,6 +168,7 @@ describe('Reviewing duplicates that load late', () => {
     beforeEach(async () => {
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         jest.mocked(getDuplicateTransactionDetails).mockClear();
+        jest.mocked(openReport).mockClear();
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
@@ -374,5 +381,29 @@ describe('Reviewing duplicates that load late', () => {
         // Then Keep selected is disabled and the page says to keep the card expense, since keeping the cash one would delete the card expense
         expect(screen.getByText(keepSelectedLabel())).toBeDisabled();
         expect(screen.getByText(keepCardMessage())).toBeOnTheScreen();
+    });
+
+    it('opens the thread when only a stub without a parent report is in Onyx', async () => {
+        // Given the thread is only a stub, as when an admin opens the review without having opened the expense
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens
+        await renderPage();
+
+        // Then the thread is fetched, so its parent report and expense can load
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID}));
+    });
+
+    it('does not open the thread when it is already loaded with its parent report', async () => {
+        // Given the thread is loaded with its parent report (the default setup)
+
+        // When the review opens
+        await renderPage();
+
+        // Then no extra fetch is sent
+        expect(openReport).not.toHaveBeenCalled();
     });
 });
