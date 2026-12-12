@@ -5,9 +5,12 @@ import {setHasRadio} from '@libs/NetworkState';
 
 import {SignInPage} from '@pages/signin/SignInPage';
 
+import ONYXKEYS from '@src/ONYXKEYS';
+
 import type {useSyncExternalStore} from 'react';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const LOADING_INDICATOR_TEST_ID = 'ClassicSignInLoadingIndicator';
 
@@ -39,6 +42,11 @@ function setIsOffline(isOffline: boolean) {
     act(() => setHasRadio(!isOffline));
 }
 
+let mockIsSharedProductHost = true;
+jest.mock('@libs/ExperienceCookie', () => ({
+    isSharedProductHost: () => mockIsSharedProductHost,
+}));
+
 const mockWithdrawClassicSignIn = jest.fn();
 jest.mock('@libs/ClassicSignIn', () => ({
     openClassicSignIn: jest.fn(() => mockWithdrawClassicSignIn),
@@ -54,7 +62,9 @@ describe('SignInPage on the shared product host', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockShouldSignInThroughClassic = true;
+        mockIsSharedProductHost = true;
         setIsOffline(false);
+        return Onyx.clear();
     });
 
     it('opens the Classic sign-in page and shows a loading indicator instead of the form', () => {
@@ -109,6 +119,37 @@ describe('SignInPage on the shared product host', () => {
 
         // Then nothing is requested from Classic
         expect(openClassicSignIn).not.toHaveBeenCalled();
+        expect(screen.queryByTestId(LOADING_INDICATOR_TEST_ID)).toBeNull();
+    });
+
+    it('keeps the form hidden while a short-lived token finishes the sign-in done on the Classic page', async () => {
+        // Given a user who came back from the Classic sign-in page, so the Classic page isn't requested again
+        mockShouldSignInThroughClassic = false;
+        render(<SignInPage />);
+        expect(screen.queryByTestId(LOADING_INDICATOR_TEST_ID)).toBeNull();
+
+        // When the token sign-in is in progress
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN, true);
+        });
+
+        // Then the loading indicator shows instead of the form
+        expect(screen.getByTestId(LOADING_INDICATOR_TEST_ID)).toBeOnTheScreen();
+        expect(openClassicSignIn).not.toHaveBeenCalled();
+    });
+
+    it('keeps the New Expensify form during a short-lived token sign-in on other hosts', async () => {
+        // Given a host where signing in happens in New Expensify
+        mockShouldSignInThroughClassic = false;
+        mockIsSharedProductHost = false;
+        render(<SignInPage />);
+
+        // When a token sign-in is in progress
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN, true);
+        });
+
+        // Then the screen is the same as before
         expect(screen.queryByTestId(LOADING_INDICATOR_TEST_ID)).toBeNull();
     });
 });

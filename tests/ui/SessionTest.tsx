@@ -5,14 +5,17 @@ import * as Device from '@libs/actions/Device';
 import {hasAuthToken} from '@libs/actions/Session';
 import * as Session from '@libs/actions/Session';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
-import Navigation from '@libs/Navigation/Navigation';
+import type * as ClassicSignIn from '@libs/ClassicSignIn';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import {getCurrentUserEmail, setLastShortAuthToken} from '@libs/Network/NetworkStore';
 
 import App from '@src/App';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 
+import type {NavigationState, PartialState} from '@react-navigation/native';
 import type {OnyxEntry, OnyxMultiSetInput} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
@@ -38,6 +41,17 @@ jest.mock('@components/Modal/ReanimatedModal', () => {
     const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
     return MockReanimatedModal;
 });
+
+// The page a signed-out tab remembered before leaving for the Classic sign-in page, returned once like the web implementation does
+let mockClassicSignInDestination: string | undefined;
+jest.mock('@libs/ClassicSignIn', () => ({
+    ...jest.requireActual<typeof ClassicSignIn>('@libs/ClassicSignIn'),
+    takeClassicSignInDestination: () => {
+        const destination = mockClassicSignInDestination;
+        mockClassicSignInDestination = undefined;
+        return destination;
+    },
+}));
 
 const TEST_USER_ACCOUNT_ID_1 = 123;
 const TEST_USER_LOGIN_1 = 'test@test.com';
@@ -69,6 +83,22 @@ function getInitialURL() {
 
     const deeplinkUrl = `${CONST.DEEPLINK_BASE_URL}/transition?${params.toString()}`;
     return deeplinkUrl;
+}
+
+/** The transition link Classic opens after a sign-in that asked for no page in particular */
+function getDefaultExitToURL() {
+    const params = new URLSearchParams();
+
+    params.set('exitTo', '/');
+    params.set('email', TEST_USER_LOGIN_1);
+    params.set('shortLivedAuthToken', TEST_AUTH_TOKEN_1);
+
+    return `${CONST.DEEPLINK_BASE_URL}/transition?${params.toString()}`;
+}
+
+/** Whether any navigator in the state still holds a route with the given name */
+function hasRouteNamed(state: NavigationState | PartialState<NavigationState> | undefined, name: string): boolean {
+    return !!state?.routes.some((route) => route.name === name || hasRouteNamed(route.state, name));
 }
 
 // cspell:disable-next-line
@@ -108,7 +138,7 @@ describe('Deep linking', () => {
         // the real signInWithShortLivedAuthToken so it sets NetworkStore.lastShortAuthToken —
         // the token-cache guard in LogInWithShortLivedAuthTokenPage reads that value to skip
         // re-authentication after sign-out, which is exactly what the second test asserts.
-        jest.spyOn(Session, 'signInWithShortLivedAuthToken').mockImplementation(() => {
+        jest.spyOn(Session, 'signInWithShortLivedAuthToken').mockImplementation((authToken, currentAuthToken, isSAML, exitTo, login) => {
             Onyx.multiSet({
                 [ONYXKEYS.CREDENTIALS]: {
                     login: TEST_USER_LOGIN_1,
@@ -127,7 +157,7 @@ describe('Deep linking', () => {
                 },
                 [ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID]: 'randomID',
             });
-            return originalSignInWithShortLivedAuthToken(TEST_AUTH_TOKEN_1, undefined, false, undefined, undefined);
+            return originalSignInWithShortLivedAuthToken(authToken, currentAuthToken, isSAML, exitTo, login);
         });
 
         // Set the keys the app needs to finish loading rather than going through
@@ -164,6 +194,7 @@ describe('Deep linking', () => {
         PusherHelper.teardown();
         jest.clearAllMocks();
         lastVisitedPath = undefined;
+        mockClassicSignInDestination = undefined;
         setInitialURL('');
         setLastShortAuthToken(null);
     });
@@ -199,6 +230,33 @@ describe('Deep linking', () => {
 
             expect(lastVisitedPath).toBeDefined();
             expect(decodeURIComponent(lastVisitedPath ?? '')).not.toContain(reportPath);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+        },
+        FULL_APP_UI_TEST_TIMEOUT_MS,
+    );
+
+    // Renders the full App through a sign-in, so it runs longer than the suite default (see FULL_APP_UI_TEST_TIMEOUT_MS).
+    it(
+        'opens the page remembered before the Classic sign-in and leaves no transition route behind',
+        async () => {
+            // Given a tab that remembered a report before leaving for the Classic sign-in page
+            const reportPath = `/${ROUTES.REPORT}/${report.reportID}`;
+            mockClassicSignInDestination = reportPath;
+
+            // When Classic sends it back with a transition link that asks for no page in particular
+            setInitialURL(getDefaultExitToURL());
+            const {unmount} = render(<App />);
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the user lands on the report, and going back can't reach the transition page
+            expect(hasAuthToken()).toBe(true);
+            expect(decodeURIComponent(Navigation.getActiveRoute())).toContain(reportPath);
+            expect(hasRouteNamed(navigationRef.getRootState(), SCREENS.TRANSITION_BETWEEN_APPS)).toBe(false);
 
             unmount();
             await waitForBatchedUpdatesWithAct();
@@ -665,6 +723,50 @@ describe('signInWithShortLivedAuthToken', () => {
         await waitForBatchedUpdates();
         jest.clearAllMocks();
         setLastShortAuthToken(null);
+    });
+
+    // The sign-in screen on the shared product host opens the Classic sign-in page while there is neither a token nor a sign-in in flight,
+    // so a successful sign-in has to store the token before it clears the in-flight guard.
+    it('stores the session before it clears the in-flight guard', async () => {
+        // Given a sign-in whose response carries the session, and a record of the token stored each time the guard clears
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            onyxData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SESSION,
+                    value: {authToken: TEST_AUTH_TOKEN_1, accountID: TEST_USER_ACCOUNT_ID_1, email: TEST_USER_LOGIN_1},
+                },
+            ],
+        }));
+        let authToken: string | undefined;
+        const authTokensWhenGuardCleared: Array<string | undefined> = [];
+        const sessionConnection = Onyx.connect({
+            key: ONYXKEYS.SESSION,
+            callback: (value) => {
+                authToken = value?.authToken;
+            },
+        });
+        const guardConnection = Onyx.connect({
+            key: ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN,
+            callback: (value) => {
+                if (value !== false) {
+                    return;
+                }
+                authTokensWhenGuardCleared.push(authToken);
+            },
+        });
+
+        // When the sign-in finishes
+        await Session.signInWithShortLivedAuthToken('token', undefined, false, undefined, undefined);
+        await waitForBatchedUpdates();
+        await waitForNetworkPromises();
+        sessionConnection.unsubscribe();
+        guardConnection.unsubscribe();
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({}));
+
+        // Then the token was already stored when the guard cleared
+        expect(authTokensWhenGuardCleared).toEqual([TEST_AUTH_TOKEN_1]);
     });
 
     // The RAM-only in-flight guard that SignInPage reads must be set SYNCHRONOUSLY, not deferred behind

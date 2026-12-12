@@ -21,6 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isClientTheLeader as isClientTheLeaderActiveClientManager} from '@libs/ActiveClientManager';
 import {openClassicSignIn} from '@libs/ClassicSignIn';
+import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import Visibility from '@libs/Visibility';
@@ -365,7 +366,10 @@ function SignInPage({ref, shouldResetTabTitle = true}: SignInPageProps) {
     }));
     useAndroidBackButtonHandler(navigateBack);
 
-    if (shouldSignInThroughClassic) {
+    // On the host that serves both products a short-lived token finishes the sign-in the user did on the Classic page, so the form they can't use stays hidden
+    const isFinishingClassicSignIn = isSharedProductHost() && !!isAuthenticatingWithShortLivedToken;
+
+    if (shouldSignInThroughClassic || isFinishingClassicSignIn) {
         return (
             <FullPageOfflineBlockingView>
                 {/* No "Go Back" button: this is the first screen of a signed-out user, so there is nothing to go back to */}
