@@ -1,9 +1,9 @@
 /**
  * Actions for the third party accounts a user connects, such as Gmail for receipt sync.
  */
-import {write} from '@libs/API';
+import {makeRequestWithSideEffects, write} from '@libs/API';
 import type {DisconnectGmailParams} from '@libs/API/parameters';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
@@ -57,10 +57,15 @@ function disconnectGmail(connectionID: string) {
     });
 }
 
+function getGmailOAuthURL(): Promise<string | undefined> {
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method -- The URL is single use and expires in ten minutes, so it goes straight to the caller instead of Onyx
+    return makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_GMAIL_OAUTH_URL, null, {}).then((response) => response?.oauthURL);
+}
+
 function clearOAuthConnectionErrors(connectionID: string) {
     Onyx.merge(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS, {
         [connectionID]: {errors: null},
     });
 }
 
-export {disconnectGmail, clearOAuthConnectionErrors};
+export {disconnectGmail, getGmailOAuthURL, clearOAuthConnectionErrors};
