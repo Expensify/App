@@ -58,3 +58,21 @@ it('filters unsupported saved columns, defaults invalid-only storage, and preser
     expect(jest.mocked(setReportDetailsColumns)).toHaveBeenCalledWith([CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT], mockSavedColumns);
     expect(jest.mocked(Navigation.goBack)).toHaveBeenCalledTimes(2);
 });
+
+it('clears saved columns on reset, and leaves the in-place reset of unsaved changes when nothing is saved', () => {
+    // Given no saved columns, the list keeps its own reset, which undoes unsaved changes in place
+    jest.mocked(setReportDetailsColumns).mockClear();
+    jest.mocked(Navigation.goBack).mockClear();
+    const unsavedProps = renderColumns(undefined);
+    expect([unsavedProps.onReset, unsavedProps.shouldShowResetColumns]).toEqual([undefined, undefined]);
+
+    // When the user saved columns and then resets them
+    const savedColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
+    const props = renderColumns(savedColumns);
+    props.onReset?.();
+
+    // Then the saved list is cleared rather than replaced by the defaults, because any saved list keeps the table at medium width
+    expect(props.shouldShowResetColumns).toBe(true);
+    expect(jest.mocked(setReportDetailsColumns)).toHaveBeenCalledWith([], savedColumns);
+    expect(jest.mocked(Navigation.goBack)).toHaveBeenCalledTimes(1);
+});

@@ -22,7 +22,7 @@ import {SafeString} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
 
-import {getAmount, getCurrency, getDescription, getFormattedCreated, getMerchant, isCardTransactionReimbursableEditable, isExpensifyCardTransaction} from './fields';
+import {getAmount, getCurrency, getDescription, getFormattedCreated, getMerchant, isCardTransactionReimbursableEditable, isExpensifyCardTransaction, isFromCreditCardImport} from './fields';
 
 type FieldsToCompare = Record<string, Array<keyof Transaction>>;
 type FieldsToChange = {
@@ -227,6 +227,33 @@ function removeSettledAndApprovedTransactions(transactions: Array<OnyxEntry<Tran
  */
 function canMergeDuplicates(keptReport: OnyxEntry<Report>, keptReportID: string | undefined, transactionIDList: string[]): boolean {
     return isReportMergeableForDuplicates(keptReport, keptReportID) && transactionIDList.length > 0;
+}
+
+/** Auth rejects a duplicate merge that contains two or more card expenses. */
+function hasMultipleCardImports(transactions: Array<OnyxEntry<Transaction>>): boolean {
+    // Counted by ID because the duplicate violation can list the same expense twice
+    const cardTransactionIDs = new Set(transactions.filter((transaction) => isFromCreditCardImport(transaction)).map((transaction) => transaction?.transactionID));
+    return cardTransactionIDs.size >= 2;
+}
+
+/**
+ * Whether keeping the given expense would delete a card expense. Auth rejects a duplicate merge that deletes a card
+ * expense, so the card expense can only be the one that is kept.
+ */
+function wouldDeleteCardExpense(keptTransactionID: string | undefined, transactions: Array<OnyxEntry<Transaction>>): boolean {
+    return transactions.some((transaction) => transaction?.transactionID !== keptTransactionID && isFromCreditCardImport(transaction));
+}
+
+/**
+ * Whether a report still has an expense after a duplicate merge discards the given transactions. Expenses that are
+ * already pending deletion don't count. A report whose transactions aren't all loaded (fewer than its `transactionCount`)
+ * is treated as keeping its expenses, because an expense that hasn't loaded may still stay on it.
+ */
+function doesReportKeepExpensesAfterMerge(reportTransactions: Transaction[], discardedTransactionIDs: Set<string>, reportTransactionCount: number): boolean {
+    if (reportTransactions.length === 0 || reportTransactions.length < reportTransactionCount) {
+        return true;
+    }
+    return reportTransactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !discardedTransactionIDs.has(transaction.transactionID));
 }
 
 /**
@@ -483,9 +510,12 @@ export {
     buildMergeDuplicatesParams,
     buildNewTransactionAfterReviewingDuplicates,
     canMergeDuplicates,
+    hasMultipleCardImports,
     compareDuplicateTransactionFields,
+    doesReportKeepExpensesAfterMerge,
     removeSettledAndApprovedTransactions,
     removeTransactionFromDuplicateTransactionViolation,
+    wouldDeleteCardExpense,
 };
 
 export type {MergeDuplicatesTransactionParams};

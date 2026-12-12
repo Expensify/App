@@ -38,10 +38,11 @@ function requestInsights<TKey extends OnyxKey>(
     storeFailedResponse: (jsonCode: number) => Promise<void>,
     onyxData: OnyxData<TKey>,
     snapshotHashes: number[],
+    shouldWaitForWrites = true,
 ): Promise<Response<TKey> | undefined> {
     trackSearchSnapshotAccess(snapshotHashes);
 
-    return waitForWrites(command).then(() =>
+    return (shouldWaitForWrites ? waitForWrites(command) : Promise.resolve()).then(() =>
         // API.read() hides the response code and network rejections, which are needed to tell backend errors from failed requests, same as Search
         makeRequestWithSideEffects(command, {jsonQuery}, onyxData)
             .then((result) => {
@@ -86,8 +87,18 @@ function getResponseTagLevels<TKey extends OnyxKey>(response: Response<TKey>, ke
 /**
  * @param requestID - Identifies this request, stored with its tag levels once it succeeds so the dashboard can tell its own response from one stored earlier
  * @param inputQuery - The dashboard's filters as a query string, stored with the tag levels to tell which workspaces they cover
+ * @param isHome - Whether the Home widget sent the request
  */
-function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: string, snapshotHashes: number[], queryType: SearchDataTypes, requestID: string, inputQuery: string) {
+function getInsights(
+    dashboard: InsightsDashboardID,
+    hash: number,
+    jsonQuery: string,
+    snapshotHashes: number[],
+    queryType: SearchDataTypes,
+    requestID: string,
+    inputQuery: string,
+    isHome = false,
+) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS}${dashboard}_${hash}` as const;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
@@ -136,20 +147,22 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
     const requestedAt = Date.now();
     latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
     const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {responseJsonCode: jsonCode});
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, snapshotHashes).then((response) => {
-        if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
-            return;
-        }
-        latestTagLevelsRequestIDs.delete(responseTagLevelsKey);
-        // The request ID and its levels are written together, so the dashboard never pairs this request's ID with levels from another response for the same filters
-        Onyx.set(responseTagLevelsKey, {requestID, requestedAt, inputQuery, tagLevels: getResponseTagLevels(response, key)}).catch((error: unknown) =>
-            Log.hmmm('[Insights] failed to store the GetInsights tag levels', {error: String(error)}),
-        );
-    });
+    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData, isHomeInsightsRequest: isHome}, snapshotHashes, !isHome).then(
+        (response) => {
+            if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
+                return;
+            }
+            latestTagLevelsRequestIDs.delete(responseTagLevelsKey);
+            // The request ID and its levels are written together, so the dashboard never pairs this request's ID with levels from another response for the same filters
+            Onyx.set(responseTagLevelsKey, {requestID, requestedAt, inputQuery, tagLevels: getResponseTagLevels(response, key)}).catch((error: unknown) =>
+                Log.hmmm('[Insights] failed to store the GetInsights tag levels', {error: String(error)}),
+            );
+        },
+    );
 }
 
-/** Fetches the Details panel's sections and fills the snapshot with its Top expenses */
-function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash: number) {
+/** Fetches the Details panel's sections, and fills the snapshot with its Top expenses when given the snapshot's hash */
+function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash: number | undefined) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
     const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${topExpensesSnapshotHash}` as const;
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
@@ -158,21 +171,22 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
             key,
             value: {detailsErrors: null, detailsResponseJsonCode: null, biggestChangesErrors: null, biggestChangesResponseJsonCode: null},
         },
-        {
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    if (topExpensesSnapshotHash !== undefined) {
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {errors: null, search: {responseJsonCode: null, errorTranslationKey: null}},
-        },
-    ];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
-        {
+        });
+        successData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {
                 search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: CONST.SEARCH.DATA_TYPES.EXPENSE, hash: topExpensesSnapshotHash},
             },
-        },
-    ];
+        });
+    }
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -185,7 +199,13 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
     ];
     const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {detailsResponseJsonCode: jsonCode});
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
+    requestInsights(
+        READ_COMMANDS.GET_INSIGHTS_DETAILS,
+        jsonQuery,
+        storeFailedResponse,
+        {optimisticData, successData, failureData},
+        topExpensesSnapshotHash === undefined ? [] : [topExpensesSnapshotHash],
+    );
 }
 
 /** Fetches only the Details panel's Biggest changes and persists the section's grouping */

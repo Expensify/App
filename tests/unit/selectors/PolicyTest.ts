@@ -309,7 +309,90 @@ describe('createTimeSensitiveAdminPoliciesSelector', () => {
         expect(result.brokenConnections).toEqual([{policyID: 'policy1', policyName: 'Broken HR', connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, integrationName: 'BambooHR'}]);
     });
 
-    it('suppresses the error while a sync for that policy is in progress', () => {
+    it.each([CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR])('hides the failed %s connection only while its retry is syncing', (connectionName) => {
+        // Given a failed Merge connection with no accounting sync progress
+        const policy = buildSelectorPolicy(1, {
+            id: 'policy1',
+            role: CONST.POLICY.ROLE.ADMIN,
+            connections: createMock<Policy['connections']>({
+                [connectionName]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01', syncStatus: CONST.MERGE.SYNC_STATUS.FAILED}},
+            }),
+        });
+        const selector = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, undefined);
+
+        // When the failed connection begins syncing, preserving its previous error
+        const syncingPolicy = {
+            ...policy,
+            connections: {
+                ...policy.connections,
+                [connectionName]: {...policy.connections?.[connectionName], lastSync: {...policy.connections?.[connectionName]?.lastSync, syncStatus: CONST.MERGE.SYNC_STATUS.SYNCING}},
+            },
+        };
+
+        // Then only the running retry hides the card; a subsequent failure restores it
+        expect(selector({policy1: policy}).brokenConnections).toEqual([expect.objectContaining({connectionName})]);
+        expect(selector({policy1: syncingPolicy}).brokenConnections).toEqual([]);
+        expect(selector({policy1: policy}).brokenConnections).toEqual([expect.objectContaining({connectionName})]);
+    });
+
+    it.each([CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, CONST.POLICY.CONNECTIONS.NAME.XERO])(
+        'keeps the failed %s connection visible while QBO syncs',
+        (connectionName) => {
+            // Given two connections on the same workspace, only one of which is syncing
+            const policies: OnyxCollection<Policy> = {
+                policy1: buildSelectorPolicy(1, {
+                    id: 'policy1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    connections: createMock<Policy['connections']>({
+                        [connectionName]: {lastSync: {isSuccessful: false, errorDate: '2026-08-01', syncStatus: CONST.MERGE.SYNC_STATUS.FAILED}},
+                        quickbooksOnline: {data: {}},
+                    }),
+                }),
+            };
+            const connectionSyncProgress = {
+                [`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}policy1`]: {
+                    stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.STARTING_IMPORT_QBO,
+                    connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                    timestamp: new Date().toISOString(),
+                },
+            };
+
+            // When Home selects broken connections during the QBO sync
+            const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, connectionSyncProgress)(policies);
+
+            // Then an unrelated sync cannot hide the failed connection
+            expect(result.brokenConnections).toEqual([expect.objectContaining({connectionName})]);
+        },
+    );
+
+    it('does not attribute the QBO initial sync fallback to completed Xero progress', () => {
+        // Given a QBO initial sync and a failed Xero connection whose progress has completed
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {
+                id: 'policy1',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: createMock<Policy['connections']>({
+                    ...brokenXero,
+                    quickbooksOnline: {config: {credentials: {}}, lastSync: {isSuccessful: false, errorDate: '2026-08-01'}},
+                }),
+            }),
+        };
+        const connectionSyncProgress = {
+            [`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}policy1`]: {
+                stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.JOB_DONE,
+                connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO,
+                timestamp: new Date().toISOString(),
+            },
+        };
+
+        // When Home evaluates which connection still needs attention
+        const result = createTimeSensitiveAdminPoliciesSelector(TEST_LOGIN, connectionSyncProgress)(policies);
+
+        // Then QBO retains its initial sync suppression without hiding Xero's error
+        expect(result.brokenConnections).toEqual([expect.objectContaining({connectionName: CONST.POLICY.CONNECTIONS.NAME.XERO})]);
+    });
+
+    it('suppresses the error while a sync for that connection is in progress', () => {
         const policies: OnyxCollection<Policy> = {
             policy1: buildSelectorPolicy(1, {id: 'policy1', name: 'Broken Xero', role: CONST.POLICY.ROLE.ADMIN, connections: brokenXero}),
         };
