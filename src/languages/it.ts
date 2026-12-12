@@ -8893,6 +8893,10 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 one: 'Sei sicuro di voler eliminare questa tariffa?',
                 other: 'Sei sicuro di voler eliminare queste tariffe?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Eliminando questa tariffa disattiverai l’aggiornamento automatico delle tariffe governative. Sei sicuro?',
+                other: 'Eliminando queste tariffe disattiverai l’aggiornamento automatico delle tariffe governative. Sei sicuro?',
+            }),
             errors: {
                 rateNameRequired: 'Il nome della tariffa è obbligatorio',
                 existingRateName: 'Esiste già una tariffa distanza con questo nome',

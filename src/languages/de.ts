@@ -8954,6 +8954,10 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 one: 'Sind Sie sicher, dass Sie diesen Satz löschen möchten?',
                 other: 'Möchten Sie diese Tarife wirklich löschen?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Wenn Sie diesen Satz löschen, wird die automatische Aktualisierung für amtliche Sätze deaktiviert. Sind Sie sicher?',
+                other: 'Wenn Sie diese Sätze löschen, wird die automatische Aktualisierung der amtlichen Sätze deaktiviert. Sind Sie sicher?',
+            }),
             errors: {
                 rateNameRequired: 'Ratenname ist erforderlich',
                 existingRateName: 'Ein Distanzsatz mit diesem Namen existiert bereits',

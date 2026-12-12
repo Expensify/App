@@ -9038,6 +9038,10 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 one: '¿Estás seguro de que quieres eliminar esta tasa?',
                 other: '¿Estás seguro de que quieres eliminar estas tasas?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Si eliminas esta tasa, se desactivará la actualización automática de las tasas gubernamentales. ¿Seguro que quieres continuar?',
+                other: 'Si eliminas estas tasas, se desactivará la actualización automática de las tasas gubernamentales. ¿Seguro que quieres continuar?',
+            }),
             errors: {
                 rateNameRequired: 'El nombre de la tasa es obligatorio',
                 existingRateName: 'Ya existe una tasa de distancia con este nombre',

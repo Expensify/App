@@ -23,7 +23,7 @@ import {convertAmountToDisplayString} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from './ErrorUtils';
 import getPermittedDecimalSeparator from './getPermittedDecimalSeparator';
-import {getGovernmentRateSeries, isFuelBandGovernmentRate} from './GovernmentRateUtils';
+import {getGovernmentRateCountryCode, getGovernmentRateSeries, isFuelBandGovernmentRate} from './GovernmentRateUtils';
 import Log from './Log';
 import {replaceAllDigits} from './MoneyRequestUtils';
 import {generateHexadecimalValue, parseFloatAnyLocale} from './NumberUtils';
@@ -413,6 +413,62 @@ function getCopiedGovernmentRateCountry(policy: OnyxEntry<Policy>): GovernmentRa
 /** Whether the policy has a government rate copied for its currency. */
 function hasGovernmentRateForCurrency(policy: OnyxEntry<Policy>): boolean {
     return !!getCopiedGovernmentRateCountry(policy);
+}
+
+/**
+ * Whether the server turns auto-update off when these rates are deleted. Auto-update keeps the government rates that are
+ * in effect or start later, so deleting one of those for the auto-update country turns it off. Past rates don't count. The
+ * governmentRate snapshot dates each rate, since the admin can edit the rate's own dates. A rate without an end date is in
+ * effect until a later rate from its series starts.
+ */
+function shouldDeletingRatesTurnOffAutoUpdate(
+    policy: OnyxEntry<Policy>,
+    customUnit: CustomUnit | undefined,
+    rateIDsToDelete: string[],
+    today = format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+): boolean {
+    const autoUpdateCountry = policy?.shouldAutoUpdateGovernmentDistanceRates ? getAutoUpdateGovernmentRateCountry(policy) : undefined;
+    if (!autoUpdateCountry) {
+        return false;
+    }
+
+    const latestStartedDateBySeries = new Map<string, string>();
+    for (const rate of Object.values(customUnit?.rates ?? {})) {
+        const snapshot = rate.attributes?.governmentRate;
+        if (!snapshot?.sourceRateID || !snapshot.startDate || snapshot.startDate > today) {
+            continue;
+        }
+        const series = getGovernmentRateSeries(snapshot.sourceRateID);
+        const latestStartedDate = latestStartedDateBySeries.get(series);
+        if (!latestStartedDate || snapshot.startDate > latestStartedDate) {
+            latestStartedDateBySeries.set(series, snapshot.startDate);
+        }
+    }
+
+    return rateIDsToDelete.some((rateID) => {
+        const governmentRate = customUnit?.rates?.[rateID]?.attributes?.governmentRate;
+        if (!governmentRate?.sourceRateID || getGovernmentRateCountryCode(governmentRate.sourceRateID) !== autoUpdateCountry) {
+            return false;
+        }
+
+        // ISO 8601 dates sort chronologically as plain strings
+        if (governmentRate.endDate) {
+            return governmentRate.endDate >= today;
+        }
+
+        // The server adds the end date only to rates the admin left unmodified, so a rate without one has also ended once a
+        // later rate from its series started
+        const latestStartedDate = latestStartedDateBySeries.get(getGovernmentRateSeries(governmentRate.sourceRateID)) ?? '';
+        return latestStartedDate <= (governmentRate.startDate ?? '');
+    });
+}
+
+/** The delete confirmation prompt, which warns when deleting the rates turns government rate auto-update off. */
+function getDeleteDistanceRatesPrompt(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, customUnit: CustomUnit | undefined, rateIDs: string[]): string {
+    const translationKey = shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, rateIDs)
+        ? 'workspace.distanceRates.areYouSureDeleteGovernmentRate'
+        : 'workspace.distanceRates.areYouSureDelete';
+    return translate(translationKey, {count: rateIDs.length});
 }
 
 /** The unit a country publishes its mileage rates in. */
@@ -907,6 +963,8 @@ export {
     isCurrencySupportedForAutoUpdate,
     getAutoUpdateGovernmentRateCountry,
     hasGovernmentRateForCurrency,
+    shouldDeletingRatesTurnOffAutoUpdate,
+    getDeleteDistanceRatesPrompt,
     getExpectedUnitForCountry,
     getExpectedUnitForCurrency,
     getGovernmentRateCountryPhraseTranslationKey,
