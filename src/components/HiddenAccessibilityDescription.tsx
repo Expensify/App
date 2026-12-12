@@ -1,5 +1,7 @@
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 
 import Text from './Text';
@@ -26,6 +28,8 @@ function HiddenAccessibilityDescription({description, nativeID}: HiddenAccessibi
         <Text
             nativeID={nativeID}
             style={styles.dNone}
+            // Copying a selection reads hidden text too, so it's marked to stay out of what the user copies
+            dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
         >
             {description}
         </Text>

@@ -2,6 +2,7 @@ import PressableWithSecondaryInteraction from '@components/PressableWithSecondar
 import Text from '@components/Text';
 import Tooltip from '@components/Tooltip';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -66,6 +67,8 @@ function BaseAnchorForCommentsOnly({
     const isEmail = Str.isValidEmail(href.replaceAll(/mailto:/gi, ''));
     const linkHref = !linkHasImage ? href : undefined;
     const isFocused = useIsFocused();
+    // In a masked chat on the web the URL stays out of the label, which FullStory records as it is
+    const isLinkMasked = useIsFSLabelMasked();
 
     return (
         <PressableWithSecondaryInteraction
@@ -93,7 +96,7 @@ function BaseAnchorForCommentsOnly({
             onPressOut={onPressOut}
             role={linkProps.onPress || !isChildOfTaskTitle ? CONST.ROLE.LINK : undefined}
             tabIndex={-1}
-            accessibilityLabel={href}
+            accessibilityLabel={isLinkMasked ? '' : href}
             wrapperStyle={wrapperStyle}
         >
             <Tooltip
