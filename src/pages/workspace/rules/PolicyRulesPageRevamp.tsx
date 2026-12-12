@@ -7,6 +7,7 @@ import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
 import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
+import useCanReadPolicyFeature from '@hooks/useCanReadPolicyFeature';
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -16,6 +17,7 @@ import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
+import usePolicyConnectionsPrefetch from '@hooks/usePolicyConnectionsPrefetch';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
@@ -30,6 +32,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {isCollectPolicy, tryNavigateToControlPolicyUpgrade} from '@libs/PolicyUtils';
+import {canImportQuickbooksOnlineRules} from '@libs/QuickbooksOnlineRulesImportUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import WorkspacePageWithSections from '@pages/workspace/WorkspacePageWithSections';
@@ -37,9 +40,11 @@ import WorkspacePageWithSections from '@pages/workspace/WorkspacePageWithSection
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type DismissedProductTraining from '@src/types/onyx/DismissedProductTraining';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -48,7 +53,7 @@ import {View} from 'react-native';
 
 import type {RulesTab, TableSelectionTab} from './tabs/useRulesTableBulkActions';
 
-import getImportMerchantRulesOption from './getImportMerchantRulesOption';
+import getImportMerchantRulesOption, {getImportQuickbooksOnlineRulesOption} from './getImportMerchantRulesOption';
 import RulesAgentsTab from './tabs/RulesAgentsTab';
 import RulesCardRestrictionsTab from './tabs/RulesCardRestrictionsTab';
 import RulesExpenseDefaultsTab from './tabs/RulesExpenseDefaultsTab';
@@ -81,6 +86,13 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const {translate} = useLocalize();
     const {policyID, tab: requestedTab} = route.params;
     const policy = usePolicy(policyID);
+
+    // Only the active workspace has its connection data at start, and the QuickBooks Online import option depends on it. The hook runs before
+    // the access check below, so it reads only for a role that Auth lets read the connection data.
+    const canReadAccounting = useCanReadPolicyFeature(policyID, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
+    // The provider is only known once the connection data loads, so the read is skipped only when it shows another provider
+    const mightUseQuickbooksOnline = isEmptyObject(policy?.connections) || !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO];
+    usePolicyConnectionsPrefetch(policy, canReadAccounting && mightUseQuickbooksOnline);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.rules');
     const styles = useThemeStyles();
     const horizontalSafeAreaReach = useHorizontalSafeAreaReach();
@@ -279,6 +291,9 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const rulesUpgradeAlias = CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias;
     const rulesUpgradeBackTo = ROUTES.WORKSPACE_RULES.getRoute(policyID);
 
+    // The rules file only comes from QuickBooks Online, so its import is offered to workspaces with a working connection to it and its import settings
+    const canImportFromQuickbooksOnline = canImportQuickbooksOnlineRules(policy);
+
     const handleNewRule = () => {
         if (!canWriteRules) {
             showReadOnlyModal();
@@ -332,16 +347,18 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
             return null;
         }
 
+        const importOptionParams = {
+            policyID,
+            canWriteRules,
+            showReadOnlyModal,
+            translate,
+            icon: icons.Table,
+            // Collect sees More on General, so gate it like New rule. backTo only applies after a successful upgrade.
+            tryNavigateToUpgrade: (backTo: Route) => tryNavigateToControlPolicyUpgrade(policy, rulesUpgradeAlias, backTo),
+        };
         const moreOptions: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.SECONDARY_ACTIONS>>> = [
-            getImportMerchantRulesOption({
-                policyID,
-                canWriteRules,
-                showReadOnlyModal,
-                translate,
-                icon: icons.Table,
-                // Collect sees More on General, so gate it like New rule. backTo only applies after a successful upgrade.
-                tryNavigateToUpgrade: () => tryNavigateToControlPolicyUpgrade(policy, rulesUpgradeAlias, ROUTES.RULES_MERCHANT_IMPORT.getRoute(policyID)),
-            }),
+            getImportMerchantRulesOption(importOptionParams),
+            ...(canImportFromQuickbooksOnline ? [getImportQuickbooksOnlineRulesOption(importOptionParams)] : []),
         ];
 
         return (
