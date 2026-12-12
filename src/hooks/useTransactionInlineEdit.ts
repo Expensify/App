@@ -235,6 +235,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             transactions: duplicateTransactions,
             transactionViolations: duplicateTransactionViolations,
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+            parentReportNameValuePairs: expenseReportNVP,
         };
     };
 
