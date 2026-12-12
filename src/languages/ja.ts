@@ -1086,10 +1086,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > 会社カード`,
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `失敗したレポート 1 件を ${integrationName} に再エクスポートします`,
-                    other: `${count} 件のエクスポートに失敗したレポートを ${integrationName} に再エクスポートします`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `失敗したレポートを ${integrationName} に再エクスポート`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8652,20 +8649,20 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             failedExportsToRetry: {
                 message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 件のレポートを ${integrationName} へのエクスポートに失敗しました。`,
+                    one: `1 件のレポートを ${integrationName} へエクスポートできませんでした。`,
                     other: `${count} 件のレポートを ${integrationName} へエクスポートできませんでした。`,
                 }),
                 title: 'エクスポート失敗',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `これらのレポートは、直近の正常な同期が行われる前に ${integrationName} へのエクスポートに失敗しました。再度エクスポートするレポートを選択してください。`,
-                lookbackLabel: '過去に失敗しました',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `失敗しました ${date} · ${errorMessage}` : `${date} に失敗しました`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `このレポートは ${integrationName} へのエクスポートに失敗しました。選択して再度エクスポートするか、失敗を無視してください。`,
+                    other: `これらのレポートは ${integrationName} へのエクスポートに失敗しました。再度エクスポートするレポート、または無視するレポートを選択してください。`,
+                }),
+                reportDetails: ({date}: {date: string}) => `${date} に失敗しました`,
                 exportReports: ({count}: {count: number}) => ({
-                    one: '1件のレポートをエクスポート',
+                    one: '1 件のレポートをエクスポート',
                     other: `${count} 件のレポートをエクスポート`,
                 }),
-                emptyState: 'この期間にエクスポートに失敗したレポートはありませんでした。',
-                viewAllInReports: 'レポートですべて表示',
+                emptyState: '確認が必要なエクスポートの失敗はありません',
             },
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',
@@ -11962,6 +11959,7 @@ ${reportName}`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `このレポートを${label}にエクスポートできませんでした（"${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}"）`,
+                ignoredFailedExport: (label: string) => `${label} へのこの失敗したエクスポートを無視しました。`,
                 managerAttachReceipt: `レシートを追加しました`,
                 managerDetachReceipt: `領収書を削除しました`,
                 markedReimbursed: (amount: string, currency: string) => `他の場所で${currency}${amount}を支払いました`,

@@ -1,83 +1,40 @@
 /**
- * Finds the expense reports whose export to the accounting integration failed before the latest successful sync.
- * An admin can then export these reports again.
+ * Finds the expense reports whose export to the accounting integration failed, so that an admin can export them again or ignore the failure.
  */
-import type {SearchQueryString} from '@components/Search/types';
+import type {SearchQueryJSON} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
-import type {Policy, Report, ReportActions} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportActions, SearchResults} from '@src/types/onyx';
 import type {ConnectionLastSync, ConnectionName} from '@src/types/onyx/Policy';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
-
-import {startOfDay, subDays} from 'date-fns';
-import {formatInTimeZone} from 'date-fns-tz';
+import type {OnyxEntry, OnyxStateView} from 'react-native-onyx';
 
 import {isAuthenticationError} from './actions/connections';
-import {getValidConnectedIntegration} from './PolicyUtils';
-import {getOriginalMessage, isIntegrationMessageAction} from './ReportActionsUtils';
-import {buildQueryStringFromFilterFormValues} from './SearchQueryUtils';
-
-type RetryWindow = {
-    /** The connection that the reports can export to now */
-    connectionName: ConnectionName;
-
-    /** The earliest failure time to offer, in epoch milliseconds */
-    fromTime: number;
-
-    /** The time of the latest successful sync, in epoch milliseconds. The offer ignores failures after this time. */
-    toTime: number;
-};
+import {canMemberWrite, getValidConnectedIntegration, isPreferredExporter} from './PolicyUtils';
+import {canBeExported, hasExportError, isExportInProgress} from './ReportUtils';
+import {isReportEntry} from './SearchKeyUtils';
+import {buildQueryStringFromFilterFormValues, buildSearchQueryJSON} from './SearchQueryUtils';
+import {getExportFailedDate} from './SearchUIUtils';
 
 type FailedExportReport = {
     reportID: string;
-    reportName: string;
-    total: number;
-    currency: string | undefined;
 
-    /** The time of the latest failed export, in epoch milliseconds */
-    failedTime: number;
+    /** The time of the latest failed export, in epoch microseconds */
+    exportFailedTime: string;
+
+    /** The UTC time of the latest failed export, in the database format */
+    exportFailedDate: string;
+
+    /** The report as the Search snapshot holds it */
+    snapshotReport: Report;
 };
 
 /**
- * Returns the time of the latest failed export of the report, in epoch milliseconds.
- * The server keys `errorFields.export` by the failure time in epoch microseconds.
+ * Returns the accounting connection of the policy when it works now, or undefined.
  */
-function getExportFailedTime(report: OnyxEntry<Report>): number | undefined {
-    let latestFailedTime: number | undefined;
-    for (const [key, value] of Object.entries(report?.errorFields?.export ?? {})) {
-        const failedTime = Number(key) / CONST.MICROSECONDS_PER_MS;
-        if (value === null || Number.isNaN(failedTime)) {
-            continue;
-        }
-        latestFailedTime = Math.max(latestFailedTime ?? failedTime, failedTime);
-    }
-    return latestFailedTime;
-}
-
-/**
- * Parses a sync date from the integration into epoch milliseconds. The date can be an ISO 8601 (International
- * Organization for Standardization) string with an offset. It can also be a database time in UTC (Coordinated
- * Universal Time) without a zone, therefore the parse tries the UTC form first.
- */
-function getConnectionSyncTime(date: string | undefined): number | undefined {
-    if (!date) {
-        return undefined;
-    }
-    const utcTime = Date.parse(`${date}Z`);
-    if (!Number.isNaN(utcTime)) {
-        return utcTime;
-    }
-    const time = Date.parse(date);
-    return Number.isNaN(time) ? undefined : time;
-}
-
-/**
- * Returns the period in which the app offers a failed export again, or undefined when the connection does not work now.
- */
-function getRetryWindow(policy: OnyxEntry<Policy>, lookbackDays: number = CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS, now = new Date()): RetryWindow | undefined {
+function getWorkingConnectionName(policy: OnyxEntry<Policy>): ConnectionName | undefined {
     const connectionName = getValidConnectedIntegration(policy);
     if (!connectionName || isAuthenticationError(policy, connectionName)) {
         return undefined;
@@ -88,140 +45,108 @@ function getRetryWindow(policy: OnyxEntry<Policy>, lookbackDays: number = CONST.
     if (lastSync?.isSuccessful === false) {
         return undefined;
     }
-
-    // NetSuite records its latest successful sync in `lastSyncDate`.
-    const netSuiteSyncDate = connection && 'lastSyncDate' in connection ? connection.lastSyncDate : undefined;
-    const toTime = getConnectionSyncTime(lastSync?.successfulDate ?? netSuiteSyncDate);
-    if (!toTime) {
-        return undefined;
-    }
-
-    return {connectionName, fromTime: startOfDay(subDays(now, lookbackDays)).getTime(), toTime};
+    return connectionName;
 }
 
 /**
- * Returns the failed export of the report when the report can export again, or undefined.
+ * Returns the Search query for the expense reports of the policy that have a current failed export, newest failure first.
  */
-function getFailedExportReport(report: OnyxEntry<Report>): FailedExportReport | undefined {
-    // A report with `pendingFields.export` has an export in progress. A report that waits on a bank account cannot export yet.
-    if (!report?.policyID || report.type !== CONST.REPORT.TYPE.EXPENSE || report.isExportedToIntegration || report.pendingFields?.export || report.isWaitingOnBankAccount) {
-        return undefined;
-    }
-    const failedTime = getExportFailedTime(report);
-    if (failedTime === undefined) {
-        return undefined;
-    }
-    return {
-        reportID: report.reportID,
-        reportName: report.reportName ?? '',
-        total: Math.abs(report.total ?? 0),
-        currency: report.currency,
-        failedTime,
-    };
+function getFailedExportsQueryJSON(policyID: string): SearchQueryJSON | undefined {
+    const queryString = buildQueryStringFromFilterFormValues(
+        {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            [FILTER_KEYS.POLICY_ID]: [policyID],
+            [FILTER_KEYS.EXPORT_FAILED_NOT]: CONST.SEARCH.DATE_PRESETS.NEVER,
+        },
+        {sortBy: CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED, sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
+    );
+    return buildSearchQueryJSON(queryString);
 }
 
 /**
- * Groups the expense reports that have a failed export by policyID. Only the preferred exporter, or the policy owner
- * as a fallback, gets `errorFields.export` from the server. Therefore other members get an empty result.
+ * Returns the reports of the Search snapshot that have a failed export, newest failure first.
  */
-function getFailedExportReportsByPolicyID(reports: OnyxCollection<Report>): Record<string, FailedExportReport[]> {
-    const failedReportsByPolicyID: Record<string, FailedExportReport[]> = {};
-    for (const report of Object.values(reports ?? {})) {
-        const failedExportReport = getFailedExportReport(report);
-        if (report?.policyID && failedExportReport) {
-            (failedReportsByPolicyID[report.policyID] ??= []).push(failedExportReport);
-        }
-    }
-    return failedReportsByPolicyID;
-}
-
-/**
- * Returns true when the failure happened on or after the start of the window and before the latest successful sync.
- */
-function isInsideRetryWindow(failedTime: number, retryWindow: RetryWindow): boolean {
-    return failedTime >= retryWindow.fromTime && failedTime < retryWindow.toTime;
-}
-
-/**
- * Returns true when one of the failed reports failed inside the retry window.
- */
-function hasFailedExportToRetry(failedReports: FailedExportReport[] | undefined, retryWindow: RetryWindow | undefined): boolean {
-    return !!retryWindow && !!failedReports?.some((report) => isInsideRetryWindow(report.failedTime, retryWindow));
-}
-
-/**
- * Returns true when the policy has a failed export inside the retry window. It reads only the reports of that policy.
- */
-function hasFailedExportToRetryForPolicy(reports: OnyxCollection<Report>, policyID: string, retryWindow: RetryWindow | undefined): boolean {
-    if (!retryWindow) {
-        return false;
-    }
-    return Object.values(reports ?? {}).some((report) => report?.policyID === policyID && isFailedExportToRetry(report, retryWindow));
-}
-
-/**
- * Returns the reports that failed to export inside the retry window, newest failure first.
- */
-function getFailedExportsToRetry(failedReports: FailedExportReport[] | undefined, retryWindow: RetryWindow | undefined): FailedExportReport[] {
-    if (!failedReports || !retryWindow) {
+function getFailedExportReports(data: SearchResults['data'] | undefined): FailedExportReport[] {
+    if (!data) {
         return [];
     }
-    return failedReports.filter((report) => isInsideRetryWindow(report.failedTime, retryWindow)).sort((first, second) => second.failedTime - first.failedTime);
-}
 
-/**
- * Returns true when the report has a failed export inside the retry window.
- */
-function isFailedExportToRetry(report: OnyxEntry<Report>, retryWindow: RetryWindow | undefined): boolean {
-    const failedExportReport = getFailedExportReport(report);
-    return !!failedExportReport && hasFailedExportToRetry([failedExportReport], retryWindow);
-}
+    const failedExportReports: FailedExportReport[] = [];
+    for (const key of Object.keys(data)) {
+        if (!isReportEntry(key)) {
+            continue;
+        }
+        const snapshotReport = data[key];
+        const reportID = snapshotReport?.reportID;
+        const exportFailedTime = reportID ? data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]?.exportFailedTime : undefined;
+        if (!reportID || !exportFailedTime) {
+            continue;
+        }
+        failedExportReports.push({reportID, exportFailedTime, exportFailedDate: getExportFailedDate(data, reportID), snapshotReport});
+    }
 
-/**
- * Returns the Search query for the policy's expense reports with a current failed export on or after the first day of the retry window.
- */
-function getFailedExportsSearchQuery(policyID: string, retryWindow: RetryWindow): SearchQueryString {
-    return buildQueryStringFromFilterFormValues({
-        type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
-        [FILTER_KEYS.POLICY_ID]: [policyID],
-        // Search compares the UTC date of the failure. The UTC date of `fromTime` starts on or before `fromTime` in all timezones.
-        // Therefore the query matches every report that the retry window holds.
-        [FILTER_KEYS.EXPORT_FAILED_RANGE]: formatInTimeZone(retryWindow.fromTime, 'UTC', CONST.DATE.FNS_FORMAT_STRING),
+    return failedExportReports.sort((first, second) => {
+        const timeDifference = Number(second.exportFailedTime) - Number(first.exportFailedTime);
+        if (timeDifference !== 0) {
+            return timeDifference;
+        }
+        return first.reportID < second.reportID ? 1 : -1;
     });
 }
 
 /**
- * Returns the error text of the latest failed export of each report, keyed by reportID.
+ * Returns true when an admin can export the report again or ignore its failed export.
+ * The fields of the live report replace the fields of the snapshot report, because only the live report holds the changes of this device.
  */
-function getExportFailureMessages(allReportActions: OnyxCollection<ReportActions>, reportIDs: string[]): Record<string, string> {
-    const messages: Record<string, string> = {};
-    for (const reportID of reportIDs) {
-        let latestAction;
-        for (const action of Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {})) {
-            if (!isIntegrationMessageAction(action) || getOriginalMessage(action)?.result?.reconciled) {
-                continue;
-            }
-            if (!latestAction || action.created > latestAction.created) {
-                latestAction = action;
-            }
-        }
-        const message = latestAction ? getOriginalMessage(latestAction)?.result?.messages?.join(', ') : undefined;
-        if (message) {
-            messages[reportID] = message;
-        }
+function canRetryFailedExport(liveReport: OnyxEntry<Report>, liveReportActions: OnyxEntry<ReportActions> | ReportAction[], snapshotReport: OnyxEntry<Report>): boolean {
+    if (liveReport?.pendingFields?.export || liveReport?.isExportedToIntegration || isExportInProgress(liveReportActions)) {
+        return false;
     }
-    return messages;
+    // An optimistic update can write a live report that holds only a few fields. Therefore the snapshot supplies the other fields.
+    return canBeExported(liveReport ? {...snapshotReport, ...liveReport} : snapshotReport);
+}
+
+/**
+ * Returns true when the #admins room of the policy reports a failed export.
+ */
+function hasAdminsRoomExportFailure(adminsReport: OnyxEntry<Report>): boolean {
+    return Object.values(adminsReport?.errorFields?.exportFailed ?? {}).some((error) => error != null);
+}
+
+/**
+ * Returns true when the policy has failed exports and its accounting connection works now.
+ * The function reads the #admins room from `state` after the connection check.
+ * Therefore a `useOnyxState` selector subscribes to the room only when the room can change the result.
+ */
+function hasFailedExportsToRetry(policy: OnyxEntry<Policy>, state: OnyxStateView): boolean {
+    const adminsReportID = policy?.chatReportIDAdmins;
+    if (!adminsReportID || !getWorkingConnectionName(policy)) {
+        return false;
+    }
+    return hasAdminsRoomExportFailure(state[`${ONYXKEYS.COLLECTION.REPORT}${adminsReportID}`]);
+}
+
+/**
+ * Returns true when the expense report has a failed export that the current user can export again now.
+ */
+function shouldShowFailedExportToRetry(report: OnyxEntry<Report>, reportActions: OnyxEntry<ReportActions> | ReportAction[], policy: OnyxEntry<Policy>, currentUserLogin: string): boolean {
+    if (!policy || !getWorkingConnectionName(policy)) {
+        return false;
+    }
+    const canExport =
+        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) ||
+        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS) ||
+        isPreferredExporter(policy, currentUserLogin);
+    return canExport && hasExportError(reportActions, report) && canRetryFailedExport(report, reportActions, report);
 }
 
 export {
-    getExportFailedTime,
-    getRetryWindow,
-    getFailedExportReportsByPolicyID,
-    getFailedExportsToRetry,
-    hasFailedExportToRetry,
-    hasFailedExportToRetryForPolicy,
-    isFailedExportToRetry,
-    getFailedExportsSearchQuery,
-    getExportFailureMessages,
+    canRetryFailedExport,
+    getFailedExportReports,
+    getFailedExportsQueryJSON,
+    getWorkingConnectionName,
+    hasAdminsRoomExportFailure,
+    hasFailedExportsToRetry,
+    shouldShowFailedExportToRetry,
 };
-export type {RetryWindow};
+export type {FailedExportReport};

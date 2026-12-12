@@ -1189,10 +1189,7 @@ const translations = {
                 subtitle: 'Wallet',
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Re-export 1 failed report to ${integrationName}`,
-                    other: `Re-export ${count} failed reports to ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Re-export failed reports to ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -9376,16 +9373,16 @@ const translations = {
                     other: `${count} reports failed to export to ${integrationName}.`,
                 }),
                 title: 'Failed exports',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `These reports failed to export to ${integrationName} before its latest successful sync. Choose the reports to export again.`,
-                lookbackLabel: 'Failed in the last',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Failed ${date} · ${errorMessage}` : `Failed ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `This report failed to export to ${integrationName}. Select it to export it again or to ignore the failure.`,
+                    other: `These reports failed to export to ${integrationName}. Select the reports to export again or to ignore.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Failed ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: 'Export 1 report',
                     other: `Export ${count} reports`,
                 }),
-                emptyState: 'No reports failed to export in this period.',
-                viewAllInReports: 'View all in Reports',
+                emptyState: 'No failed exports to review',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Your QuickBooks Online connection expired on ${date}.`,
             netSuiteOAuthMigrationRequired: 'Upgrade your NetSuite connection to OAuth 2.0 by February 2027.',
@@ -12636,6 +12633,7 @@ const translations = {
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `failed to export this report to ${label} ("${errorMessage}${linkText ? ` <a href="${linkURL}">${linkText}</a>` : ''}")`,
+                ignoredFailedExport: (label: string) => `ignored this failed export to ${label}.`,
                 managerAttachReceipt: `added a receipt`,
                 managerDetachReceipt: `removed a receipt`,
                 markedReimbursed: (amount: string, currency: string) => `paid ${currency}${amount} elsewhere`,

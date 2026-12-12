@@ -245,7 +245,6 @@ function useTimeSensitiveItems(): React.ReactNode[] {
                 key={`retry-failed-exports-${failedExports.policyID}`}
                 policyID={failedExports.policyID}
                 policyName={failedExports.policyName}
-                count={failedExports.count}
                 integrationName={failedExports.integrationName}
             />,
         );

@@ -4,8 +4,8 @@ import useOnyx from '@hooks/useOnyx';
 import useTheme from '@hooks/useTheme';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
+import {getWorkingConnectionName} from '@libs/FailedExportRetryUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getValidConnectedIntegration} from '@libs/PolicyUtils';
 import {isGroupPolicyExpenseOrBillReport, isProcessingReport} from '@libs/ReportUtils';
 import {getUnsuppressibleBrokenConnectionTransactionID} from '@libs/TransactionUtils';
 
@@ -119,7 +119,7 @@ function MoneyReportHeaderStatusBarSection({reportID, statusBarType, iouTransact
     }
 
     if (statusBarType === CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY) {
-        const connectionName = getValidConnectedIntegration(policy);
+        const connectionName = getWorkingConnectionName(policy);
         if (!connectionName) {
             return null;
         }

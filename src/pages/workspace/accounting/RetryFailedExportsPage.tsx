@@ -1,28 +1,33 @@
 /**
- * Lists the reports that failed to export before the accounting connection worked again, and exports the ones the admin keeps selected.
+ * Lists the reports of a workspace whose export to the accounting integration failed. The admin selects reports to export again or to ignore.
  */
+import BlockingView from '@components/BlockingViews/BlockingView';
+import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
+import Button from '@components/Button';
+import LinkButton from '@components/Button/composed/LinkButton';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
 import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
-import TextLink from '@components/TextLink';
-import type {ValuePickerItem} from '@components/ValuePicker/types';
-import ValueSelectorModal from '@components/ValuePicker/ValueSelectorModal';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFailedExportsToRetry from '@hooks/useFailedExportsToRetry';
+import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import useNetwork from '@hooks/useNetwork';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {exportToIntegrationOnSearch} from '@libs/actions/Search';
+import {dismissExportFailures} from '@libs/actions/Report';
+import {exportToIntegrationOnSearch, markInFlightSearchRequestsStale} from '@libs/actions/Search';
 import DateUtils from '@libs/DateUtils';
-import {getExportFailureMessages, getFailedExportsSearchQuery} from '@libs/FailedExportRetryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {getMoneyRequestSpendBreakdown} from '@libs/ReportUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
@@ -30,9 +35,9 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React, {useState} from 'react';
@@ -43,43 +48,33 @@ type RetryFailedExportsPageProps = WithPolicyConnectionsProps & PlatformStackScr
 function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     const {policyID} = route.params;
     const styles = useThemeStyles();
+    const theme = useTheme();
     const {translate, dateFnsLocale, getLocalDateFromDatetime} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const [lookbackDays, setLookbackDays] = useState<number>(CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS);
-    const [isLookbackPickerVisible, setIsLookbackPickerVisible] = useState(false);
+    const {isOffline} = useNetwork();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
+    const illustrations = useMemoizedLazyIllustrations(['ThumbsUpStars']);
+    const [selectedReportIDs, setSelectedReportIDs] = useState<string[]>([]);
 
-    // Store the reports the admin cleared, so that every report starts selected, also after the lookback period changes.
-    const [deselectedReportIDs, setDeselectedReportIDs] = useState<string[]>([]);
+    const {connectionName, integrationName, reports, count, hash, hasMoreResults, isAwaitingFirstResult, hasResolved, hasSearchErrors, refresh, showMore} = useFailedExportsToRetry(policyID);
+    const reportIDs = reports.map(({reportID}) => reportID);
 
-    const {connectionName, integrationName = '', retryWindow, reports} = useFailedExportsToRetry(policy, lookbackDays);
-    const reportIDs = reports.map((report) => report.reportID);
-    const [failureMessages] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {selector: (allReportActions) => getExportFailureMessages(allReportActions, reportIDs)});
-    const deselectedReportIDSet = new Set(deselectedReportIDs);
-    const selectedReportIDs = reportIDs.filter((reportID) => !deselectedReportIDSet.has(reportID));
+    // A report leaves the list when its export starts or when the admin ignores it. Therefore the selection keeps only the listed reports.
+    const listedReportIDSet = new Set(reportIDs);
+    const selectedListedReportIDs = selectedReportIDs.filter((reportID) => listedReportIDSet.has(reportID));
+    const selectedReportIDSet = new Set(selectedListedReportIDs);
+    const selectedCount = selectedListedReportIDs.length;
     const currentYear = getLocalDateFromDatetime().getFullYear();
 
-    const lookbackItems: ValuePickerItem[] = CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_LOOKBACK_DAYS_OPTIONS.map((days) => ({
-        value: String(days),
-        label: translate('common.durationDays', {count: days}),
-    }));
-
-    const getErrorMessage = (reportID: string) => {
-        const message = failureMessages?.[reportID];
-        if (message?.includes(CONST.ERROR.INTEGRATION_MESSAGE_INVALID_CREDENTIALS)) {
-            return translate('report.actions.error.invalidCredentials');
-        }
-        return message;
-    };
-
-    const listItems: ListItem[] = reports.map((report) => ({
-        keyForList: report.reportID,
-        text: report.reportName,
+    const listItems: ListItem[] = reports.map(({reportID, exportFailedDate, snapshotReport}) => ({
+        keyForList: reportID,
+        text: snapshotReport.reportName,
         alternateText: translate('workspace.accounting.failedExportsToRetry.reportDetails', {
-            date: DateUtils.formatLocalDateToMonthDayWithOptionalYear(getLocalDateFromDatetime(new Date(report.failedTime).toISOString()), currentYear, dateFnsLocale),
-            errorMessage: getErrorMessage(report.reportID),
+            date: DateUtils.formatLocalDateToMonthDayWithOptionalYear(getLocalDateFromDatetime(exportFailedDate), currentYear, dateFnsLocale),
         }),
-        rightElement: <Text style={[styles.textLabel, styles.ml3]}>{convertToDisplayString(report.total, report.currency)}</Text>,
-        isSelected: !deselectedReportIDSet.has(report.reportID),
+        rightElement: <Text style={[styles.textLabel, styles.ml3]}>{convertToDisplayString(getMoneyRequestSpendBreakdown(snapshotReport).totalDisplaySpend, snapshotReport.currency)}</Text>,
+        isSelected: selectedReportIDSet.has(reportID),
     }));
 
     const toggleReport = (item: ListItem) => {
@@ -87,40 +82,140 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
         if (!reportID) {
             return;
         }
-        setDeselectedReportIDs((current) => (current.includes(reportID) ? current.filter((id) => id !== reportID) : [...current, reportID]));
+        setSelectedReportIDs(selectedReportIDSet.has(reportID) ? selectedListedReportIDs.filter((id) => id !== reportID) : [...selectedListedReportIDs, reportID]);
     };
 
     const toggleAllReports = () => {
-        setDeselectedReportIDs(selectedReportIDs.length === reportIDs.length ? reportIDs : []);
+        setSelectedReportIDs(selectedCount === reportIDs.length ? [] : reportIDs);
     };
 
-    const selectLookback = (item: Pick<ValuePickerItem, 'value'>) => {
-        setLookbackDays(Number(item.value));
-        setIsLookbackPickerVisible(false);
-    };
-
-    const openFailedExportsInSearch = () => {
-        if (!retryWindow) {
+    const finishAction = () => {
+        setSelectedReportIDs([]);
+        if (hasMoreResults) {
+            // The action moves the reports of the next pages to other offsets, therefore the list starts again from the first page.
+            refresh();
             return;
         }
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: getFailedExportsSearchQuery(policyID, retryWindow), searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}));
+        if (selectedCount === reports.length) {
+            Navigation.goBack();
+        }
     };
 
     const exportSelectedReports = () => {
-        if (!connectionName || selectedReportIDs.length === 0) {
+        if (!connectionName || hash === undefined || selectedCount === 0) {
             return;
         }
-        // The hash only identifies a Search snapshot, and this page has none.
-        exportToIntegrationOnSearch(CONST.DEFAULT_NUMBER_ID, selectedReportIDs, connectionName, policy);
-        Navigation.goBack();
+        exportToIntegrationOnSearch(hash, selectedListedReportIDs, connectionName, policy);
+        finishAction();
+    };
+
+    const ignoreSelectedReports = () => {
+        if (!integrationName || hash === undefined || selectedCount === 0) {
+            return;
+        }
+        const reportsToDismiss = reports.filter(({reportID}) => selectedReportIDSet.has(reportID));
+        // The action removes the reports from the snapshot. A Search response that the server built before the action must not bring them back.
+        markInFlightSearchRequestsStale(hash);
+        dismissExportFailures(policyID, reportsToDismiss, hash, integrationName, translate('report.actions.type.ignoredFailedExport', integrationName), currentUserAccountID);
+        finishAction();
     };
 
     const confirmButtonOptions: ConfirmButtonOptions<ListItem> = {
-        showButton: true,
-        text: translate('workspace.accounting.failedExportsToRetry.exportReports', {count: selectedReportIDs.length}),
         onConfirm: exportSelectedReports,
-        isDisabled: !connectionName || selectedReportIDs.length === 0,
+        isFooterConfirmEnabled: selectedCount > 0,
     };
+
+    const hasNoReports = reports.length === 0 && !hasMoreResults;
+    const shouldShowErrorView = hasNoReports && hasSearchErrors;
+    const shouldShowEmptyState = hasNoReports && !isAwaitingFirstResult && !shouldShowErrorView;
+
+    let content: React.ReactNode;
+    if (shouldShowErrorView) {
+        content = (
+            <FullPageErrorView
+                shouldShow
+                title={translate('errorPage.title', {isBreakLine: false})}
+                subtitle={translate('errorPage.subtitle')}
+                buttonTranslationKey="common.tryAgain"
+                onButtonPress={refresh}
+            />
+        );
+    } else if (shouldShowEmptyState) {
+        content = (
+            <BlockingView
+                icon={illustrations.ThumbsUpStars}
+                iconWidth={variables.emptyListIconWidth}
+                iconHeight={variables.emptyListIconHeight}
+                title={translate('workspace.accounting.failedExportsToRetry.emptyState')}
+                containerStyle={styles.pb10}
+            />
+        );
+    } else {
+        content = (
+            <>
+                {!!integrationName && (
+                    <Text style={[styles.textSupporting, styles.ph5, styles.pb3]}>{translate('workspace.accounting.failedExportsToRetry.description', {count, integrationName})}</Text>
+                )}
+                <SelectionList
+                    data={listItems}
+                    ListItem={MultiSelectListItem}
+                    canSelectMultiple
+                    onSelectRow={toggleReport}
+                    onSelectAll={reports.length > 0 ? toggleAllReports : undefined}
+                    selectionButtonPosition={CONST.SELECTION_BUTTON_POSITION.RIGHT}
+                    shouldHeaderBeInsideList
+                    shouldSingleExecuteRowSelect
+                    shouldShowLoadingPlaceholder={isAwaitingFirstResult}
+                    shouldShowListEmptyContent={false}
+                    addBottomSafeAreaPadding
+                    alternateNumberOfSupportedLines={2}
+                    confirmButtonOptions={confirmButtonOptions}
+                    listFooterContent={
+                        hasMoreResults && !isOffline ? (
+                            <View style={[styles.ph5, styles.pv3, styles.alignItemsStart]}>
+                                <LinkButton
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_SHOW_MORE}
+                                    onPress={showMore}
+                                    innerStyles={styles.ph0}
+                                >
+                                    <LinkButton.Text style={styles.fontSizeNormal}>{translate('common.showMore')}</LinkButton.Text>
+                                    <LinkButton.Icon
+                                        src={icons.DownArrow}
+                                        fill={theme.link}
+                                        hoverFill={theme.linkHover}
+                                    />
+                                </LinkButton>
+                            </View>
+                        ) : null
+                    }
+                    footerContent={
+                        selectedCount > 0 ? (
+                            <View style={[styles.flexRow, styles.gap3]}>
+                                <Button
+                                    size={CONST.BUTTON_SIZE.LARGE}
+                                    style={styles.flex1}
+                                    onPress={ignoreSelectedReports}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_IGNORE}
+                                >
+                                    <Button.Text>{translate('common.ignore')}</Button.Text>
+                                </Button>
+                                <Button
+                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                    size={CONST.BUTTON_SIZE.LARGE}
+                                    style={styles.flex1}
+                                    onPress={exportSelectedReports}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_EXPORT}
+                                >
+                                    <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />
+                                    <Button.Text>{translate('workspace.accounting.failedExportsToRetry.exportReports', {count: selectedCount})}</Button.Text>
+                                </Button>
+                            </View>
+                        ) : undefined
+                    }
+                />
+            </>
+        );
+    }
 
     return (
         <AccessOrNotFoundWrapper
@@ -139,53 +234,8 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
                     title={translate('workspace.accounting.failedExportsToRetry.title')}
                     onBackButtonPress={Navigation.goBack}
                 />
-                {!!integrationName && (
-                    <View style={[styles.ph5, styles.pb3]}>
-                        <Text style={styles.textSupporting}>{translate('workspace.accounting.failedExportsToRetry.description', {integrationName})}</Text>
-                    </View>
-                )}
-                <MenuItemField
-                    name={translate('workspace.accounting.failedExportsToRetry.lookbackLabel')}
-                    value={translate('common.durationDays', {count: lookbackDays})}
-                    onPress={() => setIsLookbackPickerVisible(true)}
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_LOOKBACK}
-                />
-                {reports.length > CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_SEARCH_LINK_THRESHOLD && (
-                    <View style={[styles.ph5, styles.pt3]}>
-                        <TextLink
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_VIEW_ALL}
-                            onPress={openFailedExportsInSearch}
-                        >
-                            {translate('workspace.accounting.failedExportsToRetry.viewAllInReports')}
-                        </TextLink>
-                    </View>
-                )}
-                <View style={[styles.flex1, styles.mt3]}>
-                    <SelectionList
-                        data={listItems}
-                        ListItem={MultiSelectListItem}
-                        canSelectMultiple
-                        onSelectRow={toggleReport}
-                        onSelectAll={reports.length > 0 ? toggleAllReports : undefined}
-                        selectionButtonPosition={CONST.SELECTION_BUTTON_POSITION.RIGHT}
-                        shouldHeaderBeInsideList
-                        shouldSingleExecuteRowSelect
-                        addBottomSafeAreaPadding
-                        alternateNumberOfSupportedLines={2}
-                        confirmButtonOptions={confirmButtonOptions}
-                        listEmptyContent={<Text style={[styles.textSupporting, styles.ph5, styles.pv3]}>{translate('workspace.accounting.failedExportsToRetry.emptyState')}</Text>}
-                    />
-                </View>
-                <ValueSelectorModal
-                    isVisible={isLookbackPickerVisible}
-                    label={translate('workspace.accounting.failedExportsToRetry.lookbackLabel')}
-                    items={lookbackItems}
-                    selectedItem={lookbackItems.find((item) => item.value === String(lookbackDays))}
-                    onItemSelected={selectLookback}
-                    onClose={() => setIsLookbackPickerVisible(false)}
-                    onBackdropPress={() => setIsLookbackPickerVisible(false)}
-                    shouldEnableKeyboardAvoidingView={false}
-                />
+                {/* Before a Search request finishes, the page cannot tell whether failed exports exist. Therefore it needs the network. */}
+                {hasResolved || !connectionName ? content : <FullPageOfflineBlockingView>{content}</FullPageOfflineBlockingView>}
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );

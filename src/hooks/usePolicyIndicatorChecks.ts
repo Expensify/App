@@ -1,5 +1,6 @@
 import {isConnectionInProgress} from '@libs/actions/connections';
 import {getDomainsWithErrors, hasPendingDomainAdminRequestsToReview} from '@libs/DomainUtils';
+import {hasFailedExportsToRetry} from '@libs/FailedExportRetryUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
 import {
     getPoliciesToCheckForErrors,
@@ -31,6 +32,7 @@ import {accountIDSelector, emailSelector} from '@selectors/Session';
 
 import useCardFeedErrors from './useCardFeedErrors';
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import usePermissions from './usePermissions';
 import {getPoliciesWithCardFeedErrors} from './usePoliciesWithCardFeedErrors';
 
@@ -116,6 +118,9 @@ type PolicyIndicatorInputs = {
     shouldShowRbrForWorkspaceAccountID: CardFeedErrors['shouldShowRbrForWorkspaceAccountID'];
     currentUserLogin: string | undefined;
     nonMemberApproverPolicyID: string | undefined;
+
+    /** The admin policies whose failed exports an admin can export again now */
+    policyIDsWithFailedExportsToRetry: readonly string[];
 };
 
 /** Returns the status of the first check that finds a policy, with that policy's ID, so the order of the checks sets their priority. */
@@ -135,7 +140,7 @@ function getFirstMatchingPolicyCheck(checks: Array<[IndicatorStatus, () => Polic
  */
 function getPolicyIndicator(
     policies: OnyxCollection<Policy>,
-    {allConnectionSyncProgresses, shouldShowRbrForWorkspaceAccountID, currentUserLogin, nonMemberApproverPolicyID}: PolicyIndicatorInputs,
+    {allConnectionSyncProgresses, shouldShowRbrForWorkspaceAccountID, currentUserLogin, nonMemberApproverPolicyID, policyIDsWithFailedExportsToRetry}: PolicyIndicatorInputs,
 ): PolicyIndicator {
     const cleanPolicies = getPoliciesToCheckForErrors(policies);
     const {firstPolicyFailingCheck, policiesThatCanHaveConnectionErrors} = scanPoliciesForIndicator(policies);
@@ -154,6 +159,13 @@ function getPolicyIndicator(
                 ),
         ],
         [CONST.INDICATOR_STATUS.HAS_REIMBURSEMENT_EXPORT_ERROR, () => firstPolicyFailingCheck.reimbursementExportError],
+        [
+            CONST.INDICATOR_STATUS.HAS_FAILED_EXPORTS_TO_RETRY,
+            () => {
+                const failedExportPolicyIDs = new Set(policyIDsWithFailedExportsToRetry);
+                return policiesThatCanHaveConnectionErrors.find((cleanPolicy) => failedExportPolicyIDs.has(cleanPolicy.id));
+            },
+        ],
         [CONST.INDICATOR_STATUS.HAS_UBER_CREDENTIALS_ERROR, () => firstPolicyFailingCheck.uberCredentialsError],
         [
             CONST.INDICATOR_STATUS.HAS_POLICY_ADMIN_CARD_FEED_ERRORS,
@@ -219,10 +231,18 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
 
     const {shouldShowRbrForWorkspaceAccountID} = useCardFeedErrors();
 
+    const policyIDsWithFailedExportsToRetry = useOnyxState(
+        (state) =>
+            getPoliciesToCheckForErrors(state[ONYXKEYS.COLLECTION.POLICY])
+                .filter((policy) => isPolicyAdmin(policy) && hasFailedExportsToRetry(policy, state))
+                .map((policy) => policy.id),
+        {shouldUseLiveData: true},
+    );
+
     // The checks run in the selector and return only their results, so a write to a policy field none of them read doesn't render the tab bar
     const [policyIndicator] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies: OnyxCollection<Policy>) =>
-            getPolicyIndicator(policies, {allConnectionSyncProgresses, shouldShowRbrForWorkspaceAccountID, currentUserLogin, nonMemberApproverPolicyID}),
+            getPolicyIndicator(policies, {allConnectionSyncProgresses, shouldShowRbrForWorkspaceAccountID, currentUserLogin, nonMemberApproverPolicyID, policyIDsWithFailedExportsToRetry}),
     });
 
     const domainChecks: Array<[IndicatorStatus, boolean]> = [[CONST.INDICATOR_STATUS.HAS_DOMAIN_ERRORS, getDomainsWithErrors(allDomainErrors, allDomains).length > 0]];

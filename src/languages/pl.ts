@@ -1109,10 +1109,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Karty firmowe`,
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Ponownie wyeksportuj 1 raport z błędem do ${integrationName}`,
-                    other: `Ponownie wyeksportuj ${count} nieudanych raportów do ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Ponownie wyeksportuj nieudane raporty do ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8840,19 +8837,23 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             failedExportsToRetry: {
                 message: ({count, integrationName}: {count: number; integrationName: string}) => ({
                     one: `1 raport nie został wyeksportowany do ${integrationName}.`,
-                    other: `${count} raportów nie udało się wyeksportować do ${integrationName}.`,
+                    few: `${count} raporty nie zostały wyeksportowane do ${integrationName}.`,
+                    many: `${count} raportów nie zostało wyeksportowanych do ${integrationName}.`,
+                    other: `Nie udało się wyeksportować ${count} raportu do ${integrationName}.`,
                 }),
                 title: 'Nieudane eksporty',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Te raporty nie zostały wyeksportowane do ${integrationName} przed ostatnią udaną synchronizacją. Wybierz raporty do ponownego eksportu.`,
-                lookbackLabel: 'Nieudane w ciągu ostatnich',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Niepowodzenie ${date} · ${errorMessage}` : `Niepowodzenie ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Nie udało się wyeksportować tego raportu do ${integrationName}. Zaznacz go, aby wyeksportować go ponownie lub zignorować błąd.`,
+                    other: `Nie udało się wyeksportować tych raportów do ${integrationName}. Zaznacz raporty, które chcesz ponownie wyeksportować lub zignorować.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Niepowodzenie ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: 'Eksportuj 1 raport',
-                    other: `Eksportuj ${count} raporty`,
+                    few: `Eksportuj ${count} raporty`,
+                    many: `Eksportuj ${count} raportów`,
+                    other: `Eksportuj ${count} raportu`,
                 }),
-                emptyState: 'W tym okresie żadne raporty nie zostały błędnie wyeksportowane.',
-                viewAllInReports: 'Wyświetl wszystkie w Raportach',
+                emptyState: 'Brak nieudanych eksportów do przejrzenia',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygasło ${date}.`,
             netSuiteOAuthMigrationRequired: 'Zaktualizuj swoje połączenie z NetSuite do OAuth 2.0 do lutego 2027.',
@@ -12219,6 +12220,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `nie udało się wyeksportować tego raportu do ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}”)`,
+                ignoredFailedExport: (label: string) => `zignorował ten nieudany eksport do ${label}.`,
                 managerAttachReceipt: `dodano paragon`,
                 managerDetachReceipt: `usunął(-ę) paragon`,
                 markedReimbursed: (amount: string, currency: string) => `zapłacono ${currency}${amount} gdzie indziej`,

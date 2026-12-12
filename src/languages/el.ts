@@ -1100,10 +1100,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: 'Πορτοφόλι',
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Επανεξαγωγή 1 αποτυχημένης αναφοράς στο ${integrationName}`,
-                    other: `Επαναεξαγωγή ${count} αποτυχημένων αναφορών στο ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Επανεξαγωγή αποτυχημένων αναφορών στο ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8940,16 +8937,16 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                     other: `${count} αναφορές απέτυχαν να εξαχθούν στο ${integrationName}.`,
                 }),
                 title: 'Αποτυχημένες εξαγωγές',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Αυτές οι αναφορές δεν στάλθηκαν με επιτυχία στο ${integrationName} πριν από τον πιο πρόσφατο επιτυχημένο συγχρονισμό. Επιλέξτε ποιες αναφορές θέλετε να εξαχθούν ξανά.`,
-                lookbackLabel: 'Απέτυχε τις τελευταίες',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Απέτυχε στις ${date} · ${errorMessage}` : `Απέτυχε στις ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Αυτή η αναφορά απέτυχε να εξαχθεί στο ${integrationName}. Επιλέξτε την για να την εξαγάγετε ξανά ή για να αγνοήσετε την αποτυχία.`,
+                    other: `Αυτές οι αναφορές απέτυχαν να εξαχθούν στο ${integrationName}. Επιλέξτε τις αναφορές που θέλετε να εξαγάγετε ξανά ή να αγνοήσετε.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Απέτυχε στις ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: 'Εξαγωγή 1 αναφοράς',
                     other: `Εξαγωγή ${count} αναφορών`,
                 }),
-                emptyState: 'Καμία αναφορά δεν απέτυχε να εξαχθεί σε αυτήν την περίοδο.',
-                viewAllInReports: 'Προβολή όλων στις Αναφορές',
+                emptyState: 'Δεν υπάρχουν αποτυχημένες εξαγωγές για έλεγχο',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
@@ -12406,6 +12403,7 @@ ${reportName}`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `αποτυχία εξαγωγής αυτής της αναφοράς σε ${label} ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,
+                ignoredFailedExport: (label: string) => `αγνόησε αυτήν την αποτυχημένη εξαγωγή στο ${label}.`,
                 managerAttachReceipt: `πρόσθεσε μια απόδειξη`,
                 managerDetachReceipt: `αφαίρεσε μια απόδειξη`,
                 markedReimbursed: (amount: string, currency: string) => `πληρώθηκε ${currency}${amount} κάπου αλλού`,

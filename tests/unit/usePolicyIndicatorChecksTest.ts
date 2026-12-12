@@ -282,6 +282,54 @@ describe('usePolicyIndicatorChecks', () => {
             expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
         });
 
+        it('returns HAS_FAILED_EXPORTS_TO_RETRY while the #admins room reports a failed export and the connection works', async () => {
+            // Given an admin workspace with a working QBO connection, and an #admins room that reports a failed export
+            const adminsReportKey = `${ONYXKEYS.COLLECTION.REPORT}900` as const;
+            const exportFailedKey = '1765000000000000';
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {email: userID},
+                    ...createPolicyCollectionDataSet(
+                        createMock<Policy>({
+                            id: WORKSPACE.policyID,
+                            name: WORKSPACE.policyName,
+                            owner: userID,
+                            role: 'admin',
+                            policyAccountID: WORKSPACE.policyAccountID,
+                            chatReportIDAdmins: 900,
+                            connections: {
+                                quickbooksOnline: {
+                                    config: {},
+                                    data: {},
+                                    lastSync: {isSuccessful: true, isAuthenticationError: false, isConnected: true, source: 'AUTOSYNC'},
+                                },
+                            },
+                        }),
+                    ),
+                    [adminsReportKey]: {reportID: '900', errorFields: {exportFailed: {[exportFailedKey]: 'Export failed'}}},
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the tab bar reads the policy indicator
+            const {result} = renderHook(() => usePolicyIndicatorChecks());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the workspace shows the failed exports status
+            expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_FAILED_EXPORTS_TO_RETRY);
+            expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
+
+            // When the server clears the failure in the #admins room
+            await act(async () => {
+                await Onyx.merge(adminsReportKey, {errorFields: {exportFailed: {[exportFailedKey]: null}}});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the status goes away
+            expect(result.current.policyErrorStatus).not.toBe(CONST.INDICATOR_STATUS.HAS_FAILED_EXPORTS_TO_RETRY);
+        });
+
         it('returns HAS_UBER_CREDENTIALS_ERROR when Uber credentials have errors', async () => {
             await act(async () => {
                 await Onyx.multiSet({

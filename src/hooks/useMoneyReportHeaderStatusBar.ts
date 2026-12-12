@@ -1,4 +1,4 @@
-import {getRetryWindow, isFailedExportToRetry} from '@libs/FailedExportRetryUtils';
+import {shouldShowFailedExportToRetry} from '@libs/FailedExportRetryUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
@@ -95,7 +95,7 @@ function useMoneyReportHeaderStatusBar(reportID: string | undefined, chatReportI
     const isReportSettled = isSettledReportUtils(moneyRequestReport);
     const hasDuplicates = !isReportSettled && hasDuplicateTransactions(email ?? '', accountID, moneyRequestReport, ownerLogin, policy, allTransactionViolations, transactions);
     const shouldShowMarkAsResolved = isMarkAsResolvedAction(moneyRequestReport, transactionViolations);
-    const isFailedExportToRetryReport = isFailedExportToRetry(moneyRequestReport, getRetryWindow(policy));
+    const isFailedExportToRetryReport = shouldShowFailedExportToRetry(moneyRequestReport, unfilteredReportActions, policy, email ?? '');
 
     const shouldShowStatusBar =
         hasAllPendingRTERViolations ||

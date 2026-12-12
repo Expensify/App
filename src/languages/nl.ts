@@ -1094,10 +1094,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Bedrijfspassen`,
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Exporteer 1 mislukt rapport opnieuw naar ${integrationName}`,
-                    other: `Exporteer ${count} mislukte rapporten opnieuw naar ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Mislukte rapporten opnieuw exporteren naar ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8756,16 +8753,16 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                     other: `${count} rapporten zijn niet geëxporteerd naar ${integrationName}.`,
                 }),
                 title: 'Mislukte exports',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Deze rapporten zijn niet geëxporteerd naar ${integrationName} vóór de laatste geslaagde synchronisatie. Kies de rapporten die je opnieuw wilt exporteren.`,
-                lookbackLabel: 'Mislukt in de laatste',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Mislukt op ${date} · ${errorMessage}` : `Mislukt op ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Dit rapport kon niet worden geëxporteerd naar ${integrationName}. Selecteer het om het opnieuw te exporteren of om de fout te negeren.`,
+                    other: `Deze rapporten konden niet worden geëxporteerd naar ${integrationName}. Selecteer de rapporten die je opnieuw wilt exporteren of wilt negeren.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Mislukt op ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: '1 rapport exporteren',
                     other: `${count} rapporten exporteren`,
                 }),
-                emptyState: 'Er zijn in deze periode geen rapporten niet geëxporteerd.',
-                viewAllInReports: 'Alles bekijken in Rapporten',
+                emptyState: 'Geen mislukte exports om te bekijken',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Je QuickBooks Online-verbinding is op ${date} verlopen.`,
             netSuiteOAuthMigrationRequired: 'Upgrade je NetSuite-verbinding naar OAuth 2.0 vóór februari 2027.',
@@ -12130,6 +12127,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `het exporteren van dit rapport naar ${label} is mislukt ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,
+                ignoredFailedExport: (label: string) => `heeft deze mislukte export naar ${label} genegeerd.`,
                 managerAttachReceipt: `heeft een bonnetje toegevoegd`,
                 managerDetachReceipt: `heeft een bon verwijderd`,
                 markedReimbursed: (amount: string, currency: string) => `elders ${currency}${amount} betaald`,

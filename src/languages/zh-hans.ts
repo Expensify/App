@@ -1066,10 +1066,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             fixPersonalCardConnection: {title: ({cardName}: {cardName?: string}) => (cardName ? `修复 ${cardName} 个人卡连接` : '修复个人银行卡连接'), subtitle: '钱包'},
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `重新导出 1 份失败的报表到 ${integrationName}`,
-                    other: `将 ${count} 份导出失败的报表重新导出到 ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `将导出失败的报表重新导出到 ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8435,19 +8432,20 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             qboConnectionExpiring: ({date}: {date: string}) => `您的 QuickBooks Online 连接将于 ${date} 过期。`,
             failedExportsToRetry: {
                 message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 份报销单导出到 ${integrationName} 失败。`,
+                    one: `1 份报表导出到 ${integrationName} 失败。`,
                     other: `${count} 份报表导出到 ${integrationName} 失败。`,
                 }),
                 title: '导出失败',
-                description: ({integrationName}: {integrationName: string}) => `这些报表在最近一次成功同步之前未能导出到 ${integrationName}。请选择要重新导出的报表。`,
-                lookbackLabel: '在过去的…中失败',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `失败于 ${date} · ${errorMessage}` : `失败于 ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `此报表未能导出到 ${integrationName}。选择它以重新导出或忽略此失败。`,
+                    other: `这些报表未能导出到 ${integrationName}。请选择要重新导出或忽略的报表。`,
+                }),
+                reportDetails: ({date}: {date: string}) => `失败于 ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: '导出 1 份报表',
                     other: `导出 ${count} 份报表`,
                 }),
-                emptyState: '在此期间没有报表导出失败。',
-                viewAllInReports: '在报表中查看全部',
+                emptyState: '没有需要查看的导出失败',
             },
             qboConnectionExpired: ({date}: {date: string}) => `您与 QuickBooks Online 的连接已于 ${date} 过期。`,
             netSuiteOAuthMigrationRequired: '请在 2027 年 2 月前将您的 NetSuite 连接升级到 OAuth 2.0。',
@@ -11651,6 +11649,7 @@ ${reportName}`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `未能将此报表导出到 ${label}（“${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}”）`,
+                ignoredFailedExport: (label: string) => `已忽略此次导出到 ${label} 的失败。`,
                 managerAttachReceipt: `已添加一张收据`,
                 managerDetachReceipt: `移除了报销单`,
                 markedReimbursed: (amount: string, currency: string) => `在其他地方已支付${currency}${amount}`,

@@ -59,7 +59,7 @@ import type {
 } from '@src/types/onyx';
 import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
-import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
+import type {OriginalMessageExportedToIntegration, OriginalMessageIntegrationsMessage} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
 import type {ErrorFields, Errors, Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {OriginalMessageModifiedExpense, PaymentMethodType} from '@src/types/onyx/OriginalMessage';
@@ -742,6 +742,12 @@ type OptimisticExportIntegrationAction = OriginalMessageExportedToIntegration &
     Pick<
         ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION>,
         'reportActionID' | 'actorAccountID' | 'avatar' | 'created' | 'lastModified' | 'message' | 'person' | 'shouldShow' | 'pendingAction' | 'errors' | 'automatic'
+    >;
+
+type OptimisticIgnoredFailedExportAction = OriginalMessageIntegrationsMessage &
+    Pick<
+        ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE>,
+        'reportActionID' | 'actorAccountID' | 'avatar' | 'created' | 'message' | 'person' | 'shouldShow' | 'pendingAction' | 'errors' | 'automatic'
     >;
 
 type OptimisticTaskReportAction = Pick<
@@ -11270,6 +11276,38 @@ function buildOptimisticExportIntegrationAction(
 }
 
 /**
+ * Builds an optimistic INTEGRATIONS_MESSAGE report action that records that the current user ignored the failed export of a report.
+ * The action is reconciled, therefore it does not count as an export error.
+ */
+function buildOptimisticIgnoredFailedExportAction(label: string, message: string, currentUserAccountID: number): OptimisticIgnoredFailedExportAction {
+    return {
+        reportActionID: rand64(),
+        actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        actorAccountID: currentUserAccountID,
+        message: [],
+        person: [
+            {
+                type: CONST.REPORT.MESSAGE.TYPE.TEXT,
+                style: 'strong',
+                text: getCurrentUserDisplayNameOrEmail(),
+            },
+        ],
+        automatic: false,
+        avatar: getCurrentUserAvatar(),
+        created: DateUtils.getDBTime(),
+        shouldShow: true,
+        originalMessage: {
+            label,
+            result: {
+                reconciled: true,
+                messages: [message],
+            },
+        },
+    };
+}
+
+/**
  * A helper method to create transaction thread
  *
  * @param reportAction - the parent IOU report action from which to create the thread
@@ -15719,7 +15757,8 @@ function hasExportError(reportActions: OnyxEntry<ReportActions> | ReportAction[]
     // server reads it too
     const lastResetCreated = getLastApprovalResetTime(reportActionList);
 
-    const integrationMessages = reportActionList.filter(isIntegrationMessageAction);
+    // A message with errors is an optimistic message that the server rejected. It does not show the state of the export.
+    const integrationMessages = reportActionList.filter(isIntegrationMessageAction).filter((action) => isEmptyObject(action.errors));
     if (integrationMessages.length === 0) {
         return false;
     }
@@ -17173,6 +17212,7 @@ export {
     canEditReportTitle,
     isChatUsedForOnboarding,
     buildOptimisticExportIntegrationAction,
+    buildOptimisticIgnoredFailedExportAction,
     getChatUsedForOnboarding,
     getFieldViolationTranslation,
     getFieldViolation,

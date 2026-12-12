@@ -1096,10 +1096,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Unternehmenskarten`,
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 fehlgeschlagenen Bericht erneut nach ${integrationName} exportieren`,
-                    other: `${count} fehlgeschlagene Berichte erneut nach ${integrationName} exportieren`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Fehlgeschlagene Berichte erneut nach ${integrationName} exportieren`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8828,16 +8825,16 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                     other: `${count} Berichte konnten nicht nach ${integrationName} exportiert werden.`,
                 }),
                 title: 'Fehlgeschlagene Exporte',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Diese Berichte konnten vor der letzten erfolgreichen Synchronisierung nicht nach ${integrationName} exportiert werden. Wählen Sie die Berichte aus, die erneut exportiert werden sollen.`,
-                lookbackLabel: 'Fehlgeschlagen in den letzten',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Fehlgeschlagen am ${date} · ${errorMessage}` : `Fehlgeschlagen am ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Dieser Bericht konnte nicht nach ${integrationName} exportiert werden. Wählen Sie ihn aus, um ihn erneut zu exportieren oder den Fehler zu ignorieren.`,
+                    other: `Diese Berichte konnten nicht nach ${integrationName} exportiert werden. Wählen Sie die Berichte aus, die Sie erneut exportieren oder ignorieren möchten.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Fehlgeschlagen am ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: '1 Bericht exportieren',
                     other: `${count} Berichte exportieren`,
                 }),
-                emptyState: 'In diesem Zeitraum konnte kein Bericht nicht exportiert werden.',
-                viewAllInReports: 'Alle in Berichten anzeigen',
+                emptyState: 'Keine fehlgeschlagenen Exporte zu prüfen',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
@@ -12219,6 +12216,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `Fehler beim Exportieren dieses Berichts nach ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}“)`,
+                ignoredFailedExport: (label: string) => `hat diesen fehlgeschlagenen Export nach ${label} ignoriert.`,
                 managerAttachReceipt: `Beleg hinzugefügt`,
                 managerDetachReceipt: `hat eine Quittung entfernt`,
                 markedReimbursed: (amount: string, currency: string) => `hat ${currency}${amount} anderweitig bezahlt`,

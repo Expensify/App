@@ -1096,10 +1096,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Cartes d'entreprise`,
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Réexporter 1 note de frais ayant échoué vers ${integrationName}`,
-                    other: `Réexporter ${count} notes de frais ayant échoué vers ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Réexporter les notes de frais ayant échoué vers ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8844,20 +8841,20 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             qboConnectionExpiring: ({date}: {date: string}) => `Votre connexion QuickBooks Online expire le ${date}.`,
             failedExportsToRetry: {
                 message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 note de frais n’a pas pu être exportée vers ${integrationName}.`,
-                    other: `${count} notes de frais n'ont pas pu être exportées vers ${integrationName}.`,
+                    one: `${count} note de frais n’a pas pu être exportée vers ${integrationName}.`,
+                    other: `${count} notes de frais n’ont pas pu être exportées vers ${integrationName}.`,
                 }),
                 title: 'Exports échoués',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Ces notes de frais n’ont pas pu être exportées vers ${integrationName} avant sa dernière synchronisation réussie. Choisissez les notes de frais à exporter à nouveau.`,
-                lookbackLabel: 'Échec au cours des dernières',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Échec le ${date} · ${errorMessage}` : `Échec le ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Cette note de frais n’a pas pu être exportée vers ${integrationName}. Sélectionnez-la pour l’exporter à nouveau ou pour ignorer l’échec.`,
+                    other: `Ces notes de frais n’ont pas pu être exportées vers ${integrationName}. Sélectionnez les notes de frais à exporter à nouveau ou à ignorer.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Échec le ${date}`,
                 exportReports: ({count}: {count: number}) => ({
-                    one: 'Exporter 1 note de frais',
+                    one: `Exporter ${count} note de frais`,
                     other: `Exporter ${count} notes de frais`,
                 }),
-                emptyState: 'Aucune note de frais n’a échoué à l’exportation durant cette période.',
-                viewAllInReports: 'Tout afficher dans Notes de frais',
+                emptyState: 'Aucun export échoué à examiner',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Votre connexion à QuickBooks Online a expiré le ${date}.`,
             netSuiteOAuthMigrationRequired: 'Mettez à niveau votre connexion NetSuite vers OAuth 2.0 d’ici février 2027.',
@@ -12246,6 +12243,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `échec de l’exportation de cette note de frais vers ${label} (« ${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''} »)`,
+                ignoredFailedExport: (label: string) => `a ignoré cet export échoué vers ${label}.`,
                 managerAttachReceipt: `a ajouté un reçu`,
                 managerDetachReceipt: `a supprimé un reçu`,
                 markedReimbursed: (amount: string, currency: string) => `payé ${amount} ${currency} ailleurs`,

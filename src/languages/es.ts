@@ -1062,10 +1062,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: 'Billetera',
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Volver a exportar 1 informe con error a ${integrationName}`,
-                    other: `Volver a exportar ${count} informes con errores a ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Volver a exportar los informes con errores a ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8682,16 +8679,16 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                     other: `${count} informes no se pudieron exportar a ${integrationName}.`,
                 }),
                 title: 'Exportaciones fallidas',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Estos informes no se pudieron exportar a ${integrationName} antes de su última sincronización correcta. Elige los informes que quieres exportar de nuevo.`,
-                lookbackLabel: 'Falló en el último',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Error el ${date} · ${errorMessage}` : `Falló el ${date}`),
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Este informe no se pudo exportar a ${integrationName}. Selecciónalo para exportarlo de nuevo o para ignorar el error.`,
+                    other: `Estos informes no se pudieron exportar a ${integrationName}. Selecciona los informes que quieres exportar de nuevo o ignorar.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Falló el ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: 'Exportar 1 informe',
                     other: `Exportar ${count} informes`,
                 }),
-                emptyState: 'Ningún informe no se exportó en este periodo.',
-                viewAllInReports: 'Ver todos en Informes',
+                emptyState: 'No hay exportaciones fallidas para revisar',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
@@ -12094,6 +12091,7 @@ ${reportName}`,
                 },
                 integrationsMessage: (errorMessage, label, linkText, linkURL) =>
                     `no se pudo exportar este informe a ${label} ("${errorMessage}${linkText ? ` <a href="${linkURL}">${linkText}</a>` : ''}")`,
+                ignoredFailedExport: (label: string) => `ignoró esta exportación fallida a ${label}.`,
                 managerAttachReceipt: `agregó un recibo`,
                 managerDetachReceipt: `quitó un recibo`,
                 markedReimbursed: (amount, currency) => `pagó ${currency}${amount} en otro lugar`,

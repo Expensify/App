@@ -1095,10 +1095,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Carte aziendali`,
             },
             retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Esporta nuovamente 1 report non riuscito in ${integrationName}`,
-                    other: `Esporta nuovamente ${count} rapporti non riusciti in ${integrationName}`,
-                }),
+                title: ({integrationName}: {integrationName: string}) => `Esporta di nuovo i report non riusciti in ${integrationName}`,
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
             fixPolicyConnection: {
@@ -8764,21 +8761,20 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             qboConnectionExpiring: ({date}: {date: string}) => `La tua connessione a QuickBooks Online scade il ${date}.`,
             failedExportsToRetry: {
                 message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 rendiconto non è stato esportato su ${integrationName}.`,
-                    other: `${count} report non sono stati esportati in ${integrationName}.`,
+                    one: `1 report non è stato esportato su ${integrationName}.`,
+                    other: `${count} report non sono stati esportati su ${integrationName}.`,
                 }),
                 title: 'Esportazioni non riuscite',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `L’esportazione di questi report verso ${integrationName} non è riuscita prima dell’ultima sincronizzazione andata a buon fine. Scegli i report da esportare di nuovo.`,
-                lookbackLabel: 'Non riuscito negli ultimi',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) =>
-                    errorMessage ? `Operazione non riuscita ${date} · ${errorMessage}` : `Non riuscito il ${date}`,
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Non è stato possibile esportare questo report su ${integrationName}. Selezionalo per esportarlo di nuovo o per ignorare l’errore.`,
+                    other: `Non è stato possibile esportare questi report su ${integrationName}. Seleziona i report da esportare di nuovo o da ignorare.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Non riuscito il ${date}`,
                 exportReports: ({count}: {count: number}) => ({
                     one: 'Esporta 1 report',
-                    other: `Esporta ${count} rendiconti`,
+                    other: `Esporta ${count} report`,
                 }),
-                emptyState: 'Nessun report non è stato esportato in questo periodo.',
-                viewAllInReports: 'Visualizza tutti in Report',
+                emptyState: 'Nessuna esportazione non riuscita da esaminare',
             },
             qboConnectionExpired: ({date}: {date: string}) => `La tua connessione a QuickBooks Online è scaduta il ${date}.`,
             netSuiteOAuthMigrationRequired: 'Aggiorna la tua connessione NetSuite a OAuth 2.0 entro febbraio 2027.',
@@ -12155,6 +12151,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `esportazione di questo report su ${label} non riuscita ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,
+                ignoredFailedExport: (label: string) => `ha ignorato questa esportazione non riuscita su ${label}.`,
                 managerAttachReceipt: `ha aggiunto una ricevuta`,
                 managerDetachReceipt: `ha rimosso una ricevuta`,
                 markedReimbursed: (amount: string, currency: string) => `pagato ${currency}${amount} altrove`,

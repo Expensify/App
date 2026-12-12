@@ -3,13 +3,11 @@ import FormHelpMessage from '@components/FormHelpMessage';
 
 import useFailedExportsToRetry from '@hooks/useFailedExportsToRetry';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -24,15 +22,14 @@ type FailedExportsRetryRowProps = {
 };
 
 /**
- * Offers to export again the reports whose export failed before the accounting connection worked again.
+ * Offers to export again, or to ignore, the reports whose export to the accounting integration failed.
  */
 function FailedExportsRetryRow({policyID, style}: FailedExportsRetryRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-    const {integrationName, reports} = useFailedExportsToRetry(policy);
+    const {integrationName, count} = useFailedExportsToRetry(policyID);
 
-    if (!integrationName || reports.length === 0) {
+    if (!integrationName || count === 0) {
         return null;
     }
 
@@ -40,7 +37,7 @@ function FailedExportsRetryRow({policyID, style}: FailedExportsRetryRowProps) {
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, style]}>
             <FormHelpMessage
                 isError
-                message={translate('workspace.accounting.failedExportsToRetry.message', {count: reports.length, integrationName})}
+                message={translate('workspace.accounting.failedExportsToRetry.message', {count, integrationName})}
                 style={styles.flex1}
             />
             <Button
