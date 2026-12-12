@@ -25,7 +25,6 @@ import ReportActionItem from '@pages/inbox/report/ReportActionItem';
 import Debug from '@userActions/Debug';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -97,8 +96,7 @@ function DebugReportActionCreatePage({
             DebugUtils.validateReportActionJSON(updatedJSON);
             setError('');
         } catch (e) {
-            const {cause, message} = e as SyntaxError;
-            setError(cause ? translate(message as TranslationPaths, cause as never) : message);
+            setError(DebugUtils.getValidationErrorMessage(e, translate));
         }
         setDraftReportAction(updatedJSON);
     };

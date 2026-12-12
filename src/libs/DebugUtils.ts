@@ -209,6 +209,12 @@ function getValidationErrorMessage(error: unknown, translate: LocalizedTranslate
     if (message === 'debug.invalidValue' && isRecord(cause) && typeof cause.expectedValues === 'string') {
         return translate('debug.invalidValue', {expectedValues: cause.expectedValues});
     }
+    if (message === 'debug.missingProperty' && isRecord(cause) && typeof cause.propertyName === 'string') {
+        return translate('debug.missingProperty', {propertyName: cause.propertyName});
+    }
+    if (message === 'debug.invalidProperty' && isRecord(cause) && typeof cause.propertyName === 'string' && typeof cause.expectedType === 'string') {
+        return translate('debug.invalidProperty', {propertyName: cause.propertyName, expectedType: cause.expectedType});
+    }
     return message;
 }
 
