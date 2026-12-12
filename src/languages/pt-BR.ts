@@ -12483,6 +12483,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         odometer: {
             startReading: 'Começar a ler',
             endReading: 'Finalizar leitura',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Odômetro início: ${startReading}, fim: ${endReading}`,
             saveForLater: 'Salvar para depois',
             totalDistance: 'Distância total',
             startMessageWeb: 'Adicione uma foto do hodômetro do <strong>início</strong> da sua viagem. Arraste um arquivo aqui ou escolha um para enviar.',

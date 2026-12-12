@@ -237,7 +237,7 @@ function MoneyRequestView({
     const {isOffline} = useNetwork();
     const {environmentURL} = useEnvironment();
     const buildDynamicRoute = useScreenBoundDynamicRoute();
-    const {translate, toLocaleDigit, localeCompare, dateFnsLocale, formatPhoneNumber} = useLocalize();
+    const {translate, toLocaleDigit, localeCompare, dateFnsLocale, formatPhoneNumber, numberFormat} = useLocalize();
     const {convertToDisplayString, getCurrencySymbol, getCurrencyDecimals} = useCurrencyListActions();
     const {getReportRHPActiveRoute} = useActiveRoute();
     const {showConfirmModal} = useConfirmModal();
@@ -693,6 +693,12 @@ function MoneyRequestView({
             : DistanceRequestUtils.getCommuterExclusionDisplayData(transaction?.comment?.customUnit, distanceUnitValue);
     const distanceToDisplay = DistanceRequestUtils.getDistanceForDisplay(hasRoute, distance, unit, translate, false, isManualDistanceRequest, commuterExclusionData);
     const {distanceToDisplayDescription, distanceToDisplayHintText} = DistanceRequestUtils.getDistanceDisplayDetailsWithCommuter(commuterExclusionData, distanceUnitValue, translate);
+    // The distance fields replace the merchant, which is the only other place that shows the odometer readings
+    const {odometerStart, odometerEnd} = (transactionBackup ?? transaction)?.comment ?? {};
+    const odometerReadingsHintText =
+        isOdometerDistanceRequest && odometerStart !== undefined && odometerEnd !== undefined
+            ? translate('distance.odometer.startAndEndReadings', {startReading: numberFormat(odometerStart), endReading: numberFormat(odometerEnd)})
+            : undefined;
 
     let merchantTitle = isEmptyMerchant ? '' : transactionMerchant;
     let amountTitle = formattedTransactionAmount?.toString() || '';
@@ -1291,7 +1297,8 @@ function MoneyRequestView({
                         value={distanceToDisplay}
                         numberOfLinesValue={2}
                         errorText={getErrorForField('waypoints')}
-                        hintText={distanceToDisplayHintText}
+                        // A commuter exclusion needs a mapped route, which an odometer expense never has, so only one of these hints applies
+                        hintText={odometerReadingsHintText ?? distanceToDisplayHintText}
                         onPress={openDistancePage}
                         copyValue={distanceCopyValue}
                         isInteractive={canEditDistance}

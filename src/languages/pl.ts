@@ -12574,6 +12574,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         odometer: {
             startReading: 'Zacznij czytać',
             endReading: 'Zakończ czytanie',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Stan licznika początkowy: ${startReading}, końcowy: ${endReading}`,
             saveForLater: 'Zapisz na później',
             totalDistance: 'Całkowity dystans',
             startMessageWeb: 'Dodaj zdjęcie licznika kilometrów z <strong>początku</strong> swojej podróży. Przeciągnij tutaj plik lub wybierz go, aby przesłać.',

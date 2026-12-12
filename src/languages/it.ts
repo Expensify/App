@@ -12506,6 +12506,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         odometer: {
             startReading: 'Inizia a leggere',
             endReading: 'Fine lettura',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Contachilometri iniziale: ${startReading}, finale: ${endReading}`,
             saveForLater: 'Salva per dopo',
             totalDistance: 'Distanza totale',
             startMessageWeb: 'Aggiungi una foto del contachilometri all’<strong>inizio</strong> del tuo viaggio. Trascina qui un file oppure scegli un file da caricare.',

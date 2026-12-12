@@ -1645,6 +1645,40 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it('shows the odometer readings under the Distance field of an odometer expense', async () => {
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+
+        // Given an odometer expense, whose readings are only in the merchant that the distance fields replace
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER,
+                merchant: '10.00 mi @ $0.67 / mi (odometer start: 148470, odometer end: 148480)',
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, quantity: 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                    odometerStart: 148470,
+                    odometerEnd: 148480,
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the expense is rendered
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the readings show under the Distance field, which `translate` mocks as the key
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.distance'))).toBeOnTheScreen();
+        });
+        expect(screen.getByText('distance.odometer.startAndEndReadings')).toBeOnTheScreen();
+    });
+
     describe('reservation nights hint under the Category field', () => {
         // `translate` is mocked to return the key, so the hint renders as its translation key
         const reservationNightsHint = 'common.reservationNightsWithNightlyRate';

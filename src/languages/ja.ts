@@ -12312,6 +12312,7 @@ ${reportName}`,
         odometer: {
             startReading: '読み始める',
             endReading: '読み終える',
+            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `走行距離計 開始：${startReading}、終了：${endReading}`,
             saveForLater: '後で保存',
             totalDistance: '合計距離',
             startMessageWeb: '旅行の<strong>開始時</strong>のオドメーターの写真を追加してください。ここにファイルをドラッグするか、またはアップロードするファイルを選択してください。',
