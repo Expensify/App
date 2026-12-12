@@ -6,11 +6,12 @@ import useOnyx from '@hooks/useOnyx';
 
 import {search} from '@libs/actions/Search';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
+import {isTransactionEntry} from '@libs/SearchUIUtils';
 import {getVisibleTransactionViolations} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
+import type {TransactionViolation, TransactionViolations} from '@src/types/onyx';
 
 import React, {useState} from 'react';
 
@@ -68,25 +69,19 @@ function GroupChildrenContent({
     if (!snapshotData) {
         filteredViolations = {};
     } else {
-        const groupViolations: Record<string, TransactionViolations | undefined> = {};
-        for (const [key, value] of Object.entries(snapshotData)) {
-            if (key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS)) {
-                groupViolations[key] = value as TransactionViolations;
-            }
-        }
         const result: Record<string, TransactionViolation[]> = {};
         for (const key of Object.keys(snapshotData)) {
-            if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
+            if (!isTransactionEntry(key)) {
                 continue;
             }
-            const snapshotTransaction = snapshotData[key as keyof typeof snapshotData] as Transaction;
+            const snapshotTransaction = snapshotData[key];
             if (!snapshotTransaction || typeof snapshotTransaction !== 'object' || !('transactionID' in snapshotTransaction) || !('reportID' in snapshotTransaction)) {
                 continue;
             }
             const report = snapshotData[`${ONYXKEYS.COLLECTION.REPORT}${snapshotTransaction.reportID}`];
             const policy = snapshotData[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             if (report && policy) {
-                const transactionViolations = groupViolations[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${snapshotTransaction.transactionID}`];
+                const transactionViolations: TransactionViolations | undefined = snapshotData[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${snapshotTransaction.transactionID}`];
                 if (transactionViolations) {
                     const merged = getVisibleTransactionViolations(
                         snapshotTransaction,

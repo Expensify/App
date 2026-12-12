@@ -58,15 +58,19 @@ function isURLOnOrigin(url: string, origin: string): boolean {
  * Appends or updates a query parameter in a given URL.
  */
 function appendParam(url: string, paramName: string, paramValue: string) {
+    let urlWithParam: string;
     // If parameter exists, replace it
     if (url.includes(`${paramName}=`)) {
         const regex = new RegExp(`${paramName}=([^&]*)`);
-        return url.replace(regex, `${paramName}=${paramValue}`) as Route;
+        urlWithParam = url.replace(regex, `${paramName}=${paramValue}`);
+    } else {
+        // If parameter doesn't exist, append it
+        const separator = url.includes('?') ? '&' : '?';
+        urlWithParam = `${url}${separator}${paramName}=${paramValue}`;
     }
 
-    // If parameter doesn't exist, append it
-    const separator = url.includes('?') ? '&' : '?';
-    return `${url}${separator}${paramName}=${paramValue}` as Route;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- most callers navigate to the result, so it is typed `Route`; `Route` lists route templates, and no runtime check can prove that a URL with an added query parameter matches one
+    return urlWithParam as Route;
 }
 
 function hasURL(text: string) {

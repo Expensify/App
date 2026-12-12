@@ -22,6 +22,7 @@ import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 import {handleBulkPayItemSelected} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {isExpenseReport} from '@libs/ReportUtils';
+import {isGroupEntry} from '@libs/SearchUIUtils';
 import shouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 
 import CONST from '@src/CONST';
@@ -113,14 +114,11 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             return reportIDs.size;
         }
         return Object.keys(transactionsToCount).reduce((count, key) => {
-            if (key.startsWith(CONST.SEARCH.GROUP_PREFIX)) {
-                const group = searchData?.[key as keyof typeof searchData] as
-                    | {
-                          count?: number;
-                          isCashBack?: boolean;
-                      }
-                    | undefined;
-                return count + (group?.isCashBack ? cashBackCount : (group?.count ?? 0));
+            if (isGroupEntry(key)) {
+                const group = searchData?.[key];
+                // Only a withdrawal group carries isCashBack, and the search group types share no field that tells them apart
+                const isCashBack = !!group && 'isCashBack' in group && !!group.isCashBack;
+                return count + (isCashBack ? cashBackCount : (group?.count ?? 0));
             }
             return count + 1;
         }, 0);
