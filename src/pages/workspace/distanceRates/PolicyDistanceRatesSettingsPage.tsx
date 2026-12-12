@@ -264,7 +264,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                             <View style={[styles.mt2, styles.mh5, shouldShowCountryRow ? styles.mb2 : styles.mb5]}>
                                 <View style={[styles.flexRow, styles.mb2, styles.alignItemsCenter, styles.justifyContentBetween]}>
                                     <Text
-                                        style={[styles.textNormal]}
+                                        style={[styles.textNormal, styles.flexShrink1, styles.mr2]}
                                         accessible={false}
                                         aria-hidden
                                     >

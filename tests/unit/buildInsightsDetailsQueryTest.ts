@@ -7,6 +7,7 @@ const FILTERS: InsightsFilters = {date: {from: '2026-01-01', to: '2026-03-20'}, 
 const TOP_EXPENSES_SNAPSHOT_HASH = 123;
 const LAST_DAY = '2026-11-19';
 const TIME_SECTIONS = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES];
+const COMPLIANCE_SECTIONS = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY];
 const RANKING_SECTIONS = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES];
 
 describe('buildInsightsDetailsQuery', () => {
@@ -160,5 +161,111 @@ describe('buildInsightsDetailsQuery', () => {
         expect(query?.period).toEqual({start: '2026-11-01', end: LAST_DAY});
         expect(query?.isPeriodInProgress).toBe(true);
         jest.useRealTimers();
+    });
+
+    it('summarizes the clicked period on Violations over time, like on Spend over time', () => {
+        // Given a February point clicked on Violations over time, a time-grouped chart with no item
+        // When the Details panel opens
+        const query = buildInsightsDetailsQuery({
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
+            sections: COMPLIANCE_SECTIONS,
+            filters: FILTERS,
+            itemGroupBy: undefined,
+            itemKey: '2026-02-01',
+            periodEnd: '2026-02-28',
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+            lastDay: LAST_DAY,
+            violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED,
+        });
+
+        // Then February is summarized rather than the last period in the Date range, since the clicked point is a period
+        expect(query?.period).toEqual({start: '2026-02-01', end: '2026-02-28'});
+        expect(query?.isTimeGrouped).toBe(true);
+    });
+
+    it('sends an approver as an account ID', () => {
+        // Given an approver on Violations by approver
+        // When the Details panel opens
+        const query = buildInsightsDetailsQuery({
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
+            sections: COMPLIANCE_SECTIONS,
+            filters: FILTERS,
+            itemGroupBy: CONST.SEARCH.GROUP_BY.APPROVER,
+            itemKey: '1234',
+            periodEnd: undefined,
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+            lastDay: LAST_DAY,
+            violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED,
+        });
+
+        // Then the approver is sent as a number, the same as a submitter, so the backend matches the account
+        const request: unknown = JSON.parse(query?.jsonQuery ?? '{}');
+        expect(request).toMatchObject({item: {groupBy: CONST.SEARCH.GROUP_BY.APPROVER, value: 1234}});
+        expect(query?.isTimeGrouped).toBe(false);
+    });
+
+    it('stores each violation stage under its own hash', () => {
+        // Given the same Violations over time point at both violation stages
+        const params = {
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
+            sections: COMPLIANCE_SECTIONS,
+            filters: FILTERS,
+            itemGroupBy: undefined,
+            itemKey: '2026-02-01',
+            periodEnd: '2026-02-28',
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+            lastDay: LAST_DAY,
+        };
+
+        // When the Details panel builds a request for each stage
+        const submittedQuery = buildInsightsDetailsQuery({...params, violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED});
+        const approvedQuery = buildInsightsDetailsQuery({...params, violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED});
+
+        // Then the hashes differ, so switching the stage doesn't show the other stage's cached summary
+        expect(submittedQuery?.hash).not.toBe(approvedQuery?.hash);
+        expect(JSON.parse(approvedQuery?.jsonQuery ?? '{}')).toMatchObject({violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED});
+    });
+
+    it('stores each set of Compliance workspaces under its own hash, without sending it', () => {
+        // Given the same Violations by submitter point before and after the user loses access to a workspace
+        const params = {
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
+            sections: COMPLIANCE_SECTIONS,
+            filters: FILTERS,
+            itemGroupBy: CONST.SEARCH.GROUP_BY.FROM,
+            itemKey: '1234',
+            periodEnd: undefined,
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+            lastDay: LAST_DAY,
+        };
+
+        // When the Details panel builds a request for each set of workspaces
+        const beforeQuery = buildInsightsDetailsQuery({...params, compliancePolicyIDs: ['A', 'B']});
+        const afterQuery = buildInsightsDetailsQuery({...params, compliancePolicyIDs: ['A']});
+
+        // Then the hashes differ, so the cached summary of the lost workspace isn't shown, and the backend still works out the workspaces itself
+        expect(beforeQuery?.hash).not.toBe(afterQuery?.hash);
+        expect(JSON.parse(afterQuery?.jsonQuery ?? '{}')).not.toHaveProperty('compliancePolicyIDs');
+    });
+
+    it('marks whether the request loads the Top expenses', () => {
+        // Given the same point requested with and without the Top expenses section
+        const params = {
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
+            filters: FILTERS,
+            itemGroupBy: CONST.SEARCH.GROUP_BY.FROM,
+            itemKey: '1234',
+            periodEnd: undefined,
+            topExpensesSnapshotHash: TOP_EXPENSES_SNAPSHOT_HASH,
+            lastDay: LAST_DAY,
+        };
+
+        // When the Details panel builds both requests
+        const withTopExpenses = buildInsightsDetailsQuery({...params, sections: RANKING_SECTIONS});
+        const withoutTopExpenses = buildInsightsDetailsQuery({...params, sections: COMPLIANCE_SECTIONS});
+
+        // Then only the one with the section is marked, so the panel loads the other one's Top expenses through Search
+        expect(withTopExpenses?.loadsTopExpenses).toBe(true);
+        expect(withoutTopExpenses?.loadsTopExpenses).toBe(false);
     });
 });
