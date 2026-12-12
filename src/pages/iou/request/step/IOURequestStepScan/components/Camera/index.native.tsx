@@ -1,12 +1,12 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 
 import useAppState from '@hooks/useAppState';
-import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useLocalize from '@hooks/useLocalize';
 import useNativeCamera from '@hooks/useNativeCamera';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useReceiptPhotoOutput from '@hooks/useReceiptPhotoOutput';
+import useShouldUseCameraLandscapeLayout from '@hooks/useShouldUseCameraLandscapeLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -72,7 +72,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const isInLandscapeMode = useIsInLandscapeMode();
+    const shouldUseLandscapeLayout = useShouldUseCameraLandscapeLayout();
     const {isMultiScanEnabled, canUseMultiScan} = useMultiScanState();
     const {toggleMultiScan} = useMultiScanActions();
     const pageCapture = useReceiptPageCapture();
@@ -193,7 +193,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     };
 
     // VisionCamera restarts the session, blanking the preview, whenever an output or the photo size changes.
-    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, isInLandscapeMode, canUseReceiptEnhancement);
+    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, shouldUseLandscapeLayout, canUseReceiptEnhancement);
 
     const previewSize = useSharedValue({width: 0, height: 0});
     const updatePreviewSize = (event: LayoutChangeEvent) => {
@@ -242,7 +242,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             ? getTorchFallbackReason({torchMode: camera.current?.controller?.torchMode, msSinceTorchRequested: Date.now() - torchRequestedAt.current})
             : undefined;
         const isTorchOn = isTorchLit && !torchFallbackReason;
-        const isPhotoCapture = shouldTakePhoto({flash, hasFlash, isInLandscapeMode, isTorchOn});
+        const isPhotoCapture = shouldTakePhoto({flash, hasFlash, isInLandscapeMode: shouldUseLandscapeLayout, isTorchOn});
         const captureAttributes = {
             [CONST.TELEMETRY.ATTRIBUTE_CAPTURE_METHOD]: isPhotoCapture ? CONST.TELEMETRY.CAPTURE_METHOD.PHOTO : CONST.TELEMETRY.CAPTURE_METHOD.SNAPSHOT,
             [CONST.TELEMETRY.ATTRIBUTE_FLASH_USED]: flash && hasFlash,
@@ -324,7 +324,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             flash,
             hasFlash,
             isPlatformMuted,
-            isInLandscapeMode,
+            isInLandscapeMode: shouldUseLandscapeLayout,
             isTorchOn,
             path: getReceiptsUploadFolderPath(),
             onWillCapturePhoto: showBlink,
@@ -428,14 +428,9 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                 style={styles.flex1}
                 onLayout={onLayout}
             >
-                <View style={[styles.flex1, isInLandscapeMode && styles.flexRow]}>
+                <View style={[styles.flex1, shouldUseLandscapeLayout && styles.flexRow]}>
                     <View style={[styles.flex1]}>
-                        {cameraPermissionStatus !== RESULTS.GRANTED && (
-                            <CameraPermissionPrompt
-                                isInLandscapeMode={isInLandscapeMode}
-                                onPress={() => capturePhoto()}
-                            />
-                        )}
+                        {cameraPermissionStatus !== RESULTS.GRANTED && <CameraPermissionPrompt onPress={() => capturePhoto()} />}
                         {cameraPermissionStatus === RESULTS.GRANTED && device == null && (
                             <View style={[styles.cameraView]}>
                                 <ActivityIndicator
@@ -456,7 +451,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                     device={device}
                                     outputs={outputs}
                                     cameraAspectRatio={cameraAspectRatio}
-                                    isInLandscapeMode={isInLandscapeMode}
+                                    isInLandscapeMode={shouldUseLandscapeLayout}
                                     tapGesture={tapGesture}
                                     cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}
                                     blinkStyle={blinkStyle}
@@ -493,11 +488,11 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
 
                     {/* A row in landscape, so the bar still stretches to the full height as it did without the wrapper */}
                     <View
-                        style={[isInLandscapeMode && styles.flexRow, (isProcessingReceipt || !!capturedReceipt) && styles.opacity0]}
+                        style={[shouldUseLandscapeLayout && styles.flexRow, (isProcessingReceipt || !!capturedReceipt) && styles.opacity0]}
                         pointerEvents={isProcessingReceipt || capturedReceipt ? 'none' : 'auto'}
                     >
                         <ScannerControlsBar
-                            isInLandscapeMode={isInLandscapeMode}
+                            isInLandscapeMode={shouldUseLandscapeLayout}
                             isMultiScanEnabled={isContinuousCapture}
                             canUseMultiScan={canUseMultiScan}
                             shouldAcceptMultipleFiles={shouldAcceptMultipleFiles}
@@ -518,7 +513,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                         />
                     </View>
 
-                    {(canUseMultiScan || !!pageCapture) && !!onMultiScanSubmit && isInLandscapeMode && (
+                    {(canUseMultiScan || !!pageCapture) && !!onMultiScanSubmit && shouldUseLandscapeLayout && (
                         <ReceiptPreviews
                             isMultiScanEnabled={isContinuousCapture}
                             submit={onMultiScanSubmit}
@@ -528,7 +523,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     )}
                 </View>
 
-                {(canUseMultiScan || !!pageCapture) && !!onMultiScanSubmit && !isInLandscapeMode && (
+                {(canUseMultiScan || !!pageCapture) && !!onMultiScanSubmit && !shouldUseLandscapeLayout && (
                     <ReceiptPreviews
                         isMultiScanEnabled={isContinuousCapture}
                         submit={onMultiScanSubmit}

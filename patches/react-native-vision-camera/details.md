@@ -67,3 +67,19 @@
 - Upstream PR/issue: https://github.com/margelo/react-native-vision-camera/pull/4233. Drop this patch once a release with it is installed.
 - E/App issue: https://github.com/Expensify/App/issues/102514
 - PR introducing patch: https://github.com/Expensify/App/pull/102898
+
+### [react-native-vision-camera+5.2.3+005+follow-rotation-coordinator-on-unaligned-displays.patch](react-native-vision-camera+5.2.3+005+follow-rotation-coordinator-on-unaligned-displays.patch)
+
+- Reason:
+
+    ```
+    VisionCamera rotates every output by the interface orientation alone, which assumes the display is aligned with the
+    camera. The iPhone Duo's inner display is not, so on the unfolded phone the Scan preview, and every other camera, is
+    rotated 90° clockwise in both orientations. The cover display is correct. On iOS 17+ the patch follows
+    `AVCaptureDevice.RotationCoordinator` and only changes the rotation when its angle differs from the interface-based
+    one, so displays aligned with the camera behave as before.
+    ```
+
+- Upstream PR/issue: https://github.com/margelo/react-native-vision-camera/pull/4251 (fixes https://github.com/margelo/react-native-vision-camera/issues/4236). Drop this patch once a release with it is installed.
+- E/App issue: https://github.com/Expensify/App/issues/106375
+- PR introducing patch: https://github.com/Expensify/App/pull/108221

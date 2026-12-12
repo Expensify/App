@@ -1,4 +1,4 @@
-import useResponsiveLayout from './useResponsiveLayout';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 /**
  * Returns true if the buttons should be shown in a separate line (mobile in portrait mode)
