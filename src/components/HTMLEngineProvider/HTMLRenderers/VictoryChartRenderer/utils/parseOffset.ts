@@ -10,7 +10,7 @@ function parseOffset(attribute: string, chartBounds: ChartBounds, groupCount: nu
     const offset = (parseAttributeAsNumber(attribute) ?? 0) * pixelScale;
     const boundSize = isHorizontal ? chartBounds.bottom - chartBounds.top : chartBounds.right - chartBounds.left;
     const gapWidth = offset - barWidth;
-    const groupWidth = barWidth * groupCount + gapWidth * Math.max(1, groupCount - 1);
+    const groupWidth = barWidth * groupCount + gapWidth * Math.max(0, groupCount - 1);
     const betweenGroupPadding = 1 - (groupWidth * Math.max(1, pointsCount)) / boundSize;
     return betweenGroupPadding;
 }
