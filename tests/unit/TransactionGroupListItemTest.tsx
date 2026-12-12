@@ -237,6 +237,7 @@ const mockTransaction: TransactionListItemType = {
         displayName: 'Main Applause QA',
     },
     reportManagerLogin: undefined,
+    reportOwnerLogin: undefined,
 };
 
 const mockNonEmptyReport: TransactionReportGroupListItemType = {

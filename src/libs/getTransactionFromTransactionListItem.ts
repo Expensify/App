@@ -51,6 +51,7 @@ const SEARCH_TRANSACTION_ROW_ONLY_FIELDS: Record<Exclude<keyof TransactionListIt
     from: true,
     to: true,
     reportManagerLogin: true,
+    reportOwnerLogin: true,
     formattedFrom: true,
     formattedTo: true,
     formattedTotal: true,

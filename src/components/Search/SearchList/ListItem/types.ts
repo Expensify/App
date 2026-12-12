@@ -118,6 +118,11 @@ type TransactionListItemType = ListItem &
          */
         reportManagerLogin: string | undefined;
 
+        /**
+         * Login of the report's owner, looked up once when the row is built from the personal details the search returned.
+         */
+        reportOwnerLogin: string | undefined;
+
         /** final and formatted "from" value used for displaying and sorting */
         formattedFrom: string;
 

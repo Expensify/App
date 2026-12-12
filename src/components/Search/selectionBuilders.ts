@@ -196,8 +196,6 @@ function mapTransactionItemToSelectedEntry({
     parentReport,
     rules,
 }: MapTransactionItemToSelectedEntryParams): [string, SelectedTransactionInfo] {
-    // TODO: Pass reportOwnerLogin in Part 8. This runs once per search result, so it needs a precomputed map of accountID to login rather than a hook.
-    // canModifyHoldStatus falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
     const {canHoldRequest, canUnholdRequest} = canHoldUnholdReportAction(
         item.report,
         item.reportAction,
@@ -206,7 +204,7 @@ function mapTransactionItemToSelectedEntry({
         item.policy,
         currentUserAccountID,
         rules,
-        undefined,
+        item.reportOwnerLogin,
         item.reportManagerLogin,
     );
     const canRejectRequest = item.report ? canRejectReportAction(item.report, currentUserAccountID, item.policy) : false;
@@ -223,8 +221,6 @@ function mapTransactionItemToSelectedEntry({
             canHold: canHoldRequest,
             isHeld: isOnHold(item),
             canUnhold: canUnholdRequest,
-            // TODO: Pass reportOwnerLogin in Part 8. This runs once per search result, so it needs the personal details list and a per row lookup rather than a hook.
-            // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
             canSplit: isSplitAction({
                 report: reportForSplit,
                 reportTransactions: [itemTransaction],
@@ -232,6 +228,7 @@ function mapTransactionItemToSelectedEntry({
                 currentUserLogin,
                 currentUserAccountID,
                 rules,
+                reportOwnerLogin: item.reportOwnerLogin,
                 reportManagerLogin: item.reportManagerLogin,
                 policy: item.policy,
                 parentReport,

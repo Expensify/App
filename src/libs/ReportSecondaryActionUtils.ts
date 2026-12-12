@@ -143,7 +143,7 @@ type IsSplitActionParams = {
     currentUserLogin: string;
     currentUserAccountID: number;
     rules: OnyxCollection<Rule>;
-    reportOwnerLogin?: string;
+    reportOwnerLogin: string | undefined;
     reportManagerLogin: string | undefined;
     policy?: OnyxEntry<Policy>;
     parentReport?: OnyxEntry<Report>;
@@ -1496,12 +1496,8 @@ function getSecondaryTransactionThreadActions({
     currentUserLogin: string;
     currentUserAccountID: number;
     parentReport: Report;
-    /**
-     * Login of the parent report owner. Optional so the existing test callers keep compiling, because
-     * isAwaitingFirstLevelApproval still falls back to the personal details store when it is omitted.
-     * See https://github.com/Expensify/App/issues/66413.
-     */
-    parentReportOwnerLogin?: string;
+    /** Login of the parent report's owner, used to check whether the report is still awaiting first level approval */
+    parentReportOwnerLogin: string | undefined;
     /** Login of the parent report's manager, used to check whether the report is still awaiting first level approval */
     parentReportManagerLogin: string | undefined;
     /** Actions of the parent report, so the delete check can see whether it was forwarded since its last submit */

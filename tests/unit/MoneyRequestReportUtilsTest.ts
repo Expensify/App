@@ -124,6 +124,7 @@ const transactionItemBaseMock: TransactionListItemType = {
         login: undefined,
     },
     reportManagerLogin: undefined,
+    reportOwnerLogin: undefined,
     transactionID: '1',
     receipt: undefined,
     taxAmount: undefined,

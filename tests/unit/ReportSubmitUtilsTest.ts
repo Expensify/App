@@ -110,19 +110,19 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
         const transactionViolations: Record<string, TransactionViolations> = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: 'violation'}],
         };
-        const result = canSubmitAndIsAwaitingForCurrentUser(managerReport, chatReport, basePolicy, transactions, transactionViolations, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(managerReport, chatReport, basePolicy, transactions, transactionViolations, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
     it('returns false when the report is not submittable', () => {
         const submittedReport: Report = {...iouReport, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
-        const result = canSubmitAndIsAwaitingForCurrentUser(submittedReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(submittedReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
     it('returns false when report is not waiting for submission from current user', () => {
         const otherChatReport = createPolicyExpenseChat(1, false);
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
@@ -132,7 +132,7 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
         const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'allHavePendingRTERViolation');
 
         // When the badge logic asks whether the report is waiting on the current user to submit it
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
 
         // Then it returns false without running the transaction and violation checks of canSubmitReport, because a report that is not waiting on the current user gets no badge either way
         expect(result).toBe(false);
@@ -141,8 +141,21 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
     });
 
     it('returns true when all conditions are met', () => {
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(true);
+    });
+
+    it('resolves the owner login without reading the personal details store', () => {
+        // Given a submittable report the current user owns, in their own workspace chat
+        const getAllPersonalDetailsSpy = jest.spyOn(require('@libs/PersonalDetailsStore'), 'getAllPersonalDetails');
+
+        // When the badge logic asks whether the report is waiting on the current user to submit it
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then it answers from the current user's login, so the badge doesn't depend on the owner's personal details having loaded
+        expect(result).toBe(true);
+        expect(getAllPersonalDetailsSpy).not.toHaveBeenCalled();
+        getAllPersonalDetailsSpy.mockRestore();
     });
 });
 
