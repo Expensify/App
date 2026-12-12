@@ -151,6 +151,8 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
         expect(ReportHeaderActionFeedback).toHaveBeenCalled();
         expect(MoneyReportHeaderPrimaryAction).not.toHaveBeenCalled();
         expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].primaryAction).toBe(primaryAction);
+        // More must keep its compact width while feedback occupies the primary slot, even with no next action
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].hasFeedback).toBe(true);
 
         // When feedback dismisses independently of the action button
         mockFeedback = undefined;
@@ -163,5 +165,6 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
 
         // Then only a genuine available action is rendered
         expect(MoneyReportHeaderPrimaryAction).toHaveBeenCalledTimes(primaryAction ? 1 : 0);
+        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].hasFeedback).toBe(false);
     });
 });

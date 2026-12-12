@@ -129,6 +129,7 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                 backTo={backTo}
                 dropdownMenuRef={dropdownMenuRef}
                 isDisabled={shouldDisableReportActions}
+                hasFeedback={!!feedback}
             />
         </View>
     );

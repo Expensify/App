@@ -2,7 +2,7 @@
 type ReportActionAttempt = {
     reportID: string;
     reportActionID: string;
-    /** Skew-adjusted database timestamp; history loaded later must not reject this attempt. */
+    /** Skew-adjusted database timestamp; failures older than it by more than the skew tolerance are history loaded later and must not reject this attempt. */
     startedAt?: string;
     requiresServerValidation: boolean;
     shouldShowMarkAsDoneCopy?: boolean;

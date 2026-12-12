@@ -9,6 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import type {PaymentAnimation} from '@hooks/usePaymentAnimations';
 import useStyleUtils from '@hooks/useStyleUtils';
 
+import DateUtils from '@libs/DateUtils';
 import {isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
 import {getMostRecentActiveDEWApproveFailedAction, getMostRecentActiveDEWSubmitFailedAction} from '@libs/ReportActionsUtils';
 
@@ -62,6 +63,8 @@ function ReportHeaderActionFeedback({reportID, feedback, minWidth, hasNextPrimar
         });
     const isSubmitting = feedback.type === 'submitted';
     const previousFailureActionIDs = new Set(attempt?.previousFailureActionIDs);
+    // The measured clock skew can overshoot by the latency of the request that set it, so a failure created by this attempt may predate startedAt.
+    const failureCutoff = attempt?.startedAt ? DateUtils.subtractMillisecondsFromDateTime(attempt.startedAt, CONST.REPORT_ACTION_ATTEMPT_SKEW_TOLERANCE) : undefined;
     const [initialReportID] = useState(reportID);
     const [isShowingSubmitLoading, setIsShowingSubmitLoading] = useState(isSubmitting && !isInHomeTodoReview);
     const [outcome] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {
@@ -74,7 +77,7 @@ function ReportHeaderActionFeedback({reportID, feedback, minWidth, hasNextPrimar
                 return false;
             }
             const failure = isSubmitting ? getMostRecentActiveDEWSubmitFailedAction(actions) : getMostRecentActiveDEWApproveFailedAction(actions);
-            return !!failure && !previousFailureActionIDs.has(failure.reportActionID) && (!attempt.startedAt || failure.created >= attempt.startedAt);
+            return !!failure && !previousFailureActionIDs.has(failure.reportActionID) && (!failureCutoff || failure.created >= failureCutoff);
         },
     });
     const isWrongReport = initialReportID !== reportID || (!!attempt && attempt.reportID !== reportID) || (!!feedback.reportID && feedback.reportID !== reportID);

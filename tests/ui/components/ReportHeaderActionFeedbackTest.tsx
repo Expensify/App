@@ -168,6 +168,20 @@ describe('header-owned report feedback', () => {
         expect(animations.feedback).toBeUndefined();
     });
 
+    it.each(['approved', 'submitted'] as const)('rejects a new %s failure stamped slightly before an overestimated start time', (type) => {
+        // Given the measured clock skew overshot, so startedAt is a few seconds ahead of the server clock
+        const view = render(<TestHeader />);
+        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittingAnimation(attempt)));
+        // When the server rejects this attempt with a timestamp just before startedAt and the API call still succeeds
+        const actionName = type === 'approved' ? CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED;
+        mockActions.new = createMock<ReportActions[string]>({reportActionID: 'new', actionName, created: '2026-12-07 09:59:58.000'});
+        mockMetadata = {actionFeedback: {attempt: {isSettled: true, isSuccessful: true}}};
+        view.rerender(<TestHeader />);
+        // Then the rejection still dismisses the feedback instead of showing success
+        expect(animations.feedback).toBeUndefined();
+        expect(screen.queryByText(type === 'approved' ? 'iou.approved' : 'common.submitted')).toBeNull();
+    });
+
     it('cleans submission failure metadata without flashing Submitted', () => {
         // Given a server-validated submission
         const view = render(<TestHeader />);
