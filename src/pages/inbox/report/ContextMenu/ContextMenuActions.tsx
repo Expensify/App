@@ -424,7 +424,7 @@ type ContextMenuActionPayload = {
     introSelected: OnyxEntry<IntroSelected>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
-    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport so its own fallback still applies */
+    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport instead of the selector value */
     storedHasCompletedGuidedSetupFlow: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     isDelegateAccessRestricted?: boolean;
@@ -795,7 +795,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         hasReportActions: !!childReportActions,
                         currentUserAccountID,
                         conciergeChat,
-                        // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                        // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
                         hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
                         fullPolicySnapshot,
                     });
