@@ -5772,6 +5772,13 @@ ${amount} για ${merchant} - ${date}`,
             one: '1 κράτηση',
             other: `${count} κρατήσεις`,
         }),
+        flagOffPlatformTravel: {
+            headline: 'Να επισημαίνεται ταξίδι που δεν είναι μέσω Expensify;',
+            subtitle: 'Επιλέξτε αν θέλετε ή όχι να επισημαίνετε ταξίδια που έχουν κλειστεί εκτός της πλατφόρμας Expensify Travel.',
+            flag: 'Επισήμανση κράτησης εκτός Expensify',
+            selectBookings: 'Επιλέξτε ποιες κρατήσεις θα επισημάνετε',
+            dontFlag: 'Να μην επισημανθεί',
+        },
     },
     proactiveAppReview: {
         title: 'Σας αρέσει το νέο Expensify;',
