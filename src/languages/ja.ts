@@ -1370,6 +1370,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: '大幅に上回る',
             farBelow: '大幅に下回る',
             average: '平均',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} 件のフラグ付き経費`,
+                other: (count: number) => `${formattedCount ?? count} 件のフラグ付き経費`,
+            }),
+            violationRate: (percentage: string) => `違反率：${percentage}`,
         },
         generatingAIInsights: 'AI インサイトを生成しています…',
         generatingAIInsightsSubtitle: '1 分もかからないはずです',
@@ -5597,6 +5602,11 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             hotelBlockCard:
                 'Expensify では、このようなグループ旅行の予約と管理を直接行えることをご存じでしたか？次回は面倒を省くために、ぜひ <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> ツールをお試しください。',
         },
+        memberAccessDisabledModal: {
+            title: 'お客様のアカウントでは「トラベル」がオフになっています',
+            message: 'ワークスペースの管理者により、あなたの Expensify Travel は無効にされています。利用できるようにするには、管理者に連絡してください。',
+            adminMessage: 'このワークスペースでは、あなたの Expensify Travel はオフになっています。メンバー ＞ Travel アクセス からオンにできます。',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'まだ旅行を予約できません',
             message:
@@ -7390,6 +7400,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             csvColumnLimit: '限度額',
             noCardFeedsAvailable: '利用できるカードフィードがありません',
             noCardFeedsAvailableDescription: 'このワークスペースで利用できるカードフィードはありません。',
+            addCardFeed: 'カードフィードを追加',
+            shareCardFeedPrompt: 'このカードフィードと取引を、このワークスペースの管理者と共有することを確認してください。',
         },
         categories: {
             deleteCategories: 'カテゴリを削除',
@@ -7476,6 +7488,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 title: '整理',
                 subtitle: '支出をグループ化して分析し、支払ったすべての税金を記録します。',
             },
+            configureSection: {
+                title: '設定',
+            },
             distanceRates: {
                 title: '距離単価',
                 subtitle: 'レートを追加、更新し、適用します。',
@@ -7510,6 +7525,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                         subtitle: 'このワークスペースのカテゴリ、タグ、レポートフィールドを Expensify Travel にプッシュして、出張者が予約時にそれらに回答できるようにします。',
                     },
                 },
+                members: {offDescription: '出張を予約できません', onDescription: '出張の手配ができます', travelAccess: '出張アクセス'},
                 travelBilling: {
                     travelBookingSection: {
                         title: '出張予約',
@@ -9342,6 +9358,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: '支払いとダウングレード',
+            payAndCloseAccount: '支払ってアカウントを閉じる',
             headline: '最終の支払い',
             description1: (formattedAmount: string) => `このサブスクリプションの最終請求額は<strong>${formattedAmount}</strong>です`,
             description2: (date: string) => `${date} の内訳は以下のとおりです：`,
@@ -11299,6 +11316,8 @@ ${reportName}`,
                 : `${member} さんの承認ワークフローを変更し、${previousLimit} を超えるレポートを転送しないようにしました`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `${displayName}さんの勤務形態を${newArrangement}（以前は${oldArrangement}）に変更しました`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
