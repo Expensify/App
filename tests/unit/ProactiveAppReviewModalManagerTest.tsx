@@ -43,7 +43,8 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 0, em
 const mockAPI = jest.mocked(API);
 
 const ACCOUNT_ID = 1;
-const SIXTY_ONE_DAYS_AGO = DateUtils.getDBTime(Date.now() - 61 * 24 * 60 * 60 * 1000);
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const SIXTY_ONE_DAYS_AGO = DateUtils.getDBTime(Date.now() - 61 * DAY_IN_MS);
 
 /** A skipped review eligible to be prompted again, as returned on a full app load. */
 const STALE_SERVER_NVP = {trigger: 'submit', response: 'skip', lastPrompt: SIXTY_ONE_DAYS_AGO} as const;
