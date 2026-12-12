@@ -504,6 +504,30 @@ describe('useColumnResize', () => {
         expect(readGripHover()).toBe('1');
     });
 
+    it('keeps the edge under the pointer while the table paints the column narrower than its width', () => {
+        // Given a 200px column painted 100px wide, as a pinned column is while the pinned columns don't fit
+        const {handleElement, headingElement, getHandleProps, readWidth} = renderColumnResize();
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the width is read from the rect
+        jest.spyOn(headingElement, 'getBoundingClientRect').mockReturnValue({width: 100} as DOMRect);
+
+        // When its edge is dragged 30px right
+        act(() => {
+            getHandleProps().onPointerDown?.(createPointerEvent(handleElement, {clientX: 100}));
+            getHandleProps().onPointerMove?.(createPointerEvent(handleElement, {clientX: 130}));
+        });
+
+        // Then its width grows by 60px, which paints 30px wider at half its width, so the edge moves with the pointer
+        expect(readWidth(NAME_COLUMN_KEY)).toBe('260px');
+
+        // When the pointer is released
+        act(() => {
+            getHandleProps().onPointerUp?.(createPointerEvent(handleElement, {clientX: 130}));
+        });
+
+        // Then that width is what gets saved, so the column looks the same once the table paints it at this scale again
+        expect(setTableColumnWidths).toHaveBeenCalledWith(COLUMN_RESIZING_ID, getStoredTableColumnWidths({name: 260, email: 140, role: 200}, NAME_COLUMN_KEY, true));
+    });
+
     it('keeps a dragged width above its floor', () => {
         // Given a 200px column that may not shrink below 180px
         const {handleElement, getHandleProps, readWidth} = renderColumnResize({dragMinWidths: {[NAME_COLUMN_KEY]: 180}});

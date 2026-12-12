@@ -1,10 +1,11 @@
 import {renderHook} from '@testing-library/react-native';
 
 import type {SearchColumnSizing} from '@components/Search/hooks/useSearchColumnWidths';
+import {getScaledPinnedColumnStyle} from '@components/Search/pinnedCellStyles';
 import {PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
-import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsContext';
+import {SearchColumnWidthsProvider, useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import type {SearchColumnType} from '@components/Search/types';
 import {getColumnWidthValue} from '@components/Table/columnResize/columnWidthExpressions';
 
@@ -22,6 +23,11 @@ const CHECKBOX = variables.tableCheckboxColumnWidth;
 
 /** Columns are plain names here. */
 const getColumnName = (column: SearchColumnType) => column;
+
+/** A fixed column's width as a pinned column paints it, narrowed while the pinned columns don't fit. */
+function getPinnedWidth(width: number | string) {
+    return getScaledPinnedColumnStyle({width}).width;
+}
 
 /** Merchant grows into spare space; Description stays at content width. */
 const SIZED_COLUMNS: Partial<Record<SearchColumnType, SearchColumnSizing>> = {
@@ -119,13 +125,14 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).pinnedGroupFlexStyle,
         );
 
-        // Then the basis adds up the padding, checkbox, gaps and columns, and the group grows like Merchant
+        // Then the basis adds up the padding, checkbox, gaps and columns, and the group grows like Merchant. Both columns
+        // narrow with the other pinned columns, the growing one from its basis, so their parts of the basis narrow with their cells
         const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
         const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
         expect(flexStyle).toEqual({
             flexGrow: 1,
             flexShrink: 1,
-            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px)`,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getPinnedWidth(merchantBasis)} + ${GAP}px + ${getPinnedWidth(descriptionBasis)})`,
         });
     });
 
@@ -156,7 +163,7 @@ describe('pinned columns', () => {
         );
 
         // Then the basis is padding plus the column
-        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px)`);
+        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${getPinnedWidth(SIZED_COLUMNS[MERCHANT]?.width ?? 0)})`);
     });
 
     it("follows the columns' width variables while they are resizable, so a drag resizes the group without a render", () => {
@@ -172,12 +179,42 @@ describe('pinned columns', () => {
             },
         );
 
-        // Then the basis uses the columns' width variables and doesn't grow or shrink
+        // Then the basis uses the columns' width variables, narrowed like their cells, and doesn't grow or shrink
         expect(flexStyle).toEqual({
             flexGrow: 0,
             flexShrink: 0,
-            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getColumnWidthValue(MERCHANT, 190)} + ${GAP}px + ${getColumnWidthValue(DESCRIPTION, 130)})`,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getPinnedWidth(getColumnWidthValue(MERCHANT, 190))} + ${GAP}px + ${getPinnedWidth(getColumnWidthValue(DESCRIPTION, 130))})`,
         });
+    });
+
+    it("narrows only the pinned columns' cells, so the columns after the group keep the widths they were given", () => {
+        // Given Merchant pinned and Description not, in a resizable table
+        const resizableColumnWidths = {[MERCHANT]: 190, [DESCRIPTION]: 130};
+
+        // When the heading and rows read both columns' styles
+        const columnStyles = renderWithLeftPins(
+            [MERCHANT],
+            () => {
+                const getSearchColumnStyles = useSearchColumnStyles();
+                return {merchant: getSearchColumnStyles(MERCHANT), description: getSearchColumnStyles(DESCRIPTION)};
+            },
+            {resizableColumnWidths},
+        );
+
+        // Then Merchant paints at its saved width times the pinned columns' factor, and Description at its saved width
+        expect(columnStyles.merchant).toMatchObject({width: getPinnedWidth(getColumnWidthValue(MERCHANT, 190)), minWidth: getPinnedWidth(getColumnWidthValue(MERCHANT, 190))});
+        expect(columnStyles.description).toMatchObject({width: getColumnWidthValue(DESCRIPTION, 130), minWidth: getColumnWidthValue(DESCRIPTION, 130)});
+    });
+
+    it("leaves a pinned column's width alone where pins don't hold, since nothing covers the table there", () => {
+        // Given Merchant pinned in a list that doesn't scroll sideways itself
+        const resizableColumnWidths = {[MERCHANT]: 190};
+
+        // When a row reads Merchant's style
+        const merchantStyle = renderWithLeftPins([MERCHANT], () => useSearchColumnStyles()(MERCHANT), {resizableColumnWidths, isScrollingBothAxes: false});
+
+        // Then it paints at its saved width, as on native
+        expect(merchantStyle).toMatchObject({width: getColumnWidthValue(MERCHANT, 190)});
     });
 
     it("sizes the group with the cells' width variants, so a wide Date column fits inside it", () => {
