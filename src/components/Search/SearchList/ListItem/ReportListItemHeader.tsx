@@ -12,7 +12,6 @@ import {
 } from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
-import type {ListItem} from '@components/SelectionList/types';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -62,10 +61,10 @@ import ActionCell from './ActionCell';
 import TotalCell from './TotalCell';
 import UserInfoAndActionButtonRow from './UserInfoAndActionButtonRow';
 
-type ReportListItemHeaderProps<TItem extends ListItem> = SearchListActionProps & {
+type ReportListItemHeaderProps = SearchListActionProps & {
     report: TransactionReportGroupListItemType;
-    onSelectRow: (item: TItem, event?: ModifiedMouseEvent) => void;
-    onCheckboxPress?: (item: TItem) => void;
+    onSelectRow: (item: TransactionReportGroupListItemType, event?: ModifiedMouseEvent) => void;
+    onCheckboxPress?: (item: TransactionReportGroupListItemType) => void;
 
     /** Whether this section items disabled for selection */
     isDisabled?: boolean | null;
@@ -89,9 +88,9 @@ type ReportListItemHeaderProps<TItem extends ListItem> = SearchListActionProps &
     isHovered?: boolean;
 };
 
-type FirstRowReportHeaderProps<TItem extends ListItem> = {
+type FirstRowReportHeaderProps = {
     report: TransactionReportGroupListItemType;
-    onCheckboxPress?: (item: TItem) => void;
+    onCheckboxPress?: (item: TransactionReportGroupListItemType) => void;
 
     /** Whether this section items disabled for selection */
     isDisabled?: boolean | null;
@@ -126,7 +125,7 @@ type FirstRowReportHeaderProps<TItem extends ListItem> = {
     shouldShowMarkAsDoneCopy?: boolean;
 };
 
-function HeaderFirstRow<TItem extends ListItem>({
+function HeaderFirstRow({
     report: reportItem,
     onCheckboxPress,
     isDisabled,
@@ -140,7 +139,7 @@ function HeaderFirstRow<TItem extends ListItem>({
     shouldDisableActionPointerEvents = false,
     chatReport,
     shouldShowMarkAsDoneCopy,
-}: FirstRowReportHeaderProps<TItem>) {
+}: FirstRowReportHeaderProps) {
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow', 'UpArrow']);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -166,7 +165,7 @@ function HeaderFirstRow<TItem extends ListItem>({
                 {!!canSelectMultiple && (
                     <Checkbox
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPENSE_REPORT_CHECKBOX}
-                        onPress={() => onCheckboxPress?.(reportItem as unknown as TItem)}
+                        onPress={() => onCheckboxPress?.(reportItem)}
                         isChecked={isSelectAllChecked}
                         isIndeterminate={isIndeterminate}
                         containerStyle={styles.m0}
@@ -239,7 +238,7 @@ function HeaderFirstRow<TItem extends ListItem>({
     );
 }
 
-function ReportListItemHeader<TItem extends ListItem>(props: ReportListItemHeaderProps<TItem>) {
+function ReportListItemHeader(props: ReportListItemHeaderProps) {
     return (
         <ReportSubmitToPopoverAnchor
             reportID={props.report.reportID}
@@ -250,7 +249,7 @@ function ReportListItemHeader<TItem extends ListItem>(props: ReportListItemHeade
     );
 }
 
-function ReportListItemHeaderInner<TItem extends ListItem>({
+function ReportListItemHeaderInner({
     report: reportItem,
     onSelectRow,
     onCheckboxPress,
@@ -266,7 +265,7 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
     personalPolicyID,
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
-}: ReportListItemHeaderProps<TItem>) {
+}: ReportListItemHeaderProps) {
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -348,7 +347,7 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
             getCurrencyDecimals,
             hash: currentSearchHash,
             item: reportItem,
-            goToItem: () => onSelectRow(reportItem as unknown as TItem, event),
+            goToItem: () => onSelectRow(reportItem, event),
             policyID: snapshotReport?.policyID || reportItem.policyID,
             snapshotReport,
             snapshotPolicy,
