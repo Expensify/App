@@ -14,6 +14,7 @@ import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFi
 import ScrollView from '@components/ScrollView';
 import TextInput from '@components/TextInput';
 
+import type UseDiscardChangesConfirmationOptions from '@hooks/useDiscardChangesConfirmation/types';
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
@@ -53,6 +54,16 @@ jest.mock('@userActions/IOU/UpdateMoneyRequest', () => ({
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useIsFocused: jest.fn(() => true),
+}));
+// The prompt itself is covered by the useDiscardChangesConfirmation tests; here only what a field asks it and does with
+// the answer matters. The latest field to render is the one a test drives.
+let mockDiscardPrompt: UseDiscardChangesConfirmationOptions | undefined;
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: (options: UseDiscardChangesConfirmationOptions) => {
+        mockDiscardPrompt = options;
+        return {suppressDiscardPrompt: jest.fn()};
+    },
 }));
 // The test renderer counts as a touch device; a test turns this off to stand in for a hardware keyboard.
 let mockCanUseTouchScreen = true;
@@ -134,6 +145,21 @@ function Providers({children}: {children: React.ReactNode}) {
 }
 
 const renderField = (field: React.ReactElement) => render(<Providers>{field}</Providers>);
+
+/** The blur event of an input losing focus to the element with the given ID, as on web, where the event names the element taking focus */
+const blurEventTo = (elementID: string) => {
+    const element = document.createElement('div');
+    element.id = elementID;
+    return {nativeEvent: {relatedTarget: element}};
+};
+
+const openDiscardPrompt = () => act(() => mockDiscardPrompt?.onVisibilityChange?.(true));
+const answerDiscardPrompt = async (shouldDiscard: boolean) => {
+    await act(async () => {
+        mockDiscardPrompt?.onVisibilityChange?.(false);
+        await (shouldDiscard ? mockDiscardPrompt?.onConfirm?.() : mockDiscardPrompt?.onCancel?.());
+    });
+};
 
 describe('saved expense inline fields', () => {
     // What each field saves with, read the way the expense view reads it and hands it down
@@ -305,6 +331,89 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
         });
 
+        it('asks before the expense is left with a typed merchant, but not with one that would not be saved', async () => {
+            // Given a merchant input the user is typing in
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+
+            // When only a trailing space is typed
+            fireEvent.changeText(input, 'Coffee Shop ');
+
+            // Then there is nothing to ask about, since leaving the input would save nothing
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(false);
+
+            // When a new merchant is typed
+            fireEvent.changeText(input, 'Tea House');
+
+            // Then leaving the expense asks first, since a back press on a phone leaves before the blur that saves it
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
+        });
+
+        it('drops a typed merchant the user discards without saving it on the blur behind the prompt', async () => {
+            // Given a merchant input with a new merchant typed in it
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Tea House');
+
+            // When the user tries to leave, so the prompt opens and the input loses focus behind it, and then picks Discard
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await answerDiscardPrompt(true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved and the input shows the saved merchant again
+            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Merchant').props.value).toBe('Coffee Shop');
+        });
+
+        it('keeps a typed merchant unsaved when the back button takes focus, so leaving asks about it', async () => {
+            // Given a merchant input with a new merchant typed in it
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Tea House');
+
+            // When the back button is pressed on web, which takes focus before its press leaves the expense
+            fireEvent(input, 'blur', blurEventTo(CONST.BACK_BUTTON_NATIVE_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant is not saved, so the press asks whether to discard it
+            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
+
+            // When the user cancels and then leaves the input
+            openDiscardPrompt();
+            await answerDiscardPrompt(false);
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant is saved, the same as if the back button had never been pressed
+            expect(updateMoneyRequestMerchant).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestMerchant).toHaveBeenCalledWith(expect.objectContaining({value: 'Tea House'}));
+        });
+
+        it('saves a typed merchant when focus moves anywhere but a control that leaves the expense', async () => {
+            // Given a merchant input with a new merchant typed in it
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Tea House');
+
+            // When another control on the expense takes focus
+            fireEvent(input, 'blur', blurEventTo('someOtherControl'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant is saved, since the user is staying on the expense
+            expect(updateMoneyRequestMerchant).toHaveBeenCalledTimes(1);
+        });
+
         it('shows the violation it is handed while the typed value is fine', async () => {
             // Given a saved expense with a merchant violation
             // When the field renders
@@ -388,6 +497,92 @@ describe('saved expense inline fields', () => {
             expect(screen.getByText(label)).toBeOnTheScreen();
             expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        it('asks before the expense is left with a typed description', async () => {
+            // Given a description editor
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus');
+
+            // When only a trailing space is typed
+            fireEvent.changeText(input, 'Team lunch ');
+
+            // Then there is nothing to ask about, since leaving the input would save nothing
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(false);
+
+            // When a new description is typed
+            fireEvent.changeText(input, 'Client dinner');
+
+            // Then leaving the expense asks first, since a back press on a phone leaves before the blur that saves it
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
+        });
+
+        it('holds a typed description while the discard prompt is open and saves it once the user stays', async () => {
+            // Given a description editor with a new description typed in it
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the user tries to leave, so the prompt opens and the input loses focus behind it
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved while the prompt asks whether to throw the edit away, and the editor stays open
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Description').props.value).toBe('Client dinner');
+
+            // When the user cancels and then leaves the input
+            await answerDiscardPrompt(false);
+            fireEvent(screen.getByLabelText('Description'), 'focus');
+            fireEvent(screen.getByLabelText('Description'), 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the description is saved, the same as if the prompt had never opened
+            expect(updateMoneyRequestDescription).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: 'Client dinner'}));
+        });
+
+        it('drops a typed description the user discards', async () => {
+            // Given a description editor with a new description typed in it
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the user tries to leave and picks Discard
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await answerDiscardPrompt(true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved and the saved description shows again, so a late blur has no edit left to save
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+            expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
+            expect(screen.getByText('Team lunch')).toBeOnTheScreen();
+        });
+
+        it('keeps a typed description unsaved when the overlay takes focus, so closing the panel asks about it', async () => {
+            // Given a description editor with a new description typed in it
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'Client dinner');
+
+            // When the overlay beside the panel is clicked on web, which takes focus before its press closes the panel
+            fireEvent(input, 'blur', blurEventTo(CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the description is not saved and the editor keeps it, so the press asks whether to discard it
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Description').props.value).toBe('Client dinner');
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
         });
 
         it('lets an empty description be opened and saved', async () => {
@@ -741,6 +936,62 @@ describe('saved expense inline fields', () => {
             // Then nothing is sent and the saved amount shows again, since an expense always has an amount
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
             expect(screen.getByLabelText('Amount').props.value).toBe('50.00');
+        });
+
+        it('asks before the expense is left with a typed amount, but not with one worth the saved amount', async () => {
+            // Given an amount input the user is typing in
+            renderAmount();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+
+            // When the saved amount is typed without its trailing zeros
+            fireEvent.changeText(input, '50');
+
+            // Then there is nothing to ask about, since leaving the input would save nothing
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(false);
+
+            // When a new amount is typed
+            fireEvent.changeText(input, '72.5');
+
+            // Then leaving the expense asks first, since a back press on a phone leaves before the blur that saves it
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
+        });
+
+        it('drops a typed amount the user discards without saving it on the blur behind the prompt', async () => {
+            // Given an amount input with a new amount typed in it
+            renderAmount();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, '72.5');
+
+            // When the user tries to leave, so the prompt opens and the input loses focus behind it, and then picks Discard
+            openDiscardPrompt();
+            fireEvent(input, 'blur');
+            await answerDiscardPrompt(true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved and the input shows the saved amount again
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Amount').props.value).toBe('50.00');
+        });
+
+        it('keeps a typed amount unsaved when the back button takes focus, so leaving asks about it', async () => {
+            // Given an amount input with a new amount typed in it
+            renderAmount();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, '72.5');
+
+            // When the back button is pressed on web, which takes focus before its press leaves the expense
+            fireEvent(input, 'blur', blurEventTo(CONST.BACK_BUTTON_NATIVE_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the amount is not saved, so the press asks whether to discard it
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
         });
 
         it('shows an error instead of saving an amount the amount page would reject', async () => {

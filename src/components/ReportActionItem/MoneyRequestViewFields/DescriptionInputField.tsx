@@ -6,6 +6,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import MenuItem from '@components/MenuItem';
 import ScrollView from '@components/ScrollView';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
@@ -18,7 +19,6 @@ import useUpdateTransactionDescription from '@hooks/useUpdateTransactionDescript
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
-import StringUtils from '@libs/StringUtils';
 import {getDescription} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
@@ -26,12 +26,15 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {BlurEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import getTextToSave from './getTextToSave';
 import useCenterFocusedField from './useCenterFocusedField';
+import useInlineEditDiscardPrompt from './useInlineEditDiscardPrompt';
 
 /** Lines of the description the field shows before it scrolls, so a long description doesn't push the rest of the expense out of view */
 const MAX_VISIBLE_LINES = 4;
@@ -71,11 +74,31 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
 
     // The saved description is HTML, so it is compared and edited as markdown.
     const savedDescription = Parser.htmlToMarkdown(getDescription(transaction));
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
+    const {inputValue, setInputValue, isEdited, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
+    const inputRef = useRef<BaseTextInputRef>(null);
+    const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
+        hasUnsavedEdit: isEdited && getTextToSave(inputValue) !== savedDescription,
+        discardEdit: () => {
+            finishEditing();
+            setInputValue(savedDescription);
+            setInputError('');
+            setIsEditing(false);
+        },
+        focusInput: () => inputRef.current?.focus(),
+    });
+
     const descriptionHTML = getDescription(transaction);
     const descriptionLabel = translate('common.description');
 
-    const saveDescription = () => {
+    const setInputRef = (input: BaseTextInputRef | null) => {
+        inputRef.current = input;
+        setWheelScroller(input);
+    };
+
+    const saveDescription = (event: BlurEvent) => {
+        if (shouldKeepEditOnBlur(event)) {
+            return;
+        }
         const typedDescription = finishEditing();
         // Leaving the input untouched is not an edit. Comparing against the saved markdown instead would save a
         // description that only differs by the whitespace the conversion from HTML leaves at its end.
@@ -84,8 +107,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
             setIsEditing(false);
             return;
         }
-        // The description page saves the value after its form strips invisible characters and trims it.
-        const newDescription = StringUtils.removeInvisibleCharacters(typedDescription).trim();
+        const newDescription = getTextToSave(typedDescription);
         const descriptionError = getInlineDescriptionErrorMessage(translate, newDescription);
         if (descriptionError) {
             setInputError(descriptionError);
@@ -102,7 +124,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
 
     const input = (
         <TextInput
-            ref={setWheelScroller}
+            ref={setInputRef}
             autoFocus
             shouldAllowFocusInLandscapeMode
             value={inputValue}

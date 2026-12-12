@@ -129,4 +129,34 @@ describe('useMirroredInputValue', () => {
         expect(result.current.isFocused).toBe(false);
         expect(result.current.inputValue).toBe('Tea House');
     });
+
+    it('counts an input as edited only while it holds something the edit would hand back', () => {
+        // Given an input the user focuses
+        const {result} = renderHook(({storedValue}: {storedValue: string}) => useMirroredInputValue(storedValue), {initialProps: {storedValue: 'Coffee'}});
+        act(() => result.current.startEditing());
+
+        // Then focusing alone is not an edit, so leaving the expense right away asks nothing
+        expect(result.current.isEdited).toBe(false);
+
+        // When the user types
+        act(() => result.current.setInputValue('Tea'));
+
+        // Then the input holds an edit
+        expect(result.current.isEdited).toBe(true);
+
+        // When the user types the stored value back
+        act(() => result.current.setInputValue('Coffee'));
+
+        // Then there is no edit left, the same as finishEditing would report
+        expect(result.current.isEdited).toBe(false);
+
+        // When the user types again and leaves the input
+        act(() => result.current.setInputValue('Tea'));
+        act(() => {
+            result.current.finishEditing();
+        });
+
+        // Then the edit is over, since leaving the input already handed it back to be saved
+        expect(result.current.isEdited).toBe(false);
+    });
 });
