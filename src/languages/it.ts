@@ -9620,6 +9620,10 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                     one: '1 regola verrà importata',
                     other: `${count} regole verranno importate`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 regola sostituirà una regola esistente che si trova sopra',
+                    other: `${count} regole sostituiranno regole esistenti che si trovano sopra`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: '1 regola non può essere importata',
                     other: `Impossibile importare ${count} regole`,
@@ -9650,6 +9654,10 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '1 regola importata senza alcune impostazioni.',
                     other: `${count} regole importate senza alcune impostazioni.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 regola sostituisce una regola esistente che si trova sopra in QuickBooks Online. Per mantenere il loro ordine, elimina le regole importate e importa di nuovo.',
+                    other: `${count} regole sostituiscono regole esistenti che si trovano sopra in QuickBooks Online. Per mantenere il loro ordine, elimina le regole importate e importa di nuovo.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: '1 regola esiste già.',

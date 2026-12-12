@@ -13,7 +13,7 @@ import CONST from '@src/CONST';
 import type {Policy, PolicyCategories, PolicyTagLists, Rule} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
+import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import type {ImportedMerchantRule} from './actions/Policy/Rules';
 import type {ExpenseDefaultFormValues} from './ExpenseDefaultRuleUtils';
@@ -34,6 +34,9 @@ const {EQUAL_TO, CONTAINS} = CONST.SEARCH.SYNTAX_OPERATORS;
  */
 const LOWEST_RULE_ID = 10n ** 17n;
 const FIRST_RULE_ID_RANGE = 8n * LOWEST_RULE_ID;
+
+/** The expense fields an imported rule can set */
+const SETTABLE_FIELDS = ['category', 'tag', 'comment', 'vendorID'] as const;
 
 type QuickbooksOnlineDimension = ValueOf<typeof DIMENSION>;
 
@@ -84,6 +87,12 @@ type QuickbooksOnlineRulesImportResult = {
 
     /** File rules left out because the workspace, or a rule above them in the file, already has every merchant rule they create */
     duplicateRuleCount: number;
+
+    /**
+     * Imported file rules that will override a rule the workspace already has from higher in the file. The server applies older rules first, so a
+     * new rule wins every field both set, even when QuickBooks Online would have stopped at the existing rule.
+     */
+    overridingRuleCount: number;
 
     /** Imported file rules that set a dimension the workspace imports as a report field, so the value is left out */
     reportFieldRuleCounts: Record<QuickbooksOnlineDimension, number>;
@@ -142,9 +151,15 @@ type ConvertedConditions = {
 };
 
 type ConvertedActions = {
-    formValues: Pick<ExpenseDefaultFormValues, 'category' | 'tag' | 'comment' | 'vendorID'>;
+    formValues: Pick<ExpenseDefaultFormValues, TupleToUnion<typeof SETTABLE_FIELDS>>;
     hasDroppedAction: boolean;
     reportFieldDimensions: QuickbooksOnlineDimension[];
+};
+
+/** A merchant rule the import creates or finds in the workspace */
+type ConvertedMerchantRule = {
+    match: MerchantMatch;
+    formValues: ConvertedActions['formValues'];
 };
 
 type ActionLookups = {
@@ -465,8 +480,8 @@ function convertActions(actions: QuickbooksOnlineRuleEntry[], {categoryLookup, v
     return {formValues, hasDroppedAction, reportFieldDimensions: [...reportFieldDimensions]};
 }
 
-function hasValueToSet({category, tag, comment, vendorID}: ConvertedActions['formValues']): boolean {
-    return !!category || !!tag || !!comment || !!vendorID;
+function hasValueToSet(formValues: ConvertedActions['formValues']): boolean {
+    return SETTABLE_FIELDS.some((field) => !!formValues[field]);
 }
 
 function buildImportedRule({operator, value}: MerchantMatch, formValues: ConvertedActions['formValues']): ImportedMerchantRule {
@@ -477,6 +492,30 @@ function buildImportedRule({operator, value}: MerchantMatch, formValues: Convert
         ...(formValues.comment && {comment: Parser.replace(formValues.comment)}),
         ...(formValues.vendorID && {vendorID: formValues.vendorID}),
     };
+}
+
+/** Whether some merchant matches both. Two contains texts that could both appear in one merchant, with neither holding the other, aren't counted. */
+function canMatchSameMerchant(first: MerchantMatch, second: MerchantMatch): boolean {
+    const firstText = first.value.toLowerCase();
+    const secondText = second.value.toLowerCase();
+    if (first.operator === EQUAL_TO && second.operator === EQUAL_TO) {
+        return firstText === secondText;
+    }
+    if (first.operator === EQUAL_TO) {
+        return firstText.includes(secondText);
+    }
+    if (second.operator === EQUAL_TO) {
+        return secondText.includes(firstText);
+    }
+    return firstText.includes(secondText) || secondText.includes(firstText);
+}
+
+/** Whether the new rule replaces a value the existing rule sets on an expense both match. Filling a field the existing rule leaves empty changes nothing it sets. */
+function overridesRule(newRule: ConvertedMerchantRule, existingRule: ConvertedMerchantRule): boolean {
+    return (
+        canMatchSameMerchant(newRule.match, existingRule.match) &&
+        SETTABLE_FIELDS.some((field) => !!newRule.formValues[field] && !!existingRule.formValues[field] && newRule.formValues[field] !== existingRule.formValues[field])
+    );
 }
 
 function getQuickbooksOnlineRulesOutputs(fileRules: Array<QuickbooksOnlineRule | undefined> | undefined, policy: OnyxEntry<Policy>): QuickbooksOnlineRulesOutputs {
@@ -513,7 +552,11 @@ function convertQuickbooksOnlineRules(fileRules: Array<QuickbooksOnlineRule | un
         vendorLookup: context.vendorLookup,
         dimensionTargets,
     };
-    const seenRuleKeys = getExistingMerchantRuleContentKeys(context.existingRules, context.policy);
+    const existingRuleKeys = getExistingMerchantRuleContentKeys(context.existingRules, context.policy);
+    const fileRuleKeys = new Set<string>();
+
+    // A new rule is applied after the rules the workspace already has, so it wins over the ones QuickBooks Online checks before it
+    const existingRulesAbove: ConvertedMerchantRule[] = [];
 
     const result: QuickbooksOnlineRulesImportResult = {
         fileRuleCount: fileRules.length,
@@ -522,6 +565,7 @@ function convertQuickbooksOnlineRules(fileRules: Array<QuickbooksOnlineRule | un
         skippedRuleCount: 0,
         partiallyImportedRuleCount: 0,
         duplicateRuleCount: 0,
+        overridingRuleCount: 0,
         reportFieldRuleCounts: {[DIMENSION.CLASS]: 0, [DIMENSION.CUSTOMER]: 0, [DIMENSION.LOCATION]: 0},
         reportFieldOnlyRuleCount: 0,
         dimensionMappings: {
@@ -546,13 +590,20 @@ function convertQuickbooksOnlineRules(fileRules: Array<QuickbooksOnlineRule | un
 
         // Reading top-down keeps the first copy of a repeated rule, at the place QuickBooks Online gives it
         let newRuleCount = 0;
+        let isOverridingRule = false;
         for (const match of conditions.matches) {
             const ruleKey = getMerchantRuleContentKey({merchantToMatch: match.value, matchType: match.operator, ...actions.formValues});
-            if (seenRuleKeys.has(ruleKey)) {
+            if (fileRuleKeys.has(ruleKey)) {
                 continue;
             }
-            seenRuleKeys.add(ruleKey);
+            fileRuleKeys.add(ruleKey);
+            const convertedRule: ConvertedMerchantRule = {match, formValues: actions.formValues};
+            if (existingRuleKeys.has(ruleKey)) {
+                existingRulesAbove.push(convertedRule);
+                continue;
+            }
             newRuleCount++;
+            isOverridingRule ||= existingRulesAbove.some((existingRule) => overridesRule(convertedRule, existingRule));
             result.rules.push(buildImportedRule(match, actions.formValues));
         }
 
@@ -562,6 +613,9 @@ function convertQuickbooksOnlineRules(fileRules: Array<QuickbooksOnlineRule | un
             continue;
         }
         result.importedRuleCount++;
+        if (isOverridingRule) {
+            result.overridingRuleCount++;
+        }
         if (conditions.hasDroppedCondition || actions.hasDroppedAction) {
             result.partiallyImportedRuleCount++;
         }

@@ -10708,6 +10708,10 @@ const translations = {
                     one: '1 rule will be imported',
                     other: `${count} rules will be imported`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 rule will override an existing rule above it',
+                    other: `${count} rules will override existing rules above them`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: "1 rule can't be imported",
                     other: `${count} rules can't be imported`,
@@ -10738,6 +10742,10 @@ const translations = {
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '1 rule imported without some settings.',
                     other: `${count} rules imported without some settings.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 rule overrides an existing rule above it in QuickBooks Online. To keep their order, delete the imported rules and import again.',
+                    other: `${count} rules override existing rules above them in QuickBooks Online. To keep their order, delete the imported rules and import again.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: '1 rule already exists.',

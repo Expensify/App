@@ -9706,6 +9706,10 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                     one: `${count} règle sera importée`,
                     other: `${count} règles seront importées`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: `${count} règle remplacera une règle existante située au-dessus`,
+                    other: `${count} règles remplaceront des règles existantes situées au-dessus`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: `${count} règle ne peut pas être importée`,
                     other: `${count} règles ne peuvent pas être importées`,
@@ -9736,6 +9740,10 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: `${count} règle importée sans certains paramètres.`,
                     other: `${count} règles ont été importées sans certains paramètres.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: `${count} règle remplace une règle existante située au-dessus dans QuickBooks Online. Pour conserver leur ordre, supprimez les règles importées et importez à nouveau.`,
+                    other: `${count} règles remplacent des règles existantes situées au-dessus dans QuickBooks Online. Pour conserver leur ordre, supprimez les règles importées et importez à nouveau.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: `${count} règle existe déjà.`,

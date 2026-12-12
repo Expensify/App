@@ -9686,6 +9686,10 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                     one: '1 Regel wird importiert',
                     other: `${count} Regeln werden importiert`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 Regel wird eine bestehende Regel darüber überschreiben',
+                    other: `${count} Regeln werden bestehende Regeln darüber überschreiben`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: '1 Regel kann nicht importiert werden',
                     other: `${count} Regeln können nicht importiert werden`,
@@ -9716,6 +9720,10 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '1 Regel ohne einige Einstellungen importiert.',
                     other: `${count} Regeln wurden ohne einige Einstellungen importiert.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 Regel überschreibt eine bestehende Regel, die in QuickBooks Online darüber steht. Um die Reihenfolge beizubehalten, löschen Sie die importierten Regeln und importieren Sie erneut.',
+                    other: `${count} Regeln überschreiben bestehende Regeln, die in QuickBooks Online darüber stehen. Um die Reihenfolge beizubehalten, löschen Sie die importierten Regeln und importieren Sie erneut.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: '1 Regel existiert bereits.',

@@ -9492,6 +9492,10 @@ ${reportName}`,
                     one: '1 個のルールがインポートされます',
                     other: `${count} 件のルールがインポートされます`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 件のルールが上にある既存のルールを上書きします',
+                    other: `${count} 件のルールが上にある既存のルールを上書きします`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: '1件のルールをインポートできません',
                     other: `${count} 件のルールをインポートできません`,
@@ -9522,6 +9526,10 @@ ${reportName}`,
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '1件のルールが一部の設定を除いてインポートされました。',
                     other: `一部の設定を除いて、${count} 個のルールがインポートされました。`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 件のルールが、QuickBooks Online で上にある既存のルールを上書きします。順序を保つには、インポートしたルールを削除してから、もう一度インポートしてください。',
+                    other: `${count} 件のルールが、QuickBooks Online で上にある既存のルールを上書きします。順序を保つには、インポートしたルールを削除してから、もう一度インポートしてください。`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: 'ルールがすでに1件存在します。',

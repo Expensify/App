@@ -77,6 +77,7 @@ const RESULT: RulesImportResult = {
     skippedRuleCount: 0,
     partiallyImportedRuleCount: 0,
     duplicateRuleCount: 0,
+    overridingRuleCount: 0,
     reportFieldRuleCounts: {class: 0, customer: 0, location: 0},
     reportFieldOnlyRuleCount: 0,
     dimensionMappings: {class: {type: 'notImported'}, customer: {type: 'notImported'}, location: {type: 'notImported'}},
@@ -216,6 +217,19 @@ describe('ImportedQuickbooksOnlineRulesPage', () => {
         // Then only the counts that apply are shown
         expect(screen.getByText('1 rule will be imported')).toBeOnTheScreen();
         expect(screen.queryByText(/already exist/)).not.toBeOnTheScreen();
+        expect(screen.queryByText(/override/)).not.toBeOnTheScreen();
+    });
+
+    it('warns before the admin imports rules that will override existing rules above them', async () => {
+        // Given a re-import of a file with a new rule below an existing one it overlaps, so the server would apply the new rule last
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS, {result: {...RESULT, fileRuleCount: 2, duplicateRuleCount: 1, overridingRuleCount: 1}}));
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then the admin can see it before importing, next to the rules that will be imported
+        expect(screen.getByText('1 rule will be imported')).toBeOnTheScreen();
+        expect(screen.getByText('1 rule will override an existing rule above it')).toBeOnTheScreen();
     });
 
     it('counts an Any rule once, however many merchant rules it becomes', async () => {
@@ -287,7 +301,20 @@ describe('QuickbooksOnlineRulesImportSummary', () => {
         expect(screen.getByText('Class not set on 3 rules. Classes are report fields in this workspace.')).toBeOnTheScreen();
         expect(screen.queryByText(/skipped/)).not.toBeOnTheScreen();
         expect(screen.queryByText(/without some settings/)).not.toBeOnTheScreen();
+        expect(screen.queryByText(/override/)).not.toBeOnTheScreen();
         expect(screen.queryByText(/Customer not set|Location not set/)).not.toBeOnTheScreen();
+    });
+
+    it('tells the admin how to keep the QuickBooks Online order when imported rules override existing ones', async () => {
+        // Given an import that added two rules below existing rules they overlap
+        const result: RulesImportResult = {...RESULT, importedRuleCount: 2, overridingRuleCount: 2};
+
+        // When the summary is shown
+        renderWithProviders(<QuickbooksOnlineRulesImportSummary result={result} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it says which rules now win and how to restore the order
+        expect(screen.getByText('2 rules override existing rules above them in QuickBooks Online. To keep their order, delete the imported rules and import again.')).toBeOnTheScreen();
     });
 
     it('counts the QuickBooks Online rules imported, not the merchant rules they became', async () => {

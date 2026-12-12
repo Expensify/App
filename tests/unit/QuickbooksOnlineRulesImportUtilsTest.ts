@@ -291,7 +291,15 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
 
             // Then 13 file rules import as 14 merchant rules, since the HILTON or MARRIOTT rule becomes two, 8 file rules are skipped,
             // and rows 12, 15 and 20 lose some settings, so the counts add up to the 21 rules found
-            expect(result).toMatchObject({fileRuleCount: 21, importedRuleCount: 13, skippedRuleCount: 8, partiallyImportedRuleCount: 3, duplicateRuleCount: 0, reportFieldOnlyRuleCount: 0});
+            expect(result).toMatchObject({
+                fileRuleCount: 21,
+                importedRuleCount: 13,
+                skippedRuleCount: 8,
+                partiallyImportedRuleCount: 3,
+                duplicateRuleCount: 0,
+                overridingRuleCount: 0,
+                reportFieldOnlyRuleCount: 0,
+            });
             expect(result.reportFieldRuleCounts).toEqual({class: 0, customer: 0, location: 0});
             expect(result.dimensionMappings).toEqual({
                 class: {type: 'tag', tagListName: 'Classes'},
@@ -421,6 +429,7 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
             expect(result.importedRuleCount).toBe(0);
             expect(result.duplicateRuleCount).toBe(13);
             expect(result.partiallyImportedRuleCount).toBe(0);
+            expect(result.overridingRuleCount).toBe(0);
             expect(result.skippedRuleCount).toBe(8);
         });
 
@@ -453,6 +462,101 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
             // Then the repeat is dropped and the first copy keeps its place ahead of DELTA
             expect(result.rules.map((rule) => rule.filters.right)).toEqual(['UBER', 'DELTA']);
             expect(result.duplicateRuleCount).toBe(1);
+        });
+
+        describe('rules that override an existing rule above them', () => {
+            const {ACTION_TYPE, RULE_TYPE} = CONST.QUICKBOOKS_ONLINE_RULES_IMPORT;
+            const uberEatsRow = buildRow([[RULE_TYPE.CONTAINS, 'UBER EATS']], [[ACTION_TYPE.CATEGORY, 'Meals']]);
+            const uberRow = buildRow([[RULE_TYPE.CONTAINS, 'UBER']], [[ACTION_TYPE.CATEGORY, 'Travel']]);
+
+            it('counts a new rule below an existing one that matches the same merchants and sets the field differently', () => {
+                // Given a workspace that imported UBER EATS → Meals, and a file that adds UBER → Travel below it
+                const existingRules = buildExistingRules(convertRows([uberEatsRow]).rules);
+
+                // When the file is converted
+                const result = convertRows([uberEatsRow, uberRow], {existingRules});
+
+                // Then UBER is imported and counted, since it's applied after UBER EATS and would set Travel on UBER EATS expenses
+                expect(result.rules.map((rule) => rule.filters.right)).toEqual(['UBER']);
+                expect(result.importedRuleCount).toBe(1);
+                expect(result.duplicateRuleCount).toBe(1);
+                expect(result.overridingRuleCount).toBe(1);
+            });
+
+            it('counts a contains text that an existing exact text holds, but not one that only shares a merchant by chance', () => {
+                // Given a workspace with an exact LYFT RIDE rule and a contains COFFEE rule, and a file that adds LYFT and SHOP below them
+                const lyftRideRow = buildRow([[RULE_TYPE.IS_EXACTLY, 'LYFT RIDE']], [[ACTION_TYPE.CATEGORY, 'Travel']]);
+                const coffeeRow = buildRow([[RULE_TYPE.CONTAINS, 'COFFEE']], [[ACTION_TYPE.CATEGORY, 'Meals']]);
+                const existingRules = buildExistingRules(convertRows([lyftRideRow, coffeeRow]).rules);
+                const rows = [
+                    lyftRideRow,
+                    coffeeRow,
+                    buildRow([[RULE_TYPE.CONTAINS, 'lyft']], [[ACTION_TYPE.CATEGORY, 'Meals']]),
+                    buildRow([[RULE_TYPE.CONTAINS, 'SHOP']], [[ACTION_TYPE.CATEGORY, 'Equipment']]),
+                ];
+
+                // When the file is converted
+                const result = convertRows(rows, {existingRules});
+
+                // Then only LYFT is counted: every LYFT RIDE expense contains it, whatever the case, while COFFEE and SHOP meet only in a
+                // merchant that holds both
+                expect(result.importedRuleCount).toBe(2);
+                expect(result.overridingRuleCount).toBe(1);
+            });
+
+            it("doesn't count a new rule that only fills fields the existing rule leaves empty or sets the same value", () => {
+                // Given a workspace that imported UBER EATS → Meals, and a file that adds UBER with the Meals category and a memo below it
+                const existingRules = buildExistingRules(convertRows([uberEatsRow]).rules);
+                const row = buildRow(
+                    [[RULE_TYPE.CONTAINS, 'UBER']],
+                    [
+                        [ACTION_TYPE.CATEGORY, 'Meals'],
+                        [ACTION_TYPE.MEMO, 'Ride'],
+                    ],
+                );
+
+                // When the file is converted
+                const result = convertRows([uberEatsRow, row], {existingRules});
+
+                // Then UBER is imported but not counted, since UBER EATS expenses keep the category the existing rule sets
+                expect(result.importedRuleCount).toBe(1);
+                expect(result.overridingRuleCount).toBe(0);
+            });
+
+            it("doesn't count a new rule above an existing one, or overlapping rules that are both new", () => {
+                // Given a workspace that imported UBER EATS → Meals, a file that adds UBER → Travel above it, and a file of both rules for a workspace with none
+                const existingRules = buildExistingRules(convertRows([uberEatsRow]).rules);
+
+                // When each file is converted
+                const newRuleAbove = convertRows([uberRow, uberEatsRow], {existingRules});
+                const bothNew = convertRows([uberEatsRow, uberRow]);
+
+                // Then neither counts, since a new rule applied last wins as it would in QuickBooks Online, and new rules are sent in file order
+                expect(newRuleAbove.importedRuleCount).toBe(1);
+                expect(newRuleAbove.overridingRuleCount).toBe(0);
+                expect(bothNew.importedRuleCount).toBe(2);
+                expect(bothNew.overridingRuleCount).toBe(0);
+            });
+
+            it('counts an Any rule once when several of its merchant rules override existing ones', () => {
+                // Given a workspace that imported UBER EATS → Meals, and a file that adds an Any rule for UBER or EATS → Travel below it
+                const existingRules = buildExistingRules(convertRows([uberEatsRow]).rules);
+                const row = buildRow(
+                    [
+                        [RULE_TYPE.CONTAINS, 'UBER'],
+                        [RULE_TYPE.CONTAINS, 'EATS'],
+                    ],
+                    [[ACTION_TYPE.CATEGORY, 'Travel']],
+                    false,
+                );
+
+                // When the file is converted
+                const result = convertRows([uberEatsRow, row], {existingRules});
+
+                // Then both merchant rules are created, and the QuickBooks Online rule counts once, as the admin knows it
+                expect(result.rules.map((rule) => rule.filters.right)).toEqual(['UBER', 'EATS']);
+                expect(result.overridingRuleCount).toBe(1);
+            });
         });
 
         it("leaves out condition text whose spaces matter, since a merchant rule's text is always trimmed", () => {

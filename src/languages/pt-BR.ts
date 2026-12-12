@@ -9617,6 +9617,10 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                     one: `${count} regra será importada`,
                     other: `${count} regras serão importadas`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: `${count} regra substituirá uma regra existente acima dela`,
+                    other: `${count} regras substituirão regras existentes acima delas`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: `${count} regra não pode ser importada`,
                     other: `${count} regras não podem ser importadas`,
@@ -9647,6 +9651,10 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: `${count} regra importada sem algumas configurações.`,
                     other: `${count} regras importadas sem algumas configurações.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: `${count} regra substitui uma regra existente acima dela no QuickBooks Online. Para manter a ordem, exclua as regras importadas e importe novamente.`,
+                    other: `${count} regras substituem regras existentes acima delas no QuickBooks Online. Para manter a ordem, exclua as regras importadas e importe novamente.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: `${count} regra já existe.`,

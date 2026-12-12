@@ -9778,6 +9778,10 @@ ${reportName}`,
                     one: 'Se importará 1 regla',
                     other: `Se importarán ${count} reglas`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 regla anulará una regla existente que está por encima',
+                    other: `${count} reglas anularán reglas existentes que están por encima`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: 'No se puede importar 1 regla',
                     other: `No se pueden importar ${count} reglas`,
@@ -9808,6 +9812,10 @@ ${reportName}`,
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '1 regla importada sin algunos ajustes.',
                     other: `${count} reglas importadas sin algunos ajustes.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 regla anula una regla existente que está por encima en QuickBooks Online. Para mantener su orden, elimina las reglas importadas y vuelve a importar.',
+                    other: `${count} reglas anulan reglas existentes que están por encima en QuickBooks Online. Para mantener su orden, elimina las reglas importadas y vuelve a importar.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: 'Ya existe 1 regla.',

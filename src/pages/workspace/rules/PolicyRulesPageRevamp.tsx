@@ -44,7 +44,6 @@ import type {Route} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type DismissedProductTraining from '@src/types/onyx/DismissedProductTraining';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -87,11 +86,12 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const {policyID, tab: requestedTab} = route.params;
     const policy = usePolicy(policyID);
 
-    // Only the active workspace has its connection data at start, and the QuickBooks Online import option depends on it. The hook runs before
-    // the access check below, so it reads only for a role that Auth lets read the connection data.
+    // The QuickBooks Online import option needs connection data that only the active workspace has at start, and the hook runs before the access check
     const canReadAccounting = useCanReadPolicyFeature(policyID, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
-    // The provider is only known once the connection data loads, so the read is skipped only when it shows another provider
-    const mightUseQuickbooksOnline = isEmptyObject(policy?.connections) || !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO];
+    // HR connections share this object, so only another accounting provider rules out QuickBooks Online
+    const mightUseQuickbooksOnline = !CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.some(
+        (connectionName) => connectionName !== CONST.POLICY.CONNECTIONS.NAME.QBO && !!policy?.connections?.[connectionName],
+    );
     usePolicyConnectionsPrefetch(policy, canReadAccounting && mightUseQuickbooksOnline);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.rules');
     const styles = useThemeStyles();

@@ -9602,6 +9602,10 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                     one: '1 regel wordt geïmporteerd',
                     other: `${count} regels worden geïmporteerd`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 regel overschrijft een bestaande regel erboven',
+                    other: `${count} regels overschrijven bestaande regels erboven`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: '1 regel kan niet worden geïmporteerd',
                     other: `${count} regels kunnen niet worden geïmporteerd`,
@@ -9632,6 +9636,10 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '1 regel geïmporteerd, maar niet alle instellingen zijn meegenomen.',
                     other: `${count} regels geïmporteerd zonder enkele instellingen.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 regel overschrijft een bestaande regel die er in QuickBooks Online boven staat. Verwijder de geïmporteerde regels en importeer opnieuw om hun volgorde te behouden.',
+                    other: `${count} regels overschrijven bestaande regels die er in QuickBooks Online boven staan. Verwijder de geïmporteerde regels en importeer opnieuw om hun volgorde te behouden.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: 'Er bestaat al 1 regel.',

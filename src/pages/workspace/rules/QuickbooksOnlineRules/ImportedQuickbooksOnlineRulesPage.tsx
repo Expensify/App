@@ -160,6 +160,12 @@ function ImportedQuickbooksOnlineRulesPage({route}: ImportedQuickbooksOnlineRule
                                     icon={icons.Checkmark}
                                     text={translate('workspace.rules.quickbooksOnlineRulesImport.rulesToImport', {count: result.importedRuleCount})}
                                 />
+                                {result.overridingRuleCount > 0 && (
+                                    <QuickbooksOnlineRulesImportCount
+                                        icon={icons.Exclamation}
+                                        text={translate('workspace.rules.quickbooksOnlineRulesImport.rulesWillOverrideExisting', {count: result.overridingRuleCount})}
+                                    />
+                                )}
                                 {result.skippedRuleCount > 0 && (
                                     <QuickbooksOnlineRulesImportCount
                                         icon={icons.Exclamation}

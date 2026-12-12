@@ -9690,6 +9690,12 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                     many: `Zostanie zaimportowanych ${count} reguł`,
                     other: `Zostanie zaimportowane ${count} reguły`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 reguła zastąpi istniejącą regułę powyżej',
+                    few: `${count} reguły zastąpią istniejące reguły powyżej`,
+                    many: `${count} reguł zastąpi istniejące reguły powyżej`,
+                    other: `${count} reguły zastąpi istniejące reguły powyżej`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: 'Nie można zaimportować 1 reguły',
                     other: `Nie można zaimportować ${count} reguł`,
@@ -9730,6 +9736,12 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                     few: `Zaimportowano ${count} reguły bez niektórych ustawień.`,
                     many: `Zaimportowano ${count} reguł bez niektórych ustawień.`,
                     other: `Zaimportowano ${count} reguły bez niektórych ustawień.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 reguła zastępuje istniejącą regułę, która jest powyżej w QuickBooks Online. Aby zachować ich kolejność, usuń zaimportowane reguły i zaimportuj ponownie.',
+                    few: `${count} reguły zastępują istniejące reguły, które są powyżej w QuickBooks Online. Aby zachować ich kolejność, usuń zaimportowane reguły i zaimportuj ponownie.`,
+                    many: `${count} reguł zastępuje istniejące reguły, które są powyżej w QuickBooks Online. Aby zachować ich kolejność, usuń zaimportowane reguły i zaimportuj ponownie.`,
+                    other: `${count} reguły zastępuje istniejące reguły, które są powyżej w QuickBooks Online. Aby zachować ich kolejność, usuń zaimportowane reguły i zaimportuj ponownie.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: '1 reguła już istnieje.',

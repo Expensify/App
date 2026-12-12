@@ -17,7 +17,7 @@ type QuickbooksOnlineRulesImportSummaryProps = {
 function QuickbooksOnlineRulesImportSummary({result}: QuickbooksOnlineRulesImportSummaryProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {importedRuleCount, skippedRuleCount, partiallyImportedRuleCount, duplicateRuleCount, reportFieldRuleCounts, reportFieldOnlyRuleCount} = result;
+    const {importedRuleCount, skippedRuleCount, partiallyImportedRuleCount, duplicateRuleCount, overridingRuleCount, reportFieldRuleCounts, reportFieldOnlyRuleCount} = result;
     const unsupportedRuleCount = skippedRuleCount - reportFieldOnlyRuleCount;
 
     return (
@@ -26,6 +26,7 @@ function QuickbooksOnlineRulesImportSummary({result}: QuickbooksOnlineRulesImpor
             {unsupportedRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesSkipped', {count: unsupportedRuleCount})}</Text>}
             {reportFieldOnlyRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesSkippedForReportFields', {count: reportFieldOnlyRuleCount})}</Text>}
             {partiallyImportedRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesImportedWithoutSomeSettings', {count: partiallyImportedRuleCount})}</Text>}
+            {overridingRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesOverrideExisting', {count: overridingRuleCount})}</Text>}
             {duplicateRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesAlreadyExist', {count: duplicateRuleCount})}</Text>}
             {reportFieldRuleCounts.class > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.classNotSetOnRules', {count: reportFieldRuleCounts.class})}</Text>}
             {reportFieldRuleCounts.customer > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.customerNotSetOnRules', {count: reportFieldRuleCounts.customer})}</Text>}

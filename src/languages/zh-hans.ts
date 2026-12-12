@@ -9255,6 +9255,10 @@ ${reportName}`,
                     one: '将导入 1 条规则',
                     other: `将导入 ${count} 条规则`,
                 }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 条规则将覆盖其上方的现有规则',
+                    other: `${count} 条规则将覆盖其上方的现有规则`,
+                }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: '1 条规则无法导入',
                     other: `${count} 条规则无法导入`,
@@ -9285,6 +9289,10 @@ ${reportName}`,
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '已导入 1 条规则，但缺少部分设置。',
                     other: `已导入 ${count} 条规则，但缺少部分设置。`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 条规则覆盖了在 QuickBooks Online 中位于其上方的现有规则。要保持它们的顺序，请删除已导入的规则，然后重新导入。',
+                    other: `${count} 条规则覆盖了在 QuickBooks Online 中位于其上方的现有规则。要保持它们的顺序，请删除已导入的规则，然后重新导入。`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: '已存在 1 条规则。',
