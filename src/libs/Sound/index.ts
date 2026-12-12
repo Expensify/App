@@ -2,17 +2,31 @@ import Log from '@libs/Log';
 
 import type {ValueOf} from 'type-fest';
 
-import {Howl} from 'howler';
+import {Howl, Howler} from 'howler';
 
 import {getIsMuted, SOUNDS, withMinimalExecutionTime} from './BaseSound';
 
 const config = {prefix: '/sounds/'};
+
+const soundCache = new Map<ValueOf<typeof SOUNDS>, Howl>();
+const pendingSoundLoads = new Map<ValueOf<typeof SOUNDS>, Promise<Howl | undefined>>();
+const activeBlobUrls = new Map<ValueOf<typeof SOUNDS>, string>();
+let cacheGeneration = 0;
 
 function getErrorMessage(error: unknown) {
     if (error !== null && (typeof error === 'object' || typeof error === 'function') && 'message' in error) {
         return error.message;
     }
     return undefined;
+}
+
+function revokeSoundBlobUrl(soundFile: ValueOf<typeof SOUNDS>, blobUrl?: string) {
+    if (!blobUrl || activeBlobUrls.get(soundFile) !== blobUrl) {
+        return;
+    }
+
+    activeBlobUrls.delete(soundFile);
+    URL.revokeObjectURL(blobUrl);
 }
 
 function cacheSoundAssets() {
@@ -38,22 +52,80 @@ function cacheSoundAssets() {
     });
 }
 
-const initializeAndPlaySound = (src: string) => {
+function createAndPlaySound(soundFile: ValueOf<typeof SOUNDS>, src: string, blobUrl?: string): Howl | undefined {
+    const soundRef: {current?: Howl} = {};
+    let didFailToLoad = false;
+
+    if (blobUrl) {
+        activeBlobUrls.set(soundFile, blobUrl);
+    }
+
     const sound = new Howl({
         src: [src],
         format: ['mp3'],
+        onload: () => {
+            // In Web Audio mode, Howler has already decoded and stored the AudioBuffer before onload fires.
+            if (!Howler.usingWebAudio) {
+                return;
+            }
+            revokeSoundBlobUrl(soundFile, blobUrl);
+        },
         onloaderror: (_id: number, error: unknown) => {
+            didFailToLoad = true;
             Log.alert('[sound] Load error:', {message: getErrorMessage(error)});
+            revokeSoundBlobUrl(soundFile, blobUrl);
+            if (soundRef.current && soundCache.get(soundFile) === soundRef.current) {
+                soundCache.delete(soundFile);
+            }
+            soundRef.current?.unload();
         },
         onplayerror: (_id: number, error: unknown) => {
             Log.alert('[sound] Play error:', {message: getErrorMessage(error)});
         },
     });
+    soundRef.current = sound;
+
+    if (didFailToLoad) {
+        sound.unload();
+        return undefined;
+    }
+
+    soundCache.set(soundFile, sound);
     sound.play();
-};
+    return sound;
+}
+
+async function loadAndPlaySound(soundFile: ValueOf<typeof SOUNDS>, soundSrc: string, generation: number): Promise<Howl | undefined> {
+    let soundBlob: Blob | undefined;
+    try {
+        const cache = await caches.open('sound-assets');
+        const response = await cache.match(soundSrc);
+        soundBlob = response ? await response.blob() : undefined;
+    } catch {
+        // If the Cache API read fails, fall back to loading the sound from the network below.
+        soundBlob = undefined;
+    }
+
+    if (generation !== cacheGeneration || getIsMuted()) {
+        return undefined;
+    }
+
+    if (soundBlob) {
+        const soundUrl = URL.createObjectURL(soundBlob);
+        return createAndPlaySound(soundFile, soundUrl, soundUrl);
+    }
+
+    return createAndPlaySound(soundFile, soundSrc);
+}
 
 const playSound = (soundFile: ValueOf<typeof SOUNDS>) => {
     if (getIsMuted()) {
+        return;
+    }
+
+    const cachedSound = soundCache.get(soundFile);
+    if (cachedSound) {
+        cachedSound.play();
         return;
     }
 
@@ -61,25 +133,46 @@ const playSound = (soundFile: ValueOf<typeof SOUNDS>) => {
 
     if (!('caches' in window)) {
         // Fallback to fetching from network if not in cache
-        initializeAndPlaySound(soundSrc);
+        createAndPlaySound(soundFile, soundSrc);
         return;
     }
 
-    caches.open('sound-assets').then((cache) => {
-        cache.match(soundSrc).then((response) => {
-            if (response) {
-                response.blob().then((soundBlob) => {
-                    const soundUrl = URL.createObjectURL(soundBlob);
-                    initializeAndPlaySound(soundUrl);
-                });
+    const generation = cacheGeneration;
+    const existingLoad = pendingSoundLoads.get(soundFile);
+    if (existingLoad) {
+        existingLoad.then((loadedSound) => {
+            if (!loadedSound || getIsMuted() || generation !== cacheGeneration || soundCache.get(soundFile) !== loadedSound) {
                 return;
             }
-            initializeAndPlaySound(soundSrc);
+            loadedSound.play();
         });
+        return;
+    }
+
+    const loadPromise = loadAndPlaySound(soundFile, soundSrc, generation).finally(() => {
+        if (pendingSoundLoads.get(soundFile) !== loadPromise) {
+            return;
+        }
+        pendingSoundLoads.delete(soundFile);
     });
+
+    pendingSoundLoads.set(soundFile, loadPromise);
 };
 
 function clearSoundAssetsCache() {
+    cacheGeneration++;
+    pendingSoundLoads.clear();
+
+    for (const sound of soundCache.values()) {
+        sound.unload();
+    }
+    soundCache.clear();
+
+    for (const blobUrl of activeBlobUrls.values()) {
+        URL.revokeObjectURL(blobUrl);
+    }
+    activeBlobUrls.clear();
+
     // Exit early if the Cache API is not available in the current browser.
     if (!('caches' in window)) {
         return;
