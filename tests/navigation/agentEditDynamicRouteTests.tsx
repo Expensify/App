@@ -35,25 +35,25 @@ describe('agent edit dynamic route params', () => {
         {path: `${EDIT_PATH}/prompt` as const, screen: SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT},
         {path: `${EDIT_PATH}/name` as const, screen: SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_NAME},
         {path: `${EDIT_PATH}/avatar` as const, screen: SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_AVATAR},
-    ])('parses a numeric accountID for $screen', ({path, screen}) => {
-        // Given an agent editor URL whose screen declares accountID: Number
+    ])('preserves a string accountID for $screen', ({path, screen}) => {
+        // Given an agent editor URL whose ID must match the string written by reconciliation
         // When the URL passes through the dynamic route parser
         const focusedRoute = findFocusedRoute(getStateFromPath(path));
 
-        // Then the screen receives the numeric ID used by agent creation reconciliation
-        expect(focusedRoute).toMatchObject({name: screen, params: {accountID: ACCOUNT_ID}});
+        // Then route identity matches the reconciled editor
+        expect(focusedRoute).toMatchObject({name: screen, params: {accountID: String(ACCOUNT_ID)}});
     });
 
-    it('preserves an accountID already parsed by the parent route', () => {
-        // Given numeric params inherited from the agent editor
-        const parentParams = {accountID: ACCOUNT_ID};
+    it('preserves a string accountID inherited from the parent route', () => {
+        // Given string params inherited from the reconciled agent editor
+        const parentParams = {accountID: String(ACCOUNT_ID)};
 
         // When the instructions route inherits those params
         const focusedRoute = findFocusedRoute(getStateForDynamicRoute(`${EDIT_PATH}/prompt`, 'AGENT_EDIT_PROMPT', parentParams));
 
-        // Then the numeric ID is preserved without mutating the parent params
-        expect(focusedRoute).toMatchObject({name: SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT, params: {accountID: ACCOUNT_ID}});
-        expect(parentParams).toEqual({accountID: ACCOUNT_ID});
+        // Then route identity is preserved without mutating the parent params
+        expect(focusedRoute).toMatchObject({name: SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT, params: {accountID: String(ACCOUNT_ID)}});
+        expect(parentParams).toEqual({accountID: String(ACCOUNT_ID)});
     });
 
     it('keeps profile accountIDs as strings when there is no configured parser', () => {
@@ -68,7 +68,7 @@ describe('agent edit dynamic route params', () => {
 
 describe('going back to a reconciled agent editor', () => {
     it.each([SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT, SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_NAME])('pops instead of replacing from %s', (screen) => {
-        // Given a mounted editor whose ID was updated to a number when CreateAgent completed
+        // Given a mounted editor whose ID was updated to a string when CreateAgent completed
         jest.mocked(getIsNarrowLayout).mockReturnValue(false);
         render(<TestNavigationContainer initialState={{index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]}} />);
         const navigationContainer = requireNavigationContainer();
@@ -91,8 +91,8 @@ describe('going back to a reconciled agent editor', () => {
                                     key: 'agent-edit-stack',
                                     index: 1,
                                     routes: [
-                                        {key: 'edit', name: SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT, params: {accountID: ACCOUNT_ID}},
-                                        {key: 'field', name: screen, params: {accountID: ACCOUNT_ID}},
+                                        {key: 'edit', name: SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT, params: {accountID: String(ACCOUNT_ID)}},
+                                        {key: 'field', name: screen, params: {accountID: String(ACCOUNT_ID)}},
                                     ],
                                 },
                             },
