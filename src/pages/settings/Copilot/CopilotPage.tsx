@@ -32,6 +32,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearDelegateErrorsByField, openSecuritySettingsPage, removeDelegate, removeDelegator, removeSelfAsDelegate} from '@libs/actions/Delegate';
 import {getLatestError} from '@libs/ErrorUtils';
 import getClickedTargetLocation from '@libs/getClickedTargetLocation';
+import isHTMLElement from '@libs/isHTMLElement';
 import Navigation from '@libs/Navigation/Navigation';
 import sortAlphabetically from '@libs/sortAlphabetically';
 import tokenizedSearch from '@libs/tokenizedSearch';
@@ -49,7 +50,6 @@ import type Account from '@src/types/onyx/Account';
 import type {Delegate, DelegateRole} from '@src/types/onyx/Account';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {ComponentRef, RefObject} from 'react';
 import type {GestureResponderEvent} from 'react-native';
 
 import debounce from 'lodash/debounce';
@@ -95,7 +95,7 @@ function CopilotPage() {
     const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
     const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
     const isUserValidated = account?.validated;
-    const delegateButtonRef = useRef<HTMLDivElement | null>(null);
+    const delegateButtonRef = useRef<HTMLElement | null>(null);
     const switchToDelegator = useSwitchToDelegator();
 
     const [shouldShowDelegatePopoverMenu, setShouldShowDelegatePopoverMenu] = useState(false);
@@ -157,7 +157,9 @@ function CopilotPage() {
     };
 
     const captureDelegateButtonRef = (nativeEvent: GestureResponderEvent | KeyboardEvent) => {
-        delegateButtonRef.current = nativeEvent?.currentTarget as HTMLDivElement;
+        // Native targets are not DOM elements and native never needs them: the native popover is bottom-docked and ignores its anchor.
+        const target = nativeEvent?.currentTarget;
+        delegateButtonRef.current = isHTMLElement(target) ? target : null;
     };
 
     const showPopoverMenu = (nativeEvent: GestureResponderEvent | KeyboardEvent, delegate: Delegate) => {
@@ -437,8 +439,6 @@ function CopilotPage() {
         openSecuritySettingsPage();
     }, []);
 
-    const delegateAnchorRef = delegateButtonRef as RefObject<ComponentRef<typeof View> | null>;
-
     return (
         <ScreenWrapper
             testID="CopilotPage"
@@ -533,7 +533,7 @@ function CopilotPage() {
                             </Section>
                             <PopoverMenu
                                 isVisible={shouldShowDelegatePopoverMenu}
-                                anchorRef={delegateAnchorRef}
+                                anchorRef={delegateButtonRef}
                                 anchorPosition={anchorPosition}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
@@ -548,7 +548,7 @@ function CopilotPage() {
                             />
                             <PopoverMenu
                                 isVisible={shouldShowDelegatorPopoverMenu}
-                                anchorRef={delegateAnchorRef}
+                                anchorRef={delegateButtonRef}
                                 anchorPosition={anchorPosition}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,

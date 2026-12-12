@@ -6,6 +6,7 @@ import type {MenuItemProps} from '@components/MenuItem';
 import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
 import type BaseModalProps from '@components/Modal/types';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {AnchorType} from '@components/PopoverProvider/types';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 import ScrollView from '@components/ScrollView';
 import SearchBar from '@components/SearchBar';
@@ -169,7 +170,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     /** The horizontal and vertical anchors points for the popover */
     anchorPosition: AnchorPosition;
 
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<AnchorType>;
 
     /** Where the popover should be positioned relative to the anchor points. */
     anchorAlignment?: AnchorAlignment;
