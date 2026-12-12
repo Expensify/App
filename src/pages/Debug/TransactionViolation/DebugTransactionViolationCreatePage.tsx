@@ -85,8 +85,6 @@ function DebugTransactionViolationCreatePage({
     };
 
     const createTransactionViolation = () => {
-        // Save is disabled while validateTransactionViolationJSON reports an error, but that check covers each field's kind, not array items, nested filters or nulls, so only a full decoder could prove a TransactionViolation
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- JSON typed by hand on a Debug page
         const parsedTransactionViolation = DebugUtils.stringToOnyxData(draftTransactionViolation, 'object') as TransactionViolation;
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [...(transactionViolations ?? []), parsedTransactionViolation]);
         Navigation.navigate(ROUTES.DEBUG_TRANSACTION_TAB_VIOLATIONS.getRoute(transactionID));
