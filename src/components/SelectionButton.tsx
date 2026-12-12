@@ -44,13 +44,13 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
 
         onMouseDown?: MouseEventHandler;
 
-        /** The size of the indicator container */
+        /** The size of the indicator container. Defaults to 16 for checkboxes and 20 for radio buttons */
         containerSize?: number;
 
         /** Override for the border radius of the indicator container (auto-derived from role by default) */
         containerBorderRadius?: number;
 
-        /** The size of the caret (checkmark) */
+        /** The size of the caret (checkmark). Defaults to 12 for checkboxes and 14 for radio buttons */
         caretSize?: number;
 
         accessibilityLabel: string;
@@ -117,9 +117,9 @@ function SelectionButton({
     containerStyle,
     children = null,
     onMouseDown,
-    containerSize = 20,
+    containerSize,
     containerBorderRadius,
-    caretSize = 14,
+    caretSize,
     onPress,
     accessibilityLabel,
     accessibilityHint,
@@ -139,7 +139,11 @@ function SelectionButton({
     const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Minus']);
 
-    const borderRadius = containerBorderRadius ?? (role === CONST.ROLE.RADIO ? variables.componentBorderRadiusCircle : variables.componentBorderRadiusSmall);
+    const isCheckbox = role === CONST.ROLE.CHECKBOX;
+    const borderRadius = containerBorderRadius ?? (isCheckbox ? variables.componentBorderRadiusSmall : variables.componentBorderRadiusCircle);
+    const indicatorSize = containerSize ?? (isCheckbox ? variables.checkboxSize : variables.radioButtonSize);
+    const indicatorCaretSize = caretSize ?? (isCheckbox ? variables.checkboxCaretSize : variables.radioButtonCaretSize);
+    const isSelected = isChecked || isIndeterminate;
 
     const handleSpaceOrEnterKey = (event: ViewKeyDownEvent) => {
         if (event.nativeEvent.code !== 'Space' && event.nativeEvent.code !== 'Enter') {
@@ -212,28 +216,32 @@ function SelectionButton({
             sentryLabel={sentryLabel}
             shouldUseAutoHitSlop
         >
-            {children ?? (
-                <View
-                    style={[
-                        StyleUtils.getSelectionButtonContainerStyle(containerSize, borderRadius),
-                        containerStyle,
-                        (isChecked || isIndeterminate) && styles.checkedContainer,
-                        hasError && styles.borderColorDanger,
-                        disabled && styles.cursorDisabled,
-                        disabled && styles.buttonOpacityDisabled,
-                        (isChecked || isIndeterminate) && styles.borderColorFocus,
-                    ]}
-                >
-                    {(isChecked || isIndeterminate) && (
-                        <Icon
-                            src={isChecked ? icons.Checkmark : icons.Minus}
-                            fill={theme.textLight}
-                            height={caretSize}
-                            width={caretSize}
-                        />
-                    )}
-                </View>
-            )}
+            {({hovered}) =>
+                children ?? (
+                    <View
+                        style={[
+                            StyleUtils.getSelectionButtonContainerStyle(indicatorSize, borderRadius),
+                            isCheckbox && styles.checkboxContainer,
+                            isCheckbox && hovered && !disabled && StyleUtils.getBorderColorStyle(theme.success),
+                            containerStyle,
+                            isSelected && styles.checkedContainer,
+                            hasError && styles.borderColorDanger,
+                            disabled && styles.cursorDisabled,
+                            disabled && styles.buttonOpacityDisabled,
+                            isSelected && styles.borderColorFocus,
+                        ]}
+                    >
+                        {isSelected && (
+                            <Icon
+                                src={isChecked ? icons.Checkmark : icons.Minus}
+                                fill={isCheckbox ? theme.buttonSuccessText : theme.textLight}
+                                height={indicatorCaretSize}
+                                width={indicatorCaretSize}
+                            />
+                        )}
+                    </View>
+                )
+            }
         </PressableWithFeedback>
     );
 }

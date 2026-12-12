@@ -13,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {View} from 'react-native';
+import type {StyleProp, View, ViewStyle} from 'react-native';
 
 import React, {useRef, useState} from 'react';
 
@@ -24,9 +24,11 @@ type SearchSelectAllMenuProps = {
     totalItems: number;
     shouldShowTextButton: boolean;
     onAllCheckboxPress: () => void;
+
+    checkboxStyle?: StyleProp<ViewStyle>;
 };
 
-function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItemsLength, totalItems, shouldShowTextButton, onAllCheckboxPress}: SearchSelectAllMenuProps) {
+function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItemsLength, totalItems, shouldShowTextButton, onAllCheckboxPress, checkboxStyle}: SearchSelectAllMenuProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark', 'CheckSquare']);
@@ -112,7 +114,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 onPress={handleSelectAllPress}
                 disabled={totalItems === 0}
                 containerStyle={styles.m0}
-                style={styles.br1}
+                style={[styles.br1, checkboxStyle]}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
             />
             {shouldShowTextButton && (

@@ -173,7 +173,7 @@ function HeaderFirstRow<TItem extends ListItem>({
                         disabled={!!isDisabled || reportItem.isDisabledCheckbox}
                         accessibilityLabel={reportItem.text ?? ''}
                         shouldStopMouseDownPropagation
-                        style={[styles.cursorUnset, reportItem.isDisabledCheckbox && styles.cursorDisabled]}
+                        style={[styles.checkboxTableHitArea, styles.cursorUnset, reportItem.isDisabledCheckbox && styles.cursorDisabled]}
                     />
                 )}
                 <View style={[{flexShrink: 1, flexGrow: 1, minWidth: 0}, styles.mr2]}>

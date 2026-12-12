@@ -835,6 +835,7 @@ function TransactionItemRowWide({
                                 isChecked={isSelected}
                                 containerStyle={styles.m0}
                                 wrapperStyle={styles.justifyContentCenter}
+                                style={styles.checkboxTableHitArea}
                                 sentryLabel={checkboxSentryLabel}
                             />
                         )}

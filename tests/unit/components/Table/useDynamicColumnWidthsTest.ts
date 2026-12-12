@@ -34,9 +34,9 @@ const SHORT_DATA: Tax[] = [{keyForList: 'vat', name: 'VAT', description: 'Value 
 
 const LONG_DATA: Tax[] = [...SHORT_DATA, {keyForList: 'regional', name: 'Regional sales and use tax for the metropolitan transit district', description: 'Short'}];
 
-/** 1000.5px wide with a 20px selection column, 24px of gaps, 40px of margin and 24px of padding, leaving 892px for the columns. */
+/** 1000.5px wide with a 16px selection column, 24px of gaps, 40px of margin and 24px of padding, leaving 896px for the columns. */
 const TABLE_WIDTH = 1000.5;
-const AVAILABLE_COLUMNS_WIDTH = 892;
+const AVAILABLE_COLUMNS_WIDTH = 896;
 
 type HookProps = {
     data: Tax[];
@@ -89,7 +89,7 @@ describe('useDynamicColumnWidths', () => {
         // When the name column's drag ends
         const firstSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'name', true);
 
-        // Then the save records the painted widths, the name column as resized and the 892px the columns had, so a
+        // Then the save records the painted widths, the name column as resized and the 896px the columns had, so a
         // reload can tell how much room changed since
         expect(firstSave).toEqual({availableColumnsWidth: AVAILABLE_COLUMNS_WIDTH, columnWidths, resizedColumnKeys: ['name']});
 

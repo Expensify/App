@@ -224,6 +224,7 @@ function WithdrawalIDListItemHeader({
                             accessibilityLabel={translate('common.select')}
                             isIndeterminate={isIndeterminate}
                             containerStyle={styles.m0}
+                            style={styles.checkboxTableHitArea}
                         />
                     )}
                     {!isLargeScreenWidth && (

@@ -379,7 +379,7 @@ function ExpenseReportListItemRowWide({
                         disabled={isDisabledCheckbox}
                         accessibilityLabel={item.reportName ?? ''}
                         shouldStopMouseDownPropagation
-                        style={[styles.cursorUnset, isDisabledCheckbox && styles.cursorDisabled]}
+                        style={[styles.checkboxTableHitArea, styles.cursorUnset, isDisabledCheckbox && styles.cursorDisabled]}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPENSE_REPORT_CHECKBOX}
                     />
                 )}
