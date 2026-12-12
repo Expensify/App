@@ -12,17 +12,19 @@ import useReusablePoliciesConnectedTo from '@hooks/useReusablePoliciesConnectedT
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
+import {getSageAccountingSetupLink} from '@libs/actions/connections/SageAccounting';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 
+import useStartAccountingOAuth from '@pages/workspace/accounting/useStartAccountingOAuth';
+
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
-
-import useStartSageAccountingOAuth from './useStartSageAccountingOAuth';
 
 type SageAccountingExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.SAGE_ACCOUNTING_EXISTING_CONNECTIONS>;
 
@@ -32,7 +34,7 @@ function SageAccountingExistingConnectionsPage({route}: SageAccountingExistingCo
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToSageAccounting} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, policyID);
-    const startSageAccountingOAuth = useStartSageAccountingOAuth();
+    const startSageAccountingOAuth = useStartAccountingOAuth({getSetupLink: getSageAccountingSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_SAGE_ACCOUNTING_OAUTH.getRoute});
 
     const sageAccountingTitle = translate('workspace.accounting.sageAccounting');
     const menuItems = reusablePoliciesConnectedToSageAccounting.map((policy) => {

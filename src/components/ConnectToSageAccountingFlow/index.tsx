@@ -6,9 +6,10 @@ import useHasReusablePoliciesConnectedTo from '@hooks/useHasReusablePoliciesConn
 import useOnyx from '@hooks/useOnyx';
 
 import {isAuthenticationError} from '@libs/actions/connections';
+import {getSageAccountingSetupLink} from '@libs/actions/connections/SageAccounting';
 import Navigation from '@libs/Navigation/Navigation';
 
-import useStartSageAccountingOAuth from '@pages/workspace/accounting/sageAccounting/useStartSageAccountingOAuth';
+import useStartAccountingOAuth from '@pages/workspace/accounting/useStartAccountingOAuth';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -25,7 +26,7 @@ function ConnectToSageAccountingFlow({policyID}: ConnectToSageAccountingFlowProp
     const [hasAuthenticationError] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
         selector: (policy) => isAuthenticationError(policy, CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING),
     });
-    const startSageAccountingOAuth = useStartSageAccountingOAuth();
+    const startSageAccountingOAuth = useStartAccountingOAuth({getSetupLink: getSageAccountingSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_SAGE_ACCOUNTING_OAUTH.getRoute});
     // A replayed effect (e.g. in Strict Mode) must not start the Sage sign-in twice for one Connect press
     const hasStartedFlow = useRef(false);
 
