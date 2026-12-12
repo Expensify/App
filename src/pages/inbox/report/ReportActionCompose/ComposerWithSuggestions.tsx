@@ -29,6 +29,7 @@ import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
 import {isTextFieldElement} from '@libs/FormElementUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {detectAndRewritePaste} from '@libs/MarkdownLinkHelpers';
 import NativeModules from '@libs/NativeModules';
@@ -330,6 +331,11 @@ function ComposerWithSuggestions({
     const ignoreEditSelectionResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     const handleEditFocus = () => {
+        // On mobile both drafts share this input. Refocusing it when the edit ends can reopen a dismissed keyboard.
+        if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF && shouldEditInComposer && getPlatform(true) !== CONST.PLATFORM.WEB) {
+            return;
+        }
+
         focus(true, undefined, editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING);
         onFocus();
 
