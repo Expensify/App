@@ -28,6 +28,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     default: {navigate: jest.fn(), goBack: jest.fn(), dismissModal: jest.fn()},
 }));
 jest.mock('@hooks/useEnvironment', () => () => ({environment: 'production'}));
+jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@libs/actions/connections', () => ({isConnectionInProgress: () => mockIsSyncInProgress}));
 jest.mock('@libs/PolicyUtils', () => ({
@@ -156,6 +157,7 @@ describe('ConnectAccountingIntegrationPage', () => {
 
         // Then it closes, so the admin can't press Connect again and be asked to replace QuickBooks Online
         expect(Navigation.dismissModal).toHaveBeenCalled();
+        expect(screen.queryByText('workspace.accounting.connectPage.title')).toBeNull();
     });
 
     it('stays open for Intuit Enterprise Suite while a QuickBooks Online sync runs', () => {
