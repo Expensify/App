@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import type AttachmentPickerProps from '@components/AttachmentPicker/types';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 
@@ -13,7 +14,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
+import type {ViewStyle} from 'react-native';
+
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../../utils/TestHelper';
@@ -331,6 +335,81 @@ describe('MoneyRequestReceiptView', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it.each([
+        {isLoading: false, pendingField: 'reportID', hasParentPendingAction: false, expectedLayers: 0},
+        {isLoading: true, pendingField: 'reportID', hasParentPendingAction: false, expectedLayers: 0},
+        {isLoading: false, pendingField: 'pendingAction', hasParentPendingAction: false, expectedLayers: 1},
+        {isLoading: true, pendingField: 'pendingAction', hasParentPendingAction: false, expectedLayers: 1},
+        {isLoading: false, pendingField: 'receipt', hasParentPendingAction: false, expectedLayers: 1},
+        {isLoading: true, pendingField: 'receipt', hasParentPendingAction: false, expectedLayers: 1},
+        {isLoading: false, pendingField: 'receipt', hasParentPendingAction: true, expectedLayers: 0},
+        {isLoading: true, pendingField: 'receipt', hasParentPendingAction: true, expectedLayers: 0},
+    ] as const)(
+        'uses $expectedLayers local receipt opacity layers for $pendingField while loading=$isLoading and parent=$hasParentPendingAction',
+        async ({isLoading, pendingField, hasParentPendingAction, expectedLayers}) => {
+            // Given an attached receipt with either an offline report move or a receipt edit
+            mockReceiptImage.shouldCompleteLoad = !isLoading;
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`, {
+                    ...transactionWithMultiPagePDFReceipt,
+                    pendingAction: pendingField === 'pendingAction' ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined,
+                    pendingFields: pendingField === 'pendingAction' ? {} : {[pendingField]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                });
+            });
+
+            // When its desktop pane renders before or after the receipt finishes loading
+            const view = render(
+                <Wrapper>
+                    <OfflineWithFeedback pendingAction={hasParentPendingAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined}>
+                        <MoneyRequestReceiptView
+                            report={testReport}
+                            isDisplayedInWideRHP
+                            hasParentPendingAction={hasParentPendingAction}
+                        />
+                    </OfflineWithFeedback>
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then moves leave the receipt unchanged and receipt edits dim it exactly once
+            const receiptFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).find((feedback) => feedback.props.shouldDisableOpacity !== undefined);
+            expect(receiptFeedback).toBeDefined();
+            // React Test Renderer leaves props untyped, including style on nodes already identified as native Views.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+            const dimmedViews = receiptFeedback?.findAll((node) => node.type === View && StyleSheet.flatten<ViewStyle>(node.props.style)?.opacity === 0.5);
+            expect(dimmedViews).toHaveLength(expectedLayers);
+            if (hasParentPendingAction) {
+                const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
+                expect(pendingFeedback).toHaveLength(1);
+            }
+        },
+    );
+
+    it.each([false, true])('handles a moved expense receipt with parent feedback %s', async (hasParentPendingAction) => {
+        // Given an expense moved offline, with no receipt attached
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`, {pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+        });
+
+        // When the desktop receipt pane renders with or without an ancestor handling opacity
+        const view = render(
+            <Wrapper>
+                <MoneyRequestReceiptView
+                    report={testReport}
+                    isDisplayedInWideRHP
+                    hasParentPendingAction={hasParentPendingAction}
+                />
+            </Wrapper>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then a report move never adds receipt feedback, regardless of ancestor feedback
+        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
+        expect(pendingFeedback).toHaveLength(0);
     });
 
     describe('wide RHP setReceiptFile flow', () => {

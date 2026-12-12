@@ -1,7 +1,10 @@
 import {act, render, renderHook, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {OfflineWithFeedbackProps} from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
@@ -14,10 +17,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyTagLists, Transaction} from '@src/types/onyx';
 
 import type * as NativeNavigation from '@react-navigation/native';
+import type {ViewStyle} from 'react-native';
 import type {PartialDeep} from 'type-fest';
 
 import escapeRegExp from 'lodash/escapeRegExp';
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -110,27 +115,50 @@ const parentReportActionID = 'parent_action_mrv';
 const transactionID = 'txn_mrv_test';
 
 const SCREEN_WRAPPER_STATUS = {didScreenTransitionEnd: true, isSafeAreaTopPaddingApplied: true, isSafeAreaBottomPaddingApplied: true};
-const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>, policy?: PartialDeep<Policy>, readonly = false) =>
+const renderMoneyRequestView = (
+    threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>,
+    policy?: PartialDeep<Policy>,
+    readonly = false,
+    hasParentPendingAction = false,
+    reportFeedback: Pick<OfflineWithFeedbackProps, 'pendingAction' | 'errors'> = {},
+) =>
     render(
-        <ComposeProviders components={[OnyxListItemProvider]}>
-            <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
-                <MoneyRequestView
-                    transactionThreadReport={threadReport}
-                    parentReportID={expenseReportID}
-                    expensePolicy={createMock<Policy>({
-                        id: policyID,
-                        type: CONST.POLICY.TYPE.TEAM,
-                        role: CONST.POLICY.ROLE.ADMIN,
-                        name: 'Test Policy',
-                        owner: currentUserEmail,
-                        outputCurrency: CONST.CURRENCY.USD,
-                        ...policy,
-                    })}
-                    readonly={readonly}
-                />
-            </ScreenWrapperStatusContext.Provider>
-        </ComposeProviders>,
+        <OfflineWithFeedback {...reportFeedback}>
+            <ComposeProviders components={[OnyxListItemProvider]}>
+                <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
+                    <MoneyRequestView
+                        transactionThreadReport={threadReport}
+                        parentReportID={expenseReportID}
+                        expensePolicy={createMock<Policy>({
+                            id: policyID,
+                            type: CONST.POLICY.TYPE.TEAM,
+                            role: CONST.POLICY.ROLE.ADMIN,
+                            name: 'Test Policy',
+                            owner: currentUserEmail,
+                            outputCurrency: CONST.CURRENCY.USD,
+                            ...policy,
+                        })}
+                        readonly={readonly}
+                        hasParentPendingAction={hasParentPendingAction}
+                    />
+                </ScreenWrapperStatusContext.Provider>
+            </ComposeProviders>
+        </OfflineWithFeedback>,
     );
+
+const countPendingOpacityLayers = (element: ReturnType<typeof screen.getByTestId>) => {
+    let ancestor: typeof element | null = element;
+    let layers = 0;
+    while (ancestor) {
+        // React Test Renderer leaves native View styles untyped.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
+            layers += 1;
+        }
+        ancestor = ancestor.parent;
+    }
+    return layers;
+};
 
 describe('MoneyRequestView edit fields', () => {
     beforeAll(() => {
@@ -203,6 +231,91 @@ describe('MoneyRequestView edit fields', () => {
 
         return transaction;
     };
+
+    it.each([false, true])('avoids nested move feedback when an ancestor is pending=%s', async (hasParentPendingAction) => {
+        // Given an expense moved offline after its merchant was edited offline
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+        });
+
+        // When the details render inside or outside an ancestor handling pending opacity
+        const view = renderMoneyRequestView(threadReport, undefined, false, hasParentPendingAction);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Report and Merchant fields only apply their own feedback when no ancestor does
+        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
+        expect(pendingFeedback).toHaveLength(hasParentPendingAction ? 0 : 2);
+    });
+
+    it.each([
+        {parent: 'none', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
+        {parent: 'pending', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
+        {parent: 'errored', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
+        {parent: 'none', isOffline: true, hasErrors: true, expectedExpenseLayers: 0, expectedFieldLayers: 1},
+        {parent: 'none', isOffline: false, hasErrors: false, expectedExpenseLayers: 0, expectedFieldLayers: 0},
+    ])('handles a transaction UPDATE with parent=$parent offline=$isOffline errors=$hasErrors', async ({parent, isOffline, hasErrors, expectedExpenseLayers, expectedFieldLayers}) => {
+        // Given details opened without inheriting the list row's pending opacity
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errors: hasErrors ? {edit: 'Edit failed'} : undefined,
+            });
+        });
+        const reportFeedback: Pick<OfflineWithFeedbackProps, 'pendingAction' | 'errors'> =
+            parent === 'none' ? {} : {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: parent === 'errored' ? {submit: 'Submit failed'} : undefined};
+
+        // When the transaction has its own pending action and an optional real report ancestor
+        const view = renderMoneyRequestView(threadReport, undefined, false, parent === 'pending' && isOffline, reportFeedback);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then details and the inline receipt dim once, while real errors and online updates do not claim opacity
+        expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(expectedExpenseLayers);
+        expect(countPendingOpacityLayers(screen.getByTestId('money-request-receipt-view'))).toBe(expectedExpenseLayers);
+        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.merchant')))).toBe(expectedFieldLayers);
+        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.report')))).toBe(expectedFieldLayers);
+        expect(view.UNSAFE_getByType(MoneyRequestReceiptView).props.hasParentPendingAction).toBe(expectedExpenseLayers === 1);
+
+        if (parent === 'none' && isOffline && !hasErrors) {
+            // When the transaction-wide update settles before its field edits
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingAction: null});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then field feedback resumes without leaving the whole expense dimmed
+            expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(0);
+            expect(countPendingOpacityLayers(screen.getByTestId('money-request-receipt-view'))).toBe(0);
+            expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.report')))).toBe(1);
+        }
+    });
+
+    it('limits offline report move feedback to the Report field', async () => {
+        // Given an expense with only an offline report move pending
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+        });
+
+        // When the details render without an expense-wide pending action
+        const view = renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the Report field receives pending feedback, not the rest of the expense
+        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
+        expect(pendingFeedback).toHaveLength(1);
+        expect(pendingFeedback.some((feedback) => feedback.findAll((node) => node.props.accessibilityLabel === 'common.report').length > 0)).toBe(true);
+    });
 
     it('shows additional fields from the default report table', async () => {
         // Given an expense whose MCC appears in the default report table.
@@ -1078,6 +1191,49 @@ describe('MoneyRequestView edit fields', () => {
         await waitFor(() => {
             expect(screen.getByLabelText(/^iou\.taxAmount.*common\.converted/i)).toBeOnTheScreen();
         });
+    });
+
+    it.each([false, true])('hides stale conversions during an offline amount edit when an ancestor is pending=%s', async (hasParentPendingAction) => {
+        // Given a foreign-currency expense edited offline and moved between reports with the same currency
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {currency: CONST.CURRENCY.USD});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                currency: 'UZS',
+                modifiedAmount: 10000,
+                convertedAmount: 27410265,
+                taxCode: 'TAX_10',
+                taxAmount: 1110,
+                convertedTaxAmount: 1332281,
+                pendingFields: {amount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+        });
+
+        // When the details render, opacity ownership must not make the previous conversion valid
+        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}}, false, hasParentPendingAction);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both fields remain visible without their stale conversions
+        expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
+        expect(screen.getByLabelText(/^iou\.taxAmount/)).toBeOnTheScreen();
+        expect(screen.queryByText(/^common\.converted /)).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(/^iou\.taxAmount.*common\.converted/i)).not.toBeOnTheScreen();
+
+        // When the amount update settles with refreshed conversions while the report move is still pending
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                convertedAmount: 54820530,
+                convertedTaxAmount: 2664562,
+                pendingFields: {amount: null},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the conversion hints return even if an ancestor still handles pending opacity
+        expect(screen.getByText(/^common\.converted /)).toBeOnTheScreen();
+        expect(screen.getByLabelText(/^iou\.taxAmount.*common\.converted/i)).toBeOnTheScreen();
     });
 
     it('does NOT append "Converted" to the Tax amount description when the converted tax is zero (tax exempt)', async () => {

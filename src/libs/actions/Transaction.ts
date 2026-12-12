@@ -1251,6 +1251,7 @@ function getChangeTransactionsReportOnyxData({
                 // Callers can pass Search row items, whose display-only fields must not be saved on the real transaction
                 ...getTransactionFromTransactionListItem(transaction),
                 reportID,
+                pendingFields: {...transaction.pendingFields, reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 comment,
                 originalAmount: shouldCopyOriginalAmount ? transaction.originalAmount : null,
                 originalCurrency: shouldCopyOriginalCurrency ? transaction.originalCurrency : null,
@@ -1268,6 +1269,7 @@ function getChangeTransactionsReportOnyxData({
                 reportID,
                 // A retry that works must not leave the error from an earlier failed move on the expense
                 errors: null,
+                pendingFields: {reportID: null},
                 ...(shouldClearAmount && {pendingAction: null}),
             },
         });
@@ -1278,6 +1280,8 @@ function getChangeTransactionsReportOnyxData({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
             value: {
                 reportID: transaction.reportID,
+                // A captured marker can belong to an earlier queued move that has already settled.
+                pendingFields: {reportID: null},
                 comment: transaction.comment,
                 errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage'),
                 originalAmount: transaction.originalAmount,
