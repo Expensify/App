@@ -7,18 +7,19 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearMerchantRuleSuggestionFields, dismissMerchantRuleSuggestion, markMerchantRuleSuggestionSeen, retireMerchantRuleSuggestion} from '@libs/actions/MerchantRuleSuggestion';
-import {setDraftMerchantRule} from '@libs/actions/User';
+import {setDraftMerchantRule, setDraftRule} from '@libs/actions/User';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getMerchantRuleDraftFromTransaction, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
+import {getExpenseRuleDraftFromTransaction, getMerchantRuleDraftFromTransaction, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getMerchant} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -70,8 +71,10 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
     const theme = useTheme();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
-    const {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy} = useMerchantRuleSuggestion(reportID, policyID);
-    const isShowing = !!suggestion && !!policyID;
+    const {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy, isPersonalRule} = useMerchantRuleSuggestion(reportID, policyID);
+    // A tracked expense's thread has no workspace, which only the workspace rule needs.
+    const hasRuleTarget = isPersonalRule || !!policyID;
+    const isShowing = !!suggestion && hasRuleTarget;
 
     // Sprung in from the edge it is pinned to, the way FloatingMessageCounter moves its pill. A reanimated entering
     // animation looked right when the callout arrived with a fresh page, but a toggle edit leaves the user on the page
@@ -110,24 +113,38 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
         markMerchantRuleSuggestionSeen(reportID, offeringTransactionID);
     }, [isShowing, reportID, offeringTransactionID, isComposerFullSize, suggestion?.seenInReportID, suggestion?.seenTransactionID]);
 
-    if (!suggestion || !policyID || !offeringTransactionID) {
+    if (!suggestion || !hasRuleTarget || !offeringTransactionID) {
         return null;
     }
 
     const dismiss = () => dismissMerchantRuleSuggestion(suggestion, offeringTransactionID);
 
-    const createRule = () => {
-        const draft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
+    // The offer was taken, so it must not still be asking on the way back, and the recording ends here. Editing the
+    // expense again starts fresh instead of repeating fields already in this rule.
+    const endOffer = () => {
+        clearMerchantRuleSuggestionFields(offeringTransactionID);
+        retireMerchantRuleSuggestion(offeringTransactionID);
+    };
+
+    const createPersonalRule = () => {
+        const draft = getExpenseRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
         if (!draft) {
+            return;
+        }
+        setDraftRule(draft);
+        endOffer();
+        Navigation.navigate(ROUTES.SETTINGS_RULES_ADD.getRoute());
+    };
+
+    const createWorkspaceRule = () => {
+        const draft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
+        if (!draft || !policyID) {
             return;
         }
         // Opened as a suffix on the expense's own path, so the expense stays under the modal and the flow returns
         // here rather than to the workspace Rules page.
         setDraftMerchantRule(draft);
-        // The offer was taken, so it must not still be asking on the way back, and the recording ends here. Editing
-        // the expense again starts fresh instead of repeating fields already in this rule.
-        clearMerchantRuleSuggestionFields(offeringTransactionID);
-        retireMerchantRuleSuggestion(offeringTransactionID);
+        endOffer();
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.RULES_MERCHANT_NEW_FROM_EXPENSE.getRoute(policyID)));
     };
 
@@ -153,12 +170,12 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
                             <Text style={[styles.flex1, styles.merchantRuleCalloutText, styles.mr3]}>
                                 <TextLink
                                     style={styles.merchantRuleCalloutAction}
-                                    onPress={createRule}
+                                    onPress={isPersonalRule ? createPersonalRule : createWorkspaceRule}
                                     sentryLabel={CONST.SENTRY_LABEL.MERCHANT_RULE_SUGGESTION_BANNER.CREATE_RULE_LINK}
                                 >
                                     {translate('workspace.rules.merchantRules.createRuleFromExpenseAction')}
                                 </TextLink>
-                                {` ${translate('workspace.rules.merchantRules.createRuleFromExpensePrompt')}`}
+                                {` ${isPersonalRule ? translate('expenseRulesPage.createRuleFromExpensePrompt', {merchant: getMerchant(transaction)}) : translate('workspace.rules.merchantRules.createRuleFromExpensePrompt')}`}
                             </Text>
                         </>
                     }

@@ -4070,6 +4070,7 @@ ${amount} per ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Sei sicuro di voler eliminare queste regole?',
         },
         subtitle: 'Queste regole verranno applicate alle tue spese.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `per applicare automaticamente questa modifica alle tue future spese presso ${merchant}.`,
     },
     preferencesPage: {
         appSection: {

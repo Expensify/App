@@ -4140,6 +4140,7 @@ ${amount} για ${merchant} - ${date}`,
             deleteSinglePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτόν τον κανόνα;',
             deleteMultiplePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτούς τους κανόνες;',
         },
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `για να εφαρμόζετε αυτόματα αυτήν την αλλαγή στα μελλοντικά σας έξοδα στο ${merchant}.`,
     },
     preferencesPage: {
         appSection: {

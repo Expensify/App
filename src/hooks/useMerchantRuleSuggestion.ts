@@ -1,6 +1,5 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
-import {arePolicyRulesEnabled, isControlPolicy} from '@libs/PolicyUtils';
+import {getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, getRuleSuggestionTarget, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
 import {isMerchantMissing} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -31,11 +30,14 @@ type MerchantRuleSuggestionResult = {
 
     /** The workspace that would own the rule */
     policy: Policy | undefined;
+
+    /** Whether the offer is a personal expense rule, for someone who can't create a workspace rule */
+    isPersonalRule: boolean;
 };
 
 /**
- * Resolves the "Create a rule" callout: someone who can write workspace rules just edited a field a merchant rule can
- * govern, and hasn't dismissed the offer for that expense.
+ * Resolves the "Create a rule" callout: someone just edited a field a rule can govern, and hasn't dismissed the offer
+ * for that expense. Those who can write workspace rules are offered a workspace rule, and members a personal one.
  *
  * @param reportID - the report showing the expense: its transaction thread, or a report holding only that expense
  */
@@ -43,6 +45,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const [storedSuggestion] = useOnyx(ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const offeringTransactionID = storedSuggestion?.transactionID;
     const [confirmation] = useOnyx(`${ONYXKEYS.COLLECTION.SUGGEST_NEW_RULE_CREATION}${getNonEmptyStringOnyxID(offeringTransactionID)}`);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(offeringTransactionID)}`);
@@ -56,13 +59,14 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const suggestionReportID = offeringTransactionID ? storedSuggestion?.reportIDs?.[offeringTransactionID] : undefined;
     const isHostingReport = !!reportID && (reportID === suggestionReportID || isOneExpenseReportForSuggestion);
     const isForThisExpenseView = isMerchantRuleSuggestionLive(storedSuggestion, confirmation) && isHostingReport;
-    // Offer it to exactly who the rule page lets in: write access to Rules on a Control workspace. Admins today, and
-    // editors, who can already create the same rule from workspace settings. The rule page is Control-only, so
-    // without that check a Collect workspace would be offered a callout that lands on Not Found.
-    const canCreateMerchantRule = canWriteRules && isControlPolicy(policy) && arePolicyRulesEnabled(policy, policyCategories);
-    const suggestion = isForThisExpenseView && canCreateMerchantRule ? storedSuggestion : undefined;
+    const ruleTarget = getRuleSuggestionTarget({policy, policyCategories, canWriteRules});
+    const isPersonalRule = ruleTarget === 'personal';
+    const suggestion = isForThisExpenseView && !!ruleTarget ? storedSuggestion : undefined;
 
-    const fields = suggestion ? getOfferableMerchantRuleSuggestionFields(suggestion, confirmation) : [];
+    // The personal rule page lists tags from the active workspace only, so a tag from any other workspace would show
+    // under the wrong list.
+    const canSeedTag = !isPersonalRule || policyID === activePolicyID;
+    const fields = suggestion ? getOfferableMerchantRuleSuggestionFields(suggestion, confirmation).filter((field) => canSeedTag || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG) : [];
     const editedTagLevels = suggestion && offeringTransactionID ? suggestion.editedTagLevels?.[offeringTransactionID] : undefined;
     // Built here rather than only on press, so an offer that would apply nothing never appears. Clearing a field is
     // still an edit worth recording, but the rule it would make sets that field to empty, which changes nothing.
@@ -72,10 +76,10 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     // A rule matches on merchant, so an expense without one (a receipt still scanning) can't seed one. Nor can an
     // offer with nothing recorded, which is how an expense reads once its fields are cleared.
     if (!suggestion || !transaction || isMerchantMissing(transaction) || fields.length === 0 || !hasUpdatesToApply) {
-        return {suggestion: undefined, transactionID: undefined, fields: [], editedTagLevels: undefined, transaction: undefined, policy: undefined};
+        return {suggestion: undefined, transactionID: undefined, fields: [], editedTagLevels: undefined, transaction: undefined, policy: undefined, isPersonalRule: false};
     }
 
-    return {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy};
+    return {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy, isPersonalRule};
 }
 
 export default useMerchantRuleSuggestion;

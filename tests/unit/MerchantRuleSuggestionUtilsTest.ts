@@ -1,4 +1,11 @@
-import {getChangedTagLevels, getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
+import {
+    getChangedTagLevels,
+    getExpenseRuleDraftFromTransaction,
+    getMerchantRuleDraftFromTransaction,
+    getOfferableMerchantRuleSuggestionFields,
+    getRuleSuggestionTarget,
+    isMerchantRuleSuggestionLive,
+} from '@libs/MerchantRuleSuggestionUtils';
 
 import CONST from '@src/CONST';
 import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, Transaction} from '@src/types/onyx';
@@ -166,6 +173,40 @@ describe('getOfferableMerchantRuleSuggestionFields', () => {
     });
 });
 
+describe('getRuleSuggestionTarget', () => {
+    const buildPolicy = (type: Policy['type'], role: Policy['role']): Policy => ({...createRandomPolicy(0), type, role, areRulesEnabled: true});
+
+    it.each([
+        ['an admin of a Control workspace with Rules on', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN, true, 'workspace'],
+        ['an editor who can write Rules on a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, true, 'workspace'],
+        ['a member of a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, false, 'personal'],
+        ['a member who can write Rules on a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER, true, 'personal'],
+        ['the owner of their personal workspace', CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN, true, 'personal'],
+        ['an admin of a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.ADMIN, true, undefined],
+    ] as const)('offers %s: %s', (_, type, role, canWriteRules, expected) => {
+        // Given a workspace of this plan and a user with this role and Rules access
+        const policy = buildPolicy(type, role);
+
+        // When the kind of rule their edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules});
+
+        // Then only those who can open the workspace rule page get one, admins elsewhere get nothing, and everyone
+        // else gets a personal rule
+        expect(target).toBe(expected);
+    });
+
+    it('offers nothing to an admin of a Control workspace with Rules off', () => {
+        // Given a Control workspace whose Rules feature is off
+        const policy = {...buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), areRulesEnabled: false};
+
+        // When the kind of rule an admin's edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules: true});
+
+        // Then nothing is offered, since the workspace rule page is unreachable and admins never get a personal rule
+        expect(target).toBeUndefined();
+    });
+});
+
 describe('getChangedTagLevels', () => {
     it('reports no change when the tag is untouched', () => {
         expect(getChangedTagLevels('Sales:South America', 'Sales:South America')).toEqual([]);
@@ -281,5 +322,53 @@ describe('getMerchantRuleDraftFromTransaction', () => {
         expect(draft?.category).toBe('Benefits');
         expect(draft?.tag).toBe('Sales');
         expect(draft?.billable).toBe(true);
+    });
+});
+
+describe('getExpenseRuleDraftFromTransaction', () => {
+    it('returns nothing when the expense has no merchant to match on', () => {
+        // Given an expense whose merchant is missing
+        const transaction = buildTransaction({merchant: '', modifiedMerchant: ''});
+
+        // When the personal rule draft is built from it
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then there is no draft, because a personal rule also needs a merchant to match on
+        expect(draft).toBeUndefined();
+    });
+
+    it('seeds the merchant and the edited category', () => {
+        // Given an expense from Starbucks whose category was edited to Meals
+        const transaction = buildTransaction({category: 'Meals'});
+
+        // When the personal rule draft is built from the category edit
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then the rule matches Starbucks and sets the category to Meals, and nothing else
+        expect(draft).toEqual({merchantToMatch: 'Starbucks', category: 'Meals'});
+    });
+
+    it('stores billable and reimbursable as the strings the personal rule form expects', () => {
+        // Given an expense marked billable and non-reimbursable
+        const transaction = buildTransaction({billable: true, reimbursable: false});
+
+        // When the personal rule draft is built from both edits
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.BILLABLE, CONST.MERCHANT_RULE_SUGGESTION_FIELDS.REIMBURSABLE], undefined);
+
+        // Then both are strings, since the personal form reads 'true' and 'false' rather than booleans
+        expect(draft?.billable).toBe('true');
+        expect(draft?.reimbursable).toBe('false');
+    });
+
+    it('leaves billable and reimbursable unset when they were not edited', () => {
+        // Given an expense whose only edit was the category
+        const transaction = buildTransaction({category: 'Meals', billable: true});
+
+        // When the personal rule draft is built from that edit
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then the unedited toggles keep the form's "Don't change" default
+        expect(draft).not.toHaveProperty('billable');
+        expect(draft).not.toHaveProperty('reimbursable');
     });
 });
