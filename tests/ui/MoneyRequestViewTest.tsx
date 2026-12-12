@@ -437,6 +437,29 @@ describe('MoneyRequestView edit fields', () => {
         expect(screen.queryByLabelText('common.date')).toBeNull();
     });
 
+    it('locks the description of an expense when its report and policy are archived', async () => {
+        // Given an editable expense whose report and policy are both archived, which Auth rejects edits for
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
+        });
+
+        // When the expense view renders
+        renderMoneyRequestView(threadReport, {archivedDate: '2026-04-22 10:00:00'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the description is a locked field, not an input
+        await waitFor(() => {
+            expect(screen.getByLabelText(fieldLabel('common.description'))).toBeOnTheScreen();
+        });
+        expect(screen.getByLabelText(fieldLabel('common.description')).props.value).toBeUndefined();
+    });
+
     it('shows the value of a locked field in the standard text color', async () => {
         // Given a settled expense, whose merchant is a locked field
         const threadReport = {
