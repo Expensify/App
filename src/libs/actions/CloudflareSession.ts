@@ -1,25 +1,21 @@
 /**
- * Owns the Cloudflare Access OAuth session for the QA server: Onyx-backed cache, the same-tab redirect
- * flow, and the single-flight refresh. Web-only until native claims Universal/App Links.
+ * Owns the Cloudflare Access OAuth session for the QA server: reading and saving it through
+ * CloudflareSessionStorage, the same-tab redirect flow, and the single-flight refresh. Web-only until
+ * native claims Universal/App Links.
  */
 import {isQAAuthConfigured} from '@libs/CloudflareAccess/Config';
 import {generatePKCEPair, generateState} from '@libs/CloudflareAccess/generatePKCE';
 import {buildAuthorizeURL, exchangeCode, OAuthError, refreshTokens} from '@libs/CloudflareAccess/OAuthClient';
 import type {AuthorizationCodeExchange} from '@libs/CloudflareAccess/OAuthClient';
 import {savePendingAuthFlow} from '@libs/CloudflareAccess/PendingAuthFlowStorage';
-import Log from '@libs/Log';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
-import ONYXKEYS from '@src/ONYXKEYS';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
 
-import Onyx from 'react-native-onyx';
+import {readCloudflareSession, removeCloudflareSession, saveCloudflareSession} from './CloudflareSessionStorage';
 
 /** Refresh proactively when the access token has less lifetime left than this */
 const ACCESS_TOKEN_EXPIRY_BUFFER_MS = 60_000;
-
-/** `undefined` = Onyx not read yet, `null` = read and absent. NetworkStore's hydration convention */
-let sessionCache: CloudflareSession | null | undefined;
 
 /** Every async continuation here, after an `await` or in a `.then` or `.catch`, must re-check the captured generation before acting on its result */
 let sessionGeneration = 0;
@@ -28,50 +24,16 @@ let codeExchangeErrorMessage: string | undefined;
 
 function resetSessionState() {
     sessionGeneration++;
-    sessionCache = null;
     codeExchangeErrorMessage = undefined;
 }
 
-// Definite assignment: the Promise executor runs synchronously, so this is set before anything reads it
-let resolveHydration!: () => void;
-const hydrationPromise = new Promise<void>((resolve) => {
-    resolveHydration = resolve;
-});
-
 if (isQAAuthConfigured()) {
-    // We have used `connectWithoutView` here because this module-level cache is not connected to any UI component
-    Onyx.connectWithoutView({
-        key: ONYXKEYS.CLOUDFLARE_SESSION,
-        callback: (value) => {
-            sessionCache = value ?? null;
-            resolveHydration();
-        },
-    });
-    // Onyx.clear wipes the key but its callback is async, so drop the cache synchronously
-    registerSessionCleanupCallback(resetSessionState);
-} else {
-    // Nothing will ever hydrate the cache, so a waiter must not block forever
-    sessionCache = null;
-    resolveHydration();
-}
-
-function getCloudflareSession(): CloudflareSession | null | undefined {
-    return sessionCache;
-}
-
-function waitForCloudflareSessionHydration(): Promise<void> {
-    return hydrationPromise;
+    // Every tab runs this on sign-out, so a session one of them renewed after the signing-out tab removed it is removed too
+    registerSessionCleanupCallback(clearCloudflareSession);
 }
 
 function isSessionNearExpiry(session: CloudflareSession): boolean {
     return session.expiresAt - Date.now() < ACCESS_TOKEN_EXPIRY_BUFFER_MS;
-}
-
-function cacheAndPersistSession(session: CloudflareSession, source: 'exchanged' | 'rotated'): Promise<void> {
-    sessionCache = session;
-    return Onyx.set(ONYXKEYS.CLOUDFLARE_SESSION, session).catch((error: unknown) => {
-        Log.warn(`[CloudflareSession] Failed to persist the ${source} session`, {error});
-    });
 }
 
 const CF_SIGN_IN_ABANDONED = 'Cloudflare sign-in was abandoned';
@@ -111,7 +73,7 @@ function exchangeCodeForCloudflareSession({code, codeVerifier}: AuthorizationCod
             if (generation !== sessionGeneration) {
                 return;
             }
-            return cacheAndPersistSession(session, 'exchanged');
+            saveCloudflareSession(session);
         })
         .catch((error: unknown) => {
             if (generation === sessionGeneration) {
@@ -151,7 +113,7 @@ function withCrossTabRefreshLock(callback: () => Promise<CloudflareRefreshResult
 
 async function refreshCloudflareSessionUnderLock(staleAccessToken: string): Promise<CloudflareRefreshResult> {
     const generation = sessionGeneration;
-    const current = sessionCache;
+    const current = readCloudflareSession();
     if (!current?.refreshToken) {
         return 'reauth-required';
     }
@@ -165,7 +127,7 @@ async function refreshCloudflareSessionUnderLock(staleAccessToken: string): Prom
         if (generation !== sessionGeneration) {
             return 'reauth-required';
         }
-        await cacheAndPersistSession(session, 'rotated');
+        saveCloudflareSession(session);
         return 'refreshed';
     } catch (error) {
         if (!(error instanceof OAuthError) || (error.code !== 'invalid_grant' && error.code !== 'invalid_response')) {
@@ -174,7 +136,7 @@ async function refreshCloudflareSessionUnderLock(staleAccessToken: string): Prom
         if (generation !== sessionGeneration) {
             return 'reauth-required';
         }
-        if (sessionCache?.refreshToken !== submittedRefreshToken) {
+        if (readCloudflareSession()?.refreshToken !== submittedRefreshToken) {
             // Another tab already rotated the token this call submitted. The caller retries with the newer one
             return 'skipped-newer-token';
         }
@@ -195,9 +157,13 @@ function refreshCloudflareSession(staleAccessToken: string): Promise<CloudflareR
     return refreshPromise;
 }
 
-function clearCloudflareSession(): Promise<void> {
+/**
+ * Ends the Cloudflare session in every tab and stops an in-flight renewal or exchange in this tab from saving it back.
+ * It lives outside Onyx, so no `Onyx.clear` reaches it, and every sign-out calls this next to its clear.
+ */
+function clearCloudflareSession() {
     resetSessionState();
-    return Onyx.set(ONYXKEYS.CLOUDFLARE_SESSION, null);
+    removeCloudflareSession();
 }
 
 export {
@@ -206,9 +172,7 @@ export {
     clearCloudflareSession,
     exchangeCodeForCloudflareSession,
     getCloudflareCodeExchangeError,
-    getCloudflareSession,
     getPendingCloudflareCodeExchange,
     isSessionNearExpiry,
     refreshCloudflareSession,
-    waitForCloudflareSessionHydration,
 };
