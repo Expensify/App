@@ -338,6 +338,17 @@ function canRoleCreateExpenses(role: string | undefined): boolean {
     return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
 }
 
+/**
+ * Role-only counterpart of `canMemberWrite` for the members feature, for callers that have a workspace's role and type
+ * but not the full policy, such as the workspaces list.
+ */
+function canRoleWriteMembers(role: string | undefined, policyType: string | undefined): boolean {
+    if (isControlPolicyOnlyRole(role) && policyType !== CONST.POLICY.TYPE.CORPORATE) {
+        return false;
+    }
+    return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.MEMBERS] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
+}
+
 const EXPENSE_CREATOR_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRoleCreateExpenses);
 
 function canCreateExpensesOnPolicy(policy: OnyxInputOrEntry<Policy>, login?: string): boolean {
@@ -448,6 +459,7 @@ export {
     canRolePay,
     canReimburserChangeRole,
     canRoleCreateExpenses,
+    canRoleWriteMembers,
     canCreateExpensesOnPolicy,
     canCreateRoomsOnPolicy,
     canSubmitOwnReportOnPolicy,
