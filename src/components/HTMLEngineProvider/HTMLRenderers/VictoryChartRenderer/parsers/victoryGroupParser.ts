@@ -1,4 +1,5 @@
 import type {PartialProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
+import computeGroupWidth from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/computeGroupWidth';
 import {parseAttributeAsNumber} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseAttribute';
 
 import type {TNode} from '@native-html/render';
@@ -16,9 +17,8 @@ function parseVictoryGroupNode(tnode: TNode): PartialProcessNodeResult {
 
     const barWidth = parseAttributeAsNumber(firstBarChild.attributes.barwidth) ?? 0;
     const offset = parseAttributeAsNumber(tnode.attributes.offset) ?? 0;
-    const gapWidth = offset - barWidth;
     const barsPerGroup = barChildren.length;
-    const groupWidth = barWidth * barsPerGroup + gapWidth * Math.max(0, barsPerGroup - 1);
+    const groupWidth = computeGroupWidth(barWidth, barsPerGroup, offset);
 
     return {groupWidth};
 }

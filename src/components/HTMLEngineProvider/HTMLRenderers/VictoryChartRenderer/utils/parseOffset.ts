@@ -1,5 +1,6 @@
 import type {ChartBounds} from 'victory-native';
 
+import computeGroupWidth from './computeGroupWidth';
 import {parseAttributeAsNumber} from './parseAttribute';
 
 /**
@@ -8,9 +9,8 @@ import {parseAttributeAsNumber} from './parseAttribute';
 function parseOffset(attribute: string, chartBounds: ChartBounds, groupCount: number, barWidth: number, pointsCount: number, isHorizontal: boolean, pixelScale = 1): number {
     // The offset attribute is a pixel gap between bars, so it scales with the chart's pixel scale.
     const offset = (parseAttributeAsNumber(attribute) ?? 0) * pixelScale;
+    const groupWidth = computeGroupWidth(barWidth, groupCount, offset);
     const boundSize = isHorizontal ? chartBounds.bottom - chartBounds.top : chartBounds.right - chartBounds.left;
-    const gapWidth = offset - barWidth;
-    const groupWidth = barWidth * groupCount + gapWidth * Math.max(0, groupCount - 1);
     const betweenGroupPadding = 1 - (groupWidth * Math.max(1, pointsCount)) / boundSize;
     return betweenGroupPadding;
 }
