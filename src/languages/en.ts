@@ -12065,6 +12065,8 @@ const translations = {
             held: 'Held',
             accounting: 'Accounting',
             monthEndClose: 'Month end close',
+            exceptions: 'Exceptions',
+            missingReceipt: 'Missing receipt',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -12143,6 +12145,10 @@ const translations = {
             emptyUnapprovedResults: {
                 title: 'No expenses to approve',
                 subtitle: 'Zero expenses. Maximum chill. Well done!',
+            },
+            emptyMissingReceiptResults: {
+                title: 'No missing receipts',
+                subtitle: 'Every draft and outstanding card expense has a receipt.',
             },
             staleResults: {
                 title: 'Refresh needed',

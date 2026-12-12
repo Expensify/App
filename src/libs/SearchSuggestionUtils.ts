@@ -43,6 +43,7 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'MoneyHourglass',
     'CreditCardHourglass',
     'Bank',
+    'ReceiptSlash',
     'User',
     'UserEye',
     'Folder',
@@ -74,6 +75,9 @@ type SearchTypeMenuItem = {
         title: TranslationPaths;
         subtitle: TranslationPaths;
         shouldShowResetFilters?: boolean;
+
+        /** The copy names the default filter values, so it shows only while they are unchanged */
+        shouldMatchFilterValues?: boolean;
         buttons?: Array<{
             buttonText: TranslationPaths;
             sentryLabel: SentryLabel;
@@ -468,6 +472,46 @@ function getSuggestedSearches(
                 },
                 {
                     sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWN,
+                    sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                },
+            ),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT,
+            translationPath: 'search.tabs.missingReceipt',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'ReceiptSlash',
+            searchQuery: buildQueryStringFromFilterFormValues(
+                {
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    expenseType: [CONST.SEARCH.TRANSACTION_TYPE.CARD],
+                    hasNot: [CONST.SEARCH.HAS_VALUES.RECEIPT],
+                    status: [CONST.SEARCH.STATUS.EXPENSE.DRAFTS, CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING],
+                    columns: [
+                        CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
+                        CONST.SEARCH.TABLE_COLUMNS.DATE,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.CARD,
+                        CONST.SEARCH.TABLE_COLUMNS.FROM,
+                        CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
+                        CONST.SEARCH.TABLE_COLUMNS.ACTION,
+                    ],
+                },
+                {
+                    sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
                     sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 },
             ),

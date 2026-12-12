@@ -12256,6 +12256,7 @@ describe('SearchUIUtils', () => {
             expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD);
             expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.STATEMENTS);
             expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
+            expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
         });
 
         it('should show submit/approve/pay/export when policy has approvals and payments enabled', () => {
@@ -12525,6 +12526,79 @@ describe('SearchUIUtils', () => {
             });
         });
 
+        describe('Missing receipt search', () => {
+            const createSections = (role: ValueOf<typeof CONST.POLICY.ROLE>) =>
+                SearchUIUtils.createTypeMenuSections({
+                    currentUserEmail: adminEmail,
+                    currentUserAccountID: adminAccountID,
+                    cardFeedsByPolicy: {},
+                    defaultCardFeed: undefined,
+                    policies: {
+                        [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                            role,
+                            areExpensifyCardsEnabled: true,
+                            pendingAction: null,
+                            archivedDate: undefined,
+                        },
+                    },
+                    savedSearches: {},
+                    isOffline: false,
+                    defaultExpensifyCard: undefined,
+                    draftTransactionIDs: [],
+                    isTrackIntentUser: false,
+                    session: undefined,
+                });
+            const getAccountingKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) =>
+                sections.find((section) => section.translationPath === 'search.tabs.accounting')?.menuItems.map((item) => item.key) ?? [];
+
+            it('should list Missing receipt last in Accounting for a user who sees another Accounting search', () => {
+                // Given an admin of a workspace with the Expensify Card, who sees Bank reconciliation
+                const sections = createSections(CONST.POLICY.ROLE.ADMIN);
+
+                // When reading the Accounting section of the Spend menu
+                const accountingKeys = getAccountingKeys(sections);
+
+                // Then Missing receipt is listed after the Month end close searches, because it adds no visibility rule of its own
+                expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
+                expect(accountingKeys.at(-1)).toBe(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+            });
+
+            it('should not show Missing receipt to a user who sees no other Accounting search', () => {
+                // Given a member of the same workspace, who sees none of the Month end close searches
+                const sections = createSections(CONST.POLICY.ROLE.USER);
+
+                // When looking for Missing receipt in the Spend menu
+                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then it is hidden along with the rest of Accounting, so the search gives no new access
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+            });
+
+            it('should remove Missing receipt for users without the accountingWorkflows beta', () => {
+                // Given an admin who sees Missing receipt
+                const sections = createSections(CONST.POLICY.ROLE.ADMIN);
+
+                // When the menu drops the items behind the accountingWorkflows beta, as it does when the beta is off
+                const accountingKeys = getAccountingKeys(SearchUIUtils.omitAccountingWorkflowsMenuItems(sections));
+
+                // Then Missing receipt is gone and the other Accounting searches stay
+                expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
+            });
+
+            it('should build the Missing receipt query from the existing filters and columns', () => {
+                // Given the Missing receipt suggested search
+                const {searchQuery} = SearchUIUtils.getSuggestedSearches(adminAccountID)[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT];
+
+                // When it is read as a query
+                // Then it matches the spec, newest card expenses without a receipt first, with the spec's columns
+                expect(searchQuery).toBe(
+                    'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,card,from,amount,action expenseType:card -has:receipt status:drafts,outstanding',
+                );
+            });
+        });
+
         describe('Invoices section', () => {
             const createSections = ({role, areInvoicesEnabled}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean}) =>
                 SearchUIUtils.createTypeMenuSections({
@@ -12731,7 +12805,7 @@ describe('SearchUIUtils', () => {
             const suggestedSearches = SearchUIUtils.getSuggestedSearches(adminAccountID);
 
             // When the flatNav only searches are removed
-            const availableSearches = SearchUIUtils.omitFlatNavOnlySuggestedSearches(suggestedSearches);
+            const availableSearches = SearchUIUtils.omitSuggestedSearches(suggestedSearches);
 
             // Then My expenses, My reports and Invoices are gone and Expenses is untouched
             expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();

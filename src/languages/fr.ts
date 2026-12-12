@@ -11748,6 +11748,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 subtitle: 'Zéro dépense. Détente maximale. Bien joué !',
             },
             staleResults: {title: 'Actualisation requise', subtitle: 'Cette page n’est plus à jour, actualisez-la pour voir les dernières informations', buttonText: 'Actualiser'},
+            emptyMissingReceiptResults: {title: 'Aucun reçu manquant', subtitle: 'Chaque brouillon et chaque dépense de carte en cours a un reçu.'},
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12099,6 +12100,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             trips: 'Voyages',
             invoices: 'Factures',
             monthEndClose: 'Clôture de fin de mois',
+            exceptions: 'Exceptions',
+            missingReceipt: 'Reçu manquant',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',

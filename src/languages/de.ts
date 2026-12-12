@@ -11721,6 +11721,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 subtitle: 'Null Ausgaben. Maximale Entspannung. Gut gemacht!',
             },
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
+            emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12072,6 +12073,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             trips: 'Reisen',
             invoices: 'Rechnungen',
             monthEndClose: 'Monatsabschluss',
+            exceptions: 'Ausnahmen',
+            missingReceipt: 'Quittung fehlt',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',

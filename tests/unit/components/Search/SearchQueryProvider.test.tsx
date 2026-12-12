@@ -22,6 +22,7 @@ let mockAccountID = 1;
 let mockEmail = '';
 // `undefined` stands for betas that are not loaded yet
 let mockIsFlatNavEnabled: boolean | undefined = false;
+let mockIsAccountingWorkflowsEnabled = false;
 let mockPolicies: OnyxCollection<Policy>;
 // The policies not read from storage yet, when the real hook returns undefined without running the selector
 let mockArePoliciesLoading = false;
@@ -75,8 +76,11 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 // One object for every render, as the real hook returns, so an unrelated render does not look like a permission change
 const mockPermissions = {
-    isBetaEnabled: (beta: string) => !!mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV,
-    isBetaEnabledOrUnknown: (beta: string) => (mockIsFlatNavEnabled === undefined ? undefined : mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV),
+    isBetaEnabled: (beta: string) => (!!mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) || (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS),
+    isBetaEnabledOrUnknown: (beta: string) =>
+        mockIsFlatNavEnabled === undefined
+            ? undefined
+            : (mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) || (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS),
 };
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
@@ -125,6 +129,12 @@ function buildPolicies(policy: Partial<Policy>): OnyxCollection<Policy> {
             ...policy,
         },
     };
+}
+
+function renderSuggestedSearches() {
+    setSearchRoute(buildSearchQueryString());
+    const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+    return result.current.suggestedSearches;
 }
 
 describe('SearchQueryProvider policy updates', () => {
@@ -236,12 +246,6 @@ describe('My expenses', () => {
 
     const dualRolePolicies = () => buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: APPROVER_EMAIL});
     const submitOnlyPolicies = () => buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: undefined});
-
-    function renderSuggestedSearches() {
-        setSearchRoute(buildSearchQueryString());
-        const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
-        return result.current.suggestedSearches;
-    }
 
     it('offers My expenses to a user who both submits and approves when flat nav is on', () => {
         // Given the flatNav beta and a user who is the approver of a workspace with an approval flow
@@ -440,5 +444,55 @@ describe('My expenses', () => {
 
         // Then it resolves to My expenses, because the role is confirmed
         expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+    });
+});
+
+describe('Missing receipt', () => {
+    beforeEach(() => {
+        mockEmail = '';
+        mockIsFlatNavEnabled = false;
+        mockIsAccountingWorkflowsEnabled = false;
+        mockArePoliciesLoading = false;
+        mockHasFreshSearchPageData = false;
+        mockPolicies = buildPolicies({});
+    });
+
+    it('offers Missing receipt with the flatNav and accountingWorkflows betas', () => {
+        // Given both betas
+        mockIsFlatNavEnabled = true;
+        mockIsAccountingWorkflowsEnabled = true;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then Missing receipt is one of them, so its query resolves to its key and opens Exceptions
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
+    });
+
+    it.each([
+        ['flatNav', true, false],
+        ['accountingWorkflows', false, true],
+    ])('does not offer Missing receipt with only the %s beta', (_, isFlatNavEnabled, isAccountingWorkflowsEnabled) => {
+        // Given only one of the two betas Missing receipt needs
+        mockIsFlatNavEnabled = isFlatNavEnabled;
+        mockIsAccountingWorkflowsEnabled = isAccountingWorkflowsEnabled;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then Missing receipt is left out, so its query stays keyless instead of being stored under a search the user doesn't have
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
+    });
+
+    it('offers Missing receipt while the betas are still loading', () => {
+        // Given betas that are not loaded yet
+        mockIsFlatNavEnabled = undefined;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then Missing receipt stays, so a link opened by then keeps its key instead of losing it for good
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
     });
 });

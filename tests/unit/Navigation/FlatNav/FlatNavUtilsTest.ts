@@ -167,6 +167,7 @@ describe('FlatNavUtils', () => {
             [SEARCH_KEYS.UNAPPROVED_CARD, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.STATEMENTS, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.RECONCILIATION, FLAT_NAV.SECTION.ACCOUNTING],
+            [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.TRIPS, FLAT_NAV.SECTION.TRAVEL],
         ])('should map %s to the %s section', (searchKey, expectedSectionID) => {
             // Given a canned search key
@@ -952,6 +953,15 @@ describe('FlatNavUtils', () => {
             expect(getAccountingSubtabDefinition(SEARCH_KEYS.EXPENSES)).toBeUndefined();
         });
 
+        it('should map Missing receipt to Exceptions', () => {
+            // Given the Missing receipt search
+            // When it is looked up
+            const subtabID = getAccountingSubtabDefinition(SEARCH_KEYS.MISSING_RECEIPT)?.id;
+
+            // Then a link to it opens Exceptions
+            expect(subtabID).toBe(FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS);
+        });
+
         it('should keep the Accounting section searches in subtab order', () => {
             // Given the Accounting section definition, which takes its searches from the subtabs
             const accountingDefinition = FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === FLAT_NAV.SECTION.ACCOUNTING);
@@ -959,8 +969,15 @@ describe('FlatNavUtils', () => {
             // When its searches are read
             const searchKeys = accountingDefinition?.searchKeys;
 
-            // Then they follow the tab order, so the section opens on Awaiting export
-            expect(searchKeys).toEqual([SEARCH_KEYS.EXPORT, SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.UNAPPROVED_CARD, SEARCH_KEYS.STATEMENTS, SEARCH_KEYS.RECONCILIATION]);
+            // Then they follow the subtab and tab order, so the section opens on Awaiting export
+            expect(searchKeys).toEqual([
+                SEARCH_KEYS.EXPORT,
+                SEARCH_KEYS.UNAPPROVED_CASH,
+                SEARCH_KEYS.UNAPPROVED_CARD,
+                SEARCH_KEYS.STATEMENTS,
+                SEARCH_KEYS.RECONCILIATION,
+                SEARCH_KEYS.MISSING_RECEIPT,
+            ]);
         });
 
         it('should list only the searches the user can see, in tab order', () => {
@@ -1010,6 +1027,20 @@ describe('FlatNavUtils', () => {
 
             // Then the Month end close row, keyed by its first search, is the active one
             expect(activeItemKey).toBe(SEARCH_KEYS.EXPORT);
+        });
+
+        it('should list Exceptions below Month end close and highlight it on Missing receipt', () => {
+            // Given a user who sees Awaiting export and Missing receipt, and is on Missing receipt
+            const accountingSection = buildAccountingSection([SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.EXPORT]);
+
+            // When the subnav is built with subtabs
+            const {section, activeItemKey} = getFlatNavSubnavContent(accountingSection, SEARCH_KEYS.MISSING_RECEIPT, true);
+
+            // Then Exceptions follows Month end close, opens Missing receipt, and is the active row
+            expect(section.items).toHaveLength(2);
+            expect(section.items.at(0)).toMatchObject({key: SEARCH_KEYS.EXPORT, translationPath: 'search.tabs.monthEndClose'});
+            expect(section.items.at(1)).toMatchObject({key: SEARCH_KEYS.MISSING_RECEIPT, translationPath: 'search.tabs.exceptions'});
+            expect(activeItemKey).toBe(SEARCH_KEYS.MISSING_RECEIPT);
         });
 
         it('should leave the subnav unchanged without the beta', () => {
