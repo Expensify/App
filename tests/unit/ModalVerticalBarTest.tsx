@@ -70,7 +70,7 @@ jest.mock('react-native-screens', () => {
 function Header({goBack}: {goBack: () => void}) {
     const modalVerticalBar = useContext(ModalVerticalBarContext);
     const headerID = useId();
-    useEffect(() => modalVerticalBar?.addBackButton(headerID, goBack), [modalVerticalBar, headerID, goBack]);
+    useEffect(() => modalVerticalBar?.addBackButton?.(headerID, goBack), [modalVerticalBar, headerID, goBack]);
     return null;
 }
 
@@ -278,8 +278,8 @@ describe('ModalVerticalBar', () => {
             </ModalVerticalBar>,
         );
 
-        // Then the modal gives it no bar, so the header keeps its own button and isn't rendered again by the rotation
-        expect(onRead).toHaveBeenLastCalledWith(undefined);
+        // Then the modal gives it no bar, so the header keeps its own button
+        expect(onRead).toHaveBeenLastCalledWith({addBackButton: undefined});
         expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
     });
 
@@ -300,7 +300,7 @@ describe('ModalVerticalBar', () => {
         );
 
         // Then the modal gives it no bar, so it keeps its own button rather than one floating over the content
-        expect(onRead).toHaveBeenLastCalledWith(undefined);
+        expect(onRead).toHaveBeenLastCalledWith({addBackButton: undefined});
         expect(screen.queryByTestId('modalVerticalBarStack')).toBeNull();
     });
 });

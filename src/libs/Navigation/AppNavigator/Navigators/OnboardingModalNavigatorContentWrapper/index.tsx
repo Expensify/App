@@ -1,4 +1,5 @@
 import HorizontalSafeArea from '@components/HorizontalSafeArea';
+import ModalScreenVerticalBar from '@components/Modal/ModalVerticalBar/ModalScreenVerticalBar';
 import {OnboardingHeaderProvider, OnboardingStickyHeader} from '@components/OnboardingHeader';
 
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -16,15 +17,17 @@ function OnboardingModalNavigatorContentWrapper({children, onboardingIsMediumOrL
 
     return (
         <OnboardingHeaderProvider>
-            <View
-                onClick={(e) => e.stopPropagation()}
-                style={[styles.maxHeight100Percentage, styles.overflowHidden, styles.appBG, styles.OnboardingNavigatorInnerView(onboardingIsMediumOrLargerScreenWidth)]}
-            >
-                <HorizontalSafeArea>
-                    {children}
-                    <OnboardingStickyHeader />
-                </HorizontalSafeArea>
-            </View>
+            <ModalScreenVerticalBar>
+                <View
+                    onClick={(e) => e.stopPropagation()}
+                    style={[styles.maxHeight100Percentage, styles.overflowHidden, styles.appBG, styles.OnboardingNavigatorInnerView(onboardingIsMediumOrLargerScreenWidth)]}
+                >
+                    <HorizontalSafeArea>
+                        {children}
+                        <OnboardingStickyHeader />
+                    </HorizontalSafeArea>
+                </View>
+            </ModalScreenVerticalBar>
         </OnboardingHeaderProvider>
     );
 }

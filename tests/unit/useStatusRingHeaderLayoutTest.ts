@@ -58,4 +58,16 @@ describe('useStatusRingHeaderLayout', () => {
         unmount();
         expect(mockNativeWindowBars.listeners.size).toBe(0);
     });
+
+    it("centers a header row shorter than a screen's header on the same line, and keeps the content below the ring", () => {
+        // Given the iPhone Duo open in portrait and a header whose row is 52pt tall, like onboarding's, rather than 64pt
+        mockNativeWindowBars.topBarRegion = INNER_PANEL_PORTRAIT_REGION;
+
+        // When the header asks where its row goes
+        const {result} = renderHook(() => useStatusRingHeaderLayout(52));
+
+        // Then its row is centered where UIKit centers its bar, so it lines up with other screens' headers, and the
+        // content still starts below the ring at the bottom of the inset
+        expect(result.current).toEqual({topOffset: 20, bottomOffset: 10, left: 0, right: 128, height: 82});
+    });
 });

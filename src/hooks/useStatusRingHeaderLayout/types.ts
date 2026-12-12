@@ -16,4 +16,12 @@ type StatusRingHeaderLayout = {
     height: number;
 };
 
+/**
+ * Where a screen's header goes inside the top inset, or undefined where it stays below the inset.
+ *
+ * @param rowHeight - Height of the header's row. Defaults to the height of a screen's header.
+ */
+type UseStatusRingHeaderLayout = (rowHeight?: number) => StatusRingHeaderLayout | undefined;
+
 export default StatusRingHeaderLayout;
+export type {UseStatusRingHeaderLayout};

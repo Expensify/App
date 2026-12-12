@@ -14,6 +14,8 @@ import React, {useLayoutEffect, useRef} from 'react';
 
 import type {PlatformSpecificNavigationOptions, PlatformStackNavigationOptions} from './types';
 
+import Presentation from './navigationOptions/presentation';
+
 const NAVIGATOR_NAMES = new Set<string>(Object.values(NAVIGATORS));
 
 // The only navigation capability ScreenLayout actually needs, regardless of which navigator (stack, bottom-tabs, ...)
@@ -36,8 +38,11 @@ function keepOutOfHorizontalSafeArea(routeName: string, screen: React.ReactEleme
 function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBase, string, PlatformSpecificNavigationOptions, string>) {
     // The type cast is needed because useNavigationBuilder hardcodes the Navigation generic to `string`.
     const transitionAwareNavigation = navigation as unknown as TransitionAwareNavigation;
+    // Only screens in the navigation stack get the vertical bar's inset from UIKit, so only they report it for the screens
+    // presented over them as modals.
+    const isInNavigationStack = !rest.options.presentation || rest.options.presentation === Presentation.CARD;
     return (
-        <ScreenSafeAreaInsets>
+        <ScreenSafeAreaInsets isInNavigationStack={isInNavigationStack}>
             {keepOutOfHorizontalSafeArea(
                 rest.route.name,
                 <ScreenLayout

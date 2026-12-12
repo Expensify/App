@@ -8,7 +8,7 @@ import type {TopBarRegion} from '@expensify/nitro-utils';
 import {WindowBarsNitroModule} from '@expensify/nitro-utils';
 import {useSyncExternalStore} from 'react';
 
-import type StatusRingHeaderLayout from './types';
+import type {UseStatusRingHeaderLayout} from './types';
 
 /**
  * On a foldable iPhone's inner panel in portrait (the iPhone Duo), the clock and Wi-Fi ring sit in the top-right corner
@@ -34,9 +34,10 @@ function getTopBarRegion(): TopBarRegion | undefined {
 
 const subscribe = (onChange: () => void) => WindowBarsNitroModule.addChangeListener(onChange);
 
-function useStatusRingHeaderLayout(): StatusRingHeaderLayout | undefined {
+const useStatusRingHeaderLayout: UseStatusRingHeaderLayout = (rowHeight) => {
     const insets = useSafeAreaInsets();
     const {contentHeaderHeight} = useContentHeaderHeight();
+    const headerRowHeight = rowHeight ?? contentHeaderHeight;
     const region = useSyncExternalStore(subscribe, getTopBarRegion, getTopBarRegion);
 
     if (isTabletDevice || !region) {
@@ -44,22 +45,22 @@ function useStatusRingHeaderLayout(): StatusRingHeaderLayout | undefined {
     }
 
     // Centers the header's row where UIKit centers the content of its own bars.
-    const topOffset = Math.max(0, region.top + (region.height - contentHeaderHeight) / 2);
+    const topOffset = Math.max(0, region.top + (region.height - headerRowHeight) / 2);
 
     // A row that would start at or below the bottom of the inset gains no room from moving into it, so the header stays below it.
     if (insets.top <= topOffset) {
         return undefined;
     }
 
-    const bottomOffset = Math.max(0, insets.top - topOffset - contentHeaderHeight);
+    const bottomOffset = Math.max(0, insets.top - topOffset - headerRowHeight);
 
     return {
         topOffset,
         bottomOffset,
         left: region.left,
         right: region.right,
-        height: topOffset + contentHeaderHeight + bottomOffset,
+        height: topOffset + headerRowHeight + bottomOffset,
     };
-}
+};
 
 export default useStatusRingHeaderLayout;

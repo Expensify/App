@@ -216,6 +216,10 @@ export default {
     iosVerticalBarItemSize: 48,
     /** Narrowest navigation bar that keeps vertical bar items full size and centered (Duo's bar is 84 wide). */
     iosVerticalBarNavigationBarMinWidth: 92,
+    /** Height of the row of onboarding's header, with its back and close buttons. */
+    onboardingHeaderHeight: 52,
+    /** Gap above the row of onboarding's header. */
+    onboardingHeaderMarginTop: 8,
     iconHeader: 48,
     iconSection: 68,
     iouAmountTextSize: 40,

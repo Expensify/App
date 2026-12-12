@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 
 type ModalVerticalBarProps = {
-    /** The modal's backdrop and content */
+    /** What the modal shows: its backdrop and content, or only its content */
     children: ReactNode;
 
     /** Whether the modal is closing: content gone, modal still covers the screen */
