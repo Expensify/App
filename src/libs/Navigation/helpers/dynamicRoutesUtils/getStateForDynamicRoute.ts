@@ -76,6 +76,15 @@ function getStateForDynamicRoute(path: string, dynamicRouteName: keyof typeof DY
         if (currentIndex === routes.length - 1) {
             const mergedParams = {...(parentRouteParams ?? {}), ...(params ?? {})};
             const cleanedParams = Object.fromEntries(Object.entries(mergedParams).filter(([, v]) => v !== undefined));
+            const parseConfig = currentRoute ? normalizedConfigs[currentRoute]?.parse : undefined;
+
+            // Parent params may already be parsed, but URL strings must match the leaf screen's configured types.
+            for (const [key, value] of Object.entries(cleanedParams)) {
+                const parse = parseConfig && Object.hasOwn(parseConfig, key) ? parseConfig[key] : undefined;
+                if (parse && typeof value === 'string') {
+                    cleanedParams[key] = parse(value);
+                }
+            }
             const paramsSpread = cleanedParams && Object.keys(cleanedParams).length > 0 ? {params: cleanedParams} : {};
 
             // If this leaf hosts a tab navigator and we know which tab was active from the URL,

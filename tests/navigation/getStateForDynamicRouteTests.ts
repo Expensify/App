@@ -10,6 +10,12 @@ jest.mock('@libs/Navigation/linkingConfig/config', () => {
             TestNavigator: {
                 path: actualDynamicRoutes.VERIFY_ACCOUNT.path,
                 routeNames: ['Wrapper', 'TargetScreen'],
+                parse: {amount: () => -1},
+            },
+            TargetScreen: {
+                path: actualDynamicRoutes.VERIFY_ACCOUNT.path,
+                routeNames: ['Wrapper', 'TargetScreen'],
+                parse: {amount: (value: string) => Number(value) + 1},
             },
             SingleNavigator: {
                 path: actualDynamicRoutes.TWO_FACTOR_AUTH_ROOT.path,
@@ -24,6 +30,43 @@ const KEY_SINGLE = 'TWO_FACTOR_AUTH_ROOT';
 const KEY_UNKNOWN = 'TWO_FACTOR_AUTH_VERIFY';
 
 describe('getStateForDynamicRoute', () => {
+    it.each(['hasOwnProperty', 'toString', 'constructor', '__proto__'])('preserves the unconfigured query parameter %s', (key) => {
+        // Given a query key that collides with an inherited parser property
+        const path = `/some/path/${DYNAMIC_ROUTES.VERIFY_ACCOUNT.path}?${key}=x&amount=41`;
+
+        // When the leaf's configured parser runs alongside the unknown query parameter
+        const result = getStateForDynamicRoute(path, KEY_TEST);
+
+        // Then only the explicitly configured amount is converted
+        expect(result.routes.at(0)).toMatchObject({state: {routes: [{name: 'TargetScreen', params: {[key]: 'x', amount: 42}}]}});
+    });
+
+    it('preserves query strings when the leaf has no parser configuration', () => {
+        // Given a screen without a parse map and query values that must stay strings
+        const path = `/some/path/${DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path}?amount=41&hasOwnProperty=x`;
+
+        // When the dynamic route attaches those values to the leaf
+        const result = getStateForDynamicRoute(path, KEY_SINGLE);
+
+        // Then the missing parser map does not throw or convert the values
+        expect(result.routes.at(0)).toMatchObject({name: 'Root', params: {amount: '41', hasOwnProperty: 'x'}});
+    });
+
+    it.each([
+        {parentParams: {amount: '41'}, query: ''},
+        {parentParams: {amount: 42}, query: ''},
+        {parentParams: {amount: 0}, query: '?amount=41'},
+    ])('applies only the leaf parser to string params: %j', ({parentParams, query}) => {
+        // Given a leaf parser that changes its input and differs from the ancestor parser
+        const path = `/some/path/${DYNAMIC_ROUTES.VERIFY_ACCOUNT.path}${query}`;
+
+        // When parent and query params are attached to that leaf
+        const result = getStateForDynamicRoute(path, KEY_TEST, parentParams);
+
+        // Then strings are parsed once, query params take precedence, and numbers are not parsed again
+        expect(result.routes.at(0)).toMatchObject({state: {routes: [{name: 'TargetScreen', params: {amount: 42}}]}});
+    });
+
     it('should build correctly nested state for multi-level route', () => {
         const path = `/some/path/${DYNAMIC_ROUTES.VERIFY_ACCOUNT.path}`;
 

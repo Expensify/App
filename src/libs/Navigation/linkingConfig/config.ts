@@ -340,27 +340,15 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         },
                         [SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT]: {
                             path: DYNAMIC_ROUTES.AGENT_EDIT.path,
-                            parse: {
-                                accountID: Number,
-                            },
                         },
                         [SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_NAME]: {
                             path: DYNAMIC_ROUTES.AGENT_EDIT_NAME.path,
-                            parse: {
-                                accountID: Number,
-                            },
                         },
                         [SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_PROMPT]: {
                             path: DYNAMIC_ROUTES.AGENT_EDIT_PROMPT.path,
-                            parse: {
-                                accountID: Number,
-                            },
                         },
                         [SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT_AVATAR]: {
                             path: DYNAMIC_ROUTES.AGENT_EDIT_AVATAR.path,
-                            parse: {
-                                accountID: Number,
-                            },
                         },
                         [SCREENS.SETTINGS.RULES.ADD]: {
                             path: ROUTES.SETTINGS_RULES_ADD.route,
