@@ -44,7 +44,7 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
     const StyleUtils = useStyleUtils();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
 
-    useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus});
 
     return (
         <OfflineWithFeedback pendingAction={item.pendingAction}>

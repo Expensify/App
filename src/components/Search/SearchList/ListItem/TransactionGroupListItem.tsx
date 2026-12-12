@@ -473,7 +473,7 @@ function TransactionGroupListItemImpl({
         return headers[groupBy];
     };
 
-    useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldBlurOnFocusLoss: true});
 
     const snapshotData = transactionsSnapshot?.data;
     const filteredViolations: Record<string, TransactionViolation[]> = {};
