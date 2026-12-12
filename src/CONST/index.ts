@@ -11315,6 +11315,10 @@ const CONST = {
         /** Local-only marker, cleared on sign-out, for members with a submitted unlock request */
         PRIVATE_UNLOCK_REQUESTED_PREFIX: 'private_unlockRequested_',
 
+        REVOKE_MEMBER_SESSIONS_STATUS: {
+            COMPLETED: 'completed',
+        },
+
         MEMBERS: {
             SECONDARY_ACTIONS: {
                 SETTINGS: 'settings',
