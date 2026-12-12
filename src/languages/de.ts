@@ -3532,6 +3532,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto genehmigt', heading: 'Zur weltweiten Zahlung freigegeben', description: 'Bezahlen Sie Mitglieder, wo immer sie sind.'},
             rejected: {title: 'Bankkonto abgelehnt', heading: 'Unser Partner hat Ihr Bankkonto abgelehnt', description: 'Chatten Sie mit Concierge, um weitere Informationen zu erhalten.'},
+            directDebitRequired: {
+                headerTitle: 'Lastschrift einrichten',
+                title: 'Lastschrift einrichten',
+                subtitle: 'Unser Zahlungsanbieter benötigt Ihre Zustimmung, dieses Bankkonto zu belasten, wenn Sie globale Rückerstattungen bezahlen. Das sollte nur eine Minute dauern.',
+                authorizationFailed: 'Wir konnten die Autorisierung für dieses Bankkonto nicht bestätigen. Bitte versuchen Sie es erneut.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Einrichtung der globalen Rückerstattungen läuft.'},

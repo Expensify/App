@@ -3515,6 +3515,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
+            directDebitRequired: {
+                headerTitle: 'Automatische incasso autoriseren',
+                title: 'Automatische incasso autoriseren',
+                subtitle: 'Onze betalingspartner heeft je toestemming nodig om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet. Dit kost maar een minuut.',
+                authorizationFailed: 'We konden de machtiging voor deze bankrekening niet bevestigen. Probeer het opnieuw.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Instellen van wereldwijde terugbetalingen bezig.'},

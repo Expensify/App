@@ -3504,6 +3504,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Cuenta aprobada', heading: 'Aprobada para pagar en todo el mundo', description: 'Paga a los miembros estén donde estén.'},
             rejected: {title: 'Cuenta bancaria rechazada', heading: 'Nuestro socio rechazó tu cuenta bancaria', description: 'Chatea con Concierge para más información.'},
+            directDebitRequired: {
+                headerTitle: 'Autorizar la domiciliación bancaria',
+                title: 'Autorizar la domiciliación bancaria',
+                subtitle: 'Nuestro socio de pagos necesita tu permiso para adeudar esta cuenta bancaria cuando pagues reembolsos globales. Esto solo debería llevar un minuto.',
+                authorizationFailed: 'No hemos podido confirmar la autorización de esta cuenta bancaria. Por favor, inténtalo de nuevo.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Configuración de reembolsos globales en curso.'},

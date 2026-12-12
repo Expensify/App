@@ -316,11 +316,11 @@ describe('WiseAcceptTermsPage', () => {
             jest.useRealTimers();
         });
 
-        function submitSuccessfully() {
+        function submitSuccessfully(submittedStatus: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> = CONST.WISE.ONBOARDING_STATUS.IN_REVIEW) {
             const page = renderPage();
             tickEveryBox();
             pressConfirm();
-            setWiseStatus(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+            setWiseStatus(submittedStatus);
             answerSubmission(page.rerender, {isWiseBusinessOnboardingSubmitSuccessful: true});
             return page;
         }
@@ -360,6 +360,23 @@ describe('WiseAcceptTermsPage', () => {
             rerender();
 
             // Then the status page replaces the terms right away, so its first content is the request for more info
+            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledWith(STATUS_PATH, {forceReplace: true});
+        });
+
+        it('waits for Wise to ask for more info when the submission asks for direct debit next', () => {
+            // Given a submission whose response asks the admin to authorize direct debit, before Wise decides whether its form needs more info
+            const {rerender} = submitSuccessfully(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+
+            // Then the page keeps waiting, so the admin doesn't start the authorization just before Wise's form takes its place
+            expect(screen.getByText(ONE_MOMENT)).toBeOnTheScreen();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+
+            // When Wise asks for more info within the wait
+            setWiseStatus(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
+            rerender();
+
+            // Then the status page opens on Wise's form, which comes before the authorization
             expect(Navigation.navigate).toHaveBeenCalledTimes(1);
             expect(Navigation.navigate).toHaveBeenCalledWith(STATUS_PATH, {forceReplace: true});
         });

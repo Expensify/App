@@ -3512,6 +3512,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account approvato', heading: 'Approvato per pagare in tutto il mondo', description: 'Paga i membri ovunque si trovino.'},
             rejected: {title: 'Conto bancario rifiutato', heading: 'Il nostro partner ha rifiutato il tuo conto bancario', description: 'Chatta con Concierge per maggiori informazioni.'},
+            directDebitRequired: {
+                headerTitle: 'Autorizza addebito diretto',
+                title: 'Autorizza addebito diretto',
+                subtitle:
+                    'Il nostro partner per i pagamenti ha bisogno della tua autorizzazione per addebitare questo conto bancario quando rimborsi a livello globale. Ci vorrà solo un minuto.',
+                authorizationFailed: "Non siamo riusciti a confermare l'autorizzazione per questo conto bancario. Riprova.",
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Configurazione dei rimborsi globali in corso.'},

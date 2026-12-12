@@ -87,52 +87,55 @@ type BankAccountAdditionalData = {
     };
 };
 
-/** Model of bank account */
-type BankAccount = OnyxCommon.OnyxValueWithOfflineFeedback<{
-    accountType?: typeof CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT;
+/** Model of bank account. Its pending fields also mark a Wise payment instrument being recorded, which has no field of its own */
+type BankAccount = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        accountType?: typeof CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT;
 
-    /** string like 'Account ending in XXXX' */
-    description?: string;
+        /** string like 'Account ending in XXXX' */
+        description?: string;
 
-    /** Determines if the bank account is a default payment method */
-    isDefault?: boolean;
+        /** Determines if the bank account is a default payment method */
+        isDefault?: boolean;
 
-    /** Determines if the bank account is a savings account */
-    isSavings?: boolean;
+        /** Determines if the bank account is a savings account */
+        isSavings?: boolean;
 
-    /** Determines if the bank account is an Expensify Card settlement account */
-    isExpensifyCardSettlementAccount?: boolean;
+        /** Determines if the bank account is an Expensify Card settlement account */
+        isExpensifyCardSettlementAccount?: boolean;
 
-    /** Date when the 3 micro amounts for validation were supposed to reach the bank account */
-    validateCodeExpectedDate?: string;
+        /** Date when the 3 micro amounts for validation were supposed to reach the bank account */
+        validateCodeExpectedDate?: string;
 
-    /** string like `bankAccount-<bankAccountID>` */
-    key?: string;
+        /** string like `bankAccount-<bankAccountID>` */
+        key?: string;
 
-    /** Alias for bankAccountID */
-    methodID?: number;
+        /** Alias for bankAccountID */
+        methodID?: number;
 
-    /** Alias for addressName */
-    title?: string;
+        /** Alias for addressName */
+        title?: string;
 
-    /** All data related to the bank account */
-    accountData?: AccountData;
+        /** All data related to the bank account */
+        accountData?: AccountData;
 
-    /** Currency code related to the bank account */
-    bankCurrency: string;
+        /** Currency code related to the bank account */
+        bankCurrency: string;
 
-    /** Country code related to the bank account */
-    bankCountry: string;
+        /** Country code related to the bank account */
+        bankCountry: string;
 
-    /** Whether an async action on this bank account is in flight (e.g. Plaid connect/fix) */
-    isLoading?: boolean;
+        /** Whether an async action on this bank account is in flight (e.g. Plaid connect/fix) */
+        isLoading?: boolean;
 
-    /** Any additional error message to show */
-    errors?: OnyxCommon.Errors;
+        /** Any additional error message to show */
+        errors?: OnyxCommon.Errors;
 
-    /** Errors keyed by the field they belong to */
-    errorFields?: OnyxCommon.ErrorFields;
-}>;
+        /** Errors keyed by the field they belong to */
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    typeof CONST.WISE.PAYMENT_INSTRUMENT_FIELD
+>;
 
 /** Record of bank accounts, indexed by bankAccountID */
 type BankAccountList = Record<string, BankAccount>;

@@ -277,9 +277,9 @@ const DYNAMIC_ROUTES = {
     WISE_ONBOARDING_STATUS: {
         path: 'status',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_GLOBAL_REIMBURSEMENTS_INTRO],
-        // Wise's redirect after its KYC form adds the form's outcome as `status`
-        getRoute: (kycReviewFormStatus: string) => getUrlWithParams('status', {status: kycReviewFormStatus}),
-        queryParams: ['status'],
+        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`
+        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string) => getUrlWithParams('status', {status: embeddedFlowStatus, paymentInstrumentId: paymentInstrumentID}),
+        queryParams: ['status', 'paymentInstrumentId'],
     },
     BANK_ACCOUNT_LINK_PLAID: {
         path: ':bankAccountID/link-plaid',

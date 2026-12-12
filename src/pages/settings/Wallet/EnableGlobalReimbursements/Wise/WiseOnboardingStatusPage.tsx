@@ -1,6 +1,6 @@
 /**
- * Shows where the business's Wise onboarding stands for one bank account: more info needed, in review, approved, or rejected.
- * It opens over the intro and shows the status the bank account holds. Wise also sends the user here when its KYC form ends.
+ * Shows where the business's Wise onboarding stands for one bank account: more info needed, direct debit to authorize, in review, approved, or rejected.
+ * It opens over the intro and shows the status the bank account holds. Wise also sends the user here when its KYC form or direct-debit page ends.
  */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
@@ -13,13 +13,15 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useWiseOnboardingEntryPath from '@hooks/useWiseOnboardingEntryPath';
 
+import {getDisplayedWiseOnboardingStatus} from '@libs/BankAccountUtils';
+import Log from '@libs/Log';
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
 import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
-import {setOptimisticWiseOnboardingInReview} from '@userActions/Wise';
+import {setOptimisticWiseOnboardingInReview, setWisePaymentInstrument, setWisePaymentInstrumentMissingError} from '@userActions/Wise';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -28,9 +30,10 @@ import type SCREENS from '@src/SCREENS';
 
 import type {ReactNode} from 'react';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 
 import ApprovedContent from './WiseOnboardingStatus/ApprovedContent';
+import DirectDebitRequiredContent from './WiseOnboardingStatus/DirectDebitRequiredContent';
 import InReviewContent from './WiseOnboardingStatus/InReviewContent';
 import MoreInfoNeededContent from './WiseOnboardingStatus/MoreInfoNeededContent';
 import RejectedContent from './WiseOnboardingStatus/RejectedContent';
@@ -40,10 +43,12 @@ type WiseOnboardingStatusPageProps = PlatformStackScreenProps<SettingsNavigatorP
 function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageProps) {
     const bankAccountID = Number(route.params.bankAccountID);
     const entryPath = useWiseOnboardingEntryPath();
-    const kycReviewFormStatus = route.params.status;
+    const embeddedFlowStatus = route.params.status;
+    const paymentInstrumentID = route.params.paymentInstrumentId;
     const [hasBankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => !!bankAccountList?.[bankAccountID]});
     const [onboardingStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status});
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
+    const [displayedStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => getDisplayedWiseOnboardingStatus(bankAccountList?.[bankAccountID])});
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -66,18 +71,46 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         goBackToEntryPoint();
     }, [isWiseReimbursementsBetaEnabled, goBackToEntryPoint]);
 
-    // Wise reloads the app here with how its KYC form ended, so the page applies it once and drops it from the URL, which keeps a reload from applying it again
+    // Before the navigator is ready, the params leave the route only after this redirect's own optimistic status has rerun the effect, so it waits for them to go
+    const hasAppliedRedirectRef = useRef(false);
+
+    // Wise reloads the app here with how its hosted page ended, so the page applies it once and drops it from the URL, which keeps a reload from applying it again
     useEffect(() => {
-        if (!kycReviewFormStatus || !hasBankAccount) {
+        if (!embeddedFlowStatus) {
+            hasAppliedRedirectRef.current = false;
             return;
         }
-        // Only an onboarding still waiting for Wise's form takes its outcome, so an old redirect does not overwrite a status the server sent since
-        if (kycReviewFormStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_SUCCESS && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
+        if (!hasBankAccount || hasAppliedRedirectRef.current) {
+            return;
+        }
+        hasAppliedRedirectRef.current = true;
+        const isSuccess = embeddedFlowStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_SUCCESS;
+        const isOnboardingOpen = !!onboardingStatus && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.APPROVED && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED;
+
+        // Wise names the instrument the admin authorized only in this redirect, so the server learns of it from here. Wise's KYC form ends on its direct-debit page, so the
+        // redirect also comes while the status still asks for the admin's answers
+        if (isSuccess && paymentInstrumentID && isOnboardingOpen) {
+            setWisePaymentInstrument(bankAccountID, paymentInstrumentID, onboardingStatus);
+        }
+
+        // Wise sends the instrument's ID only once, so dropping it leaves a trace for when the server never learns of an authorization
+        if (isSuccess && paymentInstrumentID && !isOnboardingOpen) {
+            Log.warn('Dropped the Wise payment instrument from a redirect, since the onboarding is not open', {bankAccountID, onboardingStatus});
+        }
+
+        // A redirect without an instrument comes from a KYC form that had no direct-debit page to end on, or from a direct-debit page that failed to name it. Only an onboarding
+        // still waiting for the KYC form takes its outcome, so an old redirect does not overwrite a status the server sent since
+        if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
             setOptimisticWiseOnboardingInReview(bankAccountID);
         }
+
+        // The server can't approve the account without the instrument, and the admin can only authorize again
+        if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED) {
+            setWisePaymentInstrumentMissingError(bankAccountID);
+        }
         // The screen's own navigation reaches the route even on a cold start, when the navigators above it are not listening yet
-        navigation.setParams({status: undefined});
-    }, [kycReviewFormStatus, hasBankAccount, onboardingStatus, bankAccountID, navigation]);
+        navigation.setParams({status: undefined, paymentInstrumentId: undefined});
+    }, [embeddedFlowStatus, paymentInstrumentID, hasBankAccount, onboardingStatus, bankAccountID, navigation]);
 
     // On a cold direct link the account list can be empty until the payment-method fetch finishes, so wait for it before judging the account
     const isWaitingForBankAccount = !hasBankAccount && !!isLoadingPaymentMethods;
@@ -88,13 +121,22 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
 
     let title: TranslationPaths;
     let content: ReactNode;
-    switch (onboardingStatus) {
+    switch (displayedStatus) {
         case CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED:
             title = 'walletPage.wiseOnboarding.moreInfoNeeded.headerTitle';
             content = (
                 <MoreInfoNeededContent
                     bankAccountID={bankAccountID}
                     // Wallet and Home open this page without the intro on the stack, so the path is built over the entry screen instead of read from the stack
+                    statusPath={getWiseOnboardingStatusRoute(bankAccountID, entryPath)}
+                />
+            );
+            break;
+        case CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED:
+            title = 'walletPage.wiseOnboarding.directDebitRequired.headerTitle';
+            content = (
+                <DirectDebitRequiredContent
+                    bankAccountID={bankAccountID}
                     statusPath={getWiseOnboardingStatusRoute(bankAccountID, entryPath)}
                 />
             );

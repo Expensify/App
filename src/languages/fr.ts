@@ -3534,6 +3534,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Compte approuvé', heading: 'Approuvé pour être payé dans le monde entier', description: "Payez les membres où qu'ils soient."},
             rejected: {title: 'Compte bancaire rejeté', heading: 'Notre partenaire a rejeté votre compte bancaire', description: "Discutez avec Concierge pour plus d'informations."},
+            directDebitRequired: {
+                headerTitle: 'Autoriser le prélèvement automatique',
+                title: 'Autoriser le prélèvement automatique',
+                subtitle:
+                    'Notre partenaire de paiement a besoin de votre autorisation pour débiter ce compte bancaire lorsque vous effectuez des remboursements internationaux. Cela ne devrait prendre qu’une minute.',
+                authorizationFailed: 'Nous n’avons pas pu confirmer l’autorisation pour ce compte bancaire. Veuillez réessayer.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Configuration des remboursements globaux en cours.'},

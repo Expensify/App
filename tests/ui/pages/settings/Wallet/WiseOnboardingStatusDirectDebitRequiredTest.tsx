@@ -1,0 +1,296 @@
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
+
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import Log from '@libs/Log';
+import {navigationRef} from '@libs/Navigation/Navigation';
+import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import openWiseEmbeddedFlow from '@libs/openWiseEmbeddedFlow';
+
+import WiseOnboardingStatusPage from '@pages/settings/Wallet/EnableGlobalReimbursements/Wise/WiseOnboardingStatusPage';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
+
+import type {ValueOf} from 'type-fest';
+
+import {NavigationContainer} from '@react-navigation/native';
+import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
+
+import getOnyxValue from '../../../../utils/getOnyxValue';
+import * as TestHelper from '../../../../utils/TestHelper';
+import waitForBatchedUpdatesWithAct from '../../../../utils/waitForBatchedUpdatesWithAct';
+
+const BANK_ACCOUNT_ID = 9053192;
+const CONTINUE_BUTTON_TEST_ID = 'confirmation-primary-button';
+const PAYMENT_INSTRUMENT_URL = 'https://sandbox.transferwise.tech/embedded-flows/payment-instrument?token=abc';
+const PAYMENT_INSTRUMENT_ID = '895b1fe1-cf15-4666-ab41-6fa09c0221ca';
+
+type OnboardingStatus = ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>;
+
+jest.mock('@libs/openWiseEmbeddedFlow', () => ({...jest.requireActual<Record<string, unknown>>('@libs/openWiseEmbeddedFlow'), __esModule: true, default: jest.fn()}));
+jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet/global-reimbursements/9053192'));
+jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+
+const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
+
+type WiseOnboardingStatusPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS>;
+
+/** The status page on a route that applies setParams only after a timer, as a cold start does until the navigator is ready */
+function WiseOnboardingStatusPageWithLateParams({route, navigation}: WiseOnboardingStatusPageProps) {
+    const [lateNavigation] = useState(() => ({...navigation, setParams: (params: Parameters<typeof navigation.setParams>[0]) => setTimeout(() => navigation.setParams(params), 0)}));
+    return (
+        <WiseOnboardingStatusPage
+            route={route}
+            navigation={lateNavigation}
+        />
+    );
+}
+
+async function renderPage(
+    onboardingStatus: OnboardingStatus,
+    redirectParams?: SettingsNavigatorParamList[typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS],
+    screenComponent: React.ComponentType<WiseOnboardingStatusPageProps> = WiseOnboardingStatusPage,
+) {
+    await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
+    await Onyx.set(ONYXKEYS.IS_LOADING_PAYMENT_METHODS, false);
+    await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        [BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID, additionalData: {wise: {status: onboardingStatus}}}},
+    });
+    render(
+        <OnyxListItemProvider>
+            <NavigationContainer ref={navigationRef}>
+                <Stack.Navigator initialRouteName={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}>
+                    <Stack.Screen
+                        name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}
+                        component={screenComponent}
+                        initialParams={{bankAccountID: String(BANK_ACCOUNT_ID), ...redirectParams}}
+                    />
+                </Stack.Navigator>
+            </NavigationContainer>
+        </OnyxListItemProvider>,
+    );
+    await waitForBatchedUpdatesWithAct();
+}
+
+let mockFetch: ReturnType<typeof TestHelper.getGlobalFetchMock>;
+let originalFetch: typeof global.fetch;
+
+async function resumeFetch() {
+    await act(async () => {
+        await mockFetch.resume();
+    });
+    await waitForBatchedUpdatesWithAct();
+}
+
+async function getOnboardingStatus() {
+    const bankAccountList = await getOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
+    return bankAccountList?.[BANK_ACCOUNT_ID]?.accountData?.additionalData?.wise?.status;
+}
+
+describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authorization', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        originalFetch = global.fetch;
+        mockFetch = TestHelper.getGlobalFetchMock();
+        global.fetch = mockFetch;
+    });
+
+    afterEach(async () => {
+        // A test that fails while fetch is paused would otherwise leave its request hanging into the next test
+        await resumeFetch();
+        global.fetch = originalFetch;
+    });
+
+    it("fetches the authorization link for the bank account on Continue and opens Wise's page once it arrives", async () => {
+        // Given the page opened for a bank account Wise waits to be authorized on, and a server that answers with a link
+        mockFetch.mockAPICommand(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, () => ({
+            onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, value: {url: PAYMENT_INSTRUMENT_URL}}],
+        }));
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
+
+        // When the user presses Continue
+        fireEvent.press(screen.getByTestId(CONTINUE_BUTTON_TEST_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the link is fetched for the bank account, with the status page as the place Wise returns to, and Wise's page opens over the status page
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 0, {
+            bankAccountID: BANK_ACCOUNT_ID,
+            redirectURL: 'https://new.expensify.com/settings/wallet/global-reimbursements/9053192/status',
+        });
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status');
+    });
+
+    it('records the authorized instrument and drops the params when Wise returns after a finished authorization', async () => {
+        // Given Wise waits for the authorization, and the server is slow to answer
+        mockFetch.pause();
+
+        // When Wise sends the admin back here with the instrument it created
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+
+        // Then the server is told of the instrument, since only this redirect names it, the account shows in review meanwhile, and the params leave the URL so a reload does not send it again
+        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, 0, {bankAccountID: BANK_ACCOUNT_ID, paymentInstrumentID: PAYMENT_INSTRUMENT_ID});
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+    });
+
+    it('logs the instrument it drops when Wise returns after the onboarding closed', async () => {
+        // Given an onboarding the server already approved
+        const warnSpy = jest.spyOn(Log, 'warn');
+
+        // When a late redirect from Wise's direct-debit page names an instrument
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.APPROVED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+
+        // Then the server isn't told, the status stays, and the drop is logged, since Wise names the instrument only in this redirect
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.APPROVED);
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Dropped the Wise payment instrument'), {
+            bankAccountID: BANK_ACCOUNT_ID,
+            onboardingStatus: CONST.WISE.ONBOARDING_STATUS.APPROVED,
+        });
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+    });
+
+    it("keeps the account in review when an update the app missed while on Wise's pages replays before the server answers", async () => {
+        // Given Wise's KYC form ends on its direct-debit page, and a server that is slow to answer
+        mockFetch.pause();
+
+        // When Wise sends the admin back here with the instrument, and the app catches up on the update that asked for the authorization while the admin was away
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED}}}}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page stays in review instead of asking for the authorization the admin just gave
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.directDebitRequired.title')).not.toBeOnTheScreen();
+
+        // When the server answers
+        await resumeFetch();
+
+        // Then the instrument is no longer pending, so the page shows the status the server holds, which its answer here leaves waiting for the authorization
+        const bankAccountList = await getOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
+        expect(bankAccountList?.[BANK_ACCOUNT_ID]?.pendingFields?.[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]).toBeFalsy();
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
+    });
+
+    it('records the instrument once when the params leave the route only after the account shows in review, as on a cold start', async () => {
+        // Given Wise waits for the authorization, and a route that drops the params late, as before the navigator is ready
+        mockFetch.pause();
+
+        // When Wise sends the admin back here with the instrument it created
+        await renderPage(
+            CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED,
+            {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID},
+            WiseOnboardingStatusPageWithLateParams,
+        );
+        await act(async () => {
+            jest.runOnlyPendingTimers();
+        });
+        await resumeFetch();
+
+        // Then the instrument is sent once, although the account's optimistic status changed while the params were still on the route
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, 1);
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+    });
+
+    it("records the authorized instrument and shows the account in review when Wise's KYC form ends on its direct-debit page", async () => {
+        // Given a review that asks for the admin's answers, whose form ends on Wise's direct-debit page, and a server that is slow to answer
+        mockFetch.pause();
+
+        // When Wise sends the admin back here from that page with the instrument it created
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+
+        // Then the server is told of the instrument, since only this redirect names it, and the account shows in review meanwhile, since the admin finished both of Wise's pages
+        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, 0, {bankAccountID: BANK_ACCOUNT_ID, paymentInstrumentID: PAYMENT_INSTRUMENT_ID});
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+    });
+
+    it("asks for the authorization again when the server refuses the instrument named at the end of Wise's KYC form", async () => {
+        // Given a review that asks for the admin's answers, and a server that refuses the instrument, for example because the admin authorized another bank account
+        mockFetch.fail();
+
+        // When Wise sends the admin back here from the direct-debit page that ends its KYC form
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page offers the authorization again with the error, since the server holds no instrument and the admin can only authorize again
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
+    });
+
+    it('keeps the status of an onboarding that moved on when the server refuses the instrument', async () => {
+        // Given an account the server already moved on to in review, and a server that refuses the instrument
+        mockFetch.fail();
+
+        // When an older redirect from Wise's direct-debit page brings the admin back here
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the refusal leaves the server's status, since the redirect never changed it, and keeps the error for when Wise asks for the authorization
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+        const bankAccountList = await getOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
+        expect(bankAccountList?.[BANK_ACCOUNT_ID]?.errorFields?.[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]).toBeTruthy();
+    });
+
+    it('asks for the authorization again with the error when the server refuses the instrument', async () => {
+        // Given a server that refuses the instrument, for example because the admin authorized another bank account on Wise's page
+        mockFetch.fail();
+
+        // When Wise sends the admin back here with that instrument
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+        await resumeFetch();
+
+        // Then the page offers the authorization again and says why, since the admin fixes it by authorizing the right bank account
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
+
+        // When the admin presses Continue to authorize again
+        fireEvent.press(screen.getByTestId(CONTINUE_BUTTON_TEST_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the old error goes, since it was about the authorization being replaced
+        expect(screen.queryByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).not.toBeOnTheScreen();
+    });
+
+    it('shows the authorization as failed when Wise returns after a finished authorization without the instrument', async () => {
+        // Given Wise waits for the authorization
+
+        // When Wise sends the admin back here as finished, but names no instrument
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success'});
+
+        // Then nothing is sent and the page says the authorization failed, since the server can't approve the account without the instrument and the admin can only authorize again
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+    });
+
+    it.each([
+        ['the onboarding moved on', CONST.WISE.ONBOARDING_STATUS.APPROVED, 'success'],
+        ['the admin closed the page', CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, 'cancelled'],
+    ])('records nothing when Wise returns after %s', async (_case, onboardingStatus, status) => {
+        // Given an onboarding that no longer waits for the authorization, or a page the admin closed
+
+        // When Wise sends the admin back here with an instrument
+        await renderPage(onboardingStatus, {bankAccountID: String(BANK_ACCOUNT_ID), status, paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
+
+        // Then nothing is sent and the status stays, so an old redirect does not overwrite what the server sent since, and the params still leave the URL
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(await getOnboardingStatus()).toBe(onboardingStatus);
+        expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
+    });
+});

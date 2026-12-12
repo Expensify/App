@@ -26,20 +26,23 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../../../../utils/waitForBatchedUpdatesWithAct';
 
+const BANK_ACCOUNT_ID = 9053192;
 const BACK_PATH = createDynamicRoute(
     DYNAMIC_ROUTES.WISE_ONBOARDING_STATUS.path,
     createDynamicRoute(DYNAMIC_ROUTES.WISE_GLOBAL_REIMBURSEMENTS_INTRO.getRoute(9053192), ROUTES.SETTINGS_WALLET),
 );
 const KYC_REVIEW_URL = 'https://wise-sandbox.com/embedded-flows/verification?token=abc';
+const PAYMENT_INSTRUMENT_URL = 'https://wise-sandbox.com/embedded-flows/payment-instrument?token=abc';
+const PAYMENT_INSTRUMENT_ID = '895b1fe1-cf15-4666-ab41-6fa09c0221ca';
 const WEB_VIEW_TEST_ID = 'wise-kyc-web-view';
 const TERMS_URL = 'https://wise.com/legal/terms';
 
 // The mock passes the navigation check and the new window event on, so a test can fire them like the native WebView does
 jest.mock('react-native-webview', () => ({
-    WebView: ({onShouldStartLoadWithRequest, onOpenWindow}: WebViewProps) => (
+    WebView: ({onShouldStartLoadWithRequest, onOpenWindow, source}: WebViewProps) => (
         <MockView
             testID="wise-kyc-web-view"
-            {...{onShouldStartLoadWithRequest, onOpenWindow}}
+            {...{onShouldStartLoadWithRequest, onOpenWindow, source}}
         />
     ),
 }));
@@ -48,8 +51,14 @@ jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet/glob
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
-async function renderPage() {
+/** Opens the screen over a status page waiting on Wise's KYC form, or on its direct-debit page, whose link the status page fetched */
+async function renderPage(isDirectDebitRequired = false) {
+    const onboardingStatus = isDirectDebitRequired ? CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED : CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED;
+    await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID, additionalData: {wise: {status: onboardingStatus}}}}});
     await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, {url: KYC_REVIEW_URL, isLoading: false});
+    if (isDirectDebitRequired) {
+        await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {url: PAYMENT_INSTRUMENT_URL, isLoading: false});
+    }
     render(
         <OnyxListItemProvider>
             <NavigationContainer ref={navigationRef}>
@@ -92,6 +101,38 @@ describe('WiseKYCReviewPage', () => {
         // Then the redirect page does not load, and the status page underneath gets the outcome to apply, like after Wise's redirect on web
         expect(shouldLoad).toBe(false);
         expect(goBackSpy).toHaveBeenCalledWith(`${BACK_PATH}?status=${status}`, {compareParams: false});
+    });
+
+    it('goes back to the status page with the instrument Wise created when its direct-debit page ends', async () => {
+        // Given Wise's direct-debit page is open over the status page, and a KYC link fetched before the status changed arrived late
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        await renderPage(true);
+
+        // Then the screen shows the direct-debit page, since the status underneath decides which page the admin opened
+        expect(screen.getByTestId(WEB_VIEW_TEST_ID).props.source).toEqual({uri: PAYMENT_INSTRUMENT_URL});
+
+        // When the admin authorizes direct debit and Wise redirects to the status page on our site with the instrument's ID
+        const shouldLoad = startLoading(`${CONST.NEW_EXPENSIFY_URL}/${BACK_PATH}?status=success&paymentInstrumentId=${PAYMENT_INSTRUMENT_ID}`);
+
+        // Then the status page underneath gets the instrument too, since Wise names it only in this redirect and the server needs it to approve the account
+        expect(shouldLoad).toBe(false);
+        expect(goBackSpy).toHaveBeenCalledWith(`${BACK_PATH}?status=success&paymentInstrumentId=${PAYMENT_INSTRUMENT_ID}`, {compareParams: false});
+    });
+
+    it('keeps the direct-debit page open when the status changes while the admin is on it', async () => {
+        // Given Wise's direct-debit page is open over the status page
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        await renderPage(true);
+
+        // When Wise asks for KYC answers meanwhile, so the content underneath switches and clears the direct-debit link
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED}}}}});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, null);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page the admin opened stays, so Wise's redirect can still hand the instrument to the status page
+        expect(screen.getByTestId(WEB_VIEW_TEST_ID).props.source).toEqual({uri: PAYMENT_INSTRUMENT_URL});
+        startLoading(`${CONST.NEW_EXPENSIFY_URL}/${BACK_PATH}?status=success&paymentInstrumentId=${PAYMENT_INSTRUMENT_ID}`);
+        expect(goBackSpy).toHaveBeenCalledWith(`${BACK_PATH}?status=success&paymentInstrumentId=${PAYMENT_INSTRUMENT_ID}`, {compareParams: false});
     });
 
     it('goes back to the full status path when the status page opened without the intro underneath', async () => {

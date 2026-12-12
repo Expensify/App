@@ -423,16 +423,29 @@ function isWiseOnboardingPendingSubmit(bankAccount: OnyxEntry<OnyxTypes.BankAcco
     );
 }
 
-/** Whether the account's Wise onboarding is submitted and Wise is reviewing it, with nothing for the admin to do */
-function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
-    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+/** Whether the Wise onboarding status waits on the admin on one of Wise's own pages, for more info on the submitted business or for the authorization to debit the bank account */
+function isWiseOnboardingStatusWaitingOnAdmin(status: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> | undefined): boolean {
+    return status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED || status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
 }
 
-/** Whether Wise needs more info from the admin on its own form before it can decide on the submitted business */
-function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction'>>): boolean {
-    return (
-        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED
-    );
+/**
+ * The account's Wise onboarding status as the app shows it. While the instrument from Wise's redirect is being recorded, a status waiting on the admin shows in review,
+ * since on web the redirect reloads the app and the updates it missed replay before the server answers.
+ */
+function getDisplayedWiseOnboardingStatus(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingFields'>>): ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> | undefined {
+    const status = bankAccount?.accountData?.additionalData?.wise?.status;
+    const isRecordingPaymentInstrument = !!bankAccount?.pendingFields?.[CONST.WISE.PAYMENT_INSTRUMENT_FIELD];
+    return isRecordingPaymentInstrument && isWiseOnboardingStatusWaitingOnAdmin(status) ? CONST.WISE.ONBOARDING_STATUS.IN_REVIEW : status;
+}
+
+/** Whether the account's Wise onboarding is submitted and Wise is reviewing it, with nothing for the admin to do */
+function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
+    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && getDisplayedWiseOnboardingStatus(bankAccount) === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+}
+
+/** Whether Wise waits on the admin on one of its own pages */
+function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction' | 'pendingFields'>>): boolean {
+    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && isWiseOnboardingStatusWaitingOnAdmin(getDisplayedWiseOnboardingStatus(bankAccount));
 }
 
 /** Whether the account pays cross-border reports through Wise, or will once its Wise onboarding finishes */
@@ -622,6 +635,8 @@ export {
     isWiseOnboardingPendingSubmit,
     isWiseOnboardingAwaitingDecision,
     isWiseOnboardingMoreInfoNeeded,
+    isWiseOnboardingStatusWaitingOnAdmin,
+    getDisplayedWiseOnboardingStatus,
     isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,
     getBankAccountState,

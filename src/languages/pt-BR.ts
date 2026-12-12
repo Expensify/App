@@ -3516,6 +3516,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Conta aprovada', heading: 'Aprovado para pagar no mundo todo', description: 'Pague membros onde quer que estejam.'},
             rejected: {title: 'Conta bancária rejeitada', heading: 'Nosso parceiro recusou sua conta bancária', description: 'Converse com o Concierge para mais informações.'},
+            directDebitRequired: {
+                headerTitle: 'Autorizar débito automático',
+                title: 'Autorizar débito automático',
+                subtitle: 'Nosso parceiro de pagamentos precisa da sua permissão para debitar esta conta bancária quando você fizer reembolsos globais. Isso deve levar só um minuto.',
+                authorizationFailed: 'Não foi possível confirmar a autorização desta conta bancária. Tente novamente.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Configuração de reembolsos globais em andamento.'},
