@@ -15,6 +15,7 @@ import {isMobileSafari, isSafari} from '@libs/Browser';
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {base64ToFile} from '@libs/fileDownload/FileUtils';
 import {isTextEntryElement} from '@libs/FormElementUtils';
+import getCaretRect from '@libs/getCaretRect';
 import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposition';
 import {toTextStyle} from '@libs/WebOnlyStyleUtils';
 
@@ -107,16 +108,14 @@ function Composer({
     const addCursorPositionToSelectionChange = useCallback(
         (event: TextInputSelectionChangeEvent) => {
             const sel = window.getSelection();
-            const canCalculateCaretPosition = shouldCalculateCaretPosition && isRendered && sel;
+            const canCalculateCaretPosition = shouldCalculateCaretPosition && isRendered && sel && sel.rangeCount > 0;
             if (!canCalculateCaretPosition) {
                 onSelectionChange(event);
                 setSelection(event.nativeEvent.selection);
                 return;
             }
 
-            const range = sel.getRangeAt(0).cloneRange();
-            range.collapse(true);
-            const rect = range.getClientRects()[0] || range.startContainer.parentElement?.getClientRects()[0];
+            const rect = getCaretRect(sel.getRangeAt(0));
             const containerRect = textInputRef.current?.getBoundingClientRect();
 
             let x = 0;
