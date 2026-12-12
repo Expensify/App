@@ -4291,6 +4291,11 @@ ${amount} pour ${merchant} - ${date}`,
         accounting: {
             title: 'Utilisez-vous un logiciel de comptabilité ?',
             otherAccountingSoftware: 'Nom du logiciel',
+            soon: 'Bientôt',
+            waitlistNotice: 'En continuant, vous rejoignez la liste d’attente. Concierge vous enverra un message lorsque cette intégration sera prête.',
+            unsupportedTitle: (software: string) => `Nous ne prenons pas encore en charge « ${software} »`,
+            unsupportedSubtitle: 'Utilisez le bouton ci-dessous et nous étudierons sa prise en charge à l’avenir',
+            confirmSoftware: (software: string) => `Oui, j’utilise « ${software} »`,
         },
         interestedFeatures: {
             title: 'Sélectionnez les fonctionnalités souhaitées',

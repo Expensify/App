@@ -4220,6 +4220,11 @@ ${date} の ${merchant} への ${amount}`,
         accounting: {
             title: '会計ソフトを利用していますか？',
             otherAccountingSoftware: 'ソフトウェア名',
+            soon: '近日公開',
+            waitlistNotice: '続行するとウェイティングリストに登録されます。この連携の準備が整い次第、Conciergeからメッセージをお送りします。',
+            unsupportedTitle: (software: string) => `「${software}」にはまだ対応していません`,
+            unsupportedSubtitle: '下のボタンを使用してください。今後の対応を検討します',
+            confirmSoftware: (software: string) => `はい、「${software}」を使用しています`,
         },
         interestedFeatures: {
             title: 'ご希望の機能を選択してください',

@@ -2,12 +2,16 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
+import type Beta from '@src/types/onyx/Beta';
+import type {OnboardingAccountingConnector} from '@src/types/onyx/OnboardingAccountingDraft';
 import type {ConnectionName, PolicyConnectionName} from '@src/types/onyx/Policy';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {differenceInCalendarDays, fromUnixTime} from 'date-fns';
+
+import {hasKey} from './ObjectUtils';
 
 const ROUTE_NAME_MAPPING = {
     [CONST.POLICY.CONNECTIONS.ROUTE.QBO]: CONST.POLICY.CONNECTIONS.NAME.QBO,
@@ -86,6 +90,27 @@ function getExportedToPickerValue(label: string, isTemplate: boolean): string {
 /** Returns the recorded template name without its Search discriminator. */
 function getExportedToDisplayName(value: string): string {
     return value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX) ? value.slice(EXPORT_TEMPLATE_SEARCH_PREFIX.length) : value;
+}
+
+const ACCOUNTING_CONNECTION_BETAS = {
+    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.BETAS.BUSINESS_CENTRAL,
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.BETAS.ODOO,
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: CONST.BETAS.COUNT,
+} as const satisfies Partial<Record<ConnectionName, Beta>>;
+
+function isOnboardingAccountingConnector(name: string): name is OnboardingAccountingConnector {
+    return (
+        CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.some((connectionName) => connectionName === name) ||
+        name === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE
+    );
+}
+
+/** Whether a connector can be set up: Connections hides it otherwise, and onboarding lists it as Soon. */
+function isAccountingConnectionAvailable(connectionName: string, policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean): boolean {
+    if (!hasKey(ACCOUNTING_CONNECTION_BETAS, connectionName)) {
+        return true;
+    }
+    return isBetaEnabled(ACCOUNTING_CONNECTION_BETAS[connectionName]) || !!policy?.connections?.[connectionName];
 }
 
 function getConnectionNameFromRouteParam(routeParam: ValueOf<typeof CONST.POLICY.CONNECTIONS.ROUTE>) {
@@ -180,6 +205,8 @@ export {
     getExportTemplateSearchValue,
     getExportedToDisplayName,
     getExportedToPickerValue,
+    isAccountingConnectionAvailable,
+    isOnboardingAccountingConnector,
     getAccountingIntegrationDisplayName,
     getConnectionNameFromExportLabel,
     getConnectionNameFromRouteParam,

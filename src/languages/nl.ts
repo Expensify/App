@@ -4265,6 +4265,11 @@ ${amount} voor ${merchant} - ${date}`,
         accounting: {
             title: 'Gebruikt u een boekhoudprogramma?',
             otherAccountingSoftware: 'Naam van de software',
+            soon: 'Binnenkort',
+            waitlistNotice: 'Als je doorgaat, kom je op de wachtlijst. Concierge stuurt je een bericht zodra deze integratie klaar is.',
+            unsupportedTitle: (software: string) => `We ondersteunen „${software}” nog niet`,
+            unsupportedSubtitle: 'Gebruik de knop hieronder en we bekijken of we het in de toekomst kunnen ondersteunen',
+            confirmSoftware: (software: string) => `Ja, ik gebruik „${software}”`,
         },
         interestedFeatures: {
             title: 'Selecteer de functies die je wilt',
