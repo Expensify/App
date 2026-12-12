@@ -3,7 +3,7 @@ import type CONST from '@src/CONST';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import type {Card, ReportAction} from '.';
+import type {Card} from '.';
 import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
@@ -211,18 +211,6 @@ type CardFeedErrorsDerivedValue = CardFeedErrors;
 type NonPersonalAndWorkspaceCardListDerivedValue = CardList;
 
 /**
- * The derived value for sorted report actions, last report actions, and cached transaction thread report IDs.
- */
-type SortedReportActionsDerivedValue = {
-    /** Sorted report actions keyed by report ID */
-    sortedActions: Record<string, ReportAction[]>;
-    /** Last report action for each report, keyed by report ID */
-    lastActions: Record<string, ReportAction>;
-    /** Transaction thread report IDs keyed by parent report action ID */
-    transactionThreadIDs: Record<string, string | undefined>;
-};
-
-/**
  * The derived value for merged personal and workspace card feeds.
  */
 type PersonalAndWorkspaceCardListDerivedValue = CardList;
@@ -269,7 +257,6 @@ export type {
     OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
-    SortedReportActionsDerivedValue,
     NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
