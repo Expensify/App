@@ -174,6 +174,32 @@ describe('MoneyRequestReportUtils', () => {
             expect(canUseSingleExpenseTableView(sentMoneyReport, transactions, [reportActionBaseMock])).toBe(true);
         });
 
+        it('shows the table for a single expense whose thread is missing offline', () => {
+            // Given single-expense reports with the table preference off, including an invoice, which never gets that preference
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID})];
+            const invoice = {...reportBaseMock, type: CONST.REPORT.TYPE.INVOICE};
+
+            // When the expense's thread report is missing offline
+            // Then both fall back to the table, because the single-expense layout can't show the expense without its thread
+            expect(shouldDisplayReportTableView(reportBaseMock, transactions, false, [], true)).toBe(true);
+            expect(shouldDisplayReportTableView(invoice, transactions, false, [], true)).toBe(true);
+            expect(shouldDisplayReportTableView(reportBaseMock, transactions, false, [], false)).toBe(false);
+        });
+
+        it('keeps the sent-money layout when the thread is missing offline', () => {
+            // Given a sent-money report, whose layout shows only the report's own actions
+            const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID})];
+            const sentMoneyReport = {...reportBaseMock, type: CONST.REPORT.TYPE.IOU};
+            const sentMoneyAction: ReportAction = {
+                ...reportActionBaseMock,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUDetails: {amount: 100, currency: CONST.CURRENCY.USD, comment: ''}},
+            };
+
+            // When its thread report is missing offline
+            // Then it doesn't switch to the table, since it never read the thread and has no expense row to open
+            expect(shouldDisplayReportTableView(sentMoneyReport, transactions, false, [sentMoneyAction], true)).toBe(false);
+        });
+
         it('preserves table view for multiple expenses without offering the toggle', () => {
             // Given two expenses on a report
             const transactions = [createMock<Transaction>({reportID: reportBaseMock.reportID}), createMock<Transaction>({reportID: reportBaseMock.reportID})];

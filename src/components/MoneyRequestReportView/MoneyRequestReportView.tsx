@@ -8,6 +8,7 @@ import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
+import useIsTransactionThreadMissingOffline from '@hooks/useIsTransactionThreadMissingOffline';
 import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleton';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -166,9 +167,11 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowOpenReportLoadingSkeleton = !!(isReportLoadPending && reportActions.length === 0 && !isOffline) || shouldWaitForTransactions;
 
+    const isTransactionThreadMissingOffline = useIsTransactionThreadMissingOffline(transactionThreadReportID);
+
     const isEmptyTransactionReport = visibleTransactions?.length === 0 && transactionThreadReportID === undefined;
     const shouldDisplayMoneyRequestActionsList =
-        !!isEmptyTransactionReport || shouldDisplayReportTableView(report, visibleTransactions ?? [], shouldUseSingleExpenseTableView, reportActions);
+        !!isEmptyTransactionReport || shouldDisplayReportTableView(report, visibleTransactions ?? [], shouldUseSingleExpenseTableView, reportActions, isTransactionThreadMissingOffline);
 
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
     const shouldShowWideRHPReceipt = !shouldDisplayMoneyRequestActionsList && visibleTransactions.length === 1 && !isSmallScreenWidth && !!transactionThreadReport;

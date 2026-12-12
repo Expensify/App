@@ -20,9 +20,10 @@ jest.mock('@hooks/useSingleExpenseReportView', () => ({
     default: () => ({shouldUseSingleExpenseTableView: mockShouldUseSingleExpenseTableView}),
 }));
 
+let mockIsOffline = false;
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
-    default: () => ({isOffline: false}),
+    default: () => ({isOffline: mockIsOffline}),
 }));
 
 jest.mock('@hooks/useOnyx', () => ({
@@ -131,6 +132,7 @@ function transactionsRecordForReport(transactionsInput: Transaction[]): Record<s
 describe('useTransactionThreadReportID', () => {
     beforeEach(() => {
         mockShouldUseSingleExpenseTableView = false;
+        mockIsOffline = false;
         mockUseOnyx.mockReset();
         mockUsePaginatedReportActions.mockReset();
         mockUseReportTransactionsCollection.mockReset();
@@ -260,6 +262,44 @@ describe('useTransactionThreadReportID', () => {
         expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
         expect(result.current.effectiveTransactionThreadReportID).toBe(THREAD_REPORT_ID);
         expect(result.current.reportActions?.map((a) => a.reportActionID)).toEqual(['iou-created-1']);
+    });
+
+    it.each([
+        [true, false, undefined, true],
+        [true, true, THREAD_REPORT_ID, false],
+        [false, false, THREAD_REPORT_ID, false],
+    ] as const)('targets the report itself only when offline=%s and thread loaded=%s leave the thread missing', (isOffline, isThreadLoaded, expectedEffectiveID, expectedTableView) => {
+        // Given a single-expense report whose thread report may not be in Onyx, as after clearing the cache
+        mockIsOffline = isOffline;
+        const moneyReport = makeExpenseReportWithChat();
+        mockUseOnyx.mockImplementation((key: OnyxKey) => {
+            if (key === collectionReportKey(MONEY_REPORT_ID)) {
+                return asReportOnyxResult(moneyReport);
+            }
+            if (key === collectionReportKey(THREAD_REPORT_ID) && isThreadLoaded) {
+                return asReportOnyxResult({reportID: THREAD_REPORT_ID});
+            }
+            return asReportOnyxResult(undefined);
+        });
+        const iouCreate = makeIOUCreatedAction({childReportID: THREAD_REPORT_ID});
+        mockUsePaginatedReportActions.mockReturnValue({
+            reportActions: [iouCreate],
+            linkedAction: undefined,
+            oldestUnreadReportAction: undefined,
+            sortedAllReportActions: [iouCreate],
+            hasOlderActions: false,
+            hasNewerActions: false,
+            report: moneyReport,
+        });
+        mockUseReportTransactionsCollection.mockReturnValue(transactionsRecordForReport([createMock<Transaction>({transactionID: 'txn-1', reportID: MONEY_REPORT_ID})]));
+
+        // When the thread IDs are derived
+        const {result} = renderHook(() => useTransactionThreadReportID(MONEY_REPORT_ID));
+
+        // Then a missing offline thread stops being the target, because a comment sent to a report that isn't in Onyx is dropped
+        expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
+        expect(result.current.effectiveTransactionThreadReportID).toBe(expectedEffectiveID);
+        expect(result.current.isSingleExpenseTableView).toBe(expectedTableView);
     });
 
     it('uses CONST.FAKE_REPORT_ID when no childReportID is set on the lone IOU request action', () => {

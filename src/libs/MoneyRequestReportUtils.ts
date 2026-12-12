@@ -154,11 +154,22 @@ function isSingleTransactionReport(report: OnyxEntry<Report>, transactions: Tran
  *
  * If report is a special "transaction thread" we want to use other Report views.
  * A single expense stays inline unless its report is eligible for the beta-gated table preference.
+ * Offline, the expense's thread report may not be in Onyx (e.g. after Clear cache), so the single-expense layout can't show the expense.
+ * The report then shows the table until the thread loads, because the table reads the expense from its own data. This includes invoices,
+ * but not sent-money reports, whose layout only shows the report's own actions and doesn't read the thread.
  */
-function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[], shouldUseSingleExpenseTableView = false, reportActions: ReportAction[] = []) {
+function shouldDisplayReportTableView(
+    report: OnyxEntry<Report>,
+    transactions: Transaction[],
+    shouldUseSingleExpenseTableView = false,
+    reportActions: ReportAction[] = [],
+    isTransactionThreadMissingOffline = false,
+) {
     return (
         !isReportTransactionThread(report) &&
-        (!isSingleTransactionReport(report, transactions) || (shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, transactions, reportActions)))
+        (!isSingleTransactionReport(report, transactions) ||
+            (shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, transactions, reportActions)) ||
+            (isTransactionThreadMissingOffline && !reportActions.some(isSentMoneyReportAction)))
     );
 }
 

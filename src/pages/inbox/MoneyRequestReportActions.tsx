@@ -2,13 +2,16 @@
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
 
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
+import useIsTransactionThreadMissingOffline from '@hooks/useIsTransactionThreadMissingOffline';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView, shouldWaitForTransactions as shouldWaitForTransactionsUtil} from '@libs/MoneyRequestReportUtils';
+import {getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -40,6 +43,10 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const {reportActions} = usePaginatedReportActions(report.reportID);
     const allReportTransactions = useReportTransactionsCollection(report.reportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
+    const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report.chatReportID)}`);
+    const reportTransactionIDs = reportTransactions.map((transaction) => transaction.transactionID);
+    const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions, isOffline, reportTransactionIDs);
+    const isTransactionThreadMissingOffline = useIsTransactionThreadMissingOffline(transactionThreadReportID);
     const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
 
     if (shouldWaitForTransactions) {
@@ -51,7 +58,7 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
         );
     }
 
-    if (shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions)) {
+    if (shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions, isTransactionThreadMissingOffline)) {
         return <MoneyRequestReportActionsList />;
     }
 

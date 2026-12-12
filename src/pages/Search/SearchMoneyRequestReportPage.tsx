@@ -13,6 +13,7 @@ import useDismissOnMoneyRequestReportRemoval from '@hooks/useDismissOnMoneyReque
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
 import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
+import useIsTransactionThreadMissingOffline from '@hooks/useIsTransactionThreadMissingOffline';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
@@ -147,6 +148,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const {transactions: allReportTransactions, violations: allReportViolations} = useTransactionsAndViolationsForReport(reportIDFromRoute);
     const {transactionThreadReportID, effectiveTransactionThreadReportID, reportActions} = useTransactionThreadReportID(reportIDFromRoute);
+    const isTransactionThreadMissingOffline = useIsTransactionThreadMissingOffline(transactionThreadReportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
     const visibleTransactions = reportTransactions?.filter((transaction) => isOffline || transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     const oneTransactionID = reportTransactions.at(0)?.transactionID;
@@ -200,7 +202,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     const {snapshotTransaction, snapshotViolations} = derivedValue;
 
     const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
-    const shouldShowSuperWideRHP = visibleTransactions.length > 0 && shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
+    const shouldShowSuperWideRHP =
+        visibleTransactions.length > 0 && shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, reportActions, isTransactionThreadMissingOffline);
 
     useRHPWidth(shouldShowSuperWideRHP ? 'super-wide' : 'wide');
 

@@ -1,3 +1,4 @@
+import useIsTransactionThreadMissingOffline from '@hooks/useIsTransactionThreadMissingOffline';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
@@ -32,7 +33,8 @@ function useComposerReportData(reportID: string): ComposerReportData {
     const reportTransactionIDs = visibleTransactions?.map((t) => t.transactionID);
     const isSentMoneyReport = filteredReportActions.some((action) => isSentMoneyReportAction(action));
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, filteredReportActions, isOffline, reportTransactionIDs);
-    const isTableView = shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, filteredReportActions);
+    const isTransactionThreadMissingOffline = useIsTransactionThreadMissingOffline(transactionThreadReportID);
+    const isTableView = shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, filteredReportActions, isTransactionThreadMissingOffline);
     const effectiveTransactionThreadReportID = isSentMoneyReport || isTableView ? undefined : transactionThreadReportID;
 
     return {report, filteredReportActions, effectiveTransactionThreadReportID};
