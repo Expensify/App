@@ -17,7 +17,9 @@ import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
+import getWorkspaceMenuItems from '@pages/workspace/getWorkspaceMenuItems';
 import WorkspaceMoreFeaturesPage from '@pages/workspace/WorkspaceMoreFeaturesPage';
+import MoreFeatureToggle from '@pages/workspace/WorkspaceMoreFeaturesPage/MoreFeatureToggle';
 
 import * as PolicyActions from '@userActions/Policy/Policy';
 import * as ReportActions from '@userActions/Report';
@@ -164,6 +166,55 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+    });
+
+    it('lists the features in the same relative order as the Workspace menu', async () => {
+        // Given an admin of a Control workspace with every toggleable feature enabled, so each feature also has a row in the Workspace menu
+        await TestHelper.signInWithTestUser();
+        const policy = buildPolicy(
+            createMock<ReturnType<typeof buildPolicy>>({
+                id: POLICY_ID,
+                areCategoriesEnabled: true,
+                areTagsEnabled: true,
+                tax: {trackingEnabled: true},
+                areWorkflowsEnabled: true,
+                areRulesEnabled: true,
+                areExpensifyCardsEnabled: true,
+                areCompanyCardsEnabled: true,
+                isTravelEnabled: true,
+                areDistanceRatesEnabled: true,
+                arePerDiemRatesEnabled: true,
+                units: {time: {enabled: true}},
+                areInvoicesEnabled: true,
+            }),
+        );
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+        });
+
+        // When the More features page renders and each toggle row is pressed to find the page it opens
+        renderPage({policyID: POLICY_ID});
+        await waitForBatchedUpdatesWithAct();
+        const toggleRoutes = [];
+        for (const toggle of screen.UNSAFE_getAllByType(MoreFeatureToggle)) {
+            // Clearing first means a row that opens nothing is recorded as undefined rather than as the previous row's page
+            navigateSpy.mockClear();
+            fireEvent(toggle, 'onPress');
+            toggleRoutes.push(navigateSpy.mock.calls.at(-1)?.[0]);
+        }
+        const toggleRouteSet = new Set(toggleRoutes);
+        const menuRoutes = getWorkspaceMenuItems({
+            policy,
+            policyID: POLICY_ID,
+            currentUserLogin: TEST_USER_LOGIN,
+            icons: createMock<Parameters<typeof getWorkspaceMenuItems>[0]['icons']>({}),
+            convertToDisplayString: () => '',
+        }).map((item) => item.getRoute());
+
+        // Then the pages the toggles open appear in the Workspace menu in the same order, because the two lists are ordered separately and would otherwise drift apart
+        expect(toggleRoutes.length).toBeGreaterThan(0);
+        expect(toggleRoutes).not.toContain(undefined);
+        expect(menuRoutes.filter((route) => toggleRouteSet.has(route))).toEqual(toggleRoutes);
     });
 
     describe('Distance rates toggle', () => {
