@@ -38,12 +38,16 @@ const cardTransaction = createMock<Transaction>({
     ...transaction,
     amount: -3340,
     currency: CONST.CURRENCY.USD,
+    originalAmount: -500000,
+    originalCurrency: 'JPY',
 });
 
 const translatedRows: TranslatedReceiptRow[] = [
     {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.ITEM, left: 'Ramen', right: '¥4,000'},
     {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'Subtotal', right: '¥4,546'},
     {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'Total', right: '¥5,000'},
+    {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'Cash', right: '¥6,000'},
+    {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'Change', right: '¥1,000'},
     {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TEXT, text: 'Thank you'},
 ];
 
@@ -51,9 +55,9 @@ function wrapper({children}: {children: React.ReactNode}) {
     return React.createElement(LocaleContextProvider, null, React.createElement(CurrencyListContextProvider, null, children));
 }
 
-async function seedTranslation(currency: string) {
+async function seedTranslation(currency: string, rows = translatedRows) {
     await Onyx.set(`${ONYXKEYS.COLLECTION.RECEIPT_TRANSLATIONS}${transaction.transactionID}`, {
-        [CONST.LOCALES.EN]: {receiptID: 300, state: CONST.RECEIPT.TRANSLATION_STATE.TRANSLATED, rows: translatedRows, currency},
+        [CONST.LOCALES.EN]: {receiptID: 300, state: CONST.RECEIPT.TRANSLATION_STATE.TRANSLATED, rows, currency},
     });
     await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_RECEIPT_TRANSLATION_STATE}${transaction.transactionID}`, {isShowingTranslation: true});
 }
@@ -201,11 +205,39 @@ describe('useReceiptTranslation', () => {
         const {result} = renderHook(() => useReceiptTranslation(cardTransaction), {wrapper});
         await waitForBatchedUpdatesWithAct();
 
-        // Then only the last total row carries the charged amount, because that is the receipt's grand total
+        // Then only the total row matching the original amount carries the charged amount, so Subtotal, Cash and Change stay as printed
         const rows = result.current.translatedReceiptRows;
         expect(rows?.at(1)?.right).toBe('¥4,546');
         expect(rows?.at(2)?.right).toBe('¥5,000 ($33.40)');
-        expect(rows?.at(3)).toEqual(translatedRows.at(3));
+        expect(rows?.slice(3)).toEqual(translatedRows.slice(3));
+    });
+
+    it('reads a total printed with a decimal comma and dots between thousands', async () => {
+        // Given a USD card expense for €1,234.50 whose receipt prints the total the European way
+        await seedWorkspace({policyType: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN, managerID: CURRENT_USER_ACCOUNT_ID});
+        const euroRows: TranslatedReceiptRow[] = [{type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'Total', right: '€1.234,50'}];
+        await seedTranslation('EUR', euroRows);
+        const euroCardTransaction = {...cardTransaction, amount: -132900, originalAmount: -123450, originalCurrency: 'EUR'};
+
+        // When the hook reads the translated receipt
+        const {result} = renderHook(() => useReceiptTranslation(euroCardTransaction), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the printed total is matched to the original amount and shows the charged amount
+        expect(result.current.translatedReceiptRows?.at(0)?.right).toBe('€1.234,50 ($1,329.00)');
+    });
+
+    it('shows the receipt total unchanged when no total row matches the original amount', async () => {
+        // Given a card expense whose original amount differs from every total printed on the receipt
+        await seedWorkspace({policyType: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN, managerID: CURRENT_USER_ACCOUNT_ID});
+        await seedTranslation('JPY');
+
+        // When the hook reads the translated receipt
+        const {result} = renderHook(() => useReceiptTranslation({...cardTransaction, originalAmount: -490000}), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the rows match the receipt, because putting the charged amount next to the wrong row would mislead the approver
+        expect(result.current.translatedReceiptRows).toEqual(translatedRows);
     });
 
     it('shows the receipt total unchanged when the receipt is in the expense currency', async () => {

@@ -4,7 +4,7 @@ import Growl from '@libs/Growl';
 // eslint-disable-next-line no-restricted-imports -- Translate receipt is a paid feature.
 import {getPolicyRole, hasReadOnlyAllReportsAccess, isControlPolicy, isPaidGroupPolicy, isPolicyAdmin, isWorkflowApprover} from '@libs/PolicyUtils';
 import {isExpenseReport, isOpenExpenseReport, isReportManager} from '@libs/ReportUtils';
-import {getAmount, getCurrency, hasReceiptSource, isDistanceRequest, isPerDiemRequest, isReceiptScanBlockingEdit} from '@libs/TransactionUtils';
+import {getAmount, getCurrency, getOriginalAmount, hasReceiptSource, isDistanceRequest, isPerDiemRequest, isReceiptScanBlockingEdit} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,6 +37,23 @@ const expenseReportApproverSelector = (report: OnyxEntry<Report>) =>
     };
 
 type ExpenseReportApprover = ReturnType<typeof expenseReportApproverSelector>;
+
+/**
+ * Reads an amount printed on a receipt, like "¥1,010", "€120,00" or "1.234,50", in cents.
+ * A separator followed by one or two digits is the decimal point, any other separator groups thousands.
+ */
+function getPrintedAmountInCents(printedAmount: string | undefined): number | undefined {
+    const amount = printedAmount
+        ?.match(/\d[\d.,\s]*/)?.[0]
+        .replaceAll(/\s/g, '')
+        .replace(/[.,]$/, '');
+    if (!amount) {
+        return undefined;
+    }
+    const decimals = amount.match(/[.,](\d{1,2})$/)?.[1];
+    const wholeUnits = Number((decimals === undefined ? amount : amount.slice(0, -decimals.length - 1)).replaceAll(/[.,]/g, ''));
+    return wholeUnits * 100 + Number((decimals ?? '').padEnd(2, '0'));
+}
 
 // A hook of its own so the compiler memoizes the rules selector
 function useIsOpenReportWorkflowApprover(
@@ -83,10 +100,14 @@ function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const visibleTranslationRows = receiptTranslationState?.isShowingTranslation && !isTranslating ? savedTranslationRows : undefined;
     const translatedReceiptCurrency = visibleTranslationRows ? savedTranslation?.currency : undefined;
 
-    // Approvers compare the receipt's total with what the card was charged, so we show the expense's amount next to the grand total when the currencies differ
+    // Approvers compare the receipt's total with what the card was charged. Only the total row matching the original amount is the grand total, since Cash, Change and tax rows are also totals.
     const expenseCurrency = getCurrency(transaction);
-    const grandTotalRowIndex = visibleTranslationRows?.findLastIndex((row) => row.type === CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL) ?? -1;
-    const shouldShowExpenseAmount = !!translatedReceiptCurrency && translatedReceiptCurrency !== expenseCurrency && grandTotalRowIndex !== -1;
+    const originalAmount = transaction ? getOriginalAmount(transaction) : 0;
+    const isReceiptInForeignCurrency = !!translatedReceiptCurrency && translatedReceiptCurrency !== expenseCurrency && !!originalAmount;
+    const grandTotalRowIndex = isReceiptInForeignCurrency
+        ? (visibleTranslationRows?.findLastIndex((row) => row.type === CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL && getPrintedAmountInCents(row.right) === originalAmount) ?? -1)
+        : -1;
+    const shouldShowExpenseAmount = grandTotalRowIndex !== -1;
     const expenseAmount = shouldShowExpenseAmount ? convertToDisplayString(getAmount(transaction, isExpenseReport(expenseReport)), expenseCurrency) : '';
     const translatedReceiptRows = shouldShowExpenseAmount
         ? visibleTranslationRows?.map((row, index) =>
