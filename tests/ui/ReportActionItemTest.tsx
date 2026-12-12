@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
@@ -25,6 +25,8 @@ import ReportActionItemMessage from '@pages/inbox/report/ReportActionItemMessage
 import ReportActionItemParentAction from '@pages/inbox/report/ReportActionItemParentAction';
 
 import colors from '@styles/theme/colors';
+
+import {onModalDidClose} from '@userActions/Modal';
 
 import type CONFIGType from '@src/CONFIG';
 import type CONSTType from '@src/CONST';
@@ -3467,18 +3469,20 @@ describe('ReportActionItem', () => {
             expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
         });
 
-        it('opens the oldest failed report when the export alert requires manual retry', async () => {
-            // Given a manual retry alert and a cached policy that still has Auto Sync enabled
+        it('lets an admin choose among failed reports from different chats', async () => {
+            // Given a manual retry alert with failures across chats and a cached policy that still has Auto Sync enabled
             const policyID = 'manual-export-policy';
             const report = createMock<Report>({reportID: 'manual-export-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+            const failedReportIDs = [123, 456, 789, ...Array.from({length: CONST.STANDARD_LIST_ITEM_LIMIT - 3}, (_unused, index) => 10_000 + index)];
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {
                 policyID,
-                failedReportCount: 2,
-                failedReportIDs: [123, 456],
+                failedReportCount: failedReportIDs.length,
+                failedReportIDs,
                 actionableForAccountIDs: [ACTOR_ACCOUNT_ID],
                 isManualRetryOnly: true,
             });
             const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const isTopmostRouteModalScreen = jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(false);
 
             await act(async () => {
                 await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
@@ -3488,16 +3492,39 @@ describe('ReportActionItem', () => {
                     role: CONST.POLICY.ROLE.ADMIN,
                     connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: 'test-realm', autoSync: {enabled: true}}, lastSync: {isConnected: true}}},
                 });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}123`, {reportID: '123', reportName: '出張経費', parentReportID: '100', type: CONST.REPORT.TYPE.EXPENSE});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}456`, {reportID: '456', reportName: 'Contractor invoice', parentReportID: '200', type: CONST.REPORT.TYPE.INVOICE});
             });
-            // When an assigned admin views the alert
-            renderItemWithAction(action, false, report);
+            // When the assigned admin views the reports
+            const {unmount} = renderItemWithAction(action, false, report);
             await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translateLocal('bulkAction.viewFailedReports')));
 
-            // Then they can retry from the oldest failed report
+            // Then they can search reports from both chats by name or ID and open the result they choose
             expect(screen.queryByText(translateLocal('report.actions.type.reExportFailedReports'))).toBeNull();
-            fireEvent.press(screen.getByText(translateLocal('iou.viewDetails')));
-            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('123'));
+            const expenseReportLabel = `出張経費 (${translateLocal('common.reportID')} 123)`;
+            const invoiceReportLabel = `Contractor invoice (${translateLocal('common.reportID')} 456)`;
+            const uncachedReportLabel = `${translateLocal('common.reportID')} 789`;
+            expect(await screen.findByText(expenseReportLabel)).toBeOnTheScreen();
+            expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
+            expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
+            expect(navigate).not.toHaveBeenCalled();
+
+            const searchInput = screen.getByLabelText(translateLocal('common.search'));
+            fireEvent.changeText(searchInput, '出張');
+            await waitFor(() => expect(screen.queryByText(invoiceReportLabel)).toBeNull());
+            expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
+            fireEvent.changeText(searchInput, '789');
+            expect(await screen.findByText(uncachedReportLabel)).toBeOnTheScreen();
+            fireEvent.changeText(searchInput, '456');
+            fireEvent.press(await screen.findByText(invoiceReportLabel));
+            // The test renderer does not finish the modal's exit animation.
+            act(() => onModalDidClose());
+            await waitFor(() => expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456')));
+            expect(navigate).toHaveBeenCalledTimes(1);
+            unmount();
             navigate.mockRestore();
+            isTopmostRouteModalScreen.mockRestore();
         });
 
         it.each([CONST.REPORT.TYPE.CHAT, CONST.REPORT.TYPE.SUPPORT_TICKET])('shows the appropriate mention invite options for %s', async (type) => {
