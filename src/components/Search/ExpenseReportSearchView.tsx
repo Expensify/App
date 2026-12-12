@@ -2,6 +2,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -21,7 +22,10 @@ import BaseSearchList from './SearchList/BaseSearchList';
 import ExpenseReportListItem from './SearchList/ListItem/ExpenseReportListItem';
 import SearchListViewLayout from './SearchListViewLayout';
 
-type ExpenseReportSearchViewProps = CommonSearchViewProps;
+type ExpenseReportSearchViewProps = CommonSearchViewProps & {
+    /** Each report field column's workspace field name, so its column is sized for the name its heading shows. */
+    reportFieldColumnNames?: ReportFieldColumnNames;
+};
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
 
@@ -59,6 +63,7 @@ function ExpenseReportSearchView({
     onViewableItemsChanged,
     contentContainerStyle,
     containerStyle,
+    reportFieldColumnNames,
 }: ExpenseReportSearchViewProps) {
     const {type} = queryJSON;
     // Normalize copied report rows so their grid cells paste as one space-separated row.
@@ -154,6 +159,7 @@ function ExpenseReportSearchView({
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}
+            reportFieldColumnNames={reportFieldColumnNames}
         >
             <BaseSearchList
                 selectionTopBar={selectionTopBar}
