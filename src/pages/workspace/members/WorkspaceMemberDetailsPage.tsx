@@ -139,10 +139,9 @@ function getCardDetailsDynamicRoute(card: MemberCard) {
 
 type AssignedCardRowProps = {
     card: MemberCard;
-    onSelect: () => void;
 };
 
-function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
+function AssignedCardRow({card}: AssignedCardRowProps) {
     const styles = useThemeStyles();
     const buildDynamicRoute = useScreenBoundDynamicRoute();
     const illustrations = useThemeIllustrations();
@@ -152,6 +151,14 @@ function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
     const [customName] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {selector: (names) => names?.[card.cardID]});
     const isCardDeleted = card.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     const cardDetailsDynamicRoute = getCardDetailsDynamicRoute(card);
+    const cardDetailsRoute = cardDetailsDynamicRoute ? buildDynamicRoute(cardDetailsDynamicRoute) : undefined;
+
+    const navigateToCardDetails = () => {
+        if (!cardDetailsRoute) {
+            return;
+        }
+        Navigation.navigate(cardDetailsRoute);
+    };
     const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
     const nameValuePairs = isNameValuePairsObject(card.nameValuePairs) ? card.nameValuePairs : null;
     const unapprovedExpenseLimit = nameValuePairs?.unapprovedExpenseLimit;
@@ -166,8 +173,8 @@ function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
                     : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.COMPANY_CARD
             }
             testID={`card-${card.cardID}`}
-            onPress={isCardDeleted ? undefined : callIfAuthenticated(onSelect, session)}
-            linkRoute={cardDetailsDynamicRoute ? getLinkRouteIfAuthenticated(buildDynamicRoute(cardDetailsDynamicRoute), session) : undefined}
+            onPress={isCardDeleted ? undefined : callIfAuthenticated(navigateToCardDetails, session)}
+            linkRoute={cardDetailsRoute ? getLinkRouteIfAuthenticated(cardDetailsRoute, session) : undefined}
             isDisabled={isCardDeleted}
             style={isCardDeleted ? styles.offlineFeedbackDeleted : undefined}
             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
@@ -542,13 +549,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.navigate(ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID));
     };
 
-    const navigateToDetails = (card: MemberCard) => {
-        const cardDetailsDynamicRoute = getCardDetailsDynamicRoute(card);
-        if (!cardDetailsDynamicRoute) {
-            return;
-        }
-        Navigation.navigate(createDynamicRoute(cardDetailsDynamicRoute));
-    };
+    const displayNameRoute = buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path);
 
     const startChangeOwnershipFlow = () => {
         clearWorkspaceOwnerChangeFlow(policyID);
@@ -647,8 +648,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
                                     name={translate('displayNamePage.headerTitle')}
                                     value={hasDisplayNameSet ? displayName : ''}
-                                    onPress={canSetDisplayName ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)) : undefined}
-                                    linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)}
+                                    onPress={canSetDisplayName ? () => Navigation.navigate(displayNameRoute) : undefined}
+                                    linkRoute={displayNameRoute}
                                     testID="member-display-name-menu-item"
                                 />
                             </OfflineWithFeedback>
@@ -825,10 +826,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             errors={memberCard.errors}
                                             pendingAction={memberCard.pendingAction}
                                         >
-                                            <AssignedCardRow
-                                                card={memberCard}
-                                                onSelect={() => navigateToDetails(memberCard)}
-                                            />
+                                            <AssignedCardRow card={memberCard} />
                                         </OfflineWithFeedback>
                                     ))}
                                 </>

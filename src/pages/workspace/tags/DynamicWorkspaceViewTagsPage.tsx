@@ -301,16 +301,16 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
         setPolicyTagsRequired(policyData, false, orderWeight, isVendorMatchingBetaEnabled);
     }
 
+    const editTagRoute = isQuickSettingsFlow
+        ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAGS_EDIT.getRoute(currentPolicyTag?.orderWeight ?? 0))
+        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EDIT_TAGS.getRoute(currentPolicyTag?.orderWeight ?? 0));
+
     const navigateToEditTag = () => {
         if (!canWriteTags) {
             return;
         }
 
-        Navigation.navigate(
-            isQuickSettingsFlow
-                ? createDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAGS_EDIT.getRoute(currentPolicyTag?.orderWeight ?? 0))
-                : createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EDIT_TAGS.getRoute(currentPolicyTag?.orderWeight ?? 0)),
-        );
+        Navigation.navigate(editTagRoute);
     };
 
     const selectionModeHeader = isMobileSelectionModeEnabled && isSmallScreenWidth;
@@ -337,11 +337,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                         name={translate(`workspace.tags.customTagName`)}
                         value={getCleanedTagName(currentPolicyTag.name)}
                         onPress={canWriteTags ? navigateToEditTag : undefined}
-                        linkRoute={
-                            isQuickSettingsFlow
-                                ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAGS_EDIT.getRoute(currentPolicyTag?.orderWeight ?? 0))
-                                : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EDIT_TAGS.getRoute(currentPolicyTag?.orderWeight ?? 0))
-                        }
+                        linkRoute={editTagRoute}
                     />
                 </View>
             </OfflineWithFeedback>

@@ -44,7 +44,6 @@ import {
     maskCardNumber,
 } from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
@@ -201,6 +200,8 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
     const navigateToTransactions = () => navigateToCardTransactions(cardID);
 
     // Don't show NotFoundPage while this page is unassigning the card.
+    const cardExportRoute = buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID));
+
     if (!isUnassigning && (!card || isCardBeingUnassigned)) {
         return <NotFoundPage />;
     }
@@ -350,15 +351,8 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                                 }}
                             >
                                 <MenuItem.Root
-                                    onPress={
-                                        canWriteCompanyCards
-                                            ? callIfAuthenticated(
-                                                  () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID))),
-                                                  session,
-                                              )
-                                            : undefined
-                                    }
-                                    linkRoute={getLinkRouteIfAuthenticated(buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID)), session)}
+                                    onPress={canWriteCompanyCards ? callIfAuthenticated(() => Navigation.navigate(cardExportRoute), session) : undefined}
+                                    linkRoute={getLinkRouteIfAuthenticated(cardExportRoute, session)}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
                                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >

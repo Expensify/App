@@ -16,7 +16,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearCashbackToBillError, clearSettlementAccountError, toggleCashbackToBill} from '@libs/actions/Card';
 import {getLastFourDigits} from '@libs/BankAccountUtils';
 import {getCardProgramKey, getCardSettings, getSettlementAccountErrors, toMonthlySettlementDate} from '@libs/CardUtils';
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isSubscriptionTypeOfInvoicing} from '@libs/SubscriptionUtils';
 
@@ -44,6 +43,7 @@ function WorkspaceCardSettingsPage({route}: WorkspaceCardSettingsPageProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const styles = useThemeStyles();
     const buildDynamicRoute = useScreenBoundDynamicRoute();
+    const settlementAccountRoute = buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTINGS_ACCOUNT.path);
     const {translate, dateFnsLocale} = useLocalize();
     const policyID = route.params?.policyID;
     const defaultFundID = useDefaultFundID(policyID);
@@ -103,8 +103,8 @@ function WorkspaceCardSettingsPage({route}: WorkspaceCardSettingsPageProps) {
                             <MenuItemField
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.SETTINGS_SETTLEMENT_ACCOUNT}
                                 name={translate('workspace.expensifyCard.settlementAccount')}
-                                onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTINGS_ACCOUNT.path))}
-                                linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTINGS_ACCOUNT.path)}
+                                onPress={() => Navigation.navigate(settlementAccountRoute)}
+                                linkRoute={settlementAccountRoute}
                                 value={bankAccountNumber ? `${CONST.MASKED_PAN_PREFIX}${getLastFourDigits(bankAccountNumber)}` : undefined}
                             />
                         </OfflineWithFeedback>
