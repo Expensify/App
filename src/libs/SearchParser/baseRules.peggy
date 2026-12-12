@@ -113,6 +113,9 @@ anySubmission
   / "any-submission"i { return "anySubmission"; }
 paid = "paid"i { return "paid"; }
 exported = "exported"i { return "exported"; }
+exportFailed
+  = "exportFailed"i { return "exportFailed"; }
+  / "export-failed"i { return "exportFailed"; }
 posted = "posted"i { return "posted"; }
 withdrawn = "withdrawn"i { return "withdrawn"; }
 workflowStage = "workflowStage"i / "workflow-stage"i { return "workflowStage"; }
@@ -163,6 +166,7 @@ columnsValues
   / base62ReportId
   / transactionId
   / exportedToColumnValue
+  / exportFailedColumnValue
   / exchangeRate
   / reimbursableTotal
   / nonReimbursableTotal
@@ -209,6 +213,7 @@ exportedToTemplate
   / "exported-to-template"i &exportedToKeyEnd { return "exportedToTemplate"; }
 transactionId           = "transaction-id"i &wordBoundary           { return "transactionID"; }
 exportedToColumnValue   = "exported-to"i &wordBoundary              { return "exportedto"; }
+exportFailedColumnValue = "export-failed"i &wordBoundary            { return "exportFailed"; }
 exportedToKeyEnd = wordBoundary / _ (":" / "=" / "!=")
 exportedTo
   = "exportedTo"i &exportedToKeyEnd { return "exportedTo"; }

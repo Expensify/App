@@ -1095,6 +1095,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Arbeitsbereich',
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Unternehmenskarten`,
             },
+            retryFailedExports: {
+                title: ({integrationName}: {integrationName: string}) => `Fehlgeschlagene Berichte erneut nach ${integrationName} exportieren`,
+                subtitle: ({policyName}: {policyName: string}) => policyName,
+            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `${integrationName}-Verbindung reparieren`,
                 defaultSubtitle: 'Arbeitsbereich',
@@ -1772,6 +1776,8 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Mehrere Belege scannen',
         scanMultipleReceiptsDescription: 'Fotografiere alle deine Belege auf einmal und bestätige dann die Details selbst – oder wir erledigen das für dich.',
         receiptScanInProgress: 'Belegscan wird ausgeführt',
+        failedExportToRetry: ({integrationName}: {integrationName: string}) =>
+            `Dieser Bericht konnte nicht nach ${integrationName} exportiert werden. Sie können ihn jetzt erneut exportieren.`,
         receiptScanInProgressDescription: 'Beleg-Scan läuft. Später erneut prüfen oder Details jetzt eingeben.',
         removeFromReport: 'Aus Bericht entfernen',
         moveToPersonalSpace: 'Belege in deinen persönlichen Bereich verschieben',
@@ -8813,6 +8819,23 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung läuft am ${date} ab.`,
+            failedExportsToRetry: {
+                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
+                    one: `1 Bericht konnte nicht nach ${integrationName} exportiert werden.`,
+                    other: `${count} Berichte konnten nicht nach ${integrationName} exportiert werden.`,
+                }),
+                title: 'Fehlgeschlagene Exporte',
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Dieser Bericht konnte nicht nach ${integrationName} exportiert werden. Wählen Sie ihn aus, um ihn erneut zu exportieren oder den Fehler zu ignorieren.`,
+                    other: `Diese Berichte konnten nicht nach ${integrationName} exportiert werden. Wählen Sie die Berichte aus, die Sie erneut exportieren oder ignorieren möchten.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Fehlgeschlagen am ${date}`,
+                exportReports: ({count}: {count: number}) => ({
+                    one: '1 Bericht exportieren',
+                    other: `${count} Berichte exportieren`,
+                }),
+                emptyState: 'Keine fehlgeschlagenen Exporte zu prüfen',
+            },
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
             netSuiteOAuthMigrationRequiredUrgent: 'Ihre NetSuite-Verbindung muss umgehend auf OAuth 2.0 aktualisiert werden.',
@@ -11857,6 +11880,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             paidBy: 'Bezahlt von',
             paid: 'Bezahlt',
             exported: 'Exportiert',
+            exportFailed: 'Export fehlgeschlagen',
             posted: 'Gebucht',
             withdrawn: 'Zurückgezogen',
             billable: 'Abrechenbar',
@@ -12192,6 +12216,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `Fehler beim Exportieren dieses Berichts nach ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}“)`,
+                ignoredFailedExport: (label: string) => `hat diesen fehlgeschlagenen Export nach ${label} ignoriert.`,
                 managerAttachReceipt: `Beleg hinzugefügt`,
                 managerDetachReceipt: `hat eine Quittung entfernt`,
                 markedReimbursed: (amount: string, currency: string) => `hat ${currency}${amount} anderweitig bezahlt`,

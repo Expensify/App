@@ -11,7 +11,7 @@ import * as TransactionFields from '@libs/TransactionUtils/fields';
 import * as TransactionViolationUtils from '@libs/TransactionUtils/violations';
 
 import CONST from '@src/CONST';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import createMock from '../../utils/createMock';
 
@@ -22,6 +22,10 @@ const CHAT_REPORT_ID = 'chatReport1';
 const mockTransaction1 = createMock<Transaction>({transactionID: 'transaction1', reportID: REPORT_ID});
 const mockTransaction2 = createMock<Transaction>({transactionID: 'transaction2', reportID: REPORT_ID});
 const mockMoneyRequestReport = createMock<Report>({reportID: REPORT_ID, type: 'iou'});
+
+// A test puts a value here to replace what the hook reads for an Onyx key
+const mockOnyxValues: Record<string, unknown> = {};
+let mockReportActions: ReportAction[] = [];
 
 jest.mock('@hooks/useNetwork', () => ({
     __esModule: true,
@@ -35,7 +39,7 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
 
 jest.mock('@hooks/usePaginatedReportActions', () => ({
     __esModule: true,
-    default: () => ({reportActions: []}),
+    default: () => ({reportActions: mockReportActions}),
 }));
 
 jest.mock('@hooks/useReportTransactionsCollection', () => ({
@@ -61,6 +65,9 @@ jest.mock('@hooks/useTransactionsAndViolationsForReport', () => ({
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: (key: string) => {
+        if (key in mockOnyxValues) {
+            return [mockOnyxValues[key]];
+        }
         if (key === `report_${REPORT_ID}`) {
             return [mockMoneyRequestReport];
         }
@@ -68,32 +75,37 @@ jest.mock('@hooks/useOnyx', () => ({
     },
 }));
 
+/** Stubs every other status-bar condition to false, so that a test can isolate one branch. */
+function stubOtherStatusBarConditions() {
+    jest.spyOn(ReportActionsUtils, 'getFilteredReportActionsForReportView').mockReturnValue([]);
+    jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValue(undefined);
+    // These two live in leaf modules that ReportActionsUtils only re-exports, and a re-export is a read-only property, so they must be spied at the leaf.
+    jest.spyOn(ReportActionMessageUtils, 'getOriginalMessage').mockReturnValue(undefined);
+    jest.spyOn(ReportActionTypeGuards, 'isMoneyRequestAction').mockReturnValue(false);
+    jest.spyOn(ReportPrimaryActionUtils, 'isMarkAsResolvedAction').mockReturnValue(false);
+    // isPaidGroupPolicy/isPaidGroupPolicyExpenseReport are billing-only and restricted from static import.
+    // This hook never touches them, but a namespace import can't be statically proven not to, so these
+    // ReportUtils spies go through require() instead (matches other tests spying on this module).
+    jest.spyOn(require('@libs/ReportUtils'), 'hasOnlyHeldExpenses').mockReturnValue(false);
+    jest.spyOn(require('@libs/ReportUtils'), 'isSettled').mockReturnValue(false);
+    // The violation and field helpers live in leaf modules that TransactionUtils only re-exports, so they must be spied at the leaf too.
+    jest.spyOn(TransactionViolationUtils, 'allHavePendingRTERViolation').mockReturnValue(false);
+    jest.spyOn(TransactionViolationUtils, 'hasDuplicateTransactions').mockReturnValue(false);
+    jest.spyOn(TransactionViolationUtils, 'isBrokenConnectionViolation').mockReturnValue(false);
+    jest.spyOn(TransactionUtils, 'hasReceipt').mockReturnValue(false);
+    jest.spyOn(TransactionUtils, 'isPayAtEndExpense').mockReturnValue(false);
+    jest.spyOn(TransactionFields, 'isPending').mockReturnValue(false);
+    jest.spyOn(TransactionUtils, 'isScanning').mockReturnValue(false);
+    jest.spyOn(TransactionViolationUtils, 'shouldSuppressBrokenConnectionStatus').mockReturnValue(false);
+    jest.spyOn(TransactionViolationUtils, 'shouldShowBrokenConnectionViolationForMultipleTransactions').mockReturnValue(false);
+}
+
 describe('useMoneyReportHeaderStatusBar - duplicate transactions', () => {
     beforeEach(() => {
         // Every other status-bar condition is stubbed to false so the test can isolate the hasDuplicates branch,
         // which is the line this hook's PR changed (threading `transactions` into hasDuplicateTransactions
         // instead of it recomputing them via the deprecated getReportTransactions default).
-        jest.spyOn(ReportActionsUtils, 'getFilteredReportActionsForReportView').mockReturnValue([]);
-        jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValue(undefined);
-        // These two live in leaf modules that ReportActionsUtils only re-exports, and a re-export is a read-only property, so they must be spied at the leaf.
-        jest.spyOn(ReportActionMessageUtils, 'getOriginalMessage').mockReturnValue(undefined);
-        jest.spyOn(ReportActionTypeGuards, 'isMoneyRequestAction').mockReturnValue(false);
-        jest.spyOn(ReportPrimaryActionUtils, 'isMarkAsResolvedAction').mockReturnValue(false);
-        // isPaidGroupPolicy/isPaidGroupPolicyExpenseReport are billing-only and restricted from static import.
-        // This hook never touches them, but a namespace import can't be statically proven not to, so these
-        // ReportUtils spies go through require() instead (matches other tests spying on this module).
-        jest.spyOn(require('@libs/ReportUtils'), 'hasOnlyHeldExpenses').mockReturnValue(false);
-        jest.spyOn(require('@libs/ReportUtils'), 'isSettled').mockReturnValue(false);
-        // The violation and field helpers live in leaf modules that TransactionUtils only re-exports, so they must be spied at the leaf too.
-        jest.spyOn(TransactionViolationUtils, 'allHavePendingRTERViolation').mockReturnValue(false);
-        jest.spyOn(TransactionViolationUtils, 'hasDuplicateTransactions').mockReturnValue(false);
-        jest.spyOn(TransactionViolationUtils, 'isBrokenConnectionViolation').mockReturnValue(false);
-        jest.spyOn(TransactionUtils, 'hasReceipt').mockReturnValue(false);
-        jest.spyOn(TransactionUtils, 'isPayAtEndExpense').mockReturnValue(false);
-        jest.spyOn(TransactionFields, 'isPending').mockReturnValue(false);
-        jest.spyOn(TransactionUtils, 'isScanning').mockReturnValue(false);
-        jest.spyOn(TransactionViolationUtils, 'shouldSuppressBrokenConnectionStatus').mockReturnValue(false);
-        jest.spyOn(TransactionViolationUtils, 'shouldShowBrokenConnectionViolationForMultipleTransactions').mockReturnValue(false);
+        stubOtherStatusBarConditions();
     });
 
     afterEach(() => {
@@ -125,5 +137,111 @@ describe('useMoneyReportHeaderStatusBar - duplicate transactions', () => {
         const {result} = renderHook(() => useMoneyReportHeaderStatusBar(REPORT_ID, CHAT_REPORT_ID));
 
         expect(result.current.statusBarType).not.toBe(CONST.REPORT.STATUS_BAR_TYPE.DUPLICATES);
+    });
+});
+
+describe('useMoneyReportHeaderStatusBar - failed export to retry', () => {
+    const POLICY_ID = 'policy1';
+
+    function buildPolicy(isSyncSuccessful = true, role: Policy['role'] = CONST.POLICY.ROLE.ADMIN): Policy {
+        return createMock<Policy>({
+            id: POLICY_ID,
+            role,
+            connections: {
+                quickbooksOnline: {
+                    config: {},
+                    data: {},
+                    lastSync: {isSuccessful: isSyncSuccessful, isAuthenticationError: false, isConnected: true, source: 'AUTOSYNC'},
+                },
+            },
+        });
+    }
+
+    function setReport(overrides: Partial<Report> = {}) {
+        mockOnyxValues[`report_${REPORT_ID}`] = createMock<Report>({
+            reportID: REPORT_ID,
+            policyID: POLICY_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            hasExportError: true,
+            ...overrides,
+        });
+    }
+
+    beforeEach(() => {
+        stubOtherStatusBarConditions();
+        mockOnyxValues[`policy_${POLICY_ID}`] = buildPolicy();
+        setReport();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        for (const key of Object.keys(mockOnyxValues)) {
+            delete mockOnyxValues[key];
+        }
+        mockReportActions = [];
+    });
+
+    it('shows the failed export status for an exportable report with an export error', () => {
+        // Given an approved expense report with an export error, and a connection whose last sync succeeded
+
+        // When the report header decides its status bar
+        const {result} = renderHook(() => useMoneyReportHeaderStatusBar(REPORT_ID, CHAT_REPORT_ID));
+
+        // Then the admin sees that the export can run again
+        expect(result.current.shouldShowStatusBar).toBe(true);
+        expect(result.current.statusBarType).toBe(CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY);
+    });
+
+    it('hides the failed export status from a member who cannot export', () => {
+        // Given a report with an export error, viewed by a member who is neither an admin nor the preferred exporter
+        mockOnyxValues[`policy_${POLICY_ID}`] = buildPolicy(true, CONST.POLICY.ROLE.USER);
+
+        // When the report header decides its status bar
+        const {result} = renderHook(() => useMoneyReportHeaderStatusBar(REPORT_ID, CHAT_REPORT_ID));
+
+        // Then the status is hidden, because the member cannot export the report
+        expect(result.current.statusBarType).not.toBe(CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY);
+    });
+
+    it('hides the failed export status while the connection fails', () => {
+        // Given a report with an export error, and a connection whose last sync failed
+        mockOnyxValues[`policy_${POLICY_ID}`] = buildPolicy(false);
+
+        // When the report header decides its status bar
+        const {result} = renderHook(() => useMoneyReportHeaderStatusBar(REPORT_ID, CHAT_REPORT_ID));
+
+        // Then the status is hidden, because an export would fail again
+        expect(result.current.statusBarType).not.toBe(CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY);
+    });
+
+    it('hides the failed export status when the report cannot be exported', () => {
+        // Given an open report with an export error
+        setReport({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+
+        // When the report header decides its status bar
+        const {result} = renderHook(() => useMoneyReportHeaderStatusBar(REPORT_ID, CHAT_REPORT_ID));
+
+        // Then the status is hidden, because the integration accepts only an approved, closed or reimbursed report
+        expect(result.current.statusBarType).not.toBe(CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY);
+    });
+
+    it('hides the failed export status while an export is in progress', () => {
+        // Given a report with an export error, and a new export that waits for the server
+        mockReportActions = [
+            createMock<ReportAction>({
+                reportActionID: 'export1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+                created: '2026-12-01 10:00:00.000',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            }),
+        ];
+
+        // When the report header decides its status bar
+        const {result} = renderHook(() => useMoneyReportHeaderStatusBar(REPORT_ID, CHAT_REPORT_ID));
+
+        // Then the status is hidden until the server answers
+        expect(result.current.statusBarType).not.toBe(CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY);
     });
 });

@@ -3542,6 +3542,68 @@ describe('SearchQueryUtils', () => {
         });
     });
 
+    describe('exportFailed date filter', () => {
+        const exportFailedFormKeys = [
+            FILTER_KEYS.EXPORT_FAILED_ON,
+            FILTER_KEYS.EXPORT_FAILED_AFTER,
+            FILTER_KEYS.EXPORT_FAILED_BEFORE,
+            FILTER_KEYS.EXPORT_FAILED_RANGE,
+            FILTER_KEYS.EXPORT_FAILED_NOT,
+        ] as const;
+
+        test.each([
+            {
+                modifier: 'range start',
+                formKey: FILTER_KEYS.EXPORT_FAILED_RANGE,
+                formValue: '2026-11-08',
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}>=2026-11-08`,
+            },
+            {
+                modifier: 'RANGE',
+                formKey: FILTER_KEYS.EXPORT_FAILED_RANGE,
+                formValue: '2026-11-08,2026-11-30',
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}>=2026-11-08 ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}<=2026-11-30`,
+            },
+            {
+                modifier: 'never',
+                formKey: FILTER_KEYS.EXPORT_FAILED_ON,
+                formValue: CONST.SEARCH.DATE_PRESETS.NEVER,
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+            },
+            {
+                modifier: 'negated never',
+                formKey: FILTER_KEYS.EXPORT_FAILED_NOT,
+                formValue: CONST.SEARCH.DATE_PRESETS.NEVER,
+                expectedQuery: `type:expense-report -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+            },
+        ])('round-trips the $modifier form on an expense-report search', ({formKey, formValue, expectedQuery}) => {
+            // Given an expense-report search with an exportFailed date filter
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                [formKey]: formValue,
+            };
+
+            // When the form is converted to a query and back
+            const queryString = buildQueryStringFromFilterFormValues(filterValues);
+            expect(queryString).toBe(expectedQuery);
+
+            const queryJSON = buildSearchQueryJSON(queryString);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then the original form key is preserved and the other exportFailed keys are empty
+            expect(result[formKey]).toBe(formValue);
+            for (const otherKey of exportFailedFormKeys) {
+                if (otherKey !== formKey) {
+                    expect(result[otherKey]).toBeUndefined();
+                }
+            }
+        });
+    });
+
     describe('shouldHighlight', () => {
         it('returns false if either input is empty', () => {
             expect(shouldHighlight('', 'test')).toBe(false);
@@ -5780,6 +5842,22 @@ describe('SearchQueryUtils', () => {
             expect(roundTripped?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION, CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL]);
             expect(roundTripped?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION);
             expect(roundTripped?.sortOrder).toBe(CONST.SEARCH.SORT_ORDER.ASC);
+        });
+    });
+
+    describe('export-failed column parser round trip', () => {
+        test('reads the user-friendly export-failed column as the Export failed column, and keeps it through a round trip', () => {
+            // Given a report query that shows the Export failed column by its user-friendly name and sorts by it
+            const query = `type:expense-report columns:date,export-failed sort-by:${CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED}`;
+
+            // When it is parsed and then rebuilt into a query string and parsed again
+            const parsed = buildSearchQueryJSON(query);
+            const roundTripped = buildSearchQueryJSON(buildSearchQueryString(parsed));
+
+            // Then both parses send the column key that the backend reads, and keep the sort on it
+            expect(parsed?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED);
         });
     });
 

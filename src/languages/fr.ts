@@ -1095,6 +1095,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Espace de travail',
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Cartes d'entreprise`,
             },
+            retryFailedExports: {
+                title: ({integrationName}: {integrationName: string}) => `Réexporter les notes de frais ayant échoué vers ${integrationName}`,
+                subtitle: ({policyName}: {policyName: string}) => policyName,
+            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `Corriger la connexion ${integrationName}`,
                 defaultSubtitle: 'Espace de travail',
@@ -1778,6 +1782,8 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Scanner plusieurs reçus',
         scanMultipleReceiptsDescription: 'Prenez des photos de tous vos reçus en une seule fois, puis confirmez vous-même les détails ou nous le ferons pour vous.',
         receiptScanInProgress: 'Scan du reçu en cours',
+        failedExportToRetry: ({integrationName}: {integrationName: string}) =>
+            `L’exportation de cette note de frais vers ${integrationName} a échoué. Vous pouvez l’exporter à nouveau maintenant.`,
         receiptScanInProgressDescription: 'Scan du reçu en cours. Revenez plus tard ou saisissez les détails maintenant.',
         removeFromReport: 'Retirer de la note de frais',
         moveToPersonalSpace: 'Déplacer les dépenses vers votre espace personnel',
@@ -8833,6 +8839,23 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Votre connexion QuickBooks Online expire le ${date}.`,
+            failedExportsToRetry: {
+                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
+                    one: `${count} note de frais n’a pas pu être exportée vers ${integrationName}.`,
+                    other: `${count} notes de frais n’ont pas pu être exportées vers ${integrationName}.`,
+                }),
+                title: 'Exports échoués',
+                description: ({integrationName}: {count: number; integrationName: string}) => ({
+                    one: `Cette note de frais n’a pas pu être exportée vers ${integrationName}. Sélectionnez-la pour l’exporter à nouveau ou pour ignorer l’échec.`,
+                    other: `Ces notes de frais n’ont pas pu être exportées vers ${integrationName}. Sélectionnez les notes de frais à exporter à nouveau ou à ignorer.`,
+                }),
+                reportDetails: ({date}: {date: string}) => `Échec le ${date}`,
+                exportReports: ({count}: {count: number}) => ({
+                    one: `Exporter ${count} note de frais`,
+                    other: `Exporter ${count} notes de frais`,
+                }),
+                emptyState: 'Aucun export échoué à examiner',
+            },
             qboConnectionExpired: ({date}: {date: string}) => `Votre connexion à QuickBooks Online a expiré le ${date}.`,
             netSuiteOAuthMigrationRequired: 'Mettez à niveau votre connexion NetSuite vers OAuth 2.0 d’ici février 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Votre connexion NetSuite nécessite une mise à niveau immédiate vers OAuth 2.0.',
@@ -11884,6 +11907,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             paidBy: 'Payé par',
             paid: 'Payé',
             exported: 'Exporté',
+            exportFailed: 'Échec de l’exportation',
             posted: 'Publié',
             withdrawn: 'Retiré',
             billable: 'Facturable',
@@ -12219,6 +12243,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `échec de l’exportation de cette note de frais vers ${label} (« ${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''} »)`,
+                ignoredFailedExport: (label: string) => `a ignoré cet export échoué vers ${label}.`,
                 managerAttachReceipt: `a ajouté un reçu`,
                 managerDetachReceipt: `a supprimé un reçu`,
                 markedReimbursed: (amount: string, currency: string) => `payé ${amount} ${currency} ailleurs`,

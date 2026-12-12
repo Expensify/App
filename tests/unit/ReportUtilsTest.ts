@@ -33742,6 +33742,35 @@ describe('ReportUtils', () => {
             ]);
             expect(hasExportError(reportActions, report)).toBe(false);
         });
+
+        it('ignores a reconciled integration message that the server rejected', () => {
+            // Given a failed export, and a later reconciled message from this device that the server rejected
+            const report = createMock<Report>({hasExportError: false});
+            const reportActions = createMock<ReportAction[]>([
+                {
+                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                    reportActionID: '1',
+                    created: '2024-01-01',
+                },
+                {
+                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                    reportActionID: '2',
+                    created: '2024-01-02',
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                    errors: {'1704153600000000': 'Unexpected error'},
+                    originalMessage: {
+                        result: {
+                            success: true,
+                            reconciled: true,
+                        },
+                    },
+                },
+            ]);
+
+            // When we check the report for an export error
+            // Then the failure stays, because the rejected message did not resolve it
+            expect(hasExportError(reportActions, report)).toBe(true);
+        });
     });
 
     describe('getReportFieldsByPolicyID', () => {
