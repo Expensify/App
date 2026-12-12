@@ -639,7 +639,6 @@ const SCREENS = {
             XERO_IMPORT: 'Policy_Accounting_Xero_Import',
             CLAIM_OFFER: 'Policy_Accounting_Claim_Offer',
             CONNECT: 'Policy_Accounting_Connect',
-            RETRY_FAILED_EXPORTS: 'Policy_Accounting_Retry_Failed_Exports',
             XERO_ORGANIZATION: 'Policy_Accounting_Xero_Customers',
             XERO_CHART_OF_ACCOUNTS: 'Policy_Accounting_Xero_Import_Chart_Of_Accounts',
             XERO_CUSTOMER: 'Policy_Accounting_Xero_Import_Customer',

@@ -1085,13 +1085,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'ワークスペース',
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > 会社カード`,
             },
-            retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `失敗したレポート 1 件を ${integrationName} に再エクスポートします`,
-                    other: `${count} 件のエクスポートに失敗したレポートを ${integrationName} に再エクスポートします`,
-                }),
-                subtitle: ({policyName}: {policyName: string}) => policyName,
-            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `${integrationName} 接続を修正`,
                 defaultSubtitle: 'ワークスペース',
@@ -1759,7 +1752,6 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: '複数のレシートをスキャン',
         scanMultipleReceiptsDescription: 'すべてのレシートを一度に撮影し、内容を自分で確認するか、私たちにお任せください。',
         receiptScanInProgress: 'レシートのスキャンを実行中',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) => `このレポートは ${integrationName} へのエクスポートに失敗しました。今すぐ再度エクスポートできます。`,
         receiptScanInProgressDescription: 'レシートのスキャンを実行中です。後で確認するか、今すぐ詳細を入力してください。',
         removeFromReport: 'レポートから削除',
         moveToPersonalSpace: '経費を自分のパーソナルスペースに移動',
@@ -8650,23 +8642,6 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
-            failedExportsToRetry: {
-                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 件のレポートを ${integrationName} へのエクスポートに失敗しました。`,
-                    other: `${count} 件のレポートを ${integrationName} へエクスポートできませんでした。`,
-                }),
-                title: 'エクスポート失敗',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `これらのレポートは、直近の正常な同期が行われる前に ${integrationName} へのエクスポートに失敗しました。再度エクスポートするレポートを選択してください。`,
-                lookbackLabel: '過去に失敗しました',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `失敗しました ${date} · ${errorMessage}` : `${date} に失敗しました`),
-                exportReports: ({count}: {count: number}) => ({
-                    one: '1件のレポートをエクスポート',
-                    other: `${count} 件のレポートをエクスポート`,
-                }),
-                emptyState: 'この期間にエクスポートに失敗したレポートはありませんでした。',
-                viewAllInReports: 'レポートですべて表示',
-            },
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',
             netSuiteOAuthMigrationRequiredUrgent: 'NetSuite との接続は、ただちに OAuth 2.0 へのアップグレードが必要です。',

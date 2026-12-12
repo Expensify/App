@@ -190,17 +190,6 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         credentialsMenuSentryLabel = CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_UPDATE_CREDENTIALS;
     }
 
-    const openCredentialsFlow = () => {
-        if (isSageIntacct && policyID) {
-            Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_ENTER_CREDENTIALS.getRoute(policyID));
-            return;
-        }
-        if (!connectedIntegration) {
-            return;
-        }
-        startIntegrationFlow({name: connectedIntegration, isIntuitEnterpriseSuite: isConnectedToIntuitEnterpriseSuite});
-    };
-
     const overflowMenu: ThreeDotsMenuProps['menuItems'] = [
         ...(shouldShowReinstallConnectorMenuItem
             ? [
@@ -221,7 +210,13 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                       icon: icons.Key,
                       text: translate(credentialsMenuTextKey),
                       sentryLabel: credentialsMenuSentryLabel,
-                      onSelected: openCredentialsFlow,
+                      onSelected: () => {
+                          if (isSageIntacct && policyID) {
+                              Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_ENTER_CREDENTIALS.getRoute(policyID));
+                              return;
+                          }
+                          startIntegrationFlow({name: connectedIntegration, isIntuitEnterpriseSuite: isConnectedToIntuitEnterpriseSuite});
+                      },
                       shouldCallAfterModalHide: true,
                       disabled: isOffline,
                       iconRight: icons.NewWindow,
@@ -611,9 +606,6 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         canWriteAccounting,
         showReadOnlyModal,
         overflowMenu,
-        hasAuthError,
-        credentialsActionText: translate(credentialsMenuTextKey),
-        openCredentialsFlow,
         connectionDetails,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,

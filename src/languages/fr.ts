@@ -1095,13 +1095,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Espace de travail',
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Cartes d'entreprise`,
             },
-            retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Réexporter 1 note de frais ayant échoué vers ${integrationName}`,
-                    other: `Réexporter ${count} notes de frais ayant échoué vers ${integrationName}`,
-                }),
-                subtitle: ({policyName}: {policyName: string}) => policyName,
-            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `Corriger la connexion ${integrationName}`,
                 defaultSubtitle: 'Espace de travail',
@@ -1785,8 +1778,6 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Scanner plusieurs reçus',
         scanMultipleReceiptsDescription: 'Prenez des photos de tous vos reçus en une seule fois, puis confirmez vous-même les détails ou nous le ferons pour vous.',
         receiptScanInProgress: 'Scan du reçu en cours',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) =>
-            `L’exportation de cette note de frais vers ${integrationName} a échoué. Vous pouvez l’exporter à nouveau maintenant.`,
         receiptScanInProgressDescription: 'Scan du reçu en cours. Revenez plus tard ou saisissez les détails maintenant.',
         removeFromReport: 'Retirer de la note de frais',
         moveToPersonalSpace: 'Déplacer les dépenses vers votre espace personnel',
@@ -8842,23 +8833,6 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Votre connexion QuickBooks Online expire le ${date}.`,
-            failedExportsToRetry: {
-                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 note de frais n’a pas pu être exportée vers ${integrationName}.`,
-                    other: `${count} notes de frais n'ont pas pu être exportées vers ${integrationName}.`,
-                }),
-                title: 'Exports échoués',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Ces notes de frais n’ont pas pu être exportées vers ${integrationName} avant sa dernière synchronisation réussie. Choisissez les notes de frais à exporter à nouveau.`,
-                lookbackLabel: 'Échec au cours des dernières',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Échec le ${date} · ${errorMessage}` : `Échec le ${date}`),
-                exportReports: ({count}: {count: number}) => ({
-                    one: 'Exporter 1 note de frais',
-                    other: `Exporter ${count} notes de frais`,
-                }),
-                emptyState: 'Aucune note de frais n’a échoué à l’exportation durant cette période.',
-                viewAllInReports: 'Tout afficher dans Notes de frais',
-            },
             qboConnectionExpired: ({date}: {date: string}) => `Votre connexion à QuickBooks Online a expiré le ${date}.`,
             netSuiteOAuthMigrationRequired: 'Mettez à niveau votre connexion NetSuite vers OAuth 2.0 d’ici février 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Votre connexion NetSuite nécessite une mise à niveau immédiate vers OAuth 2.0.',

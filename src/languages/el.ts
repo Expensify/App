@@ -1099,13 +1099,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: ({cardName}: {cardName?: string}) => (cardName ? `Διόρθωση σύνδεσης προσωπικής κάρτας ${cardName}` : 'Διορθώστε τη σύνδεση προσωπικής κάρτας'),
                 subtitle: 'Πορτοφόλι',
             },
-            retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Επανεξαγωγή 1 αποτυχημένης αναφοράς στο ${integrationName}`,
-                    other: `Επαναεξαγωγή ${count} αποτυχημένων αναφορών στο ${integrationName}`,
-                }),
-                subtitle: ({policyName}: {policyName: string}) => policyName,
-            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `Επιδιόρθωση σύνδεσης ${integrationName}`,
                 defaultSubtitle: 'Χώρος εργασίας',
@@ -1820,7 +1813,6 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Σαρώστε πολλές αποδείξεις',
         scanMultipleReceiptsDescription: 'Βγάλτε φωτογραφία όλες τις αποδείξεις σας ταυτόχρονα και μετά επιβεβαιώστε οι ίδιοι τα στοιχεία ή αφήστε μας να το κάνουμε για εσάς.',
         receiptScanInProgress: 'Σάρωση απόδειξης σε εξέλιξη',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) => `Αυτή η αναφορά δεν έγινε εξαγωγή στο ${integrationName}. Μπορείτε να την εξαγάγετε ξανά τώρα.`,
         receiptScanInProgressDescription: 'Σάρωση απόδειξης σε εξέλιξη. Επιστρέψτε αργότερα ή εισαγάγετε τώρα τα στοιχεία.',
         removeFromReport: 'Αφαίρεση από αναφορά',
         moveToPersonalSpace: 'Μεταφέρετε τα έξοδα στον προσωπικό σας χώρο',
@@ -8934,23 +8926,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
-            failedExportsToRetry: {
-                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 αναφορά απέτυχε να εξαχθεί στο ${integrationName}.`,
-                    other: `${count} αναφορές απέτυχαν να εξαχθούν στο ${integrationName}.`,
-                }),
-                title: 'Αποτυχημένες εξαγωγές',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Αυτές οι αναφορές δεν στάλθηκαν με επιτυχία στο ${integrationName} πριν από τον πιο πρόσφατο επιτυχημένο συγχρονισμό. Επιλέξτε ποιες αναφορές θέλετε να εξαχθούν ξανά.`,
-                lookbackLabel: 'Απέτυχε τις τελευταίες',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Απέτυχε στις ${date} · ${errorMessage}` : `Απέτυχε στις ${date}`),
-                exportReports: ({count}: {count: number}) => ({
-                    one: 'Εξαγωγή 1 αναφοράς',
-                    other: `Εξαγωγή ${count} αναφορών`,
-                }),
-                emptyState: 'Καμία αναφορά δεν απέτυχε να εξαχθεί σε αυτήν την περίοδο.',
-                viewAllInReports: 'Προβολή όλων στις Αναφορές',
-            },
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Η σύνδεσή σας με το NetSuite απαιτεί άμεση αναβάθμιση σε OAuth 2.0.',

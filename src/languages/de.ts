@@ -1095,13 +1095,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Arbeitsbereich',
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Unternehmenskarten`,
             },
-            retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 fehlgeschlagenen Bericht erneut nach ${integrationName} exportieren`,
-                    other: `${count} fehlgeschlagene Berichte erneut nach ${integrationName} exportieren`,
-                }),
-                subtitle: ({policyName}: {policyName: string}) => policyName,
-            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `${integrationName}-Verbindung reparieren`,
                 defaultSubtitle: 'Arbeitsbereich',
@@ -1779,8 +1772,6 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Mehrere Belege scannen',
         scanMultipleReceiptsDescription: 'Fotografiere alle deine Belege auf einmal und bestätige dann die Details selbst – oder wir erledigen das für dich.',
         receiptScanInProgress: 'Belegscan wird ausgeführt',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) =>
-            `Dieser Bericht konnte nicht nach ${integrationName} exportiert werden. Sie können ihn jetzt erneut exportieren.`,
         receiptScanInProgressDescription: 'Beleg-Scan läuft. Später erneut prüfen oder Details jetzt eingeben.',
         removeFromReport: 'Aus Bericht entfernen',
         moveToPersonalSpace: 'Belege in deinen persönlichen Bereich verschieben',
@@ -8822,23 +8813,6 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung läuft am ${date} ab.`,
-            failedExportsToRetry: {
-                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 Bericht konnte nicht nach ${integrationName} exportiert werden.`,
-                    other: `${count} Berichte konnten nicht nach ${integrationName} exportiert werden.`,
-                }),
-                title: 'Fehlgeschlagene Exporte',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Diese Berichte konnten vor der letzten erfolgreichen Synchronisierung nicht nach ${integrationName} exportiert werden. Wählen Sie die Berichte aus, die erneut exportiert werden sollen.`,
-                lookbackLabel: 'Fehlgeschlagen in den letzten',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Fehlgeschlagen am ${date} · ${errorMessage}` : `Fehlgeschlagen am ${date}`),
-                exportReports: ({count}: {count: number}) => ({
-                    one: '1 Bericht exportieren',
-                    other: `${count} Berichte exportieren`,
-                }),
-                emptyState: 'In diesem Zeitraum konnte kein Bericht nicht exportiert werden.',
-                viewAllInReports: 'Alle in Berichten anzeigen',
-            },
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
             netSuiteOAuthMigrationRequiredUrgent: 'Ihre NetSuite-Verbindung muss umgehend auf OAuth 2.0 aktualisiert werden.',

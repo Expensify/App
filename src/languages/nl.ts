@@ -1093,13 +1093,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Werkruimte',
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Bedrijfspassen`,
             },
-            retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Exporteer 1 mislukt rapport opnieuw naar ${integrationName}`,
-                    other: `Exporteer ${count} mislukte rapporten opnieuw naar ${integrationName}`,
-                }),
-                subtitle: ({policyName}: {policyName: string}) => policyName,
-            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `Verbinding met ${integrationName} repareren`,
                 defaultSubtitle: 'Werkruimte',
@@ -1774,7 +1767,6 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Meerdere bonnen scannen',
         scanMultipleReceiptsDescription: 'Maak in één keer foto’s van al je bonnen en bevestig daarna zelf de details, of laat ons dat voor je doen.',
         receiptScanInProgress: 'Bon-scan wordt verwerkt',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) => `Dit rapport kon niet worden geëxporteerd naar ${integrationName}. Je kunt het nu opnieuw exporteren.`,
         receiptScanInProgressDescription: 'Bonnetjescan wordt uitgevoerd. Kom later terug of voer de details nu in.',
         removeFromReport: 'Van rapport verwijderen',
         moveToPersonalSpace: 'Verplaats uitgaven naar je persoonlijke ruimte',
@@ -8750,23 +8742,6 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Je QuickBooks Online-verbinding verloopt op ${date}.`,
-            failedExportsToRetry: {
-                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 rapport kon niet worden geëxporteerd naar ${integrationName}.`,
-                    other: `${count} rapporten zijn niet geëxporteerd naar ${integrationName}.`,
-                }),
-                title: 'Mislukte exports',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Deze rapporten zijn niet geëxporteerd naar ${integrationName} vóór de laatste geslaagde synchronisatie. Kies de rapporten die je opnieuw wilt exporteren.`,
-                lookbackLabel: 'Mislukt in de laatste',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Mislukt op ${date} · ${errorMessage}` : `Mislukt op ${date}`),
-                exportReports: ({count}: {count: number}) => ({
-                    one: '1 rapport exporteren',
-                    other: `${count} rapporten exporteren`,
-                }),
-                emptyState: 'Er zijn in deze periode geen rapporten niet geëxporteerd.',
-                viewAllInReports: 'Alles bekijken in Rapporten',
-            },
             qboConnectionExpired: ({date}: {date: string}) => `Je QuickBooks Online-verbinding is op ${date} verlopen.`,
             netSuiteOAuthMigrationRequired: 'Upgrade je NetSuite-verbinding naar OAuth 2.0 vóór februari 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Je NetSuite-verbinding moet onmiddellijk worden bijgewerkt naar OAuth 2.0.',

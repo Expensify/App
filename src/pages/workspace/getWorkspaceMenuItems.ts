@@ -124,8 +124,6 @@ type GetWorkspaceMenuItemsParams = {
     isVendorMatchingBetaEnabled?: boolean;
     /** Whether the Members row promotes the Approve-only and Guest roles with a badge. */
     shouldShowNewRolesBadge?: boolean;
-    /** Whether the workspace has failed exports that the admin can export again, which shows a red dot on the Connections row. */
-    hasFailedExportsToRetry?: boolean;
     /** Formats the invoice account balance for its menu badge. */
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 };
@@ -146,7 +144,6 @@ function getWorkspaceMenuItems({
     hasApprovalWorkflowWithNonMemberApprover = false,
     isVendorMatchingBetaEnabled = false,
     shouldShowNewRolesBadge = false,
-    hasFailedExportsToRetry = false,
     convertToDisplayString,
 }: GetWorkspaceMenuItemsParams): WorkspaceMenuItem[] {
     const isAgentAccount = currentUserPersonalDetails?.isCustomAgent;
@@ -174,14 +171,7 @@ function getWorkspaceMenuItems({
         !isEmptyObject(policy?.errorFields?.[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED] ?? {}) ||
         !isEmptyObject(policy?.errorFields?.[CONST.POLICY.MORE_FEATURES.ARE_RECEIPT_PARTNERS_ENABLED] ?? {});
     const getConnectionsBrickRoadIndicator = () => {
-        if (
-            hasSyncError ||
-            shouldShowReimbursableExportDestinationAccountError(policy) ||
-            hasHRError ||
-            shouldShowEnterCredentialsError ||
-            hasConnectionFeatureError ||
-            hasFailedExportsToRetry
-        ) {
+        if (hasSyncError || shouldShowReimbursableExportDestinationAccountError(policy) || hasHRError || shouldShowEnterCredentialsError || hasConnectionFeatureError) {
             return CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
         }
         if (isMergeHRCompleteSetupNeeded(policy) || isQBORefreshTokenExpiringSoonSelector(policy)) {

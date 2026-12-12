@@ -1108,13 +1108,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 defaultSubtitle: 'Obszar roboczy',
                 subtitle: ({policyName}: {policyName: string}) => `${policyName} > Karty firmowe`,
             },
-            retryFailedExports: {
-                title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Ponownie wyeksportuj 1 raport z błędem do ${integrationName}`,
-                    other: `Ponownie wyeksportuj ${count} nieudanych raportów do ${integrationName}`,
-                }),
-                subtitle: ({policyName}: {policyName: string}) => policyName,
-            },
             fixPolicyConnection: {
                 title: ({integrationName}: {integrationName: string}) => `Napraw połączenie ${integrationName}`,
                 defaultSubtitle: 'Obszar roboczy',
@@ -1866,7 +1859,6 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Zeskanuj wiele paragonów',
         scanMultipleReceiptsDescription: 'Zrób zdjęcia wszystkich paragonów naraz, a potem samodzielnie potwierdź szczegóły albo pozwól, żebyśmy zrobili to za Ciebie.',
         receiptScanInProgress: 'Trwa skanowanie paragonu',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) => `Nie udało się wyeksportować tego raportu do ${integrationName}. Możesz teraz wyeksportować go ponownie.`,
         receiptScanInProgressDescription: 'Trwa skanowanie paragonu. Sprawdź później lub wprowadź dane teraz.',
         removeFromReport: 'Usuń z raportu',
         moveToPersonalSpace: 'Przenieś wydatki do swojej przestrzeni osobistej',
@@ -8837,23 +8829,6 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             odoo: 'Odoo',
             count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygaśnie ${date}.`,
-            failedExportsToRetry: {
-                message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 raport nie został wyeksportowany do ${integrationName}.`,
-                    other: `${count} raportów nie udało się wyeksportować do ${integrationName}.`,
-                }),
-                title: 'Nieudane eksporty',
-                description: ({integrationName}: {integrationName: string}) =>
-                    `Te raporty nie zostały wyeksportowane do ${integrationName} przed ostatnią udaną synchronizacją. Wybierz raporty do ponownego eksportu.`,
-                lookbackLabel: 'Nieudane w ciągu ostatnich',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Niepowodzenie ${date} · ${errorMessage}` : `Niepowodzenie ${date}`),
-                exportReports: ({count}: {count: number}) => ({
-                    one: 'Eksportuj 1 raport',
-                    other: `Eksportuj ${count} raporty`,
-                }),
-                emptyState: 'W tym okresie żadne raporty nie zostały błędnie wyeksportowane.',
-                viewAllInReports: 'Wyświetl wszystkie w Raportach',
-            },
             qboConnectionExpired: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygasło ${date}.`,
             netSuiteOAuthMigrationRequired: 'Zaktualizuj swoje połączenie z NetSuite do OAuth 2.0 do lutego 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Twoje połączenie z NetSuite wymaga natychmiastowej aktualizacji do OAuth 2.0.',
