@@ -3,7 +3,6 @@ import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
@@ -127,47 +126,25 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
     });
 
     return (
-        <ScrollView style={styles.mv5}>
+        <FormProvider
+            style={[styles.flexGrow1, styles.pt5]}
+            formID={ONYXKEYS.FORMS.DEBUG_DETAILS_FORM}
+            validate={validator}
+            shouldValidateOnChange
+            onSubmit={handleSubmit}
+            isSubmitDisabled={isSubmitDisabled}
+            submitButtonText={translate('common.save')}
+            submitButtonStyles={[styles.ph5, styles.mt0]}
+            enabledWhenOffline
+            allowHTML
+        >
             {children}
-            <FormProvider
-                style={styles.flexGrow1}
-                formID={ONYXKEYS.FORMS.DEBUG_DETAILS_FORM}
-                validate={validator}
-                shouldValidateOnChange
-                onSubmit={handleSubmit}
-                isSubmitDisabled={isSubmitDisabled}
-                submitButtonText={translate('common.save')}
-                submitButtonStyles={[styles.ph5, styles.mt0]}
-                enabledWhenOffline
-                allowHTML
-            >
-                <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.textFields')}</Text>
-                <View style={[styles.mb5, styles.ph5, styles.gap5]}>
-                    {textFields.map(([key, value]) => {
-                        const draftValue = draftByKey?.[key];
-                        const numberOfLines = DebugUtils.getNumberOfLinesFromString(typeof draftValue === 'string' ? draftValue : value);
-                        return (
-                            <InputWrapper
-                                key={key}
-                                InputComponent={TextInput}
-                                inputID={key}
-                                accessibilityLabel={key}
-                                shouldSaveDraft
-                                forceActiveLabel
-                                label={key}
-                                numberOfLines={numberOfLines}
-                                multiline={numberOfLines > 1}
-                                defaultValue={value}
-                                disabled={DETAILS_DISABLED_KEYS.includes(key)}
-                                shouldInterceptSwipe
-                            />
-                        );
-                    })}
-                    {textFields.length === 0 && <Text style={[styles.textNormalThemeText, styles.ph5]}>{translate('debug.none')}</Text>}
-                </View>
-                <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.numberFields')}</Text>
-                <View style={[styles.mb5, styles.ph5, styles.gap5]}>
-                    {numberFields.map(([key, value]) => (
+            <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.textFields')}</Text>
+            <View style={[styles.mb5, styles.ph5, styles.gap5]}>
+                {textFields.map(([key, value]) => {
+                    const draftValue = draftByKey?.[key];
+                    const numberOfLines = DebugUtils.getNumberOfLinesFromString(typeof draftValue === 'string' ? draftValue : value);
+                    return (
                         <InputWrapper
                             key={key}
                             InputComponent={TextInput}
@@ -176,71 +153,91 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                             shouldSaveDraft
                             forceActiveLabel
                             label={key}
-                            defaultValue={String(value)}
+                            numberOfLines={numberOfLines}
+                            multiline={numberOfLines > 1}
+                            defaultValue={value}
                             disabled={DETAILS_DISABLED_KEYS.includes(key)}
                             shouldInterceptSwipe
                         />
-                    ))}
-                    {numberFields.length === 0 && <Text style={styles.textNormalThemeText}>{translate('debug.none')}</Text>}
-                </View>
-                <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.constantFields')}</Text>
-                <View style={styles.mb5}>
-                    {constantFields.map(([key, value]) => (
-                        <InputWrapper
-                            key={key}
-                            InputComponent={ConstantSelector}
-                            inputID={key}
-                            formType={formType}
-                            name={key}
-                            shouldSaveDraft
-                            defaultValue={String(value)}
-                            policyID={policyID}
-                        />
-                    ))}
-                    {constantFields.length === 0 && <Text style={[styles.textNormalThemeText, styles.ph5]}>{translate('debug.none')}</Text>}
-                </View>
-                <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.dateTimeFields')}</Text>
-                <View style={styles.mb5}>
-                    {dateTimeFields.map(([key, value]) => (
-                        <InputWrapper
-                            key={key}
-                            InputComponent={DateTimeSelector}
-                            inputID={key}
-                            name={key}
-                            shouldSaveDraft
-                            defaultValue={String(value)}
-                        />
-                    ))}
-                    {dateTimeFields.length === 0 && <Text style={[styles.textNormalThemeText, styles.ph5]}>{translate('debug.none')}</Text>}
-                </View>
-                <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.booleanFields')}</Text>
-                <View style={[styles.mb5, styles.ph5, styles.gap5]}>
-                    {booleanFields.map(([key, value]) => (
-                        <InputWrapper
-                            key={key}
-                            InputComponent={CheckboxWithLabel}
-                            label={key}
-                            inputID={key}
-                            shouldSaveDraft
-                            accessibilityLabel={key}
-                            defaultValue={value}
-                        />
-                    ))}
-                    {booleanFields.length === 0 && <Text style={styles.textNormalThemeText}>{translate('debug.none')}</Text>}
-                </View>
-                <Text style={[styles.headerText, styles.textAlignCenter]}>{translate('debug.hint')}</Text>
-                <View style={[styles.ph5, styles.mb3, styles.mt5]}>
-                    <Button
-                        sentryLabel={CONST.SENTRY_LABEL.DEBUG.DETAILS_DELETE}
-                        variant={CONST.BUTTON_VARIANT.DANGER}
-                        size={CONST.BUTTON_SIZE.LARGE}
-                        onPress={onDelete}
-                    >
-                        <Button.Text>{translate('common.delete')}</Button.Text>
-                    </Button>
-                </View>
-            </FormProvider>
-        </ScrollView>
+                    );
+                })}
+                {textFields.length === 0 && <Text style={[styles.textNormalThemeText, styles.ph5]}>{translate('debug.none')}</Text>}
+            </View>
+            <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.numberFields')}</Text>
+            <View style={[styles.mb5, styles.ph5, styles.gap5]}>
+                {numberFields.map(([key, value]) => (
+                    <InputWrapper
+                        key={key}
+                        InputComponent={TextInput}
+                        inputID={key}
+                        accessibilityLabel={key}
+                        shouldSaveDraft
+                        forceActiveLabel
+                        label={key}
+                        defaultValue={String(value)}
+                        disabled={DETAILS_DISABLED_KEYS.includes(key)}
+                        shouldInterceptSwipe
+                    />
+                ))}
+                {numberFields.length === 0 && <Text style={styles.textNormalThemeText}>{translate('debug.none')}</Text>}
+            </View>
+            <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.constantFields')}</Text>
+            <View style={styles.mb5}>
+                {constantFields.map(([key, value]) => (
+                    <InputWrapper
+                        key={key}
+                        InputComponent={ConstantSelector}
+                        inputID={key}
+                        formType={formType}
+                        name={key}
+                        shouldSaveDraft
+                        defaultValue={String(value)}
+                        policyID={policyID}
+                    />
+                ))}
+                {constantFields.length === 0 && <Text style={[styles.textNormalThemeText, styles.ph5]}>{translate('debug.none')}</Text>}
+            </View>
+            <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.dateTimeFields')}</Text>
+            <View style={styles.mb5}>
+                {dateTimeFields.map(([key, value]) => (
+                    <InputWrapper
+                        key={key}
+                        InputComponent={DateTimeSelector}
+                        inputID={key}
+                        name={key}
+                        shouldSaveDraft
+                        defaultValue={String(value)}
+                    />
+                ))}
+                {dateTimeFields.length === 0 && <Text style={[styles.textNormalThemeText, styles.ph5]}>{translate('debug.none')}</Text>}
+            </View>
+            <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.booleanFields')}</Text>
+            <View style={[styles.mb5, styles.ph5, styles.gap5]}>
+                {booleanFields.map(([key, value]) => (
+                    <InputWrapper
+                        key={key}
+                        InputComponent={CheckboxWithLabel}
+                        label={key}
+                        inputID={key}
+                        shouldSaveDraft
+                        accessibilityLabel={key}
+                        defaultValue={value}
+                    />
+                ))}
+                {booleanFields.length === 0 && <Text style={styles.textNormalThemeText}>{translate('debug.none')}</Text>}
+            </View>
+            <Text style={[styles.headerText, styles.textAlignCenter]}>{translate('debug.hint')}</Text>
+            <View style={[styles.ph5, styles.mb3, styles.mt5]}>
+                <Button
+                    sentryLabel={CONST.SENTRY_LABEL.DEBUG.DETAILS_DELETE}
+                    variant={CONST.BUTTON_VARIANT.DANGER}
+                    size={CONST.BUTTON_SIZE.LARGE}
+                    onPress={onDelete}
+                >
+                    <Button.Text>{translate('common.delete')}</Button.Text>
+                </Button>
+            </View>
+        </FormProvider>
     );
 }
 
