@@ -1,4 +1,5 @@
 import {importCSVCompanyCards} from '@libs/actions/CompanyCards';
+import {getImportFailedFinalModal} from '@libs/actions/ImportSpreadsheet';
 import * as API from '@libs/API';
 import type {ImportCSVCompanyCardsParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -30,6 +31,192 @@ describe('actions/CompanyCards importCSVCompanyCards', () => {
     beforeEach(() => {
         IntlStore.load(CONST.LOCALES.EN);
         return Onyx.clear().then(waitForBatchedUpdates);
+    });
+
+    it.each(['0000-00-00', '0000-00-00 00:00:00', '00/00/0000', '0000/00/00', '0000-00-00T00:00:00Z', '0000-00-00 00:00:00.000', '0000-00-00T00:00:00.000+00:00'])(
+        'preserves an optional zero-date placeholder in the outgoing CSV: %s',
+        (zeroDate) => {
+            // Given a valid posted date and a no-date placeholder in the optional original-date column.
+            const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockResolvedValue(undefined);
+            const columnMappings = ['externalID', 'cardNumber', 'postedDate', 'merchant', 'amount', 'currency', 'originalTransactionDate'];
+            // When the real action prepares the company-card import.
+            importCSVCompanyCards({
+                policyID: POLICY_ID,
+                domainAccountID: DOMAIN_ACCOUNT_ID,
+                layoutName: 'Date validation',
+                layoutType: CSV_FEED,
+                columnMappings,
+                csvData: [columnMappings, ['valid', '1234', '02/28/2026', 'Cafe', '-5', 'USD', zeroDate]],
+                workspaceCardFeeds: undefined,
+            });
+            // Then the optional placeholder reaches existing backend validation unchanged.
+            expect(apiWriteSpy).toHaveBeenCalledTimes(1);
+            const parameters: unknown = apiWriteSpy.mock.calls.at(0)?.[1];
+            if (!isImportCSVCompanyCardsParams(parameters)) {
+                throw new Error('Expected company-card import parameters');
+            }
+            expect(parameters.csvData).toContain(`"${zeroDate}"`);
+            apiWriteSpy.mockRestore();
+        },
+    );
+
+    it.each(['0000/00/00', '0000-00-00T00:00:00Z', '0000-00-00 00:00:00.000'])('rejects an expanded zero-date placeholder in the required posted date: %s', async (zeroDate) => {
+        // Given a no-date placeholder in the required posted-date column.
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockResolvedValue(undefined);
+        try {
+            // When the action validates the file without relying on the mapping page.
+            const result = await importCSVCompanyCards({
+                policyID: POLICY_ID,
+                domainAccountID: DOMAIN_ACCOUNT_ID,
+                layoutName: 'Date validation',
+                layoutType: CSV_FEED,
+                columnMappings: ['cardNumber', 'postedDate', 'merchant', 'amount', 'currency'],
+                csvData: [
+                    ['Card', 'Date', 'Merchant', 'Amount', 'Currency'],
+                    ['1234', zeroDate, 'Cafe', '-5', 'USD'],
+                ],
+                workspaceCardFeeds: undefined,
+            });
+            // Then the optional-field exception cannot send an invalid required date.
+            expect(apiWriteSpy).not.toHaveBeenCalled();
+            expect(result).toEqual(getImportFailedFinalModal());
+        } finally {
+            apiWriteSpy.mockRestore();
+        }
+    });
+
+    it.each([
+        ['Jan 2026 GMT+0000', '2026-01-01'],
+        ['Feb 2024 GMT+0800', '2024-01-31'],
+        ['Jan 2026 UTC+00:00', '2026-01-01'],
+    ])('normalizes month/year timezone suffixes in both outgoing date fields: %s', (date, expected) => {
+        // Given a valid month/year date with a timezone in both mapped date fields.
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockResolvedValue(undefined);
+        try {
+            // When the real action prepares the company-card import.
+            importCSVCompanyCards({
+                policyID: POLICY_ID,
+                domainAccountID: DOMAIN_ACCOUNT_ID,
+                layoutName: 'Date validation',
+                layoutType: CSV_FEED,
+                columnMappings: ['cardNumber', 'postedDate', 'merchant', 'amount', 'currency', 'originalTransactionDate'],
+                csvData: [
+                    ['Card', 'Date', 'Merchant', 'Amount', 'Currency', 'Original date'],
+                    ['1234', date, 'Cafe', '-5', 'USD', date],
+                ],
+                workspaceCardFeeds: undefined,
+            });
+            // Then timezone digits cannot discard the row or block either normalized date.
+            expect(apiWriteSpy).toHaveBeenCalledTimes(1);
+            const parameters: unknown = apiWriteSpy.mock.calls.at(0)?.[1];
+            if (!isImportCSVCompanyCardsParams(parameters)) {
+                throw new Error('Expected company-card import parameters');
+            }
+            expect(parameters.csvData).toContain(`["1234","${expected}","Cafe","-5","USD","${expected}",`);
+        } finally {
+            apiWriteSpy.mockRestore();
+        }
+    });
+
+    it.each(
+        ['postedDate', 'originalTransactionDate'].flatMap((dateColumn) =>
+            ['02/30/2026', '2026 Feb 30', '30-Feb-2026', 'Feb-30-2026', '2026-Feb-30', 'Mon Feb 30 2026 12:00:00 GMT+0000'].map((date) => [dateColumn, date]),
+        ),
+    )('rejects an invalid %s (%s) before sending the CSV', async (dateColumn, invalidDate) => {
+        // Given a valid row followed by one impossible date, which must not reach backend date parsing.
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockResolvedValue(undefined);
+        const columnMappings = ['externalID', 'cardNumber', 'postedDate', 'merchant', 'amount', 'currency', 'originalTransactionDate'];
+        const invalidRow = ['invalid', '1234', '02/28/2026', 'Cafe', '-5', 'USD', '02/28/2026'];
+        invalidRow[columnMappings.indexOf(dateColumn)] = invalidDate;
+        // When the real action prepares the mixed CSV import.
+        const result = importCSVCompanyCards({
+            policyID: POLICY_ID,
+            domainAccountID: DOMAIN_ACCOUNT_ID,
+            layoutName: 'Date validation',
+            layoutType: CSV_FEED,
+            columnMappings,
+            csvData: [columnMappings, ['valid', '1234', '02/28/2026', 'Cafe', '-5', 'USD', ''], invalidRow],
+            workspaceCardFeeds: undefined,
+        });
+        // Then the existing failure modal is returned without importing either row or changing the selected feed.
+        expect(apiWriteSpy).not.toHaveBeenCalled();
+        await expect(result).resolves.toEqual(getImportFailedFinalModal());
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${POLICY_ID}`)).toBeFalsy();
+        apiWriteSpy.mockRestore();
+    });
+
+    it.each(['Feb 28 2026', 'Feb 28,2026', '28 February 2026', '28-Feb-2026'])('normalizes valid native date format %s before sending the CSV', (date) => {
+        // Given a valid legacy format in both mapped date columns.
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockResolvedValue(undefined);
+        const columnMappings = ['externalID', 'cardNumber', 'postedDate', 'merchant', 'amount', 'currency', 'originalTransactionDate'];
+        // When the company-card action prepares the import.
+        importCSVCompanyCards({
+            policyID: POLICY_ID,
+            domainAccountID: DOMAIN_ACCOUNT_ID,
+            layoutName: 'Date validation',
+            layoutType: CSV_FEED,
+            columnMappings,
+            csvData: [columnMappings, ['valid', '1234', date, 'Cafe', '-5', 'USD', date]],
+            workspaceCardFeeds: undefined,
+        });
+        // Then both dates reach the API as ISO dates, rather than rejecting a valid file.
+        expect(apiWriteSpy).toHaveBeenCalledTimes(1);
+        const parameters: unknown = apiWriteSpy.mock.calls.at(0)?.[1];
+        if (!isImportCSVCompanyCardsParams(parameters)) {
+            throw new Error('Expected company-card import parameters');
+        }
+        expect(parameters.csvData).toContain('["valid","1234","2026-02-28","Cafe","-5","USD","2026-02-28"]');
+        apiWriteSpy.mockRestore();
+    });
+
+    it.each([true, false])('preserves an empty or unmapped optional date (mapped: %s)', (isMapped) => {
+        // Given a valid posted date and either an empty optional date or ignored text that resembles an invalid date.
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockResolvedValue(undefined);
+        const columnMappings = ['externalID', 'cardNumber', 'postedDate', 'merchant', 'amount', 'currency', isMapped ? 'originalTransactionDate' : 'ignore'];
+        // When the action prepares the CSV, only mapped and populated date cells require validation.
+        importCSVCompanyCards({
+            policyID: POLICY_ID,
+            domainAccountID: DOMAIN_ACCOUNT_ID,
+            layoutName: 'Date validation',
+            layoutType: CSV_FEED,
+            columnMappings,
+            csvData: [columnMappings, ['valid', '1234', '02/28/2026', 'Cafe', '-5', 'USD', isMapped ? '' : '02/30/2026']],
+            workspaceCardFeeds: undefined,
+        });
+        // Then the valid import still reaches the API with its normalized posted date.
+        expect(apiWriteSpy).toHaveBeenCalledTimes(1);
+        const parameters: unknown = apiWriteSpy.mock.calls.at(0)?.[1];
+        if (!isImportCSVCompanyCardsParams(parameters)) {
+            throw new Error('Expected company-card import parameters');
+        }
+        expect(parameters.csvData).toContain('2026-02-28');
+        apiWriteSpy.mockRestore();
+    });
+
+    it.each(['postedDate', 'originalTransactionDate'])('preserves backend validation for an unrecognized %s format', (dateColumn) => {
+        // Given a date format the client cannot parse, which was already forwarded to backend validation.
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockResolvedValue(undefined);
+        const columnMappings = ['externalID', 'cardNumber', 'postedDate', 'merchant', 'amount', 'currency', 'originalTransactionDate'];
+        const row = ['valid', '1234', '02/28/2026', 'Cafe', '-5', 'USD', '02/28/2026'];
+        row[columnMappings.indexOf(dateColumn)] = 'unrecognized format';
+        // When calendar validation checks the mapped date fields.
+        importCSVCompanyCards({
+            policyID: POLICY_ID,
+            domainAccountID: DOMAIN_ACCOUNT_ID,
+            layoutName: 'Date validation',
+            layoutType: CSV_FEED,
+            columnMappings,
+            csvData: [columnMappings, row],
+            workspaceCardFeeds: undefined,
+        });
+        // Then the existing request path remains available instead of introducing a new client-side rejection.
+        expect(apiWriteSpy).toHaveBeenCalledTimes(1);
+        const parameters: unknown = apiWriteSpy.mock.calls.at(0)?.[1];
+        if (!isImportCSVCompanyCardsParams(parameters)) {
+            throw new Error('Expected company-card import parameters');
+        }
+        expect(parameters.csvData).toContain('unrecognized format');
+        apiWriteSpy.mockRestore();
     });
 
     it('targets the feed-owning domain account when re-importing a domain feed surfaced via a preferred workspace', () => {

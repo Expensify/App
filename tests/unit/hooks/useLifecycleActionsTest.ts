@@ -133,10 +133,11 @@ describe('useLifecycleActions', () => {
     });
 
     it.each([
-        ['a bill', CONST.REPORT.TYPE.BILL, true],
-        ['an expense report', CONST.REPORT.TYPE.EXPENSE, false],
-    ])('cancels the payment of %s without a chat report only for a bill', async (_, type, shouldCancel) => {
-        // Given a paid report whose chat report isn't loaded. A bill never has one.
+        {type: CONST.REPORT.TYPE.BILL, modalAction: ModalActions.CONFIRM, shouldCancel: true},
+        {type: CONST.REPORT.TYPE.BILL, modalAction: ModalActions.DISMISS, shouldCancel: false},
+        {type: CONST.REPORT.TYPE.EXPENSE, modalAction: ModalActions.CONFIRM, shouldCancel: true},
+    ])('handles $modalAction for a paid $type without a chat report', async ({type, modalAction, shouldCancel}) => {
+        // Given a paid report with no parent chat in Onyx.
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
             reportID: REPORT_ID,
             type,
@@ -144,7 +145,7 @@ describe('useLifecycleActions', () => {
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
         });
         await waitForBatchedUpdates();
-        jest.mocked(useConfirmModal).mockReturnValue(createMock<ReturnType<typeof useConfirmModal>>({showConfirmModal: jest.fn(() => Promise.resolve({action: ModalActions.CONFIRM}))}));
+        jest.mocked(useConfirmModal).mockReturnValue(createMock<ReturnType<typeof useConfirmModal>>({showConfirmModal: jest.fn(() => Promise.resolve({action: modalAction}))}));
         const {result} = renderHook(() =>
             useLifecycleActions({
                 reportID: REPORT_ID,
@@ -156,13 +157,16 @@ describe('useLifecycleActions', () => {
         );
         await waitForBatchedUpdates();
 
-        // When the payer confirms Cancel payment
+        // When the payer responds to the Cancel payment prompt.
         await act(async () => {
             await result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT].onSelected?.();
         });
 
-        // Then only the bill's payment is canceled, because an expense report needs its chat report to cancel the payment
-        expect(jest.mocked(cancelPayment).mock.calls.length > 0).toBe(shouldCancel);
+        // Then confirming passes the report to cancelPayment even without a chat report.
+        expect(cancelPayment).toHaveBeenCalledTimes(shouldCancel ? 1 : 0);
+        if (shouldCancel) {
+            expect(jest.mocked(cancelPayment).mock.lastCall?.[1]).toBeUndefined();
+        }
     });
 
     it.each([

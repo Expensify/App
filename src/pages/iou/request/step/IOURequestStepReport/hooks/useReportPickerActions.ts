@@ -16,6 +16,7 @@ import {createNewReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {
     getDefaultMoneyRequestReport,
@@ -142,7 +143,11 @@ function useReportPickerActions({
     const participantReportID = transaction?.participants?.at(0)?.reportID;
     const [participantReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${participantReportID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const shouldUseTransactionReport = (!!transactionReport && isReportOutstanding(transactionReport, transactionReport?.policyID, rules, reportNameValuePair)) || isUnreported;
+    const personalDetails = usePersonalDetails();
+    const shouldUseTransactionReport =
+        (!!transactionReport &&
+            isReportOutstanding(transactionReport, transactionReport?.policyID, rules, getLoginByAccountID(transactionReport?.managerID, personalDetails), reportNameValuePair)) ||
+        isUnreported;
     const [chatIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(participantReport?.iouReportID)}`);
     const isASAPSubmitBetaEnabled = useIsASAPSubmitBetaEnabled();
     const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(participantReport?.policyID)});
@@ -154,6 +159,7 @@ function useReportPickerActions({
         participantReport?.policyID,
         participantReport?.ownerAccountID,
         rules,
+        personalDetails,
         reportNameValuePairs,
         outstandingReportsForPolicy,
     );
@@ -176,7 +182,6 @@ function useReportPickerActions({
     const isCreateReport = action === CONST.IOU.ACTION.CREATE;
     const isFromGlobalCreate = !!transaction?.isFromGlobalCreate;
     const session = useSession();
-    const personalDetails = usePersonalDetails();
     const ownerAccountID = isUnreported
         ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction.transactionID)?.actorAccountID
         : selectedReport?.ownerAccountID;
