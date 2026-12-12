@@ -388,6 +388,69 @@ describe('useSidebarOrderedReports', () => {
         );
     });
 
+    it.each([
+        {description: 'all reports and guide accountIDs are cleared', shouldKeepReport: false, guideAccountIDs: null},
+        {description: 'a report is removed while guide accountIDs change', shouldKeepReport: true, guideAccountIDs: [8]},
+    ])('should preserve report removals when $description', async ({shouldKeepReport, guideAccountIDs}) => {
+        // Given a mounted sidebar with cached reports and defined guide accountIDs
+        const reports = createMockReports({report1: {reportName: 'Old chat'}, report2: {reportName: 'Remaining chat'}});
+        const removedReportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
+        const remainingReportKey = `${ONYXKEYS.COLLECTION.REPORT}2` as const;
+        const newReportKey = `${ONYXKEYS.COLLECTION.REPORT}3` as const;
+        const initialReports = {[removedReportKey]: reports['1'], [remainingReportKey]: reports['2']};
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(initialReports);
+        mockSidebarUtils.sortReportsToDisplayInLHN.mockImplementation((displayedReports) => Object.values(displayedReports).map((report) => report.reportID));
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports, reports: currentReports, updatedReportsKeys}) => {
+            const nextReports = {...displayedReports};
+            for (const key of updatedReportsKeys) {
+                const report = currentReports?.[key];
+                if (report) {
+                    nextReports[key] = report;
+                } else {
+                    delete nextReports[key];
+                }
+            }
+            return nextReports;
+        });
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.COLLECTION.REPORT, null);
+            await Onyx.multiSet(initialReports);
+        });
+        currentReportIDForTestsValue = undefined;
+        const {result} = renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.orderedReportIDs).toEqual(['1', '2']);
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When report deletion and a guide change arrive together, as they can during a copilot switch
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({});
+        await act(async () => {
+            await Onyx.multiSet({
+                [removedReportKey]: null,
+                [remainingReportKey]: shouldKeepReport ? reports['2'] : null,
+                [ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS]: guideAccountIDs,
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then deleted IDs are processed instead of surviving as blank rows, and current reports are still rechecked
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([removedReportKey, remainingReportKey])}),
+        );
+        expect(result.current.orderedReportIDs).toEqual(shouldKeepReport ? ['2'] : []);
+
+        // When reports for the new account load without remounting the sidebar
+        const newReport = createMockReports({report3: {reportName: 'New chat'}})['3'];
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[newReportKey]: newReport});
+        await act(async () => {
+            await Onyx.set(newReportKey, newReport);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then hydration cannot bring the deleted account's report IDs back
+        expect(result.current.orderedReportIDs).toEqual(shouldKeepReport ? ['2', '3'] : ['3']);
+    });
+
     it('should not recompute all reports when the guide accountIDs are recomputed to the same set', async () => {
         const participantAccountID = '8';
         const displayedReports = createMockReports({
