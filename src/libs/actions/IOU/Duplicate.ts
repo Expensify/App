@@ -796,6 +796,7 @@ function createExpenseByType({
     policyTags,
     rules,
     accountIDToName,
+    policyDraft,
     optimisticTransactionDraft,
 }: {
     transactionType: string;
@@ -815,6 +816,9 @@ function createExpenseByType({
     policyTags: OnyxTypes.PolicyTagLists;
     rules: OnyxCollection<OnyxTypes.Rule>;
     accountIDToName?: Record<string, string>;
+
+    /** Draft of the target workspace, used when a distance expense creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
+    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
     optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
 }) {
@@ -857,6 +861,7 @@ function createExpenseByType({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                policyDraft,
                 existingTransactionDraft: optimisticTransactionDraft,
             };
             const distanceRequestPlan = planDistanceRequest(distanceParams);
@@ -928,6 +933,9 @@ type DuplicateExpenseTransactionParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
+
+    /** Draft of the target workspace, used when the duplicate creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
+    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
 };
 
 function duplicateExpenseTransaction({
@@ -966,6 +974,7 @@ function duplicateExpenseTransaction({
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
     accountIDToName,
+    policyDraft,
 }: DuplicateExpenseTransactionParams) {
     if (!transaction) {
         return;
@@ -1096,6 +1105,7 @@ function duplicateExpenseTransaction({
         policyTags: targetPolicyTags ?? {},
         rules,
         accountIDToName,
+        policyDraft,
         optimisticTransactionDraft,
     });
 }

@@ -1092,6 +1092,8 @@ type BuildOptimisticExpenseReportParams = {
     personalDetailsByLogins?: PersonalDetailsByLogin;
     /** Keeps the optimistic report open when auto-submit is deferred for an earlier item in a batch. */
     shouldDeferAutoSubmit?: boolean;
+    /** Draft of the workspace, used for the report state when the workspace itself isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
+    policyDraft?: OnyxEntry<Policy>;
 };
 
 type ReportByPolicyMap = Record<string, OnyxCollection<Report>>;
@@ -9018,6 +9020,8 @@ function buildOptimisticExpenseReport({
     rules,
     personalDetailsByLogins,
     shouldDeferAutoSubmit = false,
+    // Other callers still get the draft from the deprecated Onyx.connect subscription until their flows are refactored, tracked in https://github.com/Expensify/App/issues/108337
+    policyDraft = deprecatedAllPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`],
 }: BuildOptimisticExpenseReportParams): OptimisticExpenseReport {
     // The amount for Expense reports are stored as negative value in the database
     const storedTotal = total * -1;
@@ -9028,7 +9032,6 @@ function buildOptimisticExpenseReport({
     const formattedTotal = convertToDisplayStringEnLocale(storedTotal, currency, getCurrencyDecimals);
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const policyReal = getPolicy(policyID);
-    const policyDraft = deprecatedAllPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`];
     const policy = policyReal ?? policyDraft;
 
     const {stateNum, statusNum} = getExpenseReportStateAndStatus(policy, isASAPSubmitBetaEnabled, false, shouldDeferAutoSubmit);
