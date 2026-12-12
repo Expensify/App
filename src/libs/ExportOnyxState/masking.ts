@@ -526,6 +526,8 @@ const onyxKeysToMaskFragileData = new Set<string>([
     ONYXKEYS.DEFAULT_P2P_MILEAGE_RATE,
     ONYXKEYS.DEVICE_ID,
     ONYXKEYS.DUPLICATE_WORKSPACE,
+    // Holds the merchants and descriptions the user typed
+    ONYXKEYS.EXPENSE_TABLE_EDIT,
     ONYXKEYS.FREQUENTLY_USED_EMOJIS,
     ONYXKEYS.FUND_LIST,
     ONYXKEYS.GENERATED_RULE,

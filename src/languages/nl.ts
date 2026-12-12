@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
     },
     common: {
+        discard: 'Weggooien',
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -13480,6 +13481,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         markAllAsRead: '<tooltip>Klik met de rechtermuisknop om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Houd ingedrukt om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         connectionsMoved: 'Al je connecties op één plek',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 uitgave bijgewerkt`,
+            other: `${count} uitgaven bijgewerkt`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Wijzigingen negeren?',

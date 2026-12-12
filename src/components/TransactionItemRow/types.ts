@@ -160,6 +160,9 @@ type TransactionItemRowProps = CheckboxSentryLabelProps & {
     canEditAmount?: boolean;
     canEditTag?: boolean;
 
+    /** Set while the Spend table is in edit mode, so Merchant and Description draft their edits under this expense until the table saves */
+    draftTransactionID?: string;
+
     /** When true, RBR content renders immediately instead of via useDeferredValue. Use in FlashList contexts. */
     shouldSkipDeferRBR?: boolean;
 };

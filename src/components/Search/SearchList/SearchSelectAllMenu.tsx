@@ -5,6 +5,7 @@ import {PressableWithFeedback} from '@components/Pressable';
 import {useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePopoverPosition from '@hooks/usePopoverPosition';
@@ -29,6 +30,7 @@ type SearchSelectAllMenuProps = {
 function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItemsLength, totalItems, shouldShowTextButton, onAllCheckboxPress}: SearchSelectAllMenuProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark', 'CheckSquare']);
     const {currentSearchResults} = useSearchResultsContext();
     const {selectAllMatchingItems} = useSearchSelectionActions();
@@ -110,7 +112,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 isChecked={isSelectAllChecked}
                 isIndeterminate={isIndeterminate}
                 onPress={handleSelectAllPress}
-                disabled={totalItems === 0}
+                disabled={totalItems === 0 || isTableEditActive}
                 containerStyle={styles.m0}
                 style={styles.br1}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
@@ -119,6 +121,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 <PressableWithFeedback
                     style={[styles.userSelectNone, styles.alignItemsCenter]}
                     onPress={handleSelectAllPress}
+                    disabled={isTableEditActive}
                     accessibilityLabel={translate('accessibilityHints.selectAllItems')}
                     role="button"
                     accessibilityState={{checked: isSelectAllChecked}}

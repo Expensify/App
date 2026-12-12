@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
     },
     common: {
+        discard: 'Descartar',
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -13483,6 +13484,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         markAllAsRead: '<tooltip>Clique com o botão direito para <strong>marcar tudo como lido</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantenha pressionado para <strong>marcar tudo como lido</strong>.</tooltip>',
         connectionsMoved: 'Todas as suas conexões em um só lugar',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count} despesa atualizada`,
+            other: `${count} despesas atualizadas`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Descartar alterações?',

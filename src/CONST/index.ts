@@ -1693,6 +1693,7 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TABLE_EDIT_MODE: 'tableEditMode',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {

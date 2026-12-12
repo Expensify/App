@@ -4,11 +4,17 @@ import type EditableCell from '@components/EditableCell/EditableCell';
 import type TextInput from '@components/TextInput';
 import MerchantOrDescriptionCell from '@components/TransactionItemRow/DataCells/MerchantCell';
 
+import {startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
 import showInlineEditError from '@libs/showInlineEditError';
+
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {PressableProps, TextInputProps, TextProps} from 'react-native';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
@@ -113,5 +119,43 @@ describe('inline expense description validation', () => {
         expect(showInlineEditError).not.toHaveBeenCalled();
         expect(screen.queryByLabelText('common.description')).toBeNull();
         expect(screen.queryByText('iou.error.descriptionTooLong')).toBeNull();
+    });
+});
+
+describe('table edit mode merchant cell', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        startExpenseTableEdit();
+        await waitForBatchedUpdates();
+    });
+
+    it('shows the new expense value when the list recycles the cell for another expense with the same merchant', async () => {
+        // Given a drafting merchant cell where the user typed a new merchant for the first expense
+        const renderCell = (transactionID: string) => (
+            <MerchantOrDescriptionCell
+                merchantOrDescription="Coffee shop"
+                shouldShowTooltip={false}
+                canEdit
+                onSave={jest.fn()}
+                draftTransactionID={transactionID}
+            />
+        );
+        const {rerender} = render(renderCell('transaction-1'));
+        fireEvent.changeText(screen.getByLabelText('common.merchant'), 'Bakery');
+        await waitForBatchedUpdates();
+
+        // When the list reuses the same cell instance for a second expense whose merchant matches the first one's original
+        rerender(renderCell('transaction-2'));
+        await waitForBatchedUpdates();
+
+        // Then the cell shows the second expense's own merchant, so a blur cannot draft the first expense's text under it
+        expect(screen.getByLabelText('common.merchant').props.value).toBe('Coffee shop');
+        const drafts = (await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT))?.drafts;
+        expect(drafts?.['transaction-1']?.merchant).toBe('Bakery');
+        expect(drafts?.['transaction-2']).toBeUndefined();
     });
 });

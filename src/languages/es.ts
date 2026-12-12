@@ -29,6 +29,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'No pudimos pagar esta factura. Inténtalo de nuevo.',
     },
     common: {
+        discard: 'Descartar',
         durationDays: ({count}: {count: number}) => ({
             one: `1 día`,
             other: `${count} días`,
@@ -13825,6 +13826,12 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Haz clic derecho para <strong>marcar todo como leído</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantén pulsado para <strong>marcar todo como leído</strong>.</tooltip>',
         connectionsMoved: 'Todas tus conexiones en un solo lugar',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 gasto actualizado`,
+            other: `${count} gastos actualizados`,
+        }),
     },
     discardChangesConfirmation: {
         title: '¿Descartar cambios?',
