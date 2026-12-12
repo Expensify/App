@@ -131,6 +131,7 @@ function AncestorReportActionItem({
             isInNarrowPaneModal,
             canUserPerformWriteActionReportUtils(report, isArchived),
             isOffline,
+            currentUserAccountID,
         );
     };
 

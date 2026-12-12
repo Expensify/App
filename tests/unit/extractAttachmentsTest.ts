@@ -14,6 +14,7 @@ function extractNoteAttachments(note: string) {
         accountID: ACCOUNT_ID,
         report: undefined,
         isReportArchived: false,
+        currentUserAccountID: ACCOUNT_ID,
     });
 }
 
@@ -90,11 +91,46 @@ describe('extractAttachments', () => {
             report,
             isReportArchived: false,
             visibleReportActionsData: {[REPORT_ID]: {[REPORT_ACTION_ID]: true}},
+            currentUserAccountID: ACCOUNT_ID,
         });
 
         // Then the message's image is listed with the raw file name instead of the extraction throwing
         expect(attachments).toHaveLength(1);
         expect(attachments.at(0)?.reportActionID).toBe(REPORT_ACTION_ID);
         expect(attachments.at(0)?.file?.name).toBe('price%E2%82.png');
+    });
+
+    it('lists the images of a whisper only for the account it is whispered to', () => {
+        const WHISPER_TARGET_ACCOUNT_ID = 959;
+        const report: Report = {reportID: REPORT_ID};
+        const whisper = {
+            reportActionID: REPORT_ACTION_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2026-11-25 20:25:00.000',
+            message: [
+                {
+                    type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
+                    html: '<img src="https://example.com/images/receipt.png" alt="x" />',
+                    text: '[Attachment]',
+                    whisperedTo: [WHISPER_TARGET_ACCOUNT_ID],
+                },
+            ],
+        } as ReportAction;
+
+        // Given a chat whose only message is an image whispered to one account
+        // When the attachments are extracted for a given account
+        const getAttachmentIDsFor = (currentUserAccountID: number) =>
+            extractAttachments(CONST.ATTACHMENT_TYPE.REPORT, {
+                reportActions: {[REPORT_ACTION_ID]: whisper},
+                report,
+                isReportArchived: false,
+                currentUserAccountID,
+            }).map((attachment) => attachment.reportActionID);
+
+        // Then the whisper's target gets its image
+        expect(getAttachmentIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([REPORT_ACTION_ID]);
+
+        // Then anyone else does not, because the whisper is targeted to someone else
+        expect(getAttachmentIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
     });
 });

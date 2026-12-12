@@ -27,6 +27,7 @@ function extractAttachments(
         report,
         isReportArchived,
         visibleReportActionsData,
+        currentUserAccountID,
     }: {
         privateNotes?: Record<number, Note>;
         accountID?: number;
@@ -35,6 +36,7 @@ function extractAttachments(
         report: OnyxEntry<Report>;
         isReportArchived: boolean | undefined;
         visibleReportActionsData?: VisibleReportActionsDerivedValue;
+        currentUserAccountID: number;
     },
 ) {
     const targetNote = privateNotes?.[Number(accountID)]?.note ?? '';
@@ -146,7 +148,7 @@ function extractAttachments(
     }
     const actions = [...(parentReportAction ? [parentReportAction] : []), ...getSortedReportActions(Object.values(reportActions ?? {}))];
     for (const action of actions) {
-        if (!isReportActionVisible(action, reportID, canUserPerformAction, visibleReportActionsData) || isMoneyRequestAction(action)) {
+        if (!isReportActionVisible(action, reportID, canUserPerformAction, visibleReportActionsData, currentUserAccountID) || isMoneyRequestAction(action)) {
             continue;
         }
 
