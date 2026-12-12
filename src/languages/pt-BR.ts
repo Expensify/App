@@ -11557,6 +11557,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Extrato de ${monthName} de ${year}`,
+        notReadySubtitle: 'Este extrato ficará disponível após o fim do mês.',
     },
     keyboardShortcutsPage: {
         title: 'Atalhos de teclado',

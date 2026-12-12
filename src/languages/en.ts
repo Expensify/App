@@ -12021,6 +12021,7 @@ const translations = {
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${monthName} ${year} statement`,
+        notReadySubtitle: 'This statement will be ready after the month ends.',
     },
     keyboardShortcutsPage: {
         title: 'Keyboard shortcuts',
