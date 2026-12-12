@@ -645,7 +645,13 @@ function MoneyRequestView({
     const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
 
     const isTaxEnabled = isTaxTrackingEnabled(isPolicyExpenseChat || isExpenseUnreported, policy, isDistanceRequest, isPerDiemRequest, isTimeRequest);
-    const shouldShowTaxDisabledAlert = !isTaxEnabled && !!transaction?.taxCode && !isTimeRequest && !isPerDiemRequest;
+    const hasTransactionTaxData = !!transaction?.taxCode || !!transaction?.taxValue || !!transaction?.taxAmount;
+    const shouldShowTaxDisabledAlert = !isTaxEnabled && hasTransactionTaxData && !isTimeRequest && !isPerDiemRequest;
+    const hasTaxOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
+    // Distance tax is derived from the distance rate, but invalid carried-over tax must still be removable.
+    const shouldShowTaxRemovalAlert = shouldShowTaxDisabledAlert || (isDistanceRequest && hasTransactionTaxData && hasTaxOutOfPolicyViolation);
+    const canRemoveTax = canEdit && shouldShowTaxRemovalAlert;
+    const canPressTaxFields = canEditTaxFields || canRemoveTax;
     const shouldShowTax = isFromMergeTransaction ? !!transaction?.taxName : isTaxEnabled || shouldShowTaxDisabledAlert;
 
     let amountDescription = `${translate('iou.amount')} ${CONST.DOT_SEPARATOR} ${translate(getDetailedExpenseTypeTranslationKey(transaction, transactionCard))}`;
@@ -932,14 +938,18 @@ function MoneyRequestView({
 
     const dateError = getErrorForField('date');
 
-    const showTaxDisabledAlert = () => {
+    const showTaxRemovalAlert = () => {
+        if (!transaction?.transactionID) {
+            return;
+        }
+
         showConfirmModal({
-            title: translate('iou.taxDisabledAlert.title'),
-            prompt: translate('iou.taxDisabledAlert.prompt'),
+            title: isTaxEnabled ? translate('violations.taxOutOfPolicy') : translate('iou.taxDisabledAlert.title'),
+            prompt: isTaxEnabled ? translate('workspace.taxes.deleteTaxConfirmation') : translate('iou.taxDisabledAlert.prompt'),
             confirmText: translate('iou.taxDisabledAlert.confirmText'),
             cancelText: translate('common.cancel'),
         }).then(({action}) => {
-            if (action !== ModalActions.CONFIRM || !canEditTaxFields) {
+            if (action !== ModalActions.CONFIRM || !canRemoveTax) {
                 return;
             }
 
@@ -1227,8 +1237,8 @@ function MoneyRequestView({
             return;
         }
 
-        if (shouldShowTaxDisabledAlert) {
-            showTaxDisabledAlert();
+        if (shouldShowTaxRemovalAlert) {
+            showTaxRemovalAlert();
             return;
         }
 
@@ -1242,8 +1252,8 @@ function MoneyRequestView({
             return;
         }
 
-        if (shouldShowTaxDisabledAlert) {
-            showTaxDisabledAlert();
+        if (shouldShowTaxRemovalAlert) {
+            showTaxRemovalAlert();
             return;
         }
 
@@ -1704,9 +1714,9 @@ function MoneyRequestView({
                             errorText={getErrorForField('tax')}
                             onPress={openTaxRatePage}
                             copyValue={taxRateCopyValue || undefined}
-                            isInteractive={canEditTaxFields}
+                            isInteractive={canPressTaxFields}
                             // A tax that can no longer be picked asks to be cleared first, which the full-page flow handles.
-                            shouldOpenInDropdown={!!policy && !shouldShowTaxDisabledAlert && getEnabledTaxRateCount(taxRates?.taxes ?? {}) > 0}
+                            shouldOpenInDropdown={!!policy && !shouldShowTaxRemovalAlert && getEnabledTaxRateCount(taxRates?.taxes ?? {}) > 0}
                             listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                             renderDropdown={(dropdownProps) => (
                                 <TaxFieldDropdown
@@ -1740,7 +1750,7 @@ function MoneyRequestView({
                                 numberOfLinesValue={2}
                                 onPress={openTaxAmountPage}
                                 copyValue={taxAmountCopyValue}
-                                isInteractive={canEditTaxFields}
+                                isInteractive={canPressTaxFields}
                                 sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_AMOUNT_FIELD}
                             />
                         </ExpenseFieldContainer>
