@@ -17,20 +17,36 @@ type InsightsGroupCurrencyControlProps = InsightsControlProps<string> & {
     defaultValue: string;
 };
 
-function InsightsGroupCurrencyControl({value, defaultValue, onChange}: InsightsGroupCurrencyControlProps) {
-    const {translate} = useLocalize();
-    const label = translate('common.groupCurrency');
+type InsightsGroupCurrencyPopupProps = InsightsGroupCurrencyControlProps & Pick<PopoverComponentProps, 'closeOverlay'> & {onBackButtonPress?: () => void};
 
-    const currencyPopover = ({closeOverlay}: PopoverComponentProps) => (
+function InsightsGroupCurrencyPopup({value, defaultValue, onChange, closeOverlay, onBackButtonPress}: InsightsGroupCurrencyPopupProps) {
+    const {translate} = useLocalize();
+
+    return (
         <CurrencyPopup
-            label={label}
+            label={translate('common.groupCurrency')}
             value={value}
             defaultValue={defaultValue}
             searchPlaceholder={translate('common.search')}
             onChange={(item) => onChange(item?.value ?? defaultValue)}
             closeOverlay={closeOverlay}
+            onBackButtonPress={onBackButtonPress}
             applySentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_APPLY.GROUP_CURRENCY}
             resetSentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_RESET.GROUP_CURRENCY}
+        />
+    );
+}
+
+function InsightsGroupCurrencyControl({value, defaultValue, onChange}: InsightsGroupCurrencyControlProps) {
+    const {translate} = useLocalize();
+    const label = translate('common.groupCurrency');
+
+    const currencyPopover = ({closeOverlay}: PopoverComponentProps) => (
+        <InsightsGroupCurrencyPopup
+            value={value}
+            defaultValue={defaultValue}
+            onChange={onChange}
+            closeOverlay={closeOverlay}
         />
     );
 
@@ -46,3 +62,4 @@ function InsightsGroupCurrencyControl({value, defaultValue, onChange}: InsightsG
 }
 
 export default InsightsGroupCurrencyControl;
+export {InsightsGroupCurrencyPopup};
