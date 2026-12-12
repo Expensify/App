@@ -29,7 +29,7 @@ function rejectPaymentCredentials(): Promise<AndroidPaymentCredentialsResponse> 
 function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletData, signal?: AbortSignal, walletProvisioningToken?: string) {
     // Hermes resolves the first await in an async arrow with destructured params as undefined, so destructure in the body
     return async (request: onPaymentCredentialsRequestPayload): Promise<AndroidPaymentCredentialsResponse> => {
-        const {serverSessionId, walletId, tokenRequestorId} = request;
+        const {serverSessionId, walletId, stableHardwareId, tokenRequestorId} = request;
         try {
             if (signal?.aborted) {
                 throw new Error('Wallet attempt canceled');
@@ -46,9 +46,8 @@ function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletDa
                 ...(isTokenRequestorIDSupported ? {tokenRequestorID: tokenRequestorId} : {}),
                 ...walletData,
 
-                // Google's wallet ID identifies the device the card is added to, the first call's ID covers an empty one.
-                // A UK/EU token is bound to the first call's wallet account ID, so it has to be sent unchanged.
-                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId || walletData.walletAccountID}),
+                // Google can target a different device. A UK/EU token is bound to both IDs from the first call.
+                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId || walletData.walletAccountID, deviceID: stableHardwareId || walletData.deviceID}),
             });
             if (signal?.aborted) {
                 throw new Error('Wallet attempt canceled');

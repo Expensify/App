@@ -332,6 +332,7 @@ describe('Android Unified Push Provisioning', () => {
         requestId: 'request',
         serverSessionId: '11111111-2222-3333-4444-555555555555',
         walletId: 'google-wallet',
+        stableHardwareId: 'watch-device',
         tokenRequestorId: '1234567890',
         opaquePaymentCard: 'opaque',
     };
@@ -370,20 +371,20 @@ describe('Android Unified Push Provisioning', () => {
     });
 
     it('answers Google with both OPCs from a second CreateDigitalWallet call tied to the server session', async () => {
-        // Given Google asked for the Google OPC after the first call.
+        // Given Google requests credentials for a watch after App starts provisioning on the phone.
         const handler = await startProvisioning(usCard);
         mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...credentials}));
 
         // When the credentials handler runs with Google's callback data.
         const result = await handler(credentialsRequest);
 
-        // Then the same card and device go with Google's wallet ID, session and requestor, and both OPCs go back to Google.
+        // Then the second call uses the watch IDs, and App returns both credentials to Google.
         expect(mockRequest).toHaveBeenCalledTimes(2);
         expect(mockRequest).toHaveBeenLastCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, {
             platform: 'android',
             appVersion: pkg.version,
             cardID: 123,
-            deviceID: 'device',
+            deviceID: credentialsRequest.stableHardwareId,
             walletAccountID: credentialsRequest.walletId,
             serverSessionID: credentialsRequest.serverSessionId,
             tokenRequestorID: '1234567890',
@@ -391,16 +392,16 @@ describe('Android Unified Push Provisioning', () => {
         expect(result).toEqual(credentials);
     });
 
-    it('keeps the first call wallet account ID when Google sends an empty wallet ID', async () => {
-        // Given Google's callback without a wallet ID
+    it('keeps the first call IDs when Google omits the target IDs', async () => {
+        // Given a US card with provisioning in progress.
         const handler = await startProvisioning(usCard);
         mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...credentials}));
 
-        // When the credentials handler runs
-        await handler({...credentialsRequest, walletId: ''});
+        // When Google asks for credentials without a wallet or hardware ID.
+        await handler({...credentialsRequest, walletId: '', stableHardwareId: null});
 
-        // Then the second call reuses the wallet account ID from the first call instead of sending an empty one
-        expect(mockRequest.mock.calls.at(1)?.[1]).toHaveProperty('walletAccountID', 'wallet');
+        // Then the second call uses the phone's wallet and hardware IDs.
+        expect(mockRequest.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({deviceID: 'device', walletAccountID: 'wallet'}));
     });
 
     it.each([
@@ -503,7 +504,7 @@ describe('Android Unified Push Provisioning', () => {
             // When Google asks for the Google OPC
             const result = await handler(credentialsRequest);
 
-            // Then the first call asks for the token, and the second sends it with the wallet account ID it is bound to, without signed fields
+            // Then the second call uses the phone IDs bound to the token, even when Google supplies watch IDs.
             expect(mockRequest.mock.calls.at(0)?.[1]).toEqual(
                 expect.objectContaining({requestWalletProvisioningToken: true, signedChallenge: JSON.stringify(authentication.signedChallenge)}),
             );
