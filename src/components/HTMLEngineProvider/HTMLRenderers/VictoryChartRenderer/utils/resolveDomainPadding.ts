@@ -21,17 +21,17 @@ function resolveDomainPadding(
         resolvedDomainPadding = {...domainPadding};
     }
 
-    // Offset by half the group height because victory-native-xl centers bars on ticks,
+    // Offset by half the group span because victory-native-xl centers bars on ticks,
     // whereas legacy Victory measures domainPadding from the outer bar edges.
-    if (isHorizontal && groupWidth) {
-        if (!resolvedDomainPadding.top) {
-            resolvedDomainPadding.top = 0;
+    if (groupWidth) {
+        const halfGroup = groupWidth / 2;
+        if (isHorizontal) {
+            resolvedDomainPadding.top = (resolvedDomainPadding.top ?? 0) + halfGroup;
+            resolvedDomainPadding.bottom = (resolvedDomainPadding.bottom ?? 0) + halfGroup;
+        } else {
+            resolvedDomainPadding.left = (resolvedDomainPadding.left ?? 0) + halfGroup;
+            resolvedDomainPadding.right = (resolvedDomainPadding.right ?? 0) + halfGroup;
         }
-        if (!resolvedDomainPadding.bottom) {
-            resolvedDomainPadding.bottom = 0;
-        }
-        resolvedDomainPadding.top += groupWidth / 2;
-        resolvedDomainPadding.bottom += groupWidth / 2;
     }
 
     return resolvedDomainPadding;
