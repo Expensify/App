@@ -95,6 +95,29 @@ function createAndPlaySound(soundFile: ValueOf<typeof SOUNDS>, src: string, blob
     return sound;
 }
 
+async function loadAndPlaySound(soundFile: ValueOf<typeof SOUNDS>, soundSrc: string, generation: number): Promise<Howl | undefined> {
+    let soundBlob: Blob | undefined;
+    try {
+        const cache = await caches.open('sound-assets');
+        const response = await cache.match(soundSrc);
+        soundBlob = response ? await response.blob() : undefined;
+    } catch {
+        // If the Cache API read fails, fall back to loading the sound from the network below.
+        soundBlob = undefined;
+    }
+
+    if (generation !== cacheGeneration || getIsMuted()) {
+        return undefined;
+    }
+
+    if (soundBlob) {
+        const soundUrl = URL.createObjectURL(soundBlob);
+        return createAndPlaySound(soundFile, soundUrl, soundUrl);
+    }
+
+    return createAndPlaySound(soundFile, soundSrc);
+}
+
 const playSound = (soundFile: ValueOf<typeof SOUNDS>) => {
     if (getIsMuted()) {
         return;
@@ -126,29 +149,12 @@ const playSound = (soundFile: ValueOf<typeof SOUNDS>) => {
         return;
     }
 
-    const loadPromise = caches
-        .open('sound-assets')
-        .then((cache) => cache.match(soundSrc))
-        .then((response) => (response ? response.blob() : undefined))
-        .catch(() => undefined)
-        .then((soundBlob) => {
-            if (generation !== cacheGeneration || getIsMuted()) {
-                return undefined;
-            }
-
-            if (soundBlob) {
-                const soundUrl = URL.createObjectURL(soundBlob);
-                return createAndPlaySound(soundFile, soundUrl, soundUrl);
-            }
-
-            return createAndPlaySound(soundFile, soundSrc);
-        })
-        .finally(() => {
-            if (pendingSoundLoads.get(soundFile) !== loadPromise) {
-                return;
-            }
-            pendingSoundLoads.delete(soundFile);
-        });
+    const loadPromise = loadAndPlaySound(soundFile, soundSrc, generation).finally(() => {
+        if (pendingSoundLoads.get(soundFile) !== loadPromise) {
+            return;
+        }
+        pendingSoundLoads.delete(soundFile);
+    });
 
     pendingSoundLoads.set(soundFile, loadPromise);
 };
