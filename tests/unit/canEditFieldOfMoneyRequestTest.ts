@@ -396,6 +396,65 @@ describe('canEditFieldOfMoneyRequest', () => {
                 expect(canEditReportField).toBe(false);
             });
 
+            it.each([
+                {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT, expected: false},
+                {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW, expected: true},
+            ])('should return $expected for a card expense on a report when its liability type is $liabilityType', async ({liabilityType, expected}) => {
+                // Given the same expense the submitter could move, but paid with a company card whose feed sets this liability type
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [currentUserAccountID]: {
+                        accountID: currentUserAccountID,
+                        login: currentUserEmail,
+                    },
+                });
+                await waitForBatchedUpdates();
+                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const cardTransaction = {
+                    ...moneyRequestTransaction,
+                    managedCard: true,
+                    comment: {...moneyRequestTransaction.comment, liabilityType},
+                };
+
+                // When the submitter tries to move it to another report
+                const canEditReportField = canEditFieldOfMoneyRequest({
+                    rules: undefined,
+                    reportAction,
+                    fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                    outstandingReportsByPolicyID,
+                    transaction: cardTransaction,
+                    reportNameValuePairs: undefined,
+                });
+
+                // Then a corporate liability expense can't move, because the server rejects that move, while a personal liability expense still can
+                expect(canEditReportField).toBe(expected);
+            });
+
+            it('should return true for an unreported corporate liability card expense', () => {
+                // Given a corporate liability card expense that is not on any report yet
+                const unreportedCardTransaction = {
+                    ...moneyRequestTransaction,
+                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                    managedCard: true,
+                    comment: {...moneyRequestTransaction.comment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+                };
+
+                // When the user tries to add it to a report
+                const canEditReportField = canEditFieldOfMoneyRequest({
+                    rules: undefined,
+                    reportAction: undefined,
+                    fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                    transaction: unreportedCardTransaction,
+                    reportNameValuePairs: undefined,
+                });
+
+                // Then it is allowed, because the server only blocks moving these expenses between reports
+                expect(canEditReportField).toBe(true);
+            });
+
             it('should return true while the expense create is still pending without an error', async () => {
                 // Given an expense whose create is queued or in flight, so it is pending as added but has no error
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);

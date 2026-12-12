@@ -6923,6 +6923,11 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
             return false;
         }
 
+        // The server rejects moving a corporate liability card expense to another report, so the move would only fail
+        if (isCorporateCardTransaction(transaction)) {
+            return false;
+        }
+
         return (rules) => {
             // A missing report is never outstanding, so isReportOutstanding below would return false for it too
             if (!moneyRequestReport) {
