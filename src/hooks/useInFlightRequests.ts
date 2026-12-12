@@ -48,7 +48,10 @@ type PendingRequestGroupConfig = {
 
 const APP_LOAD_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP] satisfies WriteCommand[]);
 const REPORT_LOAD_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_REPORT] satisfies WriteCommand[]);
-const LOADING_BAR_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP, WRITE_COMMANDS.RECONNECT_APP, WRITE_COMMANDS.OPEN_REPORT, WRITE_COMMANDS.READ_NEWEST_ACTION] satisfies WriteCommand[]);
+// ReadNewestAction is left out because it only marks a report as read and loads nothing the user sees. When a write
+// adds an action to the open report, such as paying it, ReadNewestAction waits behind that write, so counting it kept
+// the bar on for the whole write. ReconnectApp still covers the bar when the app comes back online.
+const LOADING_BAR_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP, WRITE_COMMANDS.RECONNECT_APP, WRITE_COMMANDS.OPEN_REPORT] satisfies WriteCommand[]);
 
 const PENDING_REQUEST_GROUPS = {
     reportLoad: {
