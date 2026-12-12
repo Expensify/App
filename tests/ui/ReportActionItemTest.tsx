@@ -3439,6 +3439,32 @@ describe('ReportActionItem', () => {
     });
 
     describe('Actionable alerts, previews, and remaining action types', () => {
+        it('keeps the export failure visible after the viewer loses access to Connections', async () => {
+            // Given an admin viewing an export failure on a Control workspace
+            const policyID = 'export-failure-policy';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {policyID, failedReportCount: 1});
+            const report = createMock<Report>({reportID: 'export-failure-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(policyKey, {id: policyID, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN});
+            });
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'}).length).toBeGreaterThan(0);
+
+            // When the viewer becomes a People Admin
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.PEOPLE_ADMIN});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they can still read the alert without being sent to an inaccessible page
+            expect(screen.getByText('1 report failed to export. Please fix the issue in workspace settings.')).toBeOnTheScreen();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
+        });
+
         it.each([CONST.REPORT.TYPE.CHAT, CONST.REPORT.TYPE.SUPPORT_TICKET])('shows the appropriate mention invite options for %s', async (type) => {
             // Given a workspace admin mentioning someone outside their workspace
             const policyID = 'mention-invite-policy';

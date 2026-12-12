@@ -13,7 +13,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getExportLabelForConnection} from '@libs/AccountingUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getExportReadyIntegration} from '@libs/PolicyUtils';
+import {canOpenWorkspaceConnections, getExportReadyIntegration} from '@libs/PolicyUtils';
 import {getExportFailedMessage, getOriginalMessage} from '@libs/ReportActionsUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
@@ -39,21 +39,25 @@ type ExportFailedContentProps = {
 function ExportFailedContent({action, policyID, reportID}: ExportFailedContentProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
-    const {accountID} = useCurrentUserPersonalDetails();
+    const {accountID, login} = useCurrentUserPersonalDetails();
     const [didSkipRetry, setDidSkipRetry] = useState(false);
     const isReportArchived = useReportIsArchived(reportID);
     const originalMessage = getOriginalMessage(action);
-    const [exportDestination] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {
+    const [exportSettings] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {
         selector: (policy) => {
             const connectionName = getExportReadyIntegration(policy);
-            return connectionName ? {connectionName, label: getExportLabelForConnection(connectionName, policy)} : undefined;
+            return {
+                accessibleConnectionsPolicyID: canOpenWorkspaceConnections(policy, login) ? policy?.id : undefined,
+                exportDestination: connectionName ? {connectionName, label: getExportLabelForConnection(connectionName, policy)} : undefined,
+            };
         },
     });
+    const {accessibleConnectionsPolicyID, exportDestination} = exportSettings ?? {};
     const [retryState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {
         selector: (loadingState) => loadingState?.exportRetryByActionID?.[action.reportActionID],
     });
 
-    const message = getExportFailedMessage(translate, action, policyID);
+    const message = getExportFailedMessage(translate, action, accessibleConnectionsPolicyID);
     const failedReportIDs = originalMessage?.failedReportIDs ?? [];
     const canRetry = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
     const skippedRetryMessage = canRetry && didSkipRetry ? translate('report.actions.type.reportsAlreadyExporting') : undefined;
