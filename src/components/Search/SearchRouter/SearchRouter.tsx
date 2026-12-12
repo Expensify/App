@@ -313,6 +313,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 isTrackIntentUser,
                 pendingDeleteMemberAccountIDs: contextualReportPendingDeleteMemberAccountIDs,
                 formatPhoneNumber,
+                accountIDToName,
                 // Passing personalDetailsByLogin as undefined is intentional, the contextual suggestion only shows the option's text, never its subtitle.
                 personalDetailsByLogin: undefined,
             });

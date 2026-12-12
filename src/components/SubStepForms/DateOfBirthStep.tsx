@@ -67,9 +67,10 @@ function DateOfBirthStepImpl({
     const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
         const errors = getFieldRequiredErrors(values, stepFields, translate);
 
-        const valuesToValidate = (values as Record<string, unknown>)[dobInputID] as string;
+        const formValues: Record<string, unknown> = values;
+        const valuesToValidate = formValues[dobInputID];
         if (valuesToValidate) {
-            if (!isValidPastDate(valuesToValidate) || !meetsMaximumAgeRequirement(valuesToValidate)) {
+            if (typeof valuesToValidate !== 'string' || !isValidPastDate(valuesToValidate) || !meetsMaximumAgeRequirement(valuesToValidate)) {
                 // @ts-expect-error type mismatch to be fixed
                 errors[dobInputID] = translate('bankAccount.error.dob');
             } else if (!meetsMinimumAgeRequirement(valuesToValidate)) {
