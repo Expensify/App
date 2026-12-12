@@ -360,12 +360,12 @@ describe('WorkspaceMoreFeaturesPage', () => {
         });
     });
 
-    describe('Travel toggle (locked when Travel Invoicing is enabled)', () => {
+    describe('Travel toggle (locked when Travel Billing is enabled)', () => {
         const workspaceAccountID = LHNTestUtils.getFakePolicy().policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
         const enableTravelBilling = () => Onyx.merge(getTravelBillingCardSettingsKey(workspaceAccountID), {[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: true}});
 
-        it('locks the Travel switch when Travel Invoicing is enabled', async () => {
+        it('locks the Travel switch when Travel Billing is enabled', async () => {
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, isTravelEnabled: true}));
@@ -378,7 +378,7 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await expect(findLockedSwitch('workspace.moreFeatures.travel.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('leaves the Travel switch interactive when Travel Invoicing is not enabled', async () => {
+        it('leaves the Travel switch interactive when Travel Billing is not enabled', async () => {
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, isTravelEnabled: true}));

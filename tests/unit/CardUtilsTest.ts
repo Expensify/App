@@ -3016,7 +3016,7 @@ describe('CardUtils', () => {
             expect(description).toBe(CONST.EXPENSIFY_CARD.BANK);
         });
 
-        it('should return Travel invoicing for travel invoicing cards', () => {
+        it('should return Consolidated Travel Billing for travel billing cards', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3055,7 +3055,7 @@ describe('CardUtils', () => {
     });
 
     describe('getCardDescriptionForSearchTable', () => {
-        it('should return Travel invoicing for travel invoicing cards when translate is provided', () => {
+        it('should return Consolidated Travel Billing for travel billing cards when translate is provided', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3851,7 +3851,7 @@ describe('CardUtils', () => {
     describe('getCompanyCardDescription', () => {
         const mockTranslate: LocalizedTranslate = (key, ...parameters) => {
             if (key === 'cardTransactions.travelBilling' && parameters.length === 0) {
-                return 'Travel invoicing';
+                return 'Consolidated Travel Billing';
             }
             return key;
         };
@@ -3892,7 +3892,7 @@ describe('CardUtils', () => {
             expect(description).toBe('Test');
         });
 
-        it('should return "Travel invoicing" for a travel card', () => {
+        it('should return "Consolidated Travel Billing" for a travel card', () => {
             const travelCardList = createMock<CardList>({
                 '99999': {
                     cardID: 99999,
@@ -3903,12 +3903,12 @@ describe('CardUtils', () => {
                 },
             });
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, travelCardList);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
 
-        it("should return 'Travel invoicing' for another member's travel card that isn't in the viewer's card list", () => {
+        it("should return 'Consolidated Travel Billing' for another member's travel card that isn't in the viewer's card list", () => {
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, undefined, CONST.TRAVEL.PROGRAM_TRAVEL_US);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
     });
 
