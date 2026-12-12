@@ -157,15 +157,13 @@ function CopilotPage() {
         });
     };
 
-    /** Keeps each mounted row's pressable in `rowRefs`, so a pressed row can anchor its popover. */
+    /** Keeps each mounted row's pressable in `rowRefs`, so a pressed row can anchor its popover. React Native Web ignores ref cleanups and passes `null` on detach, so `null` removes the entry. */
     const getRowRef = (rowRefs: RefObject<Map<string, ComponentRef<typeof View>>>, email: string) => (element: ComponentRef<typeof View> | null) => {
-        if (!element) {
+        if (element) {
+            rowRefs.current.set(email, element);
             return;
         }
-        rowRefs.current.set(email, element);
-        return () => {
-            rowRefs.current.delete(email);
-        };
+        rowRefs.current.delete(email);
     };
 
     const showPopoverMenu = (delegate: Delegate) => {
