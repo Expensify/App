@@ -119,6 +119,18 @@ describe('useTrackExpenseSubmission', () => {
         expect(mockTrackExpenseAction).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: draft}));
     });
 
+    it('tracks each draft with itself as the transaction draft', async () => {
+        // Given a draft being submitted that differs from the page-level transaction, as in a multi-scan batch
+        const draft = buildTransaction({transactionID: 'draft-transaction'});
+        const params = buildParams({transaction: buildTransaction({transactionID: 'page-level-transaction'}), transactions: [draft]});
+
+        // When it is submitted
+        await submit(params, true);
+
+        // Then the action receives that draft as the transaction draft
+        expect(mockTrackExpenseAction).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: draft}));
+    });
+
     it('sends the overridden distance and keeps the waypoints when tracking a map distance expense', async () => {
         // Given a map distance draft whose quantity the user replaced on the Manual tab, so it no longer matches its route
         const mapDistance = buildOverriddenMapDistanceTransaction();

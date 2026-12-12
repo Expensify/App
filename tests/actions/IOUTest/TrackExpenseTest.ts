@@ -251,6 +251,57 @@ describe('actions/IOU/TrackExpense', () => {
             await mockFetch?.resume?.();
         });
 
+        it('builds the tracked expense from the given draft when no existing transaction is given', async () => {
+            // Given a Self DM and a distance draft, with no existing transaction
+            const selfDMReport: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM), type: CONST.REPORT.TYPE.CHAT};
+            const existingTransactionDraft = {...createRandomDistanceRequestTransaction(1, true), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            mockFetch?.pause?.();
+
+            // When the expense is tracked
+            const result = trackExpense({
+                isDraftChatReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                conciergeChat: undefined,
+                report: selfDMReport,
+                isDraftPolicy: true,
+                action: CONST.IOU.ACTION.CREATE,
+                participantParams: {
+                    payeeEmail: RORY_EMAIL,
+                    payeeAccountID: RORY_ACCOUNT_ID,
+                    participant: {accountID: RORY_ACCOUNT_ID},
+                },
+                transactionParams: {
+                    amount: existingTransactionDraft.amount,
+                    currency: existingTransactionDraft.currency,
+                    created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+                    merchant: existingTransactionDraft.merchant,
+                    billable: false,
+                    validWaypoints: getValidWaypoints(existingTransactionDraft.comment?.waypoints, true),
+                    customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                },
+                existingTransactionDraft,
+                isASAPSubmitBetaEnabled: false,
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                introSelected: undefined,
+                quickAction: undefined,
+                recentWaypoints: [],
+                isSelfTourViewed: false,
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                reportActionsList: undefined,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the tracked expense is a distance request like the draft
+            const trackedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${result?.transactionID}`);
+            expect(trackedTransaction?.iouRequestType).toBe(existingTransactionDraft.iouRequestType);
+            expect(trackedTransaction?.comment?.customUnit?.name).toBe(CONST.CUSTOM_UNITS.NAME_DISTANCE);
+
+            await mockFetch?.resume?.();
+        });
+
         it('category a distance expense of selfDM report', async () => {
             /*
              * This step simulates the following steps:
