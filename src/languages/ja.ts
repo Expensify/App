@@ -2951,6 +2951,8 @@ const translations: TranslationDeepObject<typeof en> = {
             <strong>注意</strong>：2FA を有効にすると、他のすべてのセッションからログアウトされます。
         `),
         stepVerify: '確認',
+        enterSecurityCode: (contactMethod: string) => `2 要素認証を設定するために、${contactMethod} に送信されたセキュリティコードを入力してください。1～2 分以内に届きます。`,
+        securityCodeRejected: 'そのセキュリティコードは有効ではなかったため、新しいコードをお送りしました。',
         scanCode: '次の端末でQRコードをスキャンしてください:',
         authenticatorApp: '認証アプリ',
         addKey: 'または、この秘密キーを認証アプリに追加してください:',

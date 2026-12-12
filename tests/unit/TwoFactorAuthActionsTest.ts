@@ -1,4 +1,4 @@
-import {clearTwoFactorAuthData} from '@libs/actions/TwoFactorAuthActions';
+import {clearTwoFactorAuthData, getEnteredSecurityCode, setEnteredSecurityCode} from '@libs/actions/TwoFactorAuthActions';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -64,5 +64,17 @@ describe('TwoFactorAuthActions', () => {
         expect(account?.twoFactorAuthSecretKey ?? null).toBeNull();
         expect(account?.codesAreCopied).toBe(false);
         expect(account?.twoFactorAuthSetupInProgress ?? null).toBeNull();
+    });
+
+    it('returns the entered security code only to the account that entered it', () => {
+        // Given account 1 entered its emailed security code on the first setup step
+        setEnteredSecurityCode(1, '123456');
+
+        // When account 1 reaches the verify step, then it gets its code back to send with the authenticator code
+        expect(getEnteredSecurityCode(1)).toBe('123456');
+
+        // When account 1 signs out mid-setup and account 2 signs in on the same tab, which on web keeps memory because the page
+        // doesn't reload, then account 2 doesn't get the code, so it is emailed its own instead of sending account 1's
+        expect(getEnteredSecurityCode(2)).toBeUndefined();
     });
 });

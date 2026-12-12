@@ -37,6 +37,10 @@ type ResendValidateCodeForApproveDigitalWalletParams = {
 };
 
 // Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
+type ResendValidateCodeForEnableTwoFactorAuthParams = {
+    reasonCode: typeof CONST_APP.ENABLE_TWO_FACTOR_AUTH_VALIDATE_CODE_REASON;
+};
+
 type ResendValidateCodeForActivateCardParams = {
     reasonCode: typeof CONST_APP.EXPENSIFY_CARD.ACTIVATE_CARD_VALIDATE_CODE_REASON;
 };
@@ -68,6 +72,7 @@ type ResendValidateCodeParams =
     | ResendValidateCodeForReplaceCardParams
     | ResendValidateCodeForReportCardFraudParams
     | ResendValidateCodeForApproveDigitalWalletParams
+    | ResendValidateCodeForEnableTwoFactorAuthParams
     | ResendValidateCodeForActivateCardParams
     | ResendValidateCodeForChangeAlertLoginParams
     | ResendValidateCodeForAddDelegateParams

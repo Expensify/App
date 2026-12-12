@@ -2962,6 +2962,9 @@ const translations: TranslationDeepObject<typeof en> = {
             <strong>Nota</strong>: Al habilitar la autenticación de dos factores, se cerrará tu sesión en todas las demás sesiones.
         `),
         stepVerify: 'Verificar',
+        enterSecurityCode: (contactMethod: string) =>
+            `Introduce el código de seguridad enviado a ${contactMethod} para configurar la autenticación de dos factores. Debería llegar en uno o dos minutos.`,
+        securityCodeRejected: 'Ese código de seguridad no funcionó, así que te hemos enviado uno nuevo.',
         scanCode: 'Escanea el código QR usando tu',
         authenticatorApp: 'aplicación de autenticación',
         addKey: 'O añade esta clave secreta a tu aplicación de autenticación:',

@@ -23,7 +23,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {TwoFactorAuthNavigatorParamList} from '@libs/Navigation/types';
 
 import {toggleTwoFactorAuth} from '@userActions/Session';
-import {quitAndNavigateBack, setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
+import {getEnteredSecurityCode, quitAndNavigateBack, setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,9 +31,11 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {CommonActions, useIsFocused} from '@react-navigation/native';
+import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import TwoFactorAuthSecurityCodeStep from './TwoFactorAuthSecurityCodeStep';
 import TwoFactorAuthWrapper from './TwoFactorAuthWrapper';
 
 const TWO_FACTOR_AUTH_RECOVERY_CODES_FILENAME = 'DO-NOT-DELETE_Expensify-2FA-RecoveryCodes.txt';
@@ -62,6 +64,11 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
     };
 
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
+
+    // Kept when the user comes back to this page from the verify step, so they don't have to enter the code again
+    const [securityCode, setSecurityCode] = useState(() => getEnteredSecurityCode(accountID));
+
     // EnableTwoFactorAuth mints a new secret on every call. Guard the in-flight request so a focus
     // flicker before recovery codes land cannot send a second Toggle and invalidate the first QR code.
     const hasRequestedEnableRef = useRef(false);
@@ -150,6 +157,11 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
             return;
         }
 
+        // Don't create the secret and recovery codes until the user has entered the emailed security code
+        if (!securityCode) {
+            return;
+        }
+
         if (hasRequestedEnableRef.current) {
             return;
         }
@@ -161,15 +173,33 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
         // Without it the page would keep rendering an empty codes box with no way to continue. The `is2FAEnabled`
         // guard above keeps this re-run from enabling 2FA a second time.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- We want to run this when component mounts
-    }, [isUserValidated, isFocused, is2FAEnabled, is2FASetupInProgress, recoveryCodes]);
+    }, [isUserValidated, isFocused, is2FAEnabled, is2FASetupInProgress, recoveryCodes, securityCode]);
+
+    // The server only turns on 2FA when it also gets a security code emailed to the account, so someone with a stolen session
+    // can't lock the owner out. The server checks this code on the verify step, together with the authenticator code. It is
+    // asked for first because the authenticator code expires within a minute and checking email can take longer.
+    if (isUserValidated && !is2FAEnabled && !securityCode) {
+        return (
+            <TwoFactorAuthSecurityCodeStep
+                stepName={CONST.TWO_FACTOR_AUTH_STEPS.COPY_CODES}
+                stepCounter={{
+                    step: 1,
+                    text: translate('common.securityCode'),
+                    total: 3,
+                }}
+                onBackButtonPress={() => quitAndNavigateBack(is2FAEnabled, backPath)}
+                onSubmit={setSecurityCode}
+            />
+        );
+    }
 
     return (
         <TwoFactorAuthWrapper
             title={translate('twoFactorAuth.headerTitle')}
             stepCounter={{
-                step: 1,
+                step: 2,
                 text: translate('twoFactorAuth.stepCodes'),
-                total: 2,
+                total: 3,
             }}
             shouldEnableKeyboardAvoidingView={false}
             stepName={CONST.TWO_FACTOR_AUTH_STEPS.COPY_CODES}

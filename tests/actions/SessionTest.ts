@@ -1549,20 +1549,121 @@ describe('Session', () => {
             expect(accountSuccess.value.recoveryCodes).toBeNull();
             expect(accountSuccess.value.twoFactorAuthSecretKey).toBeNull();
 
-            // And a failed code drops the saved codes so reopening setup can fetch a fresh secret, while the QR stays for a retry
-            const accountFailure = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', ONYXKEYS.ACCOUNT, Onyx.METHOD.MERGE, true);
-            if (!isAccountMergeUpdate(accountFailure)) {
-                throw new Error('Expected a typed account failure update');
-            }
-            expect(accountFailure.value.recoveryCodes).toBeNull();
-            expect(accountFailure.value).not.toHaveProperty('twoFactorAuthSecretKey');
+            makeRequestSpy.mockRestore();
+        });
+
+        test('sends the emailed security code with the authenticator code', () => {
+            // Given a user who entered the security code emailed to them before entering the authenticator code
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When the user submits the authenticator code
+            SessionUtil.validateTwoFactorAuth('123456', false, {validateCode: '654321'});
+
+            // Then both codes are sent, so the server can confirm the person turning on 2FA also controls the account's email
+            expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.TWO_FACTOR_AUTH_VALIDATE, {twoFactorAuthCode: '123456', validateCode: '654321'}, expect.any(Object));
 
             makeRequestSpy.mockRestore();
+        });
+
+        test('server rejects the security code or the authenticator code', async () => {
+            // Given a signed in user partway through 2FA setup, whose authenticator app already has the pending secret
+            await TestHelper.signInWithTestUser();
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {codesAreCopied: true, twoFactorAuthSecretKey: 'SOMESECRETKEY123', recoveryCodes: 'code1 code2'});
+            await waitForBatchedUpdates();
+
+            // And the server accepts the authenticator code but rejects the security code
+            jest.mocked(HttpUtils.xhr).mockResolvedValue({
+                jsonCode: CONST.JSON_CODE.INCORRECT_VALIDATE_CODE,
+                message: 'Incorrect or invalid security code. Please try again or request a new code.',
+            });
+            const onInvalidValidateCode = jest.fn();
+
+            // When the user submits both codes
+            SessionUtil.validateTwoFactorAuth('123456', false, {validateCode: '654321', onInvalidValidateCode});
+            await waitForBatchedUpdates();
+
+            // Then the page is told to ask for a new security code, because retrying with the same one can't succeed
+            expect(onInvalidValidateCode).toHaveBeenCalledTimes(1);
+
+            // And the recovery codes and secret are kept, because the authenticator code proved the user's app already has this
+            // secret. Without the codes, going back to the codes step would create a new secret and the user would have to add
+            // Expensify to their authenticator app again.
+            let account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(account?.recoveryCodes).toBe('code1 code2');
+            expect(account?.twoFactorAuthSecretKey).toBe('SOMESECRETKEY123');
+            expect(account?.isLoading).toBe(false);
+
+            // Given the server rejects the authenticator code instead
+            jest.mocked(HttpUtils.xhr).mockResolvedValue({jsonCode: 402, message: 'Invalid code'});
+            onInvalidValidateCode.mockClear();
+
+            // When the user submits both codes
+            SessionUtil.validateTwoFactorAuth('111111', false, {validateCode: '654321', onInvalidValidateCode});
+            await waitForBatchedUpdates();
+
+            // Then the security code is kept, since the server checks the authenticator code first and doesn't use up the security code
+            expect(onInvalidValidateCode).not.toHaveBeenCalled();
+
+            // And the recovery codes are dropped so leaving this screen can request a fresh secret, while the QR stays for a retry
+            account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(account?.recoveryCodes).toBeFalsy();
+            expect(account?.twoFactorAuthSecretKey).toBe('SOMESECRETKEY123');
+
+            jest.mocked(HttpUtils.xhr).mockReset();
+        });
+
+        test('required setup clears the secret when the response arrives behind a missing update', async () => {
+            // Given a signed in user partway through required 2FA setup, whose app has applied server update 100
+            await TestHelper.signInWithTestUser();
+            await Onyx.multiSet({
+                [ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT]: 100,
+                [ONYXKEYS.ACCOUNT]: {needsTwoFactorAuthSetup: true, codesAreCopied: true, twoFactorAuthSecretKey: 'SOMESECRETKEY123', recoveryCodes: 'code1 code2'},
+            });
+            await waitForBatchedUpdates();
+
+            // And the server's response follows update 105, which the app never got, so the response waits until the missing
+            // updates are fetched. That fetch stays pending, like the real one that fails because validating signs out the old token.
+            let finishMissingUpdatesFetch: ((value: {jsonCode: number}) => void) | undefined;
+            jest.mocked(HttpUtils.xhr).mockImplementation((command: string) => {
+                if (command === SIDE_EFFECT_REQUEST_COMMANDS.TWO_FACTOR_AUTH_VALIDATE) {
+                    return Promise.resolve({
+                        jsonCode: CONST.JSON_CODE.SUCCESS,
+                        authToken: 'newAuthToken',
+                        encryptedAuthToken: 'newEncryptedAuthToken',
+                        previousUpdateID: 105,
+                        lastUpdateID: 110,
+                        onyxData: [],
+                    });
+                }
+                if (command === SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES) {
+                    return new Promise((resolve) => {
+                        finishMissingUpdatesFetch = resolve;
+                    });
+                }
+                return Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS});
+            });
+
+            // When the authenticator code is accepted
+            SessionUtil.validateTwoFactorAuth('123456', true);
+            await waitForBatchedUpdates();
+
+            // Then the secret and recovery codes are gone even though the waiting response was cleared with the rest of Onyx,
+            // because the verify page only moves to the success screen once the secret is gone
+            const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(account?.twoFactorAuthSecretKey).toBeFalsy();
+            expect(account?.recoveryCodes).toBeFalsy();
+            expect(account?.isLoading).toBe(false);
+
+            // Finish the pending fetch and drop the network mock so later tests start without a recovery in progress
+            finishMissingUpdatesFetch?.({jsonCode: CONST.JSON_CODE.SUCCESS});
+            await waitForBatchedUpdates();
+            jest.mocked(HttpUtils.xhr).mockReset();
         });
 
         test('forced onboarding path updates auth token before clearing Onyx without openApp', async () => {
             // Given a user completing forced-onboarding 2FA while the success screen remains open.
             const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({
+                jsonCode: CONST.JSON_CODE.SUCCESS,
                 authToken: 'newAuthToken',
                 encryptedAuthToken: 'newEncryptedAuthToken',
             });
