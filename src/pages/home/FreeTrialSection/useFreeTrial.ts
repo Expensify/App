@@ -1,6 +1,8 @@
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
 import useHasTeam2025Pricing from '@hooks/useHasTeam2025Pricing';
 import useOnyx from '@hooks/useOnyx';
+import usePolling from '@hooks/usePolling';
+import useServerTime from '@hooks/useServerTime';
 import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
 
 import type {DiscountInfo} from '@libs/SubscriptionUtils';
@@ -8,8 +10,6 @@ import {calculateRemainingFreeTrialDays, doesUserHavePaymentCardAdded, getEarlyD
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-
-import {useEffect, useState} from 'react';
 
 const DISCOUNT_TYPE = {
     HALF_OFF: 50,
@@ -39,28 +39,17 @@ function useFreeTrial(): FreeTrialState {
     const hasTeam2025Pricing = useHasTeam2025Pricing();
     const subscriptionPlan = useSubscriptionPlan();
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
+    const startTime = firstDayFreeTrial ? new Date(`${firstDayFreeTrial}Z`).getTime() : NaN;
+    const endTime = lastDayFreeTrial ? new Date(`${lastDayFreeTrial}Z`).getTime() : NaN;
+    // Trial eligibility excludes the exact start timestamp, so refresh one millisecond after it.
+    const {currentTime, refreshTime} = useServerTime(startTime + 1, endTime, CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND);
 
-    const onFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial);
+    const onFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, currentTime);
     const hasPaymentCard = doesUserHavePaymentCardAdded(userBillingFundID);
-    const showDiscount = shouldShowDiscountBanner(hasOwnedPaidPolicy, hasTeam2025Pricing, subscriptionPlan, firstDayFreeTrial, lastDayFreeTrial, userBillingFundID);
-    const daysLeft = calculateRemainingFreeTrialDays(lastDayFreeTrial);
-
-    const [discountInfo, setDiscountInfo] = useState<DiscountInfo | null>(() => (showDiscount ? getEarlyDiscountInfo(firstDayFreeTrial) : null));
-
-    useEffect(() => {
-        if (!showDiscount) {
-            return;
-        }
-
-        const intervalID = setInterval(() => {
-            setDiscountInfo(getEarlyDiscountInfo(firstDayFreeTrial));
-        }, CONST.MILLISECONDS_PER_SECOND);
-
-        return () => {
-            clearInterval(intervalID);
-            setDiscountInfo(null);
-        };
-    }, [firstDayFreeTrial, showDiscount]);
+    const showDiscount = shouldShowDiscountBanner(hasOwnedPaidPolicy, hasTeam2025Pricing, subscriptionPlan, firstDayFreeTrial, lastDayFreeTrial, userBillingFundID, currentTime);
+    const daysLeft = calculateRemainingFreeTrialDays(lastDayFreeTrial, currentTime);
+    const discountInfo = showDiscount ? getEarlyDiscountInfo(firstDayFreeTrial, currentTime) : null;
+    usePolling(refreshTime, CONST.MILLISECONDS_PER_SECOND, showDiscount);
 
     if (!onFreeTrial || hasPaymentCard || !hasOwnedPaidPolicy) {
         return {shouldShowFreeTrialSection: false, discountType: null, daysLeft: 0, discountInfo: null};

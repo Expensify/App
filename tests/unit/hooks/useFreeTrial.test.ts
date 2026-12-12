@@ -199,7 +199,7 @@ describe('useFreeTrial', () => {
 
             renderHook(() => useFreeTrial());
 
-            expect(mockedIsUserOnFreeTrial).toHaveBeenCalledWith(firstDayFreeTrial, lastDayFreeTrial);
+            expect(mockedIsUserOnFreeTrial).toHaveBeenCalledWith(firstDayFreeTrial, lastDayFreeTrial, expect.any(Number));
         });
 
         it('should call doesUserHavePaymentCardAdded with billing fund ID from Onyx', async () => {
@@ -232,7 +232,7 @@ describe('useFreeTrial', () => {
 
             renderHook(() => useFreeTrial());
 
-            expect(mockedShouldShowDiscountBanner).toHaveBeenCalledWith(true, true, 'team', firstDayFreeTrial, lastDayFreeTrial, userBillingFundID);
+            expect(mockedShouldShowDiscountBanner).toHaveBeenCalledWith(true, true, 'team', firstDayFreeTrial, lastDayFreeTrial, userBillingFundID, expect.any(Number));
         });
 
         it('should call calculateRemainingFreeTrialDays with lastDayFreeTrial', async () => {
@@ -247,7 +247,7 @@ describe('useFreeTrial', () => {
 
             renderHook(() => useFreeTrial());
 
-            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(lastDayFreeTrial);
+            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(lastDayFreeTrial, expect.any(Number));
         });
     });
 

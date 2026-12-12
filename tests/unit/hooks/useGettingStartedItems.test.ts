@@ -219,6 +219,44 @@ describe('useGettingStartedItems', () => {
     });
 
     describe('visibility rules', () => {
+        it('shows immediately when server time corrects a device clock one minute behind', async () => {
+            // Given Manage-team onboarding with a server start ahead of the device clock.
+            const clientNow = Date.now();
+            const minuteMs = 60 * CONST.MILLISECONDS_PER_SECOND;
+            const start = new Date(clientNow + minuteMs).toISOString().replace('T', ' ').replace('Z', '');
+            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, firstDayTrial: start});
+            await Onyx.merge(ONYXKEYS.NETWORK, {timeSkew: minuteMs + CONST.MILLISECONDS_PER_SECOND});
+
+            // When Getting started mounts with the known offset.
+            const {result} = renderHook(() => useGettingStartedItems());
+
+            // Then it is visible without waiting for the device clock to catch up.
+            expect(result.current.shouldShowSection).toBe(true);
+        });
+
+        it('appears when the start passes without any workspace changes', async () => {
+            // Given a hidden Manage-team checklist with a start one minute ahead.
+            const minuteMs = 60 * CONST.MILLISECONDS_PER_SECOND;
+            const startMs = Date.now() + minuteMs;
+            const start = new Date(startMs).toISOString().replace('T', ' ').replace('Z', '');
+            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, firstDayTrial: start});
+            jest.useFakeTimers();
+            jest.setSystemTime(startMs - minuteMs);
+            try {
+                const {result, unmount} = renderHook(() => useGettingStartedItems());
+                expect(result.current.shouldShowSection).toBe(false);
+
+                // When time alone crosses the start boundary.
+                act(() => jest.advanceTimersByTime(minuteMs + 1));
+
+                // Then the mounted checklist recovers without a policy mutation or reload.
+                expect(result.current.shouldShowSection).toBe(true);
+                unmount();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
         it('should return no items when onboarding intent is not MANAGE_TEAM', async () => {
             await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.PERSONAL_SPEND});
             await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);

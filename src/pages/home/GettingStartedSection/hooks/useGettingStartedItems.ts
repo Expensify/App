@@ -5,6 +5,7 @@ import useOnboardingIntent from '@hooks/useOnboardingIntent';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
+import useServerTime from '@hooks/useServerTime';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
 import {hasCompanyCardFeeds} from '@libs/CardUtils';
@@ -26,7 +27,7 @@ import {
     isWorkspaceProvisionedForTravel,
 } from '@libs/PolicyUtils';
 
-import isWithinGettingStartedPeriod from '@pages/home/GettingStartedSection/utils/isWithinGettingStartedPeriod';
+import isWithinGettingStartedPeriod, {SIXTY_DAYS_MS} from '@pages/home/GettingStartedSection/utils/isWithinGettingStartedPeriod';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -36,6 +37,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {hasIssuedExpensifyCardSelector} from '@selectors/Card';
 import {createHasExpenseDefaultRulesSelector} from '@selectors/Rule';
 import {accountIDSelector} from '@selectors/Session';
+import {fromZonedTime} from 'date-fns-tz';
 
 import useAddFirstReceiptItem from './useAddFirstReceiptItem';
 
@@ -116,6 +118,14 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const personalCards = useBankLinkedPersonalCards();
     const isAccountingEnabled = !!policy?.areConnectionsEnabled || hasAccountingFeatureConnection(policy);
 
+    // "Submit expenses to my employer" writes EMPLOYER when the user picks it themselves and SUBMIT when they were
+    // invited to someone else's workspace. Only the former should see this section, which the ownership gate below enforces.
+    const isSubmitIntent = intent === CONST.ONBOARDING_CHOICES.EMPLOYER || intent === CONST.ONBOARDING_CHOICES.SUBMIT;
+    const onboardingStartDate = isSubmitIntent ? policy?.created : firstDayFreeTrial;
+    const startTime = onboardingStartDate ? fromZonedTime(onboardingStartDate, 'UTC').getTime() : NaN;
+    // The Getting started window includes its exact end timestamp, so expire it one millisecond later.
+    const {currentTime} = useServerTime(startTime, startTime + SIXTY_DAYS_MS + 1);
+
     const emptyResult: UseGettingStartedItemsResult = {shouldShowSection: false, items: []};
 
     // Hide the whole section as soon as every onboarding to-do is complete, instead of keeping it
@@ -127,10 +137,6 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return {shouldShowSection: true, items: builtItems};
     };
 
-    // "Submit expenses to my employer" writes EMPLOYER when the user picks it themselves and SUBMIT when they were
-    // invited to someone else's workspace. Only the former should see this section, which the ownership gate below enforces.
-    const isSubmitIntent = intent === CONST.ONBOARDING_CHOICES.EMPLOYER || intent === CONST.ONBOARDING_CHOICES.SUBMIT;
-
     if (intent !== CONST.ONBOARDING_CHOICES.MANAGE_TEAM && intent !== CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE && intent !== CONST.ONBOARDING_CHOICES.TRACK_PERSONAL && !isSubmitIntent) {
         return emptyResult;
     }
@@ -140,7 +146,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     // either: it points at the account's very first workspace, which can be an older one the user has since deleted, so a
     // brand-new Submit workspace would inherit an expired window. Anchor on the Submit workspace's own creation time, which
     // createWorkspace also writes optimistically so the section still renders while the user is offline.
-    if (!isWithinGettingStartedPeriod(isSubmitIntent ? policy?.created : firstDayFreeTrial)) {
+    if (!isWithinGettingStartedPeriod(onboardingStartDate, currentTime)) {
         return emptyResult;
     }
 
