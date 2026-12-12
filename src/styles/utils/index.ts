@@ -2273,6 +2273,15 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         backgroundColor: isSelected ? theme.activeComponentBG : theme.highlightBG,
     }),
 
+    /**
+     * The color a Search table row shows in its current state, never transparent. Parts that cover the row, like the pinned group
+     * or the avatar ring, read it so they stay the same shade as the row.
+     *
+     * @param isActive Row is hovered or has keyboard focus.
+     */
+    getSearchRowStateBackgroundColor: (isSelected: boolean, isActive: boolean, isDisabled: boolean): ColorValue =>
+        getItemBackgroundColorStyle(isSelected, isActive, isDisabled, theme.activeComponentBG, theme.hoverComponentBG).backgroundColor ?? theme.highlightBG,
+
     getReportTableColumnStyles: (columnName: string, options: GetReportTableColumnStylesParams = {}): ViewStyle => {
         const {width, alignment} = getReportTableColumnLayout(styles, columnName, options);
         return {...width, ...getSearchColumnAlignmentStyle(alignment)};

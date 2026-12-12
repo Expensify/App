@@ -9,6 +9,8 @@ import {
     useSearchSubmitPopoverGuard,
 } from '@components/ReportSubmitToPopoverAnchor';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
+import useSearchListItemBackgroundColor from '@components/Search/hooks/useSearchListItemBackgroundColor';
+import {PinnedGroupBackgroundContext, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import type {ListItem} from '@components/SelectionList/types';
@@ -85,6 +87,19 @@ function ExpenseReportListItem<TItem extends ListItem>(props: ExpenseReportListI
     );
 }
 
+type ExpenseReportPinnedGroupBackgroundProps = React.PropsWithChildren<{
+    isSelected: boolean;
+
+    isDisabled: boolean;
+}>;
+
+/** Gives the row's pinned group the row's own background. Reads the row's hover and focus state, which only the list item's children can. */
+function ExpenseReportPinnedGroupBackground({isSelected, isDisabled, children}: ExpenseReportPinnedGroupBackgroundProps) {
+    const backgroundColor = useSearchListItemBackgroundColor(isSelected, isDisabled);
+
+    return <PinnedGroupBackgroundContext.Provider value={backgroundColor}>{children}</PinnedGroupBackgroundContext.Provider>;
+}
+
 function ExpenseReportListItemInner<TItem extends ListItem>({
     item,
     isLoading,
@@ -108,6 +123,8 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const StyleUtils = useStyleUtils();
+    // The row's `ph3` padding, which the pinned group covers and the error line starts after.
+    const pinnedLineStyle = usePinnedLineStyle(styles.ph3.paddingHorizontal);
     const theme = useTheme();
     /*
      * Selection for a non-empty expense report is keyed by child transaction ID, never by the report row key,
@@ -381,7 +398,8 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
     if (descriptionMessages.length > 0) {
         getDescription = (
             <View
-                style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.userSelectNone]}
+                // While pins hold, the error line sticks beside the checkbox and ends where the group does.
+                style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.userSelectNone, isLargeScreenWidth && pinnedLineStyle]}
                 dataSet={{
                     [CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true,
                 }}
@@ -394,11 +412,14 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
                     height={12}
                 />
                 <Text
+                    // Truncated on one line while it ends at the group, like an expense's error line.
+                    numberOfLines={isLargeScreenWidth && pinnedLineStyle ? 1 : undefined}
                     style={[
                         isLargeScreenWidth ? styles.textMicro : styles.mutedNormalTextLabel,
                         {
                             color: theme.textError,
                         },
+                        styles.flexShrink1,
                     ]}
                 >
                     {descriptionMessages.join(' ')}
@@ -437,7 +458,8 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
                 StyleUtils.getSearchRowBackgroundStyle(isSelected),
                 !isLargeScreenWidth && styles.br0,
                 isPendingDelete && styles.cursorDisabled,
-                isLargeScreenWidth && isLastItem && [styles.tableBottomRadius, styles.overflowHidden],
+                // `clip`, since `hidden` makes a scroller the pinned group would stick to.
+                isLargeScreenWidth && isLastItem && [styles.tableBottomRadius, styles.overflowClip],
                 !isLargeScreenWidth && isFirstItem && styles.tableTopRadius,
                 !isLargeScreenWidth && isLastItem && styles.tableBottomRadius,
                 !isLargeScreenWidth && !isLastItem && StyleUtils.getSelectedBorderBottomStyle(isSelected),
@@ -445,38 +467,43 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
             isDisabled={isPendingDelete}
             shouldDisableHoverStyle={isPendingDelete}
         >
-            <View style={[styles.flex1, styles.userSelectNone]}>
-                {!isLargeScreenWidth && (
-                    <UserInfoAndActionButtonRow
-                        item={liveReportItem}
-                        shouldShowUserInfo={!!reportItem?.from}
-                        stateNum={reportItem.stateNum}
-                        statusNum={reportItem.statusNum}
-                        isSelected={isSelected}
-                        shouldAllowStatusTextSelection
-                    />
-                )}
-                <AvatarTooltipsProvider isEnabled={showTooltip}>
-                    <ExpenseReportListItemRow
-                        item={liveReportItem}
-                        columns={columns}
-                        reportActions={reportActions}
-                        // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
-                        // Preserve the existing loading fallback when no action loading state is available.
-                        isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
-                        canSelectMultiple={canSelectMultiple}
-                        onCheckboxPress={handleSelectionButtonPress}
-                        onButtonPress={handleOnButtonPress}
-                        chatReport={chatReport}
-                        isSelectAllChecked={isSelected}
-                        isIndeterminate={isIndeterminate}
-                        isDisabledCheckbox={isDisabledCheckbox}
-                        shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
-                        shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
-                    />
-                </AvatarTooltipsProvider>
-                {getDescription}
-            </View>
+            <ExpenseReportPinnedGroupBackground
+                isSelected={isSelected}
+                isDisabled={!!item.isDisabled}
+            >
+                <View style={[styles.flex1, styles.userSelectNone]}>
+                    {!isLargeScreenWidth && (
+                        <UserInfoAndActionButtonRow
+                            item={liveReportItem}
+                            shouldShowUserInfo={!!reportItem?.from}
+                            stateNum={reportItem.stateNum}
+                            statusNum={reportItem.statusNum}
+                            isSelected={isSelected}
+                            shouldAllowStatusTextSelection
+                        />
+                    )}
+                    <AvatarTooltipsProvider isEnabled={showTooltip}>
+                        <ExpenseReportListItemRow
+                            item={liveReportItem}
+                            columns={columns}
+                            reportActions={reportActions}
+                            // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
+                            // Preserve the existing loading fallback when no action loading state is available.
+                            isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
+                            canSelectMultiple={canSelectMultiple}
+                            onCheckboxPress={handleSelectionButtonPress}
+                            onButtonPress={handleOnButtonPress}
+                            chatReport={chatReport}
+                            isSelectAllChecked={isSelected}
+                            isIndeterminate={isIndeterminate}
+                            isDisabledCheckbox={isDisabledCheckbox}
+                            shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
+                            shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+                        />
+                    </AvatarTooltipsProvider>
+                    {getDescription}
+                </View>
+            </ExpenseReportPinnedGroupBackground>
         </ListItemComposed>
     );
 }

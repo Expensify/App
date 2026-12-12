@@ -2,12 +2,12 @@ import DiagonalAvatars from '@components/Avatar/layouts/DiagonalAvatars';
 import getAvatarLayout from '@components/Avatar/layouts/getAvatarLayout';
 import SingleAvatar from '@components/Avatar/layouts/SingleAvatar';
 import SubscriptAvatar from '@components/Avatar/layouts/SubscriptAvatar';
+import useSearchListItemBackgroundColor from '@components/Search/hooks/useSearchListItemBackgroundColor';
+import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import type {ExpenseReportListItemType} from '@components/Search/SearchList/ListItem/types';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
-import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -23,14 +23,10 @@ type ExpenseReportListItemAvatarProps = {
 function ExpenseReportListItemAvatar({item}: ExpenseReportListItemAvatarProps) {
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
-    const theme = useTheme();
+    const getSearchColumnStyles = useSearchColumnStyles();
 
     const {isSelected} = useRowSelection(item.keyForList);
-    const {isFocusVisible} = useListItemContext();
-    const isHovered = useListItemHovered();
-    const finalAvatarBorderColor =
-        StyleUtils.getItemBackgroundColorStyle(isSelected, isFocusVisible || isHovered, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG)?.backgroundColor ??
-        theme.highlightBG;
+    const finalAvatarBorderColor = useSearchListItemBackgroundColor(isSelected, !!item.isDisabled);
 
     // Without a primary avatar there is nothing to anchor the row on, and compacting the array would promote the secondary avatar into the primary slot.
     if (!item.primaryAvatar) {
@@ -70,7 +66,8 @@ function ExpenseReportListItemAvatar({item}: ExpenseReportListItemAvatarProps) {
 
     return (
         <View
-            style={[StyleUtils.getReportTableColumnStyles(CONST.SEARCH.TABLE_COLUMNS.AVATAR), styles.alignItemsStretch, styles.userSelectNone]}
+            // Through the table's column styles, so a pinned Avatar column holds its cells too.
+            style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.AVATAR), styles.alignItemsStretch, styles.userSelectNone]}
             dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
         >
             {avatarContent}
