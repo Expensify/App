@@ -980,11 +980,9 @@ const ViolationsUtils = {
         const expectedNights = reservationNights > 0 ? reservationNights : undefined;
         const hasStaleCategoryOverLimitNights = hasCategoryOverLimitViolation && existingCategoryOverLimitViolation?.data?.nights !== expectedNights;
 
-        // The category maxExpenseAmountNoReceipt and maxExpenseAmount settings override the respective policy settings.
         const shouldShowReceiptRequiredViolation =
             canCalculateAmountViolations &&
             !isInvoiceTransaction &&
-            typeof categoryMaxAmountNoReceipt !== 'number' &&
             typeof maxAmountNoReceipt === 'number' &&
             isMaxExpenseAmountRuleEnabled(maxAmountNoReceipt) &&
             expenseAmount > maxAmountNoReceipt &&
@@ -1004,7 +1002,6 @@ const ViolationsUtils = {
         // Check for itemized receipt requirement - policy level
         const shouldShowItemizedReceiptRequiredViolation =
             isEligibleForItemizedReceiptViolation &&
-            typeof categoryMaxAmountNoItemizedReceipt !== 'number' &&
             typeof maxAmountNoItemizedReceipt === 'number' &&
             isMaxExpenseAmountRuleEnabled(maxAmountNoItemizedReceipt) &&
             expenseAmount > maxAmountNoItemizedReceipt;

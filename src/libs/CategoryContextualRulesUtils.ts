@@ -21,12 +21,8 @@ import {getRuleDeletionPendingAction} from './CategoryTaxRulesUtils';
 import {getCategoryExpenseDefaultRules, getExpenseDefaultTaxID, isEditableExpenseDefaultRule} from './ExpenseDefaultRuleUtils';
 import {hasExplicitFlagAmount} from './FlagForReviewRulesUtils';
 import {getExpenseDefaultConditionText, getExpenseDefaultRuleDescription, getVisibleExpenseDefaultRuleSummaryFields} from './MerchantTypeRulesUtils';
-import {
-    categoryHasAnyRequireFieldsRule,
-    formatRequireFieldsRuleDescriptions,
-    getRequireFieldsPendingActionForCategory,
-    getRequireFieldsRuleDescriptionsForCategory,
-} from './RequireFieldsRulesUtils';
+import {getCategoryRequireFieldRules} from './RequireFieldRuleUtils';
+import {formatRequireFieldsRuleDescriptions, getRequireFieldsRuleDescriptionsForRule} from './RequireFieldsRulesUtils';
 
 type CategoryContextualRule = {
     key: string;
@@ -34,7 +30,10 @@ type CategoryContextualRule = {
     /** What the rule matches on, shown under the summary so two rules with the same action can be told apart. */
     conditionSummary?: string;
     /** Dynamic route suffix under category settings (keeps Categories underlay on refresh). */
-    dynamicRoutePath: DynamicRouteSuffix | ReturnType<typeof DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_TAX_EDIT.getRoute>;
+    dynamicRoutePath:
+        | DynamicRouteSuffix
+        | ReturnType<typeof DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_TAX_EDIT.getRoute>
+        | ReturnType<typeof DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.getRoute>;
     /** Sentry label for the rule row, one variant per rule type */
     sentryLabel: SentryLabel;
     pendingAction?: PendingAction;
@@ -112,25 +111,27 @@ function getCategoryContextualRules({
         });
     }
 
-    // Mirrors getRequireFieldsTableData: a pending delete keeps the rule listed, and its description has to
-    // include the fields being removed, otherwise the summary comes back empty and the row disappears.
-    const requireFieldsPendingAction = getRequireFieldsPendingActionForCategory(category);
-    const isRequireFieldsPendingDelete = requireFieldsPendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-    const hasRequireFieldsRule = categoryHasAnyRequireFieldsRule(category) || isRequireFieldsPendingDelete;
-
-    if (hasRequireFieldsRule && (isOffline || !isRequireFieldsPendingDelete)) {
-        const descriptions = getRequireFieldsRuleDescriptionsForCategory(category, translate, convertToDisplayString, policyCurrency, isRequireFieldsPendingDelete);
-        const summary = formatRequireFieldsRuleDescriptions(descriptions);
-        if (summary) {
-            rules.push({
-                key: `require-fields-${categoryName}`,
-                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RULE_ROW.REQUIRE_FIELDS,
-                summary,
-                dynamicRoutePath: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.path,
-                pendingAction: requireFieldsPendingAction,
-                isDisabled: isRequireFieldsPendingDelete,
-            });
+    // A category can hold more than one field requirement rule, so each one gets its own row keyed by the rule it
+    // opens. The summary is the table's, so a rule reads the same in both places.
+    for (const {ruleID, rule} of getCategoryRequireFieldRules(policyRules, policy.id, categoryName)) {
+        const summary = formatRequireFieldsRuleDescriptions(getRequireFieldsRuleDescriptionsForRule(rule, translate, convertToDisplayString, policyCurrency));
+        if (!summary) {
+            continue;
         }
+
+        const isRulePendingDelete = rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+        if (!isOffline && isRulePendingDelete) {
+            continue;
+        }
+
+        rules.push({
+            key: `require-fields-${ruleID}`,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RULE_ROW.REQUIRE_FIELDS,
+            summary,
+            dynamicRoutePath: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.getRoute(ruleID),
+            pendingAction: rule.pendingAction,
+            isDisabled: isRulePendingDelete,
+        });
     }
 
     // An expense default is an ordinary rule rather than something stored on the category, so it is looked up by

@@ -8,7 +8,6 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Rule} from '@src/types/onyx';
-import type {ApprovalWorkflowAction} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {
     ExpenseDefaultAction,
     ExpenseDefaultActionField,
@@ -22,6 +21,8 @@ import type {RuleFilterComparison, RuleFilterNode} from '@src/types/onyx/RuleFil
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
+
+import type {RuleAction, RuleActionsByIndex} from './RuleUtils';
 
 import {rand64} from './NumberUtils';
 import Parser from './Parser';
@@ -225,14 +226,14 @@ function emptyToUndefined(value: string | undefined): string | undefined {
 }
 
 /** Lists a rule's actions keyed by their stringified index. Rules of other kinds (approval workflows) carry actions of a different shape. */
-function getRuleActionEntries(rule: Rule | ExpenseDefaultRule | undefined): Array<[string, ExpenseDefaultAction | ApprovalWorkflowAction]> {
-    const actions: Record<string, ExpenseDefaultAction | ApprovalWorkflowAction> | undefined = rule?.actions;
+function getRuleActionEntries(rule: Rule | ExpenseDefaultRule | undefined): Array<[string, RuleAction]> {
+    const actions: RuleActionsByIndex | undefined = rule?.actions;
     return Object.entries(actions ?? {});
 }
 
 /** Lists a rule's actions. See `getRuleActionEntries`. */
-function getRuleActions(rule: Rule | ExpenseDefaultRule | undefined): Array<ExpenseDefaultAction | ApprovalWorkflowAction> {
-    const actions: Record<string, ExpenseDefaultAction | ApprovalWorkflowAction> | undefined = rule?.actions;
+function getRuleActions(rule: Rule | ExpenseDefaultRule | undefined): RuleAction[] {
+    const actions: RuleActionsByIndex | undefined = rule?.actions;
     return fromIndexMap(actions);
 }
 

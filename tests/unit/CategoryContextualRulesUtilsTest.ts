@@ -41,17 +41,32 @@ describe('getCategoryContextualRules', () => {
         ).toEqual([]);
     });
 
+    // A field requirement is an ordinary rule matching the category and requiring a field on it.
+    const requireDescriptionRule: Rule = {
+        scope: CONST.RULES.SCOPE.POLICY,
+        scopeID: policy.id,
+        triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION]),
+        filters: {left: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: 'Travel'},
+        actions: toIndexMap([{name: CONST.RULES.ACTIONS.REQUIRE_FIELD, field: CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT}]),
+    };
+    const requireFieldsRules: OnyxCollection<Rule> = {[`${ONYXKEYS.COLLECTION.RULE}requireFieldsRule`]: requireDescriptionRule};
+    const deletingRequireFieldsRules: OnyxCollection<Rule> = {
+        [`${ONYXKEYS.COLLECTION.RULE}requireFieldsRule`]: {...requireDescriptionRule, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+    };
+
     it('returns flag-for-review and require-fields summaries with category dynamic edit routes', () => {
+        // Given a category carrying a flag amount and a field requirement rule matching it
         const category: PolicyCategory = {
             name: 'Travel',
             enabled: true,
             maxExpenseAmount: 20000,
             expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE,
-            areCommentsRequired: true,
         };
 
+        // When the category details RHP builds its rules
         const rules = getCategoryContextualRules({
             policy,
+            policyRules: requireFieldsRules,
             category,
             categoryName: 'Travel',
             translate: translateLocal,
@@ -60,29 +75,79 @@ describe('getCategoryContextualRules', () => {
             isOffline: false,
         });
 
+        // Then both are listed, and the field requirement row carries the rule it opens rather than the category name
         expect(rules).toHaveLength(2);
         expect(rules.at(0)?.summary).toContain('flag for review');
         expect(rules.at(0)?.summary).toContain('200');
         expect(rules.at(0)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_FLAG_FOR_REVIEW_EDIT.path);
         expect(rules.at(1)?.summary).toContain('Require description');
-        expect(rules.at(1)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.path);
+        expect(rules.at(1)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.getRoute('requireFieldsRule'));
+    });
+
+    it('lists a row per field requirement rule, each opening its own rule', () => {
+        // Given two field requirement rules on the same category, which is how the engine stores two requirements
+        const twoRules: OnyxCollection<Rule> = {
+            ...requireFieldsRules,
+            [`${ONYXKEYS.COLLECTION.RULE}requireFieldsRule2`]: {
+                scope: CONST.RULES.SCOPE.POLICY,
+                scopeID: policy.id,
+                triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION]),
+                filters: {left: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: 'Travel'},
+                actions: toIndexMap([{name: CONST.RULES.ACTIONS.REQUIRE_FIELD, field: CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES}]),
+            },
+        };
+
+        // When the category details RHP builds its rules
+        const rules = getCategoryContextualRules({
+            policy,
+            policyRules: twoRules,
+            category: {name: 'Travel', enabled: true},
+            categoryName: 'Travel',
+            translate: translateLocal,
+            convertToDisplayString,
+            convertToDisplayStringWithoutCurrency,
+            isOffline: false,
+        });
+
+        // Then both are listed separately rather than collapsed into one row for the category
+        expect(rules).toHaveLength(2);
+        expect(rules.map((rule) => rule.dynamicRoutePath)).toEqual(['rules/require-fields/requireFieldsRule', 'rules/require-fields/requireFieldsRule2']);
+    });
+
+    it('does not list a field requirement rule belonging to another category', () => {
+        // Given a rule that only matches Travel
+        // When the rules are built for a different category
+        const rules = getCategoryContextualRules({
+            policy,
+            policyRules: requireFieldsRules,
+            category: {name: 'Meals', enabled: true},
+            categoryName: 'Meals',
+            translate: translateLocal,
+            convertToDisplayString,
+            convertToDisplayStringWithoutCurrency,
+            isOffline: false,
+        });
+
+        // Then nothing is listed, since the requirement does not reach this category
+        expect(rules).toEqual([]);
     });
 
     it('keeps optimistically deleted rules listed and disabled while offline', () => {
+        // Given a flag amount and a field requirement rule both deleted while offline
         const category: PolicyCategory = {
             name: 'Travel',
             enabled: true,
             maxExpenseAmount: 20000,
             expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE,
-            areCommentsRequired: true,
             pendingFields: {
                 maxExpenseAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                areCommentsRequired: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             },
         };
 
+        // When the category details RHP builds its rules offline
         const rules = getCategoryContextualRules({
             policy,
+            policyRules: deletingRequireFieldsRules,
             category,
             categoryName: 'Travel',
             translate: translateLocal,
@@ -91,31 +156,33 @@ describe('getCategoryContextualRules', () => {
             isOffline: true,
         });
 
+        // Then both stay listed and struck through, so the pending delete is visible until it goes through
         expect(rules).toHaveLength(2);
         expect(rules.at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         expect(rules.at(0)?.isDisabled).toBe(true);
-        // The require-fields summary is built from fields that are pending delete, so it has to opt into them.
         expect(rules.at(1)?.summary).toContain('Require description');
         expect(rules.at(1)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         expect(rules.at(1)?.isDisabled).toBe(true);
     });
 
     it('drops optimistically deleted rules once back online', () => {
+        // Given the same deletes, with the requests now reaching the server
         const category: PolicyCategory = {
             name: 'Travel',
             enabled: true,
             maxExpenseAmount: 20000,
             expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE,
-            areCommentsRequired: true,
             pendingFields: {
                 maxExpenseAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                areCommentsRequired: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             },
         };
 
+        // When the category details RHP builds its rules online
+        // Then neither row is listed, because the deletes resolve in a moment
         expect(
             getCategoryContextualRules({
                 policy,
+                policyRules: deletingRequireFieldsRules,
                 category,
                 categoryName: 'Travel',
                 translate: translateLocal,
@@ -450,7 +517,7 @@ describe('getCategoryContextualRules', () => {
             };
             const params = {
                 policy: policyWithTaxRule,
-                policyRules: deletingRules,
+                policyRules: deletingRequireFieldsRules,
                 category,
                 categoryName: 'Travel',
                 translate: translateLocal,

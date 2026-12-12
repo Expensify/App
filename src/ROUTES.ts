@@ -1190,8 +1190,11 @@ const DYNAMIC_ROUTES = {
         entryScreens: [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_RULES_NEW],
     },
     WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT: {
-        path: 'rules/require-fields',
+        // A category can hold more than one rule, so the row carries the rule it opens rather than letting the
+        // category name stand in for it.
+        path: 'rules/require-fields/:ruleID',
         entryScreens: [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_SETTINGS, SCREENS.SETTINGS_CATEGORIES.DYNAMIC_SETTINGS_CATEGORY_SETTINGS],
+        getRoute: (ruleID: string) => `rules/require-fields/${ruleID}` as const,
     },
     WORKSPACE_CATEGORY_RULES_TAX_NEW: {
         path: 'tax-default',
@@ -4622,17 +4625,17 @@ const ROUTES = {
         getRoute: (policyID: string, categoryName?: string) => `workspaces/${policyID}/rules/require-fields-rules/new${getOptionalCategoryNameQuery(categoryName)}` as const,
     },
     RULES_REQUIRE_FIELDS_RULE_EDIT: {
-        route: 'workspaces/:policyID/rules/require-fields-rules/edit/:categoryName',
-        getRoute: (policyID: string, categoryName: string, isCategoryLocked?: boolean) =>
-            `workspaces/${policyID}/rules/require-fields-rules/edit/${encodeURIComponent(categoryName)}${getOptionalIsCategoryLockedQuery(isCategoryLocked)}` as const,
+        route: 'workspaces/:policyID/rules/require-fields-rules/edit/:ruleID',
+        getRoute: (policyID: string, ruleID: string, isCategoryLocked?: boolean) =>
+            `workspaces/${policyID}/rules/require-fields-rules/edit/${ruleID}${getOptionalIsCategoryLockedQuery(isCategoryLocked)}` as const,
     },
     RULES_REQUIRE_FIELDS_RULE_CATEGORY: {
         route: 'workspaces/:policyID/rules/require-fields-rules/new/category',
         getRoute: (policyID: string) => `workspaces/${policyID}/rules/require-fields-rules/new/category` as const,
     },
     RULES_REQUIRE_FIELDS_RULE_CATEGORY_EDIT: {
-        route: 'workspaces/:policyID/rules/require-fields-rules/edit/:categoryName/category',
-        getRoute: (policyID: string, categoryName: string) => `workspaces/${policyID}/rules/require-fields-rules/edit/${encodeURIComponent(categoryName)}/category` as const,
+        route: 'workspaces/:policyID/rules/require-fields-rules/edit/:ruleID/category',
+        getRoute: (policyID: string, ruleID: string) => `workspaces/${policyID}/rules/require-fields-rules/edit/${ruleID}/category` as const,
     },
     RULES_FLAG_FOR_REVIEW_RULE_NEW: {
         route: 'workspaces/:policyID/rules/flag-for-review-rules/new',
@@ -6339,9 +6342,9 @@ const SHARED_ROUTE_PARAMS: Partial<Record<Screen, string[]>> = {
 } as const;
 
 export {PUBLIC_SCREENS_ROUTES, SHARED_ROUTE_PARAMS, VERIFY_ACCOUNT, DYNAMIC_ROUTES};
-function getRequireFieldsRuleCategoryRoute(policyID: string, categoryName?: string) {
-    if (categoryName) {
-        return ROUTES.RULES_REQUIRE_FIELDS_RULE_CATEGORY_EDIT.getRoute(policyID, categoryName);
+function getRequireFieldsRuleCategoryRoute(policyID: string, ruleID?: string) {
+    if (ruleID) {
+        return ROUTES.RULES_REQUIRE_FIELDS_RULE_CATEGORY_EDIT.getRoute(policyID, ruleID);
     }
 
     return ROUTES.RULES_REQUIRE_FIELDS_RULE_CATEGORY.getRoute(policyID);

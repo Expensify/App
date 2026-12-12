@@ -11,9 +11,9 @@ import React from 'react';
 import {View} from 'react-native';
 
 type FieldRequirementsDirectionToggleProps = {
-    direction?: FieldRequirementsDirection;
+    direction: FieldRequirementsDirection;
     disabled?: boolean;
-    onSelect: (direction: FieldRequirementsDirection | undefined) => void;
+    onSelect: (direction: FieldRequirementsDirection) => void;
 };
 
 function FieldRequirementsDirectionToggle({direction, disabled = false, onSelect}: FieldRequirementsDirectionToggleProps) {
@@ -23,15 +23,10 @@ function FieldRequirementsDirectionToggle({direction, disabled = false, onSelect
     const isRequireSelected = direction === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;
     const isWaiveDirectionSelected = direction === CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE;
 
-    // Pressing the selected direction clears it, which drops the override so the policy-level requirement applies.
-    const selectDirection = (isSelected: boolean, nextDirection: FieldRequirementsDirection) => {
-        onSelect(isSelected ? undefined : nextDirection);
-    };
-
     return (
         <View style={[styles.flexRow, styles.border, styles.borderRadiusNormal, styles.alignSelfStart]}>
             <Button
-                onPress={() => selectDirection(isRequireSelected, CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE)}
+                onPress={() => onSelect(CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE)}
                 isDisabled={disabled}
                 size={CONST.BUTTON_SIZE.SMALL}
                 style={styles.ph0}
@@ -44,7 +39,7 @@ function FieldRequirementsDirectionToggle({direction, disabled = false, onSelect
                 </Button.Text>
             </Button>
             <Button
-                onPress={() => selectDirection(isWaiveDirectionSelected, CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE)}
+                onPress={() => onSelect(CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE)}
                 isDisabled={disabled}
                 size={CONST.BUTTON_SIZE.SMALL}
                 style={styles.ph0}
