@@ -5669,6 +5669,11 @@ ${amount} für ${merchant} – ${date}`,
             inputLabel: 'Steuer-ID der juristischen Person',
             error: {required: 'Bitte geben Sie die Steuernummer Ihrer juristischen Person ein.'},
         },
+        travelMembers: {
+            headline: 'Wer kann Reisen buchen?',
+            subtitle: 'Wählen Sie, wer in diesem Workspace Reisen buchen kann. Sie können dies jederzeit auf der Seite „Mitglieder“ ändern.',
+            everyone: 'Alle in diesem Workspace',
+        },
         nudge: {
             airfareManual:
                 'Wussten Sie, dass Sie Flüge direkt in Expensify buchen und trotzdem Meilen mit Ihren Vielfliegerprogrammen sammeln können? Sparen Sie sich beim nächsten Mal den Aufwand, Ihre Ausgabe manuell zu erstellen, und buchen Sie einfach über <a href="https://travel.expensify.com">Expensify Travel</a> ✈️',
@@ -11561,6 +11566,11 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             `hat den Genehmigungsworkflow für ${member} geändert, um Berichte über ${limit} weiterzuleiten (zuvor ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `hat Reisebuchung für ${displayName} aktiviert` : `hat Reisebuchung für ${displayName} deaktiviert`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `Reisebuchungen für ${memberNames} deaktiviert`,
+        travelSetupOtherMembers: ({count}: {count: number}) => ({
+            one: '1 weiteres',
+            other: `${count} weitere`,
+        }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `hat die Arbeitsregelung von ${displayName} auf ${newArrangement} geändert (zuvor ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
