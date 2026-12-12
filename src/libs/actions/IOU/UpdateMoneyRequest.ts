@@ -1993,6 +1993,8 @@ type GetUpdateMoneyRequestParamsType = {
     isASAPSubmitBetaEnabled: boolean;
     policyRecentlyUsedCurrencies?: string[];
     isSplitTransaction?: boolean;
+    /** The split remains on its report, so editing it must not change report membership or activity. */
+    isEditingExistingSplit?: boolean;
     isSelfDMSplit?: boolean;
     // TODO: This will be required eventually. Ref: https://github.com/Expensify/App/issues/66407
     isOffline?: boolean;
@@ -2026,7 +2028,9 @@ type UpdateMoneyRequestDataKeys =
 /**
  * @param params.violations - pass all violations including those generated on the server. Otherwise, server violations will be lost in the local optimistic calculation.
  */
-function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): UpdateMoneyRequestData<UpdateMoneyRequestDataKeys> {
+function getUpdateMoneyRequestParams(
+    params: GetUpdateMoneyRequestParamsType,
+): UpdateMoneyRequestData<UpdateMoneyRequestDataKeys> & {updatedMoneyRequestReport: ReturnType<typeof getUpdatedMoneyRequestReportData>['updatedMoneyRequestReport']} {
     const {
         translate,
         transactionID,
@@ -2051,6 +2055,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         isASAPSubmitBetaEnabled,
         policyRecentlyUsedCurrencies,
         isSplitTransaction,
+        isEditingExistingSplit = false,
         isSelfDMSplit,
         isOffline,
         delegateAccountID,
@@ -2313,7 +2318,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
 
     // Step 4: Compute the IOU total and update the report preview message (and report header) so LHN amount owed is correct.
     // If the diff is indeterminate we cannot calculate the new iou report total from front-end due to currency differences.
-    const {updatedMoneyRequestReport, isTotalIndeterminate} = getUpdatedMoneyRequestReportData(
+    const {updatedMoneyRequestReport: calculatedMoneyRequestReport, isTotalIndeterminate} = getUpdatedMoneyRequestReportData(
         iouReport,
         updatedTransaction,
         transaction,
@@ -2326,11 +2331,22 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         iouReportNameValuePairs,
     );
 
+    const updatedMoneyRequestReport = calculatedMoneyRequestReport && {
+        ...calculatedMoneyRequestReport,
+        ...(isTotalIndeterminate && {pendingFields: {...calculatedMoneyRequestReport.pendingFields, total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}),
+    };
+    const optimisticReportUpdate = {...updatedMoneyRequestReport};
+    if (isEditingExistingSplit) {
+        delete optimisticReportUpdate.transactionCount;
+        delete optimisticReportUpdate.lastReadTime;
+        delete optimisticReportUpdate.lastVisibleActionCreated;
+    }
+
     optimisticData.push(
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`,
-            value: {...updatedMoneyRequestReport, ...(isTotalIndeterminate && {pendingFields: {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}})},
+            value: optimisticReportUpdate,
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2338,7 +2354,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
             value: getOutstandingChildRequest(updatedMoneyRequestReport),
         },
     );
-    if (updatedReportAction && isOneTransactionThread(transactionThreadReport ?? undefined, iouReport ?? undefined, undefined, isOffline)) {
+    if (!isEditingExistingSplit && updatedReportAction && isOneTransactionThread(transactionThreadReport ?? undefined, iouReport ?? undefined, undefined, isOffline)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`,
@@ -2507,11 +2523,27 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     });
 
     if (iouReport) {
-        // Reset the iouReport to its original state
+        // Split edits must not roll back unrelated report updates received while the request was pending.
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {...iouReport, ...(isTotalIndeterminate && {pendingFields: {total: iouReport.pendingFields?.total ?? null}})},
+            value: {
+                ...(isSplitTransaction
+                    ? {
+                          total: iouReport.total ?? null,
+                          unheldTotal: iouReport.unheldTotal ?? null,
+                          nonReimbursableTotal: iouReport.nonReimbursableTotal ?? null,
+                          unheldNonReimbursableTotal: iouReport.unheldNonReimbursableTotal ?? null,
+                          reimbursableTotal: iouReport.reimbursableTotal ?? null,
+                          unheldReimbursableTotal: iouReport.unheldReimbursableTotal ?? null,
+                          ownerAccountID: iouReport.ownerAccountID ?? null,
+                          managerID: iouReport.managerID ?? null,
+                          reportName: iouReport.reportName ?? null,
+                          ...(!isEditingExistingSplit && {lastReadTime: iouReport.lastReadTime ?? null}),
+                      }
+                    : iouReport),
+                ...(isTotalIndeterminate && {pendingFields: {total: iouReport.pendingFields?.total ?? null}}),
+            },
         });
     }
 
@@ -2697,6 +2729,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     return {
         params: apiParams,
         onyxData: {optimisticData, successData, failureData},
+        updatedMoneyRequestReport,
     };
 }
 
