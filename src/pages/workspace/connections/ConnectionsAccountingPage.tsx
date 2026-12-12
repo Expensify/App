@@ -20,6 +20,7 @@ import Navigation from '@navigation/Navigation';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {AccountingContextProvider} from '@pages/workspace/accounting/AccountingContext';
+import AccountingErrorRow from '@pages/workspace/accounting/AccountingErrorRow';
 import FailedExportsRetryRow from '@pages/workspace/accounting/FailedExportsRetryRow';
 import type {ConnectionsAccountingPageProps} from '@pages/workspace/accounting/types';
 import useConnectedAccountingIntegration from '@pages/workspace/accounting/useConnectedAccountingIntegration';
@@ -105,12 +106,10 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                 >
                     <View style={styles.flex1}>
                         {!!synchronizationError && (
-                            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph5, styles.mb3]}>
-                                <FormHelpMessage
-                                    isError
-                                    message={synchronizationError}
-                                    style={styles.flex1}
-                                />
+                            <AccountingErrorRow
+                                message={synchronizationError}
+                                style={[styles.ph5, styles.mb3]}
+                            >
                                 {shouldShowCredentialsButton && (
                                     <Button
                                         size={CONST.BUTTON_SIZE.SMALL}
@@ -121,7 +120,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                         <Button.Text>{credentialsActionText}</Button.Text>
                                     </Button>
                                 )}
-                            </View>
+                            </AccountingErrorRow>
                         )}
                         {!!connectionHint && (
                             <FormHelpMessage

@@ -1,9 +1,7 @@
 import Button from '@components/Button';
-import FormHelpMessage from '@components/FormHelpMessage';
 
 import useFailedExportsToRetry from '@hooks/useFailedExportsToRetry';
 import useLocalize from '@hooks/useLocalize';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -13,7 +11,8 @@ import ROUTES from '@src/ROUTES';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
-import {View} from 'react-native';
+
+import AccountingErrorRow from './AccountingErrorRow';
 
 type FailedExportsRetryRowProps = {
     policyID: string;
@@ -25,7 +24,6 @@ type FailedExportsRetryRowProps = {
  * Offers to export again, or to ignore, the reports whose export to the accounting integration failed.
  */
 function FailedExportsRetryRow({policyID, style}: FailedExportsRetryRowProps) {
-    const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {integrationName, count} = useFailedExportsToRetry(policyID);
 
@@ -34,12 +32,10 @@ function FailedExportsRetryRow({policyID, style}: FailedExportsRetryRowProps) {
     }
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, style]}>
-            <FormHelpMessage
-                isError
-                message={translate('workspace.accounting.failedExportsToRetry.message', {count, integrationName})}
-                style={styles.flex1}
-            />
+        <AccountingErrorRow
+            message={translate('workspace.accounting.failedExportsToRetry.message', {count, integrationName})}
+            style={style}
+        >
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
                 variant={CONST.BUTTON_VARIANT.DANGER}
@@ -48,7 +44,7 @@ function FailedExportsRetryRow({policyID, style}: FailedExportsRetryRowProps) {
             >
                 <Button.Text>{translate('common.review')}</Button.Text>
             </Button>
-        </View>
+        </AccountingErrorRow>
     );
 }
 

@@ -12,7 +12,8 @@ import type {ConnectionLastSync, ConnectionName} from '@src/types/onyx/Policy';
 import type {OnyxEntry, OnyxStateView} from 'react-native-onyx';
 
 import {isAuthenticationError} from './actions/connections';
-import {canMemberWrite, getValidConnectedIntegration, isPreferredExporter} from './PolicyUtils';
+import {getValidConnectedIntegration} from './PolicyUtils';
+import {canExportToIntegration} from './ReportSecondaryActionUtils';
 import {canBeExported, hasExportError, isExportInProgress} from './ReportUtils';
 import {isReportEntry} from './SearchKeyUtils';
 import {buildQueryStringFromFilterFormValues, buildSearchQueryJSON} from './SearchQueryUtils';
@@ -133,11 +134,7 @@ function shouldShowFailedExportToRetry(report: OnyxEntry<Report>, reportActions:
     if (!policy || !getWorkingConnectionName(policy)) {
         return false;
     }
-    const canExport =
-        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) ||
-        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS) ||
-        isPreferredExporter(policy, currentUserLogin);
-    return canExport && hasExportError(reportActions, report) && canRetryFailedExport(report, reportActions, report);
+    return canExportToIntegration(policy, currentUserLogin) && hasExportError(reportActions, report) && canRetryFailedExport(report, reportActions, report);
 }
 
 export {

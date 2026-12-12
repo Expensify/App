@@ -667,6 +667,17 @@ function isReceivedPaymentAction(report: Report, currentAccountID: number, repor
     return !hasBankPaymentAction;
 }
 
+/**
+ * Returns true when the user can export the reports of the policy to its accounting integration.
+ */
+function canExportToIntegration(policy: Policy, login: string): boolean {
+    return (
+        canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) ||
+        canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS) ||
+        isPreferredExporter(policy, login)
+    );
+}
+
 function isExportAction(currentUserLogin: string, report: Report, policy?: Policy): boolean {
     if (!policy) {
         return false;
@@ -701,10 +712,7 @@ function isExportAction(currentUserLogin: string, report: Report, policy?: Polic
         return false;
     }
 
-    const hasAccountingExportPermission =
-        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) || canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS);
-
-    return hasAccountingExportPermission || isPreferredExporter(policy, currentUserLogin);
+    return canExportToIntegration(policy, currentUserLogin);
 }
 
 function isMarkAsExportedAction(currentAccountID: number, currentUserLogin: string, report: Report, bankAccountList: OnyxEntry<BankAccountList>, policy?: Policy): boolean {
@@ -745,10 +753,7 @@ function isMarkAsExportedAction(currentAccountID: number, currentUserLogin: stri
         return true;
     }
 
-    const hasAccountingExportPermission =
-        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) || canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS);
-
-    return hasAccountingExportPermission || isPreferredExporter(policy, currentUserLogin);
+    return canExportToIntegration(policy, currentUserLogin);
 }
 
 function isHoldAction(
@@ -1642,6 +1647,7 @@ function getSecondaryTransactionThreadActions({
     return options;
 }
 export {
+    canExportToIntegration,
     getSecondaryReportActions,
     getSecondaryTransactionThreadActions,
     isMergeActionForSelectedTransactions,
