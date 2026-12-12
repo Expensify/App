@@ -8,6 +8,7 @@ import type {Attendee} from '@src/types/onyx/IOU';
 import {getReportOwnerAccountID} from '@selectors/Report';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
 import {usePersonalDetail} from './usePersonalDetails';
 
@@ -20,7 +21,7 @@ function useReportOwnerAsAttendee(transaction: OnyxInputOrEntry<Transaction>): A
     const [draftReportOwnerAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportID}`, {selector: getReportOwnerAccountID});
     // Include workspace cards so admins viewing members' unreported card expenses get the card holder, not themselves
     const cardID = transaction?.cardID;
-    const [cardHolderAccountID] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (cards) => (cardID ? cards?.[cardID]?.accountID : undefined)});
+    const cardHolderAccountID = useNonPersonalAndWorkspaceCardList((cards) => (cardID ? cards[cardID]?.accountID : undefined));
     const reportOwnerAccountIDAsAttendee = getReportOwnerAccountIDAsAttendee(
         transaction,
         currentUserPersonalDetails.accountID,

@@ -112,7 +112,7 @@ describe('useHasRejectedExpense', () => {
     it("returns false for an admin who can see another cardholder's rejected unreported card expense", async () => {
         // Given an admin keeps the copy of a member's company card expense that an approver rejected out of its report
         await Onyx.set(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: ADMIN_ACCOUNT_ID});
-        await Onyx.set(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {[CARD_ID]: createMock<Card>({cardID: CARD_ID, accountID: CURRENT_USER_ACCOUNT_ID})});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {[CARD_ID]: createMock<Card>({cardID: CARD_ID, bank: 'vcf', accountID: CURRENT_USER_ACCOUNT_ID})});
         await seedRejectedExpense('trans_1', CONST.REPORT.UNREPORTED_REPORT_ID);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}trans_1`, {cardID: CARD_ID});
         await waitForBatchedUpdates();
