@@ -16005,14 +16005,30 @@ function getReportPersonalDetailsParticipants(report: Report, personalDetailsPar
     };
 }
 
-function canRejectReportAction(report: Report, currentUserAccountID: number | undefined, policy: OnyxEntry<Policy>): boolean {
+/**
+ * Returns whether the current user can reject the report.
+ * Pass `isReportLevelReject = true` for report-level Reject (`RejectExpenseReport`), which also supports submitted and
+ * closed bills. Expense-level Reject (`RejectMoneyRequest`) stays blocked on bills, because a bill keeps the expenses
+ * of the vendor's invoice.
+ */
+function canRejectReportAction(report: Report, currentUserAccountID: number | undefined, policy: OnyxEntry<Policy>, isReportLevelReject = false): boolean {
+    const isBill = isBillReport(report);
     const isReportBeingProcessed = isProcessingReport(report);
     const isIOU = isIOUReport(report);
     const isInvoice = isInvoiceReport(report);
     const isCurrentUserManager = !!currentUserAccountID && report?.managerID === currentUserAccountID;
     const isCurrentUserAdmin = isPolicyAdmin(policy);
 
-    if (!isCurrentUserManager && !(isCurrentUserAdmin && !isCurrentUserSubmitter(report, currentUserAccountID))) {
+    if (isBill && !isReportLevelReject) {
+        return false;
+    }
+
+    if (!isCurrentUserManager && !isCurrentUserAdmin) {
+        return false;
+    }
+
+    // A policy admin who owns a bill can reject it because the vendor, not the bill owner, receives the rejection.
+    if (!isBill && !isCurrentUserManager && isCurrentUserSubmitter(report, currentUserAccountID)) {
         return false;
     }
 
@@ -16029,13 +16045,13 @@ function canRejectReportAction(report: Report, currentUserAccountID: number | un
         return false; // Disable invoice
     }
 
-    // Auth's RejectExpenseReport doesn't support bills yet, so the approver sends a bill back with Unapprove instead.
-    if (isBillReport(report)) {
-        return false;
-    }
-
     if (isReportBeingProcessed) {
         return true; // non-IOU reports can be rejected while processing
+    }
+
+    // Submit & Close and canceled payments can both leave bills with a closed status that Auth allows rejecting.
+    if (isBill && isClosedReport(report)) {
+        return report.stateNum === CONST.REPORT.STATE_NUM.APPROVED || report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED;
     }
 
     return false;

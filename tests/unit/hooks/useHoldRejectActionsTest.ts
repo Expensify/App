@@ -6,7 +6,7 @@ import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactio
 import useHoldRejectActions from '@hooks/useHoldRejectActions';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
-import {isDM} from '@libs/ReportUtils';
+import {isDM, isExpenseReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -72,6 +72,7 @@ jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isCurrentUserSubmitter: jest.fn(() => false),
     isDM: jest.fn(() => false),
+    isExpenseReport: jest.fn(),
 }));
 
 jest.mock('@libs/actions/IOU/Hold', () => ({
@@ -122,6 +123,7 @@ describe('useHoldRejectActions - report-level reject', () => {
         await Onyx.clear();
         await waitForBatchedUpdates();
         jest.clearAllMocks();
+        jest.mocked(isExpenseReport).mockReturnValue(true);
         getMockUseDelegateNoAccessState().mockReturnValue({isDelegateAccessRestricted: false});
         getMockUseDelegateNoAccessActions().mockReturnValue({showDelegateNoAccessModal: mockShowDelegateNoAccessModal});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${TEST_REPORT_ID}`, mockReport);
@@ -145,6 +147,22 @@ describe('useHoldRejectActions - report-level reject', () => {
         const {result, onRejectModalOpen} = renderRejectActions();
         result.current[CONST.REPORT.SECONDARY_ACTIONS.REJECT].onSelected?.();
 
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.REJECT_EXPENSE_REPORT.getRoute(TEST_REPORT_ID));
+        expect(onRejectModalOpen).not.toHaveBeenCalled();
+    });
+
+    it('navigates straight to the reject page for a bill even when the reject explanation has not been dismissed', async () => {
+        // Given a bill and a user who has not dismissed the hold or reject explanation
+        jest.mocked(isExpenseReport).mockReturnValue(false);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${TEST_REPORT_ID}`, {type: CONST.REPORT.TYPE.BILL});
+        await Onyx.merge(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION, false);
+        await waitForBatchedUpdates();
+
+        // When the user selects Reject on the bill
+        const {result, onRejectModalOpen} = renderRejectActions();
+        result.current[CONST.REPORT.SECONDARY_ACTIONS.REJECT].onSelected?.();
+
+        // Then the explanation is skipped, because it is about holding expenses and bills don't support hold
         expect(mockNavigate).toHaveBeenCalledWith(ROUTES.REJECT_EXPENSE_REPORT.getRoute(TEST_REPORT_ID));
         expect(onRejectModalOpen).not.toHaveBeenCalled();
     });
