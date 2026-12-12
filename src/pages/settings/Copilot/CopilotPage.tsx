@@ -49,8 +49,7 @@ import type Account from '@src/types/onyx/Account';
 import type {Delegate, DelegateRole} from '@src/types/onyx/Account';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {ComponentRef, RefObject} from 'react';
-import type {GestureResponderEvent} from 'react-native';
+import type {ComponentRef} from 'react';
 
 import debounce from 'lodash/debounce';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -95,7 +94,9 @@ function CopilotPage() {
     const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
     const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
     const isUserValidated = account?.validated;
-    const delegateButtonRef = useRef<HTMLDivElement | null>(null);
+    const delegateButtonRef = useRef<ComponentRef<typeof View> | null>(null);
+    const delegateRowRefs = useRef(new Map<string, ComponentRef<typeof View>>());
+    const delegatorRowRefs = useRef(new Map<string, ComponentRef<typeof View>>());
     const switchToDelegator = useSwitchToDelegator();
 
     const [shouldShowDelegatePopoverMenu, setShouldShowDelegatePopoverMenu] = useState(false);
@@ -156,12 +157,17 @@ function CopilotPage() {
         });
     };
 
-    const captureDelegateButtonRef = (nativeEvent: GestureResponderEvent | KeyboardEvent) => {
-        delegateButtonRef.current = nativeEvent?.currentTarget as HTMLDivElement;
+    /** Keeps each mounted row's pressable in `rowRefs`, so a pressed row can anchor its popover. React Native Web ignores ref cleanups and passes `null` on detach, so `null` removes the entry. */
+    const updateRowRef = (rowRefs: Map<string, ComponentRef<typeof View>>, email: string, element: ComponentRef<typeof View> | null) => {
+        if (element) {
+            rowRefs.set(email, element);
+            return;
+        }
+        rowRefs.delete(email);
     };
 
-    const showPopoverMenu = (nativeEvent: GestureResponderEvent | KeyboardEvent, delegate: Delegate) => {
-        captureDelegateButtonRef(nativeEvent);
+    const showPopoverMenu = (delegate: Delegate) => {
+        delegateButtonRef.current = delegateRowRefs.current.get(delegate.email) ?? null;
         setMenuPosition();
         setShouldShowDelegatePopoverMenu(true);
         setSelectedDelegate(delegate);
@@ -181,8 +187,8 @@ function CopilotPage() {
         };
     }, [setMenuPosition]);
 
-    const showDelegatorPopoverMenu = (nativeEvent: GestureResponderEvent | KeyboardEvent, delegator: Delegate) => {
-        captureDelegateButtonRef(nativeEvent);
+    const showDelegatorPopoverMenu = (delegator: Delegate) => {
+        delegateButtonRef.current = delegatorRowRefs.current.get(delegator.email) ?? null;
         setMenuPosition();
         setShouldShowDelegatorPopoverMenu(true);
         setSelectedDelegator(delegator);
@@ -261,9 +267,9 @@ function CopilotPage() {
         const isOwnerRow = isAgentAccount === true && !!actingDelegateEmail && email.toLowerCase() === actingDelegateEmail;
         const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
-        const onPress = (e: GestureResponderEvent | KeyboardEvent) => {
+        const onPress = () => {
             if (isEmptyObject(pendingAction)) {
-                showPopoverMenu(e, {email, role});
+                showPopoverMenu({email, role});
                 return;
             }
             if (!role) {
@@ -281,6 +287,7 @@ function CopilotPage() {
         const {titleText, descriptionText} = getCopilotRowText(personalDetail?.displayName, email, formatPhoneNumber);
         return {
             key: email,
+            ref: (element: ComponentRef<typeof View> | null) => updateRowRef(delegateRowRefs.current, email, element),
             titleComponent: renderTitleWithRole(titleText, descriptionText, role),
             avatarID: personalDetail?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             icon: personalDetail?.avatar ?? (personalDetail ? getDefaultAvatarURL({accountID: personalDetail.accountID, accountEmail: email}) : undefined),
@@ -315,14 +322,15 @@ function CopilotPage() {
 
         return {
             key: email,
+            ref: (element: ComponentRef<typeof View> | null) => updateRowRef(delegatorRowRefs.current, email, element),
             titleComponent: renderTitleWithRole(titleText, descriptionText, role),
             avatarID: personalDetail?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             icon: personalDetail?.avatar ?? (personalDetail ? getDefaultAvatarURL({accountID: personalDetail.accountID, accountEmail: email}) : undefined),
             iconType: CONST.ICON_TYPE_AVATAR,
             wrapperStyle: [styles.sectionMenuItemTopDescription],
             disabled: isPending || isCurrentUser,
-            onPress: (e: GestureResponderEvent | KeyboardEvent) => {
-                showDelegatorPopoverMenu(e, {email, role});
+            onPress: () => {
+                showDelegatorPopoverMenu({email, role});
             },
             pendingAction,
             shouldForceOpacity: !!pendingAction,
@@ -437,8 +445,6 @@ function CopilotPage() {
         openSecuritySettingsPage();
     }, []);
 
-    const delegateAnchorRef = delegateButtonRef as RefObject<ComponentRef<typeof View> | null>;
-
     return (
         <ScreenWrapper
             testID="CopilotPage"
@@ -533,7 +539,7 @@ function CopilotPage() {
                             </Section>
                             <PopoverMenu
                                 isVisible={shouldShowDelegatePopoverMenu}
-                                anchorRef={delegateAnchorRef}
+                                anchorRef={delegateButtonRef}
                                 anchorPosition={anchorPosition}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
@@ -548,7 +554,7 @@ function CopilotPage() {
                             />
                             <PopoverMenu
                                 isVisible={shouldShowDelegatorPopoverMenu}
-                                anchorRef={delegateAnchorRef}
+                                anchorRef={delegateButtonRef}
                                 anchorPosition={anchorPosition}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
