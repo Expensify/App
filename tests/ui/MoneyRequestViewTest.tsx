@@ -110,22 +110,26 @@ const parentReportActionID = 'parent_action_mrv';
 const transactionID = 'txn_mrv_test';
 
 const SCREEN_WRAPPER_STATUS = {didScreenTransitionEnd: true, isSafeAreaTopPaddingApplied: true, isSafeAreaBottomPaddingApplied: true};
-const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>, policy?: PartialDeep<Policy>, readonly = false) =>
+const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>, policy?: PartialDeep<Policy> | null, readonly = false) =>
     render(
         <ComposeProviders components={[OnyxListItemProvider]}>
             <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
                 <MoneyRequestView
                     transactionThreadReport={threadReport}
                     parentReportID={expenseReportID}
-                    expensePolicy={createMock<Policy>({
-                        id: policyID,
-                        type: CONST.POLICY.TYPE.TEAM,
-                        role: CONST.POLICY.ROLE.ADMIN,
-                        name: 'Test Policy',
-                        owner: currentUserEmail,
-                        outputCurrency: CONST.CURRENCY.USD,
-                        ...policy,
-                    })}
+                    expensePolicy={
+                        policy === null
+                            ? undefined
+                            : createMock<Policy>({
+                                  id: policyID,
+                                  type: CONST.POLICY.TYPE.TEAM,
+                                  role: CONST.POLICY.ROLE.ADMIN,
+                                  name: 'Test Policy',
+                                  owner: currentUserEmail,
+                                  outputCurrency: CONST.CURRENCY.USD,
+                                  ...policy,
+                              })
+                    }
                     readonly={readonly}
                 />
             </ScreenWrapperStatusContext.Provider>
@@ -486,6 +490,65 @@ describe('MoneyRequestView edit fields', () => {
             expect(screen.getByLabelText(fieldLabel('common.category')).props.accessibilityState).toMatchObject({expanded: false});
         });
         expect(screen.getByLabelText(fieldLabel('Location')).props.accessibilityState).toMatchObject({expanded: false});
+    });
+
+    it('keeps the stored category visible and read-only after workspace deletion', async () => {
+        // Given an expense whose transaction retains its category after the workspace is removed.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {category: 'Travel'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, null);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, null);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-12-06 00:00:00'});
+        });
+
+        // When the expense is reopened without the deleted workspace's policy.
+        renderMoneyRequestView(threadReport, null);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the saved value is available without offering to edit or clear it against a missing workspace.
+        expect(screen.getByLabelText('common.category, Travel')).toBeOnTheScreen();
+        expectReadOnlyRow(fieldLabel('common.category'));
+    });
+
+    it('keeps category selection available for an unreported expense without a workspace', async () => {
+        // Given a personal expense that can select a workspace rather than a filed expense on a deleted workspace.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, null);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReportID}`, {
+                [parentReportActionID]: {originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.TRACK}},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
+        });
+
+        // When the personal expense is opened without a policy.
+        renderMoneyRequestView(threadReport, null);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the deleted-workspace restriction does not prevent choosing a category for an unreported expense.
+        expect(screen.getByRole('button', {name: fieldLabel('common.category')})).toBeOnTheScreen();
+    });
+
+    it.each(['', CONST.SEARCH.CATEGORY_EMPTY_VALUE, CONST.SEARCH.CATEGORY_DEFAULT_VALUE])('hides a missing category after workspace deletion: %p', async (category) => {
+        // Given an expense with no meaningful category and no remaining workspace category options.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {category});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, null);
+        });
+
+        // When the expense is reopened without its workspace policy.
+        renderMoneyRequestView(threadReport, null);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the fallback does not add an empty field or show a missing-category placeholder.
+        expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
+        expect(screen.queryByLabelText(fieldLabel('common.category'))).not.toBeOnTheScreen();
     });
 
     it.each([false, true])('omits a tag list without tags while preserving an enabled sibling: %p', async (hasEnabledSibling) => {
