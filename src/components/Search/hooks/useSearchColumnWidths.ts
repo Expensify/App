@@ -9,6 +9,7 @@ import type {ResizableColumn} from '@components/Table/columnResize/resolveDragge
 import {getFixedColumn, isColumnResizable} from '@components/Table/columnResize/resolveDraggedColumnWidths';
 
 import useLocalize from '@hooks/useLocalize';
+import useOnyxState from '@hooks/useOnyxState';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -37,6 +38,8 @@ import {
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
 const {MIN_FREE_TEXT_COLUMN_WIDTH, SCROLLED_FREE_TEXT_COLUMN_WIDTH} = CONST.TABLES.DYNAMIC_COLUMNS;
@@ -101,9 +104,6 @@ type UseSearchColumnWidthsParams<TRow> = {
 
     /** `undefined` until the first drag. After it, content no longer sizes the columns. */
     storedTableColumnWidths: StoredTableColumnWidths | undefined;
-
-    /** Each report field column's workspace field name, so its heading is measured at the name it shows. */
-    reportFieldColumnNames?: ReportFieldColumnNames;
 };
 
 type SearchColumnWidthsResult = {
@@ -138,11 +138,12 @@ function useSearchColumnWidths<TRow>({
     columnSizeOptions,
     isColumnResizingEnabled,
     storedTableColumnWidths,
-    reportFieldColumnNames,
 }: UseSearchColumnWidthsParams<TRow>): SearchColumnWidthsResult {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
+    // The Search snapshot's workspaces have no field list, so the names come from the live workspaces
+    const reportFieldColumnNames = useOnyxState((state) => reportFieldColumnNamesSelector(state[ONYXKEYS.COLLECTION.POLICY]), {shouldUseLiveData: true});
 
     const noColumnSizing: SearchColumnWidthsResult = {columnWidths: {}, resizableLayout: undefined};
 

@@ -1,15 +1,17 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyxState from '@hooks/useOnyxState';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
-import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {getSearchColumnLabel, isCreatedDateType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -751,9 +753,6 @@ type SearchTableHeaderProps = {
     /** True when the action column should render in its wider variant (e.g. tasks, deleted expenses). */
     isActionColumnWide?: boolean;
 
-    /** Each report field column's workspace field name, so its heading shows the name as the workspace saved it. */
-    reportFieldColumnNames?: ReportFieldColumnNames;
-
     /** Room the rows' trailing arrow takes, kept at the header's end. */
     trailingArrowInsetStyle?: StyleProp<ViewStyle>;
 
@@ -781,7 +780,6 @@ function SearchTableHeader({
     groupBy,
     isExpenseReportView,
     isActionColumnWide,
-    reportFieldColumnNames,
     trailingArrowInsetStyle,
     children,
 }: SearchTableHeaderProps) {
@@ -793,6 +791,12 @@ function SearchTableHeader({
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
     const {translate} = useLocalize();
+    const hasReportFieldColumns = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && columns.some(isReportFieldColumn);
+    // The Search snapshot's workspaces have no field list, so the names come from the live workspaces. Headers
+    // without report field columns, like the one in each expanded group, skip the read and don't subscribe to the workspaces.
+    const reportFieldColumnNames = useOnyxState((state) => (hasReportFieldColumns ? reportFieldColumnNamesSelector(state[ONYXKEYS.COLLECTION.POLICY]) : undefined), {
+        shouldUseLiveData: true,
+    });
 
     // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT type or grouped transactions
     const icons = useMemoizedLazyExpensifyIcons(
