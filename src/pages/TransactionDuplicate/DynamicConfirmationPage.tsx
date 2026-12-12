@@ -16,6 +16,7 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 import useTransactionThreadReportIDs from '@hooks/useTransactionThreadReportIDs';
@@ -28,7 +29,14 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {resolveCurrentTaxCode} from '@libs/PolicyUtils';
-import {buildMergeDuplicatesParams, buildNewTransactionAfterReviewingDuplicates, canMergeDuplicates, hasMultipleCardImports, wouldDeleteCardExpense} from '@libs/TransactionUtils/duplicates';
+import {
+    buildMergeDuplicatesParams,
+    buildNewTransactionAfterReviewingDuplicates,
+    canMergeDuplicates,
+    doesReportKeepExpensesAfterMerge,
+    hasMultipleCardImports,
+    wouldDeleteCardExpense,
+} from '@libs/TransactionUtils/duplicates';
 
 import {fontScale} from '@styles/typography';
 
@@ -74,6 +82,9 @@ function DynamicConfirmationPage() {
     );
     const {superWideRHPRouteKeys} = useWideRHPState();
     const isSuperWideRHPDisplayed = superWideRHPRouteKeys.length > 0;
+    // The report the review was started from, which is the parent of the reviewed expense's thread in the route
+    const sourceReportID = report?.parentReportID;
+    const sourceReportTransactions = useReportTransactionsCollection(sourceReportID);
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
     const transactionsMergeParams = useMemo(
@@ -124,13 +135,37 @@ function DynamicConfirmationPage() {
             allReportsList: allReports,
             allReportNameValuePairsList: allReportNameValuePairs,
         });
-        if (isSuperWideRHPDisplayed) {
+        // Discarding the last expense of the report the review was started from deletes that report, so going back to it
+        // in the super wide RHP would show the "Not here" page.
+        const isDeletedReportInSuperWideRHP =
+            !!sourceReportID &&
+            Navigation.getTopmostSuperWideRHPReportID() === sourceReportID &&
+            !doesReportKeepExpensesAfterMerge(
+                Object.values(sourceReportTransactions),
+                new Set(transactionIDList),
+                allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${sourceReportID}`]?.transactionCount ?? 0,
+            );
+        if (isSuperWideRHPDisplayed && !isDeletedReportInSuperWideRHP) {
             Navigation.dismissToSuperWideRHP();
             return;
         }
         // From Search, dismiss back to the results (backTo is always set here, so it can't detect Search).
         if (isSearchTopmostFullScreenRoute()) {
             Navigation.dismissModal();
+            return;
+        }
+        // The kept expense's report opens in the super wide RHP in place of the deleted one. An unreported kept expense has
+        // no report to open there, so the RHP only closes.
+        if (isDeletedReportInSuperWideRHP) {
+            const keptReportID = mergeParams.reportID;
+            Navigation.dismissModal({
+                afterTransition: () => {
+                    if (!keptReportID || keptReportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+                        return;
+                    }
+                    Navigation.navigate(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: keptReportID, backTo: Navigation.getActiveRoute()}));
+                },
+            });
             return;
         }
         // From the discarded thread: pop the modal entries, then replace the dead thread with the kept report.
@@ -144,6 +179,9 @@ function DynamicConfirmationPage() {
         currentUserAccountID,
         currentUserLogin,
         isSuperWideRHPDisplayed,
+        sourceReportID,
+        sourceReportTransactions,
+        transactionIDList,
         allTransactionViolations,
         allReportActions,
         allReports,

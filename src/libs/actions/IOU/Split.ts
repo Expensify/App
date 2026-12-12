@@ -1167,6 +1167,7 @@ function completeSplitBill({
                       getCurrencyDecimals,
                       rules,
                       policyDraft,
+                      personalDetailsByLogins,
                   })
                 : buildOptimisticIOUReport(
                       sessionAccountID,
@@ -1948,6 +1949,7 @@ function createSplitsAndOnyxData({
                       getCurrencyDecimals,
                       rules,
                       policyDraft,
+                      personalDetailsByLogins,
                   })
                 : buildOptimisticIOUReport(currentUserAccountID, accountID, splitAmount, oneOnOneChatReport.reportID, currency, getCurrencyDecimals);
         } else if (isOwnPolicyExpenseChat) {

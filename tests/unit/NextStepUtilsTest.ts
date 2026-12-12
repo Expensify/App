@@ -56,6 +56,7 @@ describe('libs/NextStepUtils', () => {
             reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
         };
         const report = buildOptimisticExpenseReport({
+            personalDetailsByLogins: {},
             rules: undefined,
             chatReportID: 'fake-chat-report-id-1',
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1039,6 +1040,7 @@ describe('libs/NextStepUtils', () => {
 
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-1',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1084,6 +1086,7 @@ describe('libs/NextStepUtils', () => {
 
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-archived',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1141,6 +1144,7 @@ describe('libs/NextStepUtils', () => {
 
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-approve-only',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1197,6 +1201,7 @@ describe('libs/NextStepUtils', () => {
 
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-approve-only',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1253,6 +1258,7 @@ describe('libs/NextStepUtils', () => {
 
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-approve-only-other-owner',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1299,6 +1305,7 @@ describe('libs/NextStepUtils', () => {
         it('returns an optimistic fix issue next step when all transactions have submission-blocking violations', () => {
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-2',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1379,6 +1386,7 @@ describe('libs/NextStepUtils', () => {
 
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-3',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1441,6 +1449,7 @@ describe('libs/NextStepUtils', () => {
 
             const report: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-4',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1902,6 +1911,7 @@ describe('libs/NextStepUtils', () => {
         const getOpenSubmitAndCloseReport = (): Report =>
             ({
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: 'chat-track-intent',
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
