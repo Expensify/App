@@ -30,6 +30,7 @@ function processVictoryChartTree(tnode: TNode, typeface: SkTypeface | null, root
     const labelItems: ProcessNodeResult['labelItems'] = [];
     const legendItems: ProcessNodeResult['legendItems'] = [];
     const pointMetadata: ProcessNodeResult['pointMetadata'] = {};
+    let groupWidth: ProcessNodeResult['groupWidth'];
 
     const parser = PARSER_REGISTRY[tnode.tagName ?? ''];
     if (parser) {
@@ -82,6 +83,9 @@ function processVictoryChartTree(tnode: TNode, typeface: SkTypeface | null, root
         if (result.pointMetadata) {
             lodashMerge(pointMetadata, result.pointMetadata);
         }
+        if (result.groupWidth !== undefined) {
+            groupWidth = result.groupWidth;
+        }
     }
 
     // If we have `rootProcessedResult` then forward it as is, otherwise we must be the root so pass the data that we just built
@@ -104,6 +108,7 @@ function processVictoryChartTree(tnode: TNode, typeface: SkTypeface | null, root
         labelItems,
         legendItems,
         pointMetadata,
+        groupWidth,
     };
 
     for (const child of tnode.children) {
@@ -143,6 +148,9 @@ function processVictoryChartTree(tnode: TNode, typeface: SkTypeface | null, root
         if (childResult.categories) {
             categories = childResult.categories;
         }
+        if (childResult.groupWidth !== undefined) {
+            groupWidth = childResult.groupWidth;
+        }
         labelItems.push(...childResult.labelItems);
         legendItems.push(...childResult.legendItems);
         lodashMerge(pointMetadata, childResult.pointMetadata);
@@ -167,6 +175,7 @@ function processVictoryChartTree(tnode: TNode, typeface: SkTypeface | null, root
         labelItems,
         legendItems,
         pointMetadata,
+        groupWidth,
     };
 }
 
