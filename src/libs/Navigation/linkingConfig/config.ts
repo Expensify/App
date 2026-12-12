@@ -2,7 +2,7 @@ import collectScreensWithTabNavigator from '@libs/Navigation/helpers/collectScre
 import type {RouteConfig} from '@libs/Navigation/helpers/createNormalizedConfigs';
 import createNormalizedConfigs from '@libs/Navigation/helpers/createNormalizedConfigs';
 
-import type {RootNavigatorParamList} from '@navigation/types';
+import type {RootNavigatorParamList, TravelCVVNavigatorParamList} from '@navigation/types';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -10,7 +10,23 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import EXPENSE_RULE_INPUT_IDS from '@src/types/form/ExpenseRuleForm';
 
-import type {LinkingOptions} from '@react-navigation/native';
+import type {LinkingOptions, PathConfig} from '@react-navigation/native';
+
+// Defined separately because TypeScript rejects `initialRouteName` on deeply nested navigators with @react-navigation/core < 7.25.0.
+// Inline it into `config` after upgrading. See https://github.com/react-navigation/react-navigation/commit/6b339b5
+const travelCVVConfig: PathConfig<TravelCVVNavigatorParamList> = {
+    initialRouteName: SCREENS.SETTINGS.WALLET.TRAVEL_CVV,
+    screens: {
+        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV]: {
+            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV,
+            exact: true,
+        },
+        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT]: {
+            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT,
+            exact: true,
+        },
+    },
+};
 
 // Moved to a separate file to avoid cyclic dependencies.
 const config: LinkingOptions<RootNavigatorParamList>['config'] = {
@@ -298,14 +314,6 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         },
                         [SCREENS.SETTINGS.WALLET.CARD_ADDED_TO_WALLET]: {
                             path: ROUTES.SETTINGS_WALLET_CARD_ADDED_TO_WALLET.route,
-                            exact: true,
-                        },
-                        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV]: {
-                            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV,
-                            exact: true,
-                        },
-                        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT]: {
-                            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT,
                             exact: true,
                         },
                         [SCREENS.SETTINGS.ADD_DEBIT_CARD]: {
@@ -1901,6 +1909,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.EXPENSIFY_CARD.DYNAMIC_EXPENSIFY_CARD_LIMIT_TYPE]: DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path,
                     },
                 },
+                [SCREENS.RIGHT_MODAL.TRAVEL_CVV]: travelCVVConfig,
                 [SCREENS.RIGHT_MODAL.DOMAIN_CARD]: {
                     screens: {
                         [SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL]: {
