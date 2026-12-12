@@ -1,0 +1,86 @@
+diff --git a/node_modules/react-native-haptic-feedback/Package.swift b/node_modules/react-native-haptic-feedback/Package.swift
+new file mode 100644
+index 0000000..1b1a8d6
+--- /dev/null
++++ b/node_modules/react-native-haptic-feedback/Package.swift
+@@ -0,0 +1,51 @@
++// swift-tools-version: 6.0
++
++import Foundation
++import PackageDescription
++
++let usedRootEntries: Set<String> = ["ios", "include", "Package.swift"]
++let unusedRootEntries = try! FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory)
++    .filter { !usedRootEntries.contains($0) }
++    .sorted()
++
++let package = Package(
++    name: "RNReactNativeHapticFeedback",
++    platforms: [.iOS("15.1")],
++    products: [
++        .library(name: "RNReactNativeHapticFeedback", targets: ["RNReactNativeHapticFeedback"]),
++    ],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "RNReactNativeHapticFeedback",
++            dependencies: [
++                .product(name: "ReactHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++                .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
++            ],
++            path: ".",
++            exclude: ["ios/RNHapticFeedback.xcodeproj"] + unusedRootEntries,
++            sources: ["ios/RNHapticFeedback"],
++            publicHeadersPath: "include",
++            cSettings: [
++                .define("RCT_NEW_ARCH_ENABLED", to: "1"),
++                .headerSearchPath("ios/RNHapticFeedback"),
++            ],
++            cxxSettings: [
++                .define("RCT_NEW_ARCH_ENABLED", to: "1"),
++                .headerSearchPath("ios/RNHapticFeedback"),
++                .define("DEBUG", .when(configuration: .debug)),
++                .define("NDEBUG", .when(configuration: .release)),
++            ],
++            linkerSettings: [
++                .linkedFramework("CoreHaptics"),
++                .linkedFramework("AudioToolbox"),
++            ]
++        ),
++    ],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/react-native-haptic-feedback/include/RNReactNativeHapticFeedback/RNHapticFeedback.h b/node_modules/react-native-haptic-feedback/include/RNReactNativeHapticFeedback/RNHapticFeedback.h
+new file mode 100644
+index 0000000..eb984f1
+--- /dev/null
++++ b/node_modules/react-native-haptic-feedback/include/RNReactNativeHapticFeedback/RNHapticFeedback.h
+@@ -0,0 +1 @@
++#import "../../ios/RNHapticFeedback/RNHapticFeedback.h"
+diff --git a/node_modules/react-native-haptic-feedback/package.json b/node_modules/react-native-haptic-feedback/package.json
+index b041716..f70f23b 100644
+--- a/node_modules/react-native-haptic-feedback/package.json
++++ b/node_modules/react-native-haptic-feedback/package.json
+@@ -28,6 +28,8 @@
+     "lib",
+     "android",
+     "ios",
++    "Package.swift",
++    "include",
+     "cpp",
+     "*.podspec",
+     "!ios/build",
+@@ -106,5 +108,8 @@
+       "module",
+       "typescript"
+     ]
++  },
++  "swiftpmConfig": {
++    "name": "RNReactNativeHapticFeedback"
+   }
+ }
