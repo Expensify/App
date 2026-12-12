@@ -227,6 +227,28 @@ describe('useReceiptTranslation', () => {
         expect(result.current.translatedReceiptRows?.at(0)?.right).toBe('€1.234,50 ($1,329.00)');
     });
 
+    it('shows the charged amount on the total row and not on a later payment row with the same amount', async () => {
+        // Given a card receipt that repeats the total on the payment line after a divider, and a subtotal with the same amount
+        await seedWorkspace({policyType: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN, managerID: CURRENT_USER_ACCOUNT_ID});
+        const cardPaymentRows: TranslatedReceiptRow[] = [
+            {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'Subtotal', right: '¥5,000'},
+            {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'Total', right: '¥5,000'},
+            {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.DIVIDER},
+            {type: CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL, left: 'VISA', right: '¥5,000'},
+        ];
+        await seedTranslation('JPY', cardPaymentRows);
+
+        // When the hook reads the translated receipt
+        const {result} = renderHook(() => useReceiptTranslation(cardTransaction), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only Total carries the charged amount, because the payment line after the divider is not the receipt's grand total
+        const rows = result.current.translatedReceiptRows;
+        expect(rows?.at(0)?.right).toBe('¥5,000');
+        expect(rows?.at(1)?.right).toBe('¥5,000 ($33.40)');
+        expect(rows?.at(3)?.right).toBe('¥5,000');
+    });
+
     it('shows the receipt total unchanged when no total row matches the original amount', async () => {
         // Given a card expense whose original amount differs from every total printed on the receipt
         await seedWorkspace({policyType: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN, managerID: CURRENT_USER_ACCOUNT_ID});

@@ -8,7 +8,7 @@ import {getAmount, getCurrency, getOriginalAmount, hasReceiptSource, isDistanceR
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, Transaction, TranslatedReceiptRow} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -70,6 +70,24 @@ function useIsOpenReportWorkflowApprover(
     return isOpenReportWorkflowApprover;
 }
 
+/**
+ * Payment rows like "VISA ¥1,010" can repeat the total after the totals block, so we take the last match within the first block of total rows that has one.
+ */
+function getGrandTotalRowIndex(rows: TranslatedReceiptRow[] | undefined, originalAmount: number): number {
+    const isMatchingTotal = (row: TranslatedReceiptRow | undefined) => row?.type === CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL && getPrintedAmountInCents(row.right) === originalAmount;
+    const firstMatchIndex = rows?.findIndex(isMatchingTotal) ?? -1;
+    if (!rows || firstMatchIndex === -1) {
+        return -1;
+    }
+    let grandTotalRowIndex = firstMatchIndex;
+    for (let index = firstMatchIndex + 1; index < rows.length && rows.at(index)?.type === CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL; index++) {
+        if (isMatchingTotal(rows.at(index))) {
+            grandTotalRowIndex = index;
+        }
+    }
+    return grandTotalRowIndex;
+}
+
 function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
@@ -104,9 +122,7 @@ function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const expenseCurrency = getCurrency(transaction);
     const originalAmount = transaction ? getOriginalAmount(transaction) : 0;
     const isReceiptInForeignCurrency = !!translatedReceiptCurrency && translatedReceiptCurrency !== expenseCurrency && !!originalAmount;
-    const grandTotalRowIndex = isReceiptInForeignCurrency
-        ? (visibleTranslationRows?.findLastIndex((row) => row.type === CONST.RECEIPT.TRANSLATION_ROW_TYPE.TOTAL && getPrintedAmountInCents(row.right) === originalAmount) ?? -1)
-        : -1;
+    const grandTotalRowIndex = isReceiptInForeignCurrency ? getGrandTotalRowIndex(visibleTranslationRows, originalAmount) : -1;
     const shouldShowExpenseAmount = grandTotalRowIndex !== -1;
     const expenseAmount = shouldShowExpenseAmount ? convertToDisplayString(getAmount(transaction, isExpenseReport(expenseReport)), expenseCurrency) : '';
     const translatedReceiptRows = shouldShowExpenseAmount
