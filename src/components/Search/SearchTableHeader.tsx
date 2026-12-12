@@ -1,6 +1,5 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyxState from '@hooks/useOnyxState';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -19,6 +18,8 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
+// eslint-disable-next-line no-restricted-imports -- Report field names come from the live workspaces, since the Search snapshot's workspaces have no field list.
+import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 import type {SearchColumnConfig, SearchColumnType, SearchGroupBy, SearchSortBy, SortOrder} from './types';
 
@@ -791,12 +792,7 @@ function SearchTableHeader({
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
     const {translate} = useLocalize();
-    const hasReportFieldColumns = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && columns.some(isReportFieldColumn);
-    // The Search snapshot's workspaces have no field list, so the names come from the live workspaces. Headers
-    // without report field columns, like the one in each expanded group, skip the read and don't subscribe to the workspaces.
-    const reportFieldColumnNames = useOnyxState((state) => (hasReportFieldColumns ? reportFieldColumnNamesSelector(state[ONYXKEYS.COLLECTION.POLICY]) : undefined), {
-        shouldUseLiveData: true,
-    });
+    const [reportFieldColumnNames] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
     // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT type or grouped transactions
     const icons = useMemoizedLazyExpensifyIcons(

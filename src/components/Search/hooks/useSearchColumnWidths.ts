@@ -9,7 +9,6 @@ import type {ResizableColumn} from '@components/Table/columnResize/resolveDragge
 import {getFixedColumn, isColumnResizable} from '@components/Table/columnResize/resolveDraggedColumnWidths';
 
 import useLocalize from '@hooks/useLocalize';
-import useOnyxState from '@hooks/useOnyxState';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -41,6 +40,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
+
+// eslint-disable-next-line no-restricted-imports -- Report field names come from the live workspaces, since the Search snapshot's workspaces have no field list.
+import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 const {MIN_FREE_TEXT_COLUMN_WIDTH, SCROLLED_FREE_TEXT_COLUMN_WIDTH} = CONST.TABLES.DYNAMIC_COLUMNS;
 
@@ -142,8 +144,7 @@ function useSearchColumnWidths<TRow>({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    // The Search snapshot's workspaces have no field list, so the names come from the live workspaces
-    const reportFieldColumnNames = useOnyxState((state) => reportFieldColumnNamesSelector(state[ONYXKEYS.COLLECTION.POLICY]), {shouldUseLiveData: true});
+    const [reportFieldColumnNames] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
     const noColumnSizing: SearchColumnWidthsResult = {columnWidths: {}, resizableLayout: undefined};
 
