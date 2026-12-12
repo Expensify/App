@@ -274,7 +274,12 @@ function ReportListItemHeaderInner({
     const {isLargeScreenWidth} = useResponsiveLayout();
     const thereIsFromAndTo = !!reportItem?.from && !!reportItem?.to;
     const showUserInfo = (reportItem.type === CONST.REPORT.TYPE.IOU && thereIsFromAndTo) || (reportItem.type === CONST.REPORT.TYPE.EXPENSE && !!reportItem?.from);
+    // A report that is not in the snapshot yet (e.g. created offline) falls back to {}, which is not a full Report. handleActionButtonPress
+    // and its submit and pay helpers in libs/actions/Search.ts take a full Report, so the honest type needs those helpers retyped first.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (snapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`] ?? {}) as Report;
+    // Same as snapshotReport: handleActionButtonPress takes snapshotPolicy as a full Policy, but a policy missing from the snapshot is {}.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotPolicy = (snapshot?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${reportItem.policyID}`] ?? {}) as Policy;
     const chatReportID = snapshotReport?.chatReportID ?? reportItem.parentReportID;
     const snapshotChatReport = chatReportID ? snapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
