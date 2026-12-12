@@ -722,6 +722,12 @@ const CONST = {
             CSV: 'csv',
             PDF: 'pdf',
             RECEIPTS: 'receipts',
+            ABA: 'aba',
+        },
+        FAILURE_REASON: {
+            REPORTS_ON_DIFFERENT_WORKSPACES: 'reportsOnDifferentWorkspaces',
+            MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
+            NOTHING_TO_PAY: 'nothingToPay',
         },
     },
     BULK_ACTION: {
@@ -744,6 +750,7 @@ const CONST = {
     SECURE_DOWNLOAD_TYPE: {
         CSV_EXPORT: 'csvexport',
         PDF_REPORT: 'pdfreport',
+        ABA_FILE: 'abaFile',
     },
 
     EXPORT_LABELS: {

@@ -227,7 +227,17 @@ jest.mock('@hooks/useBankPaySkippedModal', () => ({
 }));
 
 const mockPayReportsViaABA = jest.fn();
-jest.mock('@hooks/usePayViaABA', () => ({__esModule: true, default: jest.fn(() => ({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: false}))}));
+const mockPayAllMatchingReportsViaABA = jest.fn();
+const mockShowDifferentWorkspacesError = jest.fn();
+jest.mock('@hooks/usePayViaABA', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({
+        payReportsViaABA: mockPayReportsViaABA,
+        payAllMatchingReportsViaABA: mockPayAllMatchingReportsViaABA,
+        showDifferentWorkspacesError: mockShowDifferentWorkspacesError,
+        isDownloadingABAFile: false,
+    })),
+}));
 
 jest.mock('@libs/actions/PaymentMethods', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/PaymentMethods'),
@@ -1299,6 +1309,7 @@ describe('useSearchBulkActions - pay via ABA', () => {
         mockShouldEnableBulkPayOption = true;
         mockBulkPayButtonOptions = [{text: 'Mark as paid', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}];
         mockAreAllMatchingItemsSelected = false;
+        mockExcludedTransactions = {};
         mockEnabledBetas = new Set([CONST.BETAS.PAY_VIA_ABA]);
         mockSelectedTransactions = {tx1: makeSelectedTransaction()};
         mockSelectedReports = [makeSelectedReport({reportID: '1', chatReportID: 'chat1'}), makeSelectedReport({reportID: '3', chatReportID: 'chat3'})];
@@ -1350,18 +1361,71 @@ describe('useSearchBulkActions - pay via ABA', () => {
         expect(bulkPayOptionsProps?.shouldShowPayViaABAOption).toBe(true);
     });
 
-    it('does not offer paying via ABA when everything matching the search is selected', async () => {
-        // Given every report matching the search is selected, which only the backend has the list of
+    it('offers paying via ABA when select all items is selected', async () => {
+        // Given every report matching the search is selected, with the loaded ones being all from one AUD workspace
         mockAreAllMatchingItemsSelected = true;
 
         // When the bulk actions are shown
         await renderBulkActions();
 
-        // Then paying via ABA isn't offered, since there's no list of reports to put in the file
-        expect(jest.mocked(useBulkPayOptions).mock.calls.at(-1)?.at(0)?.shouldShowPayViaABAOption).toBe(false);
+        // Then paying via ABA is offered
+        expect(jest.mocked(useBulkPayOptions).mock.calls.at(-1)?.at(0)?.shouldShowPayViaABAOption).toBe(true);
     });
 
-    it('pays all the selected reports with one ABA file when ABA is picked', async () => {
+    it('uses the search query for Pay via ABA when select all items is selected', async () => {
+        // Given every report matching the search is selected except one the user unchecked
+        mockAreAllMatchingItemsSelected = true;
+        mockExcludedTransactions = {tx2: makeSelectedTransaction({reportID: 'excluded-report'})};
+        const {result} = await renderBulkActions();
+
+        // When "Pay via ABA" is picked
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE, {paymentMethod: CONST.PAYMENT_METHODS.ABA});
+        });
+
+        // Then the search query, minus the unchecked report, goes to the ABA payment instead of the loaded reports' IDs or the regular bulk payment
+        expect(mockPayAllMatchingReportsViaABA).toHaveBeenCalledTimes(1);
+        expect(mockPayAllMatchingReportsViaABA).toHaveBeenCalledWith(expect.stringContaining('-reportID:excluded-report'), expect.objectContaining({id: 'policy1'}));
+        expect(mockPayReportsViaABA).not.toHaveBeenCalled();
+        expect(queueBulkPayReports).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).toHaveBeenCalled();
+    });
+
+    it('offers paying via ABA when the selected reports are on different workspaces', async () => {
+        // Given a report from the AUD workspace and one from a workspace that can't pay via ABA
+        mockSelectedReports = [makeSelectedReport({reportID: '1', chatReportID: 'chat1'}), makeSelectedReport({reportID: '2', chatReportID: 'chat2', policyID: 'policy2'})];
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {id: 'policy2', role: CONST.POLICY.ROLE.ADMIN, outputCurrency: CONST.CURRENCY.USD});
+
+        // When the bulk actions are shown
+        await renderBulkActions();
+
+        // Then paying via ABA is still offered, so that picking it can tell the user why it can't pay these reports
+        expect(jest.mocked(useBulkPayOptions).mock.calls.at(-1)?.at(0)?.shouldShowPayViaABAOption).toBe(true);
+    });
+
+    it.each([
+        ['the selected reports', false],
+        ['select all items', true],
+    ])('tells the user that reports on different workspaces cannot be paid via ABA together, for %s', async (_, areAllMatchingItemsSelected) => {
+        // Given loaded reports from two workspaces, whether they were selected one by one or with select all items
+        mockAreAllMatchingItemsSelected = areAllMatchingItemsSelected;
+        mockSelectedReports = [makeSelectedReport({reportID: '1', chatReportID: 'chat1'}), makeSelectedReport({reportID: '2', chatReportID: 'chat2', policyID: 'policy2'})];
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {id: 'policy2', role: CONST.POLICY.ROLE.ADMIN, outputCurrency: CONST.CURRENCY.USD});
+        const {result} = await renderBulkActions();
+
+        // When "Pay via ABA" is picked
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE, {paymentMethod: CONST.PAYMENT_METHODS.ABA});
+        });
+
+        // Then the user is told why instead of the payment being sent, since one ABA file can only pay from one workspace
+        expect(mockShowDifferentWorkspacesError).toHaveBeenCalled();
+        expect(mockPayReportsViaABA).not.toHaveBeenCalled();
+        expect(mockPayAllMatchingReportsViaABA).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+    });
+
+    it('uses the selected reports for Pay via ABA', async () => {
         // Given two reports selected for bulk pay
         const {result} = await renderBulkActions();
 
@@ -1370,7 +1434,7 @@ describe('useSearchBulkActions - pay via ABA', () => {
             result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE, {paymentMethod: CONST.PAYMENT_METHODS.ABA});
         });
 
-        // Then one ABA file pays both reports, instead of marking each one as paid elsewhere
+        // Then both reports go to one ABA payment instead of each being marked as paid elsewhere
         expect(mockPayReportsViaABA).toHaveBeenCalledWith(
             [expect.objectContaining({reportID: '1'}), expect.objectContaining({reportID: '3'})],
             expect.objectContaining({id: 'policy1'}),

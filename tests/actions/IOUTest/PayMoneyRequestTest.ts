@@ -1,7 +1,7 @@
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
-import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA} from '@libs/actions/IOU/PayMoneyRequest';
+import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA, payViaABAOnSearch} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
@@ -3988,6 +3988,45 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             // And the skipped reports are returned as string IDs by reason, leaving out reasons without reports, so the user can be told which weren't paid
             expect(result?.skippedReportIDs).toEqual({[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['456', '789']});
+        });
+    });
+
+    describe('payViaABAOnSearch', () => {
+        const jsonQuery = '{"type":"expense-report","policyID":"ABC"}';
+
+        const getExportDownloads = async () => Object.values((await getOnyxValue(ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD)) ?? {});
+
+        it('sends the search with an export ID and shows the ABA file as preparing', async () => {
+            // Given the request is still on its way to the server
+            const writeSpy = jest.spyOn(APIActions, 'write');
+            mockFetch.pause();
+
+            // When every report matching the search is paid via ABA
+            payViaABAOnSearch(jsonQuery);
+            await waitForBatchedUpdates();
+
+            // Then the export shows the ABA file as preparing, so the export download modal opens straight away
+            const exportDownloads = (await getOnyxValue(ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD)) ?? {};
+            expect(Object.values(exportDownloads)).toEqual([{state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING, exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA}]);
+
+            // And the search is sent with that export's ID, so the backend reports the ABA file's progress on it
+            const exportID = Object.keys(exportDownloads).at(0)?.replace(ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD, '');
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.PAY_VIA_ABA_ON_SEARCH, {jsonQuery, exportID}, expect.anything());
+
+            mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
+        it('shows the ABA file as failed when the request fails', async () => {
+            // Given the backend rejects the request, as it does for a search that isn't for expense reports
+            mockFetch.fail();
+
+            // When every report matching the search is paid via ABA
+            payViaABAOnSearch(jsonQuery);
+            await waitForBatchedUpdates();
+
+            // Then the export shows the ABA file as failed, so the modal tells the user instead of waiting forever
+            expect(await getExportDownloads()).toEqual([{state: CONST.EXPORT_DOWNLOAD.STATE.FAILED, exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA}]);
         });
     });
 

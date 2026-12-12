@@ -8,11 +8,14 @@ type ExportDownloadState = ValueOf<typeof CONST.EXPORT_DOWNLOAD.STATE>;
 /** Possible types of an export download */
 type ExportDownloadType = ValueOf<typeof CONST.EXPORT_DOWNLOAD.TYPE>;
 
+/** Reasons the backend gives for an export that failed */
+type ExportDownloadFailureReason = ValueOf<typeof CONST.EXPORT_DOWNLOAD.FAILURE_REASON>;
+
 /** Model of an export download entry */
 type ExportDownload = {
     state: ExportDownloadState;
 
-    /** Type of export (csv, pdf or receipts), used to show the correct failure message */
+    /** Type of export (csv, pdf, receipts or aba), used to show the correct failure message */
     exportType?: ExportDownloadType;
 
     /** URL to download the exported file when state is ready */
@@ -38,6 +41,12 @@ type ExportDownload = {
 
     /** Whether the export was limited to the first 50,000 matching reports */
     truncated?: boolean;
+
+    /** Reports left out of the file, keyed by why they were left out */
+    skippedReportIDs?: Record<string, Array<string | number>>;
+
+    /** The reason the export failed if it's a user-facing reason */
+    failureReason?: ExportDownloadFailureReason;
 };
 
 export default ExportDownload;

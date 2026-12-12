@@ -2,7 +2,14 @@ import type {BankAccountMenuItem} from '@components/Search/types';
 
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 import Navigation from '@libs/Navigation/Navigation';
-import {getActivePaymentType, getBusinessBankAccountOptions, getWalletTransferBankAccounts, isSecondaryActionAPaymentOption, selectPaymentType} from '@libs/PaymentUtils';
+import {
+    getActivePaymentType,
+    getBusinessBankAccountOptions,
+    getSkippedABAReportsMessages,
+    getWalletTransferBankAccounts,
+    isSecondaryActionAPaymentOption,
+    selectPaymentType,
+} from '@libs/PaymentUtils';
 import type {SelectPaymentTypeParams} from '@libs/PaymentUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
@@ -17,7 +24,7 @@ import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import createMockPaymentMethod from '../utils/collections/paymentMethods';
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
-import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
+import {getCurrencyDecimalsLocal, translateLocal} from '../utils/TestHelper';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -698,6 +705,48 @@ describe('PaymentUtils', () => {
 
             // Then it is not offered, matching hasExpensifyPaymentMethod which hides the transfer view in that state
             expect(result).toEqual({});
+        });
+    });
+
+    describe('getSkippedABAReportsMessages', () => {
+        it('returns no messages when no reports were skipped', () => {
+            // Given Pay via ABA paid every report
+            // When the skipped-report messages are built
+            // Then there is nothing extra to tell the user
+            expect(getSkippedABAReportsMessages(undefined, translateLocal)).toEqual([]);
+            expect(getSkippedABAReportsMessages({}, translateLocal)).toEqual([]);
+        });
+
+        it('returns one message per known reason, in a fixed order', () => {
+            // Given reports were skipped both for a missing deposit account and for having nothing to pay
+            const skippedReportIDs = {
+                [CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: [2],
+                [CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['1'],
+            };
+
+            // When the skipped-report messages are built
+            const messages = getSkippedABAReportsMessages(skippedReportIDs, translateLocal);
+
+            // Then each reason gets its own message, with the deposit account one first
+            expect(messages).toEqual([translateLocal('iou.submittersMissingABADepositAccount'), translateLocal('iou.reportsWithNothingToPayViaABA')]);
+        });
+
+        it('ignores known reasons with no reports', () => {
+            // Given the backend sent a known reason with an empty list
+            // When the skipped-report messages are built
+            // Then no message is shown for it, since no report was left out for that reason
+            expect(getSkippedABAReportsMessages({[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: []}, translateLocal)).toEqual([]);
+        });
+
+        it('falls back to a generic message for reasons App does not know yet', () => {
+            // Given the backend skipped reports for a reason added after this App version
+            const skippedReportIDs = {someNewReason: ['3']};
+
+            // When the skipped-report messages are built
+            const messages = getSkippedABAReportsMessages(skippedReportIDs, translateLocal);
+
+            // Then the user still learns that some reports were left out of the file
+            expect(messages).toEqual([translateLocal('iou.reportsLeftOutOfABAFile')]);
         });
     });
 });

@@ -2328,6 +2328,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Il tuo file ABA è stato generato! Se non è stato scaricato automaticamente, usa il pulsante qui sotto.',
         reportsWithNothingToPayViaABA: 'Uno o più report non hanno nulla da pagare, quindi non sono stati inclusi nel file ABA.',
         reportsLeftOutOfABAFile: 'Uno o più report non sono stati inclusi nel file ABA. Riprova più tardi.',
+        payViaABADifferentWorkspaces: 'Puoi pagare solo i report nello stesso spazio di lavoro.',
+        nothingToPayViaABA: 'I report selezionati non hanno nulla da pagare, quindi non è stato creato alcun file ABA.',
     },
     transactionMerge: {
         listPage: {

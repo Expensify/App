@@ -179,7 +179,12 @@ describe('PayActionButton', () => {
         mockTransactionViolations = {};
         mockLoadingState.isActionLoading = false;
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
-        jest.mocked(usePayViaABA).mockReturnValue({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: false});
+        jest.mocked(usePayViaABA).mockReturnValue({
+            payReportsViaABA: mockPayReportsViaABA,
+            payAllMatchingReportsViaABA: jest.fn(),
+            showDifferentWorkspacesError: jest.fn(),
+            isDownloadingABAFile: false,
+        });
         mockedHasHeldExpenses.mockReturnValue(false);
         mockedHasViolations.mockReturnValue(false);
         mockedUseOnyx.mockImplementation((key) => {
@@ -230,7 +235,12 @@ describe('PayActionButton', () => {
     it('keeps ABA download loading visible even offline', () => {
         // Given an ABA file download that has not completed
         jest.mocked(useNetwork).mockReturnValue({isOffline: true});
-        jest.mocked(usePayViaABA).mockReturnValue({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: true});
+        jest.mocked(usePayViaABA).mockReturnValue({
+            payReportsViaABA: mockPayReportsViaABA,
+            payAllMatchingReportsViaABA: jest.fn(),
+            showDifferentWorkspacesError: jest.fn(),
+            isDownloadingABAFile: true,
+        });
 
         // When the payable report preview renders offline
         renderPayActionButton();

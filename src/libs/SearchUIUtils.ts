@@ -129,7 +129,7 @@ import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 import {getExportedToDisplayName} from './AccountingUtils';
 import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
-import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
+import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
@@ -2272,6 +2272,21 @@ function getTransactionsByReportID(data: Partial<Record<TransactionKey, OnyxType
     }
 
     return transactionsByReportID;
+}
+
+/** Returns the chat that a report being bulk paid belongs to, from the search results if they have it and from Onyx if not */
+function getChatReportForBulkPay(
+    iouReport: OnyxTypes.Report,
+    chatReportID: string | undefined,
+    searchData: SearchResultDataType | undefined,
+    allReports: OnyxCollection<OnyxTypes.Report> | undefined,
+): OnyxEntry<OnyxTypes.Report> {
+    const resolvedChatReportID = chatReportID ?? iouReport.chatReportID ?? iouReport.parentReportID;
+    if (!resolvedChatReportID) {
+        return undefined;
+    }
+
+    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID});
 }
 
 /**
@@ -8998,6 +9013,7 @@ export {
     getSortedTransactionData,
     getViolationsFromSearchData,
     getTransactionsByReportID,
+    getChatReportForBulkPay,
     isTransactionMatchWithGroupItem,
     isTransactionGroupListItemType,
     isTransactionReportGroupListItemType,
