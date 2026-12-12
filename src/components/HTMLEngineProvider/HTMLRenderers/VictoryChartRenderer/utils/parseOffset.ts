@@ -9,8 +9,9 @@ function parseOffset(attribute: string, chartBounds: ChartBounds, groupCount: nu
     // The offset attribute is a pixel gap between bars, so it scales with the chart's pixel scale.
     const offset = (parseAttributeAsNumber(attribute) ?? 0) * pixelScale;
     const boundSize = isHorizontal ? chartBounds.bottom - chartBounds.top : chartBounds.right - chartBounds.left;
-    const groupWidth = barWidth + offset * (groupCount - 1);
-    const betweenGroupPadding = 1 - groupWidth * (pointsCount / boundSize);
+    const gapWidth = offset - barWidth;
+    const groupWidth = barWidth * groupCount + gapWidth * Math.max(1, groupCount - 1);
+    const betweenGroupPadding = 1 - (groupWidth * Math.max(1, pointsCount)) / boundSize;
     return betweenGroupPadding;
 }
 
