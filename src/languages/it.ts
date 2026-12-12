@@ -530,6 +530,7 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Delega ferie',
         expensifyLogo: 'Logo Expensify',
         concierge: {
+            title: 'Concierge',
             subtitle: 'Il tuo assistente AI personale',
             welcomeDescription: 'Concierge può rispondere a domande, aggiornare spese e altro ancora.',
             viewChatHistory: 'Mostra cronologia chat',
@@ -13513,6 +13514,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         markAllAsRead: '<tooltip>Fai clic destro per <strong>segnare tutto come letto</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Tieni premuto per <strong>segnare tutto come letto</strong>.</tooltip>',
         connectionsMoved: 'Tutte le tue connessioni in un unico posto',
+        conciergeHistory: 'Trova qui le tue chat precedenti con Concierge',
     },
     discardChangesConfirmation: {
         title: 'Scartare le modifiche?',

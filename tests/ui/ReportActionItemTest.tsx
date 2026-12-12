@@ -4246,10 +4246,14 @@ describe('ReportActionItem', () => {
         const THREAD_REPORT_ID = 'threadReport';
 
         async function setUpThreadOffConciergeComment(conciergeAction: ReportAction, threadReportNameValuePairs?: Record<string, unknown>) {
+            const userQuestion = {...createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {}), reportActionID: '12344', created: '2025-07-12 09:00:00.000'};
             await act(async () => {
                 await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID});
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, {reportID: PARENT_REPORT_ID, type: CONST.REPORT.TYPE.CHAT});
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {[conciergeAction.reportActionID]: conciergeAction});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
+                    [userQuestion.reportActionID]: userQuestion,
+                    [conciergeAction.reportActionID]: conciergeAction,
+                });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {
                     reportID: THREAD_REPORT_ID,
                     type: CONST.REPORT.TYPE.CHAT,

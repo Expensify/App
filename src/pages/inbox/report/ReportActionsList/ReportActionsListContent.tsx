@@ -6,6 +6,7 @@ import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
+import useIsInConciergePage from '@hooks/useIsInConciergePage';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
@@ -79,6 +80,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
     const {isOffline} = useNetwork();
+    const isInConciergePage = useIsInConciergePage();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
     const {collapseHistory: collapseConciergeHistory} = useConciergeChatHistoryActions();
@@ -130,6 +132,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasNewerActions,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         hasReportLoadFinished,
+        // On the Concierge page each Concierge message stays unread until the user opens it
+        areMessagesHidden: shouldShowConciergeWelcome && isInConciergePage,
     });
 
     const reportActionsListData = useReportActionsListData({
@@ -270,7 +274,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={styles.chatContentScrollView}
+                    contentContainerStyle={[styles.chatContentScrollView, isInConciergePage && shouldBeAlignedToTop && styles.pb3]}
                     ListHeaderComponent={listHeaderComponent}
                     ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}

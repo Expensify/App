@@ -531,6 +531,7 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Urlaubsvertretung',
         expensifyLogo: 'Expensify-Logo',
         concierge: {
+            title: 'Concierge',
             subtitle: 'Dein persönlicher KI-Assistent',
             welcomeDescription: 'Concierge kann Fragen beantworten, Ausgaben aktualisieren und mehr.',
             viewChatHistory: 'Chatverlauf anzeigen',
@@ -13576,6 +13577,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         markAllAsRead: '<tooltip>Rechtsklick, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Lange drücken, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         connectionsMoved: 'Alle Ihre Verbindungen an einem Ort',
+        conciergeHistory: 'Hier finden Sie Ihre bisherigen Concierge-Chats',
     },
     discardChangesConfirmation: {
         title: 'Änderungen verwerfen?',

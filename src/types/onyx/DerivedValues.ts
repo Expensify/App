@@ -260,6 +260,16 @@ type OneOnOneChatReportIDsDerivedValue = {
     accountID?: number;
 };
 
+/**
+ * The Concierge DM threads that the Concierge page lists, for the Concierge DM and account they were built for.
+ */
+type ConciergeThreadsDerivedValue = {
+    /** When each thread last changed, by reportID */
+    lastActivities: Record<string, string>;
+    conciergeReportID?: string;
+    accountID?: number;
+};
+
 export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
@@ -277,6 +287,7 @@ export type {
     GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
+    ConciergeThreadsDerivedValue,
     CardFeedErrorsObject,
     CardFeedErrorState,
     CardFeedErrors,
