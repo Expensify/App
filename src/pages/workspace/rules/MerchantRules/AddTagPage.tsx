@@ -61,7 +61,9 @@ function AddTagPage({route}: AddTagPageProps) {
     }
     const tagItems = tags;
 
-    const selectedTagItem = formTag ? {name: getCleanedTagName(formTag), value: formTag} : undefined;
+    // A deleted tag stays on the rule but is hidden, matching the Rules table, so only a level with no list at all
+    // falls back to the saved value.
+    const selectedTagItem = !tagList && formTag ? {name: getCleanedTagName(formTag), value: formTag} : tagItems.find(({value}) => value === formTag);
 
     const onSave = (value?: string) => {
         const newTags = [...formTags];

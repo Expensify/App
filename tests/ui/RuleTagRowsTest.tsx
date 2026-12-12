@@ -116,11 +116,58 @@ describe('Rule tag rows', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then partial hydration/default workspace changes neither hide nor duplicate saved levels.
-        expect(screen.getAllByText('Sales')).toHaveLength(1);
+        // Then a level with no list keeps its saved value without duplicating it. On the workspace page a loaded list
+        // without the saved tag hides it, the same as a deleted tag.
         expect(screen.getAllByText('Client:West')).toHaveLength(1);
         if (initialRouteName === SCREENS.WORKSPACE.RULES_MERCHANT_EDIT) {
             expect(screen.getByText('Department')).toBeOnTheScreen();
+            expect(screen.queryByText('Sales')).not.toBeOnTheScreen();
+        } else {
+            expect(screen.getAllByText('Sales')).toHaveLength(1);
         }
+    });
+    it.each([
+        ['being deleted', {Sales: {name: 'Sales', enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, Ops: {name: 'Ops', enabled: true}}],
+        ['already deleted', {Ops: {name: 'Ops', enabled: true}}],
+    ] as const)('hides a saved tag that is %s on the workspace rule page', async (_, tags) => {
+        // Given a workspace rule whose saved tag is gone from a tag list that still exists.
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}${RULE_ID}`, {
+                scope: CONST.RULES.SCOPE.POLICY,
+                scopeID: POLICY_ID,
+                triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION]),
+                filters: {left: FIELD.MERCHANT, operator: CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS, right: 'Starbucks'},
+                actions: toIndexMap([
+                    {name: CONST.RULES.ACTIONS.SET, field: FIELD.TAG, value: 'Sales'},
+                    {name: CONST.RULES.ACTIONS.SET, field: FIELD.CATEGORY, value: 'Coffee'},
+                ]),
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`, {
+                Department: {name: 'Department', orderWeight: 0, required: false, tags},
+            });
+        });
+
+        // When opening the rule.
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
+                <PortalProvider>
+                    <NavigationContainer>
+                        <Stack.Navigator initialRouteName={SCREENS.WORKSPACE.RULES_MERCHANT_EDIT}>
+                            <Stack.Screen
+                                name={SCREENS.WORKSPACE.RULES_MERCHANT_EDIT}
+                                component={EditMerchantRulePage}
+                                initialParams={{policyID: POLICY_ID, ruleID: RULE_ID}}
+                            />
+                        </Stack.Navigator>
+                    </NavigationContainer>
+                </PortalProvider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the tag row stays but without the deleted value, since the backend keeps it on the rule and the Rules table hides it too.
+        expect(screen.getByText('Department')).toBeOnTheScreen();
+        expect(screen.queryByText('Sales')).not.toBeOnTheScreen();
+        expect(screen.getByText('Coffee')).toBeOnTheScreen();
     });
 });

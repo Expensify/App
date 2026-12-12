@@ -25,6 +25,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {getOnyxData} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const POLICY_ID = 'ruleTagPickerPolicy';
@@ -57,6 +58,26 @@ function renderPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, inde
             </PortalProvider>
         </ComposeProviders>,
     );
+}
+
+async function getSavedForm(initialRouteName: TupleToUnion<typeof pickerScreens>) {
+    let savedForm: {tag?: string; category?: string} | undefined;
+    if (initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG) {
+        await getOnyxData({
+            key: ONYXKEYS.FORMS.EXPENSE_RULE_FORM,
+            callback: (value) => {
+                savedForm = value;
+            },
+        });
+    } else {
+        await getOnyxData({
+            key: ONYXKEYS.FORMS.MERCHANT_RULE_FORM,
+            callback: (value) => {
+                savedForm = value;
+            },
+        });
+    }
+    return savedForm;
 }
 
 describe('Rule tag pickers', () => {
@@ -113,7 +134,7 @@ describe('Rule tag pickers', () => {
         // Then None clears only that level, preserving the other tag and rule updates.
         fireEvent.press(screen.getByText('None'));
         await waitForBatchedUpdatesWithAct();
-        const form = initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG ? await Onyx.get(ONYXKEYS.FORMS.EXPENSE_RULE_FORM) : await Onyx.get(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
+        const form = await getSavedForm(initialRouteName);
         expect(form).toEqual(expect.objectContaining({tag: 'Sales', category: 'Coffee'}));
         unmount();
     });
@@ -133,8 +154,25 @@ describe('Rule tag pickers', () => {
         // Then the saved option remains selected and can be explicitly cleared.
         fireEvent.press(screen.getByText('Sales'));
         await waitForBatchedUpdatesWithAct();
-        const form = initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG ? await Onyx.get(ONYXKEYS.FORMS.EXPENSE_RULE_FORM) : await Onyx.get(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
+        const form = await getSavedForm(initialRouteName);
         expect(form).toEqual(expect.objectContaining({tag: '', category: 'Coffee'}));
+        unmount();
+    });
+    it('does not select a saved tag that is being deleted on the workspace picker', async () => {
+        // Given a workspace rule whose saved tag is being deleted from a list that still exists.
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`, {
+                Department: {tags: {Sales: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+            });
+            await Onyx.set(ONYXKEYS.FORMS.MERCHANT_RULE_FORM, {tag: 'Sales'});
+        });
+
+        // When opening the picker for that level.
+        const {unmount} = renderPicker(SCREENS.WORKSPACE.RULES_MERCHANT_TAG);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the deleted tag is neither offered nor selected, matching how the Rules table hides it.
+        expect(screen.queryByText('Sales')).not.toBeOnTheScreen();
         unmount();
     });
 });

@@ -53,7 +53,7 @@ import {getAmountComparisonText, getCardConditionName, getDateComparisonText, ge
 import Navigation from '@libs/Navigation/Navigation';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
-import {getCleanedTagName, getTagLists, getTaxByID, getVendorRuleDisplayValue, hasVendorFeature, resolveCurrentTaxCode} from '@libs/PolicyUtils';
+import {findPolicyTagAtLevel, getCleanedTagName, getTagLists, getTaxByID, getVendorRuleDisplayValue, hasVendorFeature, resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import {getRuleTagRows} from '@libs/TagUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
@@ -690,10 +690,15 @@ function ExpenseDefaultRulePageBase({
                 ...(hasTags()
                     ? getRuleTagRows(policyTags, form?.tag ?? '', translate('common.tag')).map(({name, orderWeight}) => {
                           const formTag = formTags.at(orderWeight);
+                          const tagList = policyTags.find((list) => list.orderWeight === orderWeight);
+                          // A deleted tag stays on the rule but is hidden, matching the Rules table, so only a level with
+                          // no list at all falls back to the saved value.
+                          const matchedTag = formTag && tagList ? findPolicyTagAtLevel(tagList.tags, formTag, formTags.slice(0, orderWeight).join(':')) : undefined;
+                          const isTagAvailable = !tagList || (!!matchedTag && matchedTag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
                           return {
                               key: `tag-${name}-${orderWeight}`,
                               description: name,
-                              title: formTag ? getCleanedTagName(formTag) : undefined,
+                              title: isTagAvailable && formTag ? getCleanedTagName(formTag) : undefined,
                               onPress: () =>
                                   Navigation.navigate(
                                       getRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_TAG_FROM_EXPENSE.getRoute(orderWeight), ROUTES.RULES_MERCHANT_TAG.getRoute(policyID, ruleID, orderWeight)),
