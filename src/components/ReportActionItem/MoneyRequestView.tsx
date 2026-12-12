@@ -71,6 +71,7 @@ import {insertTagIntoTransactionTagsString} from '@libs/IOUUtils';
 import {getRateFromMerchant} from '@libs/MergeTransactionUtils';
 import {isBillableEnabledOnPolicy} from '@libs/MoneyRequestReportUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import {shouldApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {
@@ -167,7 +168,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {loginSelector} from '@src/selectors/PersonalDetails';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {TransactionPendingFieldsKey} from '@src/types/onyx/Transaction';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -645,8 +646,11 @@ function MoneyRequestView({
     const {getViolationsForField} = useViolations(transactionViolations ?? [], isTransactionScanning || !isGroupPolicyByType(reportPolicyType));
     const isMarkAsCash =
         parentReport && currentUserEmailParam ? isMarkAsCashActionForTransaction(currentUserEmailParam, currentUserAccountIDParam, parentReport, transactionViolations, policy) : false;
-    // Need to return undefined when we have pendingAction to avoid the duplicate pending action
-    const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (hasParentPendingAction || pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
+    // Opening details leaves the list row's opacity behind, so a transaction-wide update needs a local owner.
+    const hasTransactionPendingOpacity = shouldApplyPendingOpacity(isOffline, pendingAction, !isEmptyValueObject(transaction?.errors ?? {}));
+    const hasPendingOpacity = hasParentPendingAction || hasTransactionPendingOpacity;
+    // Field feedback must defer only when a surrounding layer actually dims the expense.
+    const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (hasPendingOpacity ? undefined : transaction?.pendingFields?.[fieldPath]);
 
     const isTaxEnabled = isTaxTrackingEnabled(isPolicyExpenseChat || isExpenseUnreported, policy, isDistanceRequest, isPerDiemRequest, isTimeRequest);
     const shouldShowTaxDisabledAlert = !isTaxEnabled && !!transaction?.taxCode && !isTimeRequest && !isPerDiemRequest;
@@ -1807,7 +1811,7 @@ function MoneyRequestView({
 
     return (
         <View
-            style={[styles.moneyRequestView]}
+            style={[styles.moneyRequestView, !hasParentPendingAction && hasTransactionPendingOpacity && styles.offlineFeedbackPending]}
             dataSet={COPYABLE_ROW_DATA_SET}
         >
             {shouldShowReceipt && (
@@ -1816,7 +1820,7 @@ function MoneyRequestView({
                     readonly={readonly}
                     updatedTransaction={updatedTransaction}
                     mergeTransactionID={mergeTransactionID}
-                    hasParentPendingAction={hasParentPendingAction || !!pendingAction}
+                    hasParentPendingAction={hasPendingOpacity}
                 />
             )}
             {isCustomUnitOutOfPolicy && isPerDiemRequest && (

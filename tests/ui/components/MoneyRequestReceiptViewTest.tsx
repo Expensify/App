@@ -340,6 +340,8 @@ describe('MoneyRequestReceiptView', () => {
     it.each([
         {isLoading: false, pendingField: 'reportID', hasParentPendingAction: false, expectedLayers: 0},
         {isLoading: true, pendingField: 'reportID', hasParentPendingAction: false, expectedLayers: 0},
+        {isLoading: false, pendingField: 'pendingAction', hasParentPendingAction: false, expectedLayers: 1},
+        {isLoading: true, pendingField: 'pendingAction', hasParentPendingAction: false, expectedLayers: 1},
         {isLoading: false, pendingField: 'receipt', hasParentPendingAction: false, expectedLayers: 1},
         {isLoading: true, pendingField: 'receipt', hasParentPendingAction: false, expectedLayers: 1},
         {isLoading: false, pendingField: 'receipt', hasParentPendingAction: true, expectedLayers: 0},
@@ -353,7 +355,8 @@ describe('MoneyRequestReceiptView', () => {
                 await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`, {
                     ...transactionWithMultiPagePDFReceipt,
-                    pendingFields: {[pendingField]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                    pendingAction: pendingField === 'pendingAction' ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined,
+                    pendingFields: pendingField === 'pendingAction' ? {} : {[pendingField]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 });
             });
 
