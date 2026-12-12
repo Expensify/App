@@ -552,7 +552,7 @@ function ReportActionItem({
     // We currently send whispers to all report participants and hide them in the UI for users that shouldn't see them.
     // This is a temporary solution needed for comment-linking.
     // The long term solution will leverage end-to-end encryption and only targeted users will be able to decrypt.
-    if (isWhisperActionTargetedToOthers(action)) {
+    if (isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         return null;
     }
 
