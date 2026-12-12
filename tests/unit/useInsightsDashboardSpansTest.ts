@@ -56,7 +56,7 @@ function buildParams({dashboardID = SPEND, filters = FILTERS, ...rest}: Partial<
     return {
         dashboardID,
         filters,
-        loadKey: getInsightsLoadKey(dashboardID, filters, {}, undefined),
+        loadKey: getInsightsLoadKey(dashboardID, filters, {}, undefined, {}),
         state: LOADING,
         // The tests show content through the empty state, which needs no chart fixtures
         charts: [],

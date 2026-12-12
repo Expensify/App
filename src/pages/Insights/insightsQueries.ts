@@ -12,11 +12,11 @@ import type {Duration} from 'date-fns';
 
 import {addDays, format, min, parseISO, sub, subMonths} from 'date-fns';
 
-import type {InsightsChartSpec, InsightsDateFilterKey, InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsChartSpec, InsightsDateFilterKey, InsightsHandledByStages, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsTimeGroupBy} from './insightsGroupByUtils';
 
-import INSIGHTS_DASHBOARD_SPECS, {applyViolationStage, getViolationStage, VIOLATION_HAS_VALUES} from './dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {applyHandledByStage, applyViolationStage, getViolationStage, VIOLATION_HAS_VALUES} from './dashboardSpecs';
 import {RECENT_HISTORY_PERIOD_COUNT} from './details/buildRecentHistoryRows';
 import getCalendarPeriod from './details/getCalendarPeriod';
 import getInsightsDateRange from './getInsightsDateRange';
@@ -266,7 +266,7 @@ type BaseInsightsQuery = {
     /** Request payload for GetInsights. */
     jsonQuery: string;
 
-    /** Hash of the dashboard-wide query and the picked violation stages, which the response is stored under so every set of filters and stages keeps its own dashboard entry and averages. Leaves out the comparison, since every response carries all of them. */
+    /** Hash of the dashboard-wide query and the picked violation and Handled by stages, which the response is stored under so every set of filters and stages keeps its own dashboard entry and averages. Leaves out the comparison, since every response carries all of them. */
     hash: number;
 
     /** Hashes of the snapshots the graphs are stored under. */
@@ -307,15 +307,16 @@ type HomeInsightsQuery = BaseInsightsQuery & {
     chartQuery: InsightsChartQuery;
 };
 
-/** Builds the queries a chart's snapshots are requested and read with, pointed at the picked violation stage and leaving out the excluded items. */
+/** Builds the queries a chart's snapshots are requested and read with, pointed at the picked violation stage and Handled by stage and leaving out the excluded items. */
 function buildChartQuery(
     dashboard: InsightsDashboardID,
     declaredChart: InsightsChartSpec,
     filters: InsightsFilters,
     violationStages: InsightsViolationStages,
     exclusions: InsightsExclusions,
+    handledByStages: InsightsHandledByStages = {},
 ): InsightsChartQuery {
-    const chart = applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]);
+    const chart = applyHandledByStage(applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]), handledByStages[declaredChart.graphKey]);
     const excludedItemKeys = exclusions[chart.graphKey] ?? [];
     return {
         chart,
@@ -334,6 +335,7 @@ function buildInsightsPayload(
     chartQueries: InsightsChartQuery[],
     violationStages: InsightsViolationStages,
     exclusions: InsightsExclusions,
+    handledByStages: InsightsHandledByStages = {},
 ): InsightsQueryWithPayload | undefined {
     const dashboardFilters = {...filters, tagLevel: dashboard === CONST.INSIGHTS.DASHBOARD.SPEND ? (filters.tagLevel ?? CONST.INSIGHTS.DEFAULT_TAG_LEVEL) : undefined};
     // The backend saves inputQuery as the dashboard's filters, so it keeps the Group by the user picked, not the one fitted to the date range
@@ -352,10 +354,21 @@ function buildInsightsPayload(
         }),
     );
     const hasViolationStages = Object.keys(requestedViolationStages).length > 0;
+    // Like violation stages, the Handled by stage is sent for every chart of the dashboard that offers it
+    const requestedHandledByStages: InsightsHandledByStages = Object.fromEntries(
+        spec.supportingCharts.flatMap((chart) => {
+            const stage = chart.hasHandledByStageControl ? handledByStages[chart.graphKey] : undefined;
+            return stage ? [[chart.graphKey, stage]] : [];
+        }),
+    );
+    const hasHandledByStages = Object.keys(requestedHandledByStages).length > 0;
     const hasExclusions = Object.keys(exclusions).length > 0;
     // The stages and the exclusions change the graphs, their averages and the AI cards, so each combination is stored under its own dashboard entry
     let hash = queryJSON.hash;
-    if (hasViolationStages || hasExclusions) {
+    if (hasHandledByStages) {
+        hash = hashText(JSON.stringify([queryJSON.hash, requestedViolationStages, requestedHandledByStages, ...(hasExclusions ? [exclusions] : [])]), INSIGHTS_HASH_RANGE);
+    } else if (hasViolationStages || hasExclusions) {
+        // Kept in its earlier shape, so the dashboard entries already stored for violation stages and exclusions stay valid
         hash = hashText(JSON.stringify([queryJSON.hash, ...(hasViolationStages ? [requestedViolationStages] : []), ...(hasExclusions ? [exclusions] : [])]), INSIGHTS_HASH_RANGE);
     }
     const insightsHashes = Object.fromEntries(
@@ -379,6 +392,7 @@ function buildInsightsPayload(
             numberOfPeriods: COMPARE_AVERAGE_PERIOD_COUNT,
             ...(dashboard === CONST.INSIGHTS.DASHBOARD.SPEND && {includeExplanationContext: true}),
             ...(hasViolationStages && {violationStages: requestedViolationStages}),
+            ...(hasHandledByStages && {handledByStages: requestedHandledByStages}),
             ...(hasExclusions && {exclusions}),
         },
         hash,
@@ -389,17 +403,21 @@ function buildInsightsPayload(
     };
 }
 
-/** Builds one request for the headline and supporting charts, applying each chart's picked violation stage, and returns the chart queries to read the snapshots back with. */
+/**
+ * Builds one request for the headline and supporting charts, applying each chart's picked violation stage and Handled by stage, and returns the chart queries to read the snapshots back with.
+ * `handledByStages` holds the stage each Handled by chart counts, already resolved against the stages the workspaces in scope offer.
+ */
 function buildInsightsJsonQuery(
     dashboard: InsightsDashboardID,
     filters: InsightsFilters,
     supportingChartSpecs: InsightsChartSpec[],
     violationStages: InsightsViolationStages = {},
     exclusions: InsightsExclusions = {},
+    handledByStages: InsightsHandledByStages = {},
 ): InsightsQuery | undefined {
-    const headlineChart = buildChartQuery(dashboard, INSIGHTS_DASHBOARD_SPECS[dashboard].headlineChart, filters, violationStages, exclusions);
-    const supportingCharts = supportingChartSpecs.map((chart) => buildChartQuery(dashboard, chart, filters, violationStages, exclusions));
-    const request = buildInsightsPayload(dashboard, filters, [headlineChart, ...supportingCharts], violationStages, exclusions);
+    const headlineChart = buildChartQuery(dashboard, INSIGHTS_DASHBOARD_SPECS[dashboard].headlineChart, filters, violationStages, exclusions, handledByStages);
+    const supportingCharts = supportingChartSpecs.map((chart) => buildChartQuery(dashboard, chart, filters, violationStages, exclusions, handledByStages));
+    const request = buildInsightsPayload(dashboard, filters, [headlineChart, ...supportingCharts], violationStages, exclusions, handledByStages);
     if (!request) {
         return undefined;
     }

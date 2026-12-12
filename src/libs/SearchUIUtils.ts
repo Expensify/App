@@ -30,6 +30,7 @@ import type {
     TransactionPaidByGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionYearGroupListItemType,
     TripListItemType,
 } from '@components/Search/SearchList/ListItem/types';
@@ -95,6 +96,7 @@ import type {
     SearchGroupBase,
     SearchDayGroup,
     SearchGroup,
+    SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
     SearchResultDataType,
@@ -340,6 +342,7 @@ type TransactionApproverGroupSorting = ColumnSortMapping<TransactionApproverGrou
 type TransactionViolationGroupSorting = ColumnSortMapping<TransactionViolationGroupListItemType>;
 type TransactionPaidByGroupSorting = ColumnSortMapping<TransactionPaidByGroupListItemType>;
 type TransactionWorkflowStageGroupSorting = ColumnSortMapping<TransactionWorkflowStageGroupListItemType>;
+type TransactionHandledByGroupSorting = ColumnSortMapping<TransactionHandledByGroupListItemType>;
 
 type GetReportSectionsParams = {
     data: OnyxTypes.SearchResults['data'];
@@ -548,6 +551,11 @@ const transactionViolationGroupColumnNamesToSortingProperty: TransactionViolatio
 };
 
 const transactionWorkflowStageGroupColumnNamesToSortingProperty: TransactionWorkflowStageGroupSorting = {
+    [CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME]: 'averageDuration' as const,
+    ...transactionGroupBaseSortingProperties,
+};
+
+const transactionHandledByGroupColumnNamesToSortingProperty: TransactionHandledByGroupSorting = {
     [CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME]: 'averageDuration' as const,
     ...transactionGroupBaseSortingProperties,
 };
@@ -3508,11 +3516,13 @@ function getTagGroupFilterValue(tag: string): string {
  */
 function getSelectedGroupFilterEntry(groupBy: SearchGroupBy, group: SearchGroup): SelectedGroupFilterEntry | undefined {
     switch (groupBy) {
-        // The backend reads an account ID that isn't positive as -1, so from:0 / approver:0 never match anything and a group of 0 (only from incomplete data) gets no filter
+        // A Handled by group's accountID is an agent's and optional, so it's left out. The backend reads an account ID that isn't positive as -1, so from:0 / approver:0 never match anything and a group of 0 (only from incomplete data) gets no filter
         case CONST.SEARCH.GROUP_BY.FROM:
-            return 'accountID' in group && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, value: group.accountID} : undefined;
+            return 'accountID' in group && !('handledBy' in group) && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, value: group.accountID} : undefined;
         case CONST.SEARCH.GROUP_BY.APPROVER:
-            return 'accountID' in group && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER, value: group.accountID} : undefined;
+            return 'accountID' in group && !('handledBy' in group) && group.accountID > 0
+                ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER, value: group.accountID}
+                : undefined;
         case CONST.SEARCH.GROUP_BY.VIOLATION:
             return 'violation' in group ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, value: group.violation} : undefined;
         case CONST.SEARCH.GROUP_BY.CARD:
@@ -3736,7 +3746,8 @@ function getMemberSections(
     for (const key in data) {
         if (isGroupEntry(key)) {
             const memberGroup = data[key];
-            if (!('accountID' in memberGroup)) {
+            // A Handled by group can carry an agent's accountID, but it isn't a member group
+            if (!('accountID' in memberGroup) || 'handledBy' in memberGroup) {
                 continue;
             }
 
@@ -3814,6 +3825,72 @@ function getWorkflowStageSections(data: OnyxTypes.SearchResults['data'], transla
     }
 
     return [workflowStageSections, workflowStageSections.length, hasDeletedTransactionInData(data)];
+}
+
+/** Merges the AI agents' groups into one, weighting each agent's average time by its report count */
+function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[], totalReportCount: number): SearchHandledByGroup {
+    let count = 0;
+    let total = 0;
+    let durationSum = 0;
+    let timedCount = 0;
+    for (const agentGroup of agentGroups) {
+        count += agentGroup.count;
+        total += agentGroup.total;
+        if (agentGroup.averageDuration !== null) {
+            durationSum += agentGroup.averageDuration * agentGroup.count;
+            timedCount += agentGroup.count;
+        }
+    }
+    return {
+        handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT,
+        count,
+        total,
+        currency: agentGroups.at(0)?.currency ?? '',
+        // Each agent's share arrives rounded, so adding them up can be off by a tenth of a point
+        percentOfTotal: totalReportCount > 0 ? (count / totalReportCount) * 100 : 0,
+        averageDuration: timedCount > 0 ? durationSum / timedCount : null,
+    };
+}
+
+/** Builds Insights sections grouped by who finished a workflow stage; call only via `getSections()`. */
+function getHandledBySections(data: OnyxTypes.SearchResults['data'], translate: LocalizedTranslate): [TransactionHandledByGroupListItemType[], number, boolean] {
+    const handledBySections: TransactionHandledByGroupListItemType[] = [];
+    const agentGroups: SearchHandledByGroup[] = [];
+    let totalReportCount = 0;
+
+    for (const key in data) {
+        if (!isGroupEntry(key)) {
+            continue;
+        }
+        const handledByGroup = data[key];
+        if (!('handledBy' in handledByGroup)) {
+            continue;
+        }
+        totalReportCount += handledByGroup.count;
+        if (handledByGroup.handledBy === CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT) {
+            agentGroups.push(handledByGroup);
+            continue;
+        }
+        handledBySections.push({
+            groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+            transactions: [],
+            ...handledByGroup,
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${handledByGroup.handledBy}`),
+            keyForList: key,
+        });
+    }
+
+    if (agentGroups.length > 0) {
+        handledBySections.push({
+            groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+            transactions: [],
+            ...mergeHandledByAgentGroups(agentGroups, totalReportCount),
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`),
+            keyForList: `${CONST.SEARCH.GROUP_PREFIX}${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`,
+        });
+    }
+
+    return [handledBySections, handledBySections.length, hasDeletedTransactionInData(data)];
 }
 
 function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour: string): string {
@@ -4425,6 +4502,8 @@ function getSections({
                 return getMemberSections(data, queryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList, CONST.SEARCH.GROUP_BY.PAID_BY);
             case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE:
                 return getWorkflowStageSections(data, translate);
+            case CONST.SEARCH.GROUP_BY.HANDLED_BY:
+                return getHandledBySections(data, translate);
         }
     }
 
@@ -4501,6 +4580,9 @@ const groupBySortFunction: Record<SearchGroupBy, GroupBySortFunction> = {
     ),
     [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE, transactionWorkflowStageGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedWorkflowStage, b.formattedWorkflowStage),
+    ),
+    [CONST.SEARCH.GROUP_BY.HANDLED_BY]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.HANDLED_BY, transactionHandledByGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedHandledBy, b.formattedHandledBy),
     ),
 };
 
@@ -7944,6 +8026,7 @@ function getColumnsToShow({
             [CONST.SEARCH.GROUP_BY.VIOLATION]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION,
             [CONST.SEARCH.GROUP_BY.PAID_BY]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.PAID_BY,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.WORKFLOW_STAGE,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.HANDLED_BY,
         }[groupBy];
 
         const defaultCustomColumns = {
@@ -7962,6 +8045,7 @@ function getColumnsToShow({
             [CONST.SEARCH.GROUP_BY.VIOLATION]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.VIOLATION,
             [CONST.SEARCH.GROUP_BY.PAID_BY]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.PAID_BY,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.WORKFLOW_STAGE,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.HANDLED_BY,
         }[groupBy];
 
         const filteredVisibleColumns = customColumns ? visibleColumns.filter((column) => Object.values(customColumns).some((customColumn) => customColumn === column)) : [];
