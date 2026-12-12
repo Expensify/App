@@ -8,7 +8,7 @@ import React from 'react';
 
 import type TextWithTooltipProps from './types';
 
-function TextWithTooltip({testID, text, style, variant, numberOfLines = 1, forwardedFSClass, accessibilityRole, accessibilityLabel}: TextWithTooltipProps) {
+function TextWithTooltip({testID, text, style, variant, numberOfLines = 1, forwardedFSClass, accessibilityRole, accessibilityLabel, children}: TextWithTooltipProps) {
     const styles = useThemeStyles();
     const processedTextArray = splitTextWithEmojis(text);
 
@@ -23,7 +23,7 @@ function TextWithTooltip({testID, text, style, variant, numberOfLines = 1, forwa
             numberOfLines={numberOfLines}
             fsClass={forwardedFSClass}
         >
-            {processedTextArray.length !== 0 ? getProcessedText(processedTextArray, [style, styles.emojisFontFamily]) : text}
+            {children ?? (processedTextArray.length !== 0 ? getProcessedText(processedTextArray, [style, styles.emojisFontFamily]) : text)}
         </Text>
     );
 }

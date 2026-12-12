@@ -1,6 +1,6 @@
 import Icon from '@components/Icon';
 import RenderHTML from '@components/RenderHTML';
-import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -107,13 +107,11 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
                     {hasHTMLTags ? (
                         <RenderHTML html={`<rbr shouldShowEllipsis="1" ${shouldUseNarrowLayout ? '' : 'issmall'}>${RBRMessages}</rbr>`} />
                     ) : (
-                        <Text
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
+                        <TextWithTooltip
+                            text={RBRMessages}
+                            shouldShowTooltip
                             style={[styles.textLabelError, shouldUseNarrowLayout ? styles.lh16 : styles.textMicro]}
-                        >
-                            {RBRMessages}
-                        </Text>
+                        />
                     )}
                 </View>
             </View>

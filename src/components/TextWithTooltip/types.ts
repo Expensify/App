@@ -4,6 +4,7 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type {TextVariant} from '@styles/typography';
 
+import type {ReactNode} from 'react';
 import type {StyleProp, TextStyle} from 'react-native';
 
 type TextWithTooltipProps = ForwardedFSClassProps &
@@ -17,6 +18,9 @@ type TextWithTooltipProps = ForwardedFSClassProps &
         numberOfLines?: number;
 
         testID?: string;
+
+        /** Rich content, like rendered HTML, to show in place of `text`. `text` then only fills the tooltip, so pass the content's plain text. */
+        children?: ReactNode;
 
         /** Whether this value should be directly selectable inside pressable rows */
         isSelectable?: boolean;

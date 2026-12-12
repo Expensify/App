@@ -166,7 +166,7 @@ function TransactionItemRowWide({
     const getSearchColumnStyles = useSearchColumnStyles();
     // The row's `ph3` padding, which the pinned group covers and the error line starts after.
     const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
-    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal);
+    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal, isSelected);
     const theme = useTheme();
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
@@ -823,6 +823,7 @@ function TransactionItemRowWide({
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle]}>
                     <PinnedGroup
                         edgeInset={rowPaddingHorizontal}
+                        isSelected={isSelected}
                         style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
                     >
                         {!shouldShowRadioButton && (

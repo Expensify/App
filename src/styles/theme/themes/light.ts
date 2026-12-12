@@ -12,6 +12,7 @@ const lightTheme = {
     border: colors.productLight400,
     borderLighter: colors.productLight400,
     borderFocus: colors.green400,
+    borderSelected: colors.productLight500,
     icon: colors.productLight700,
     iconMenu: colors.green400,
     iconHovered: colors.productLight900,
