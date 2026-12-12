@@ -6,6 +6,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
@@ -234,6 +235,50 @@ describe('PaymentMethodList', () => {
         // Then each card gets its own row, because an admin-issued virtual card is a distinct card
         expect(screen.getByText(CONST.EXPENSIFY_CARD.BANK)).toBeOnTheScreen();
         expect(screen.getByText('Admin virtual card')).toBeOnTheScreen();
+    });
+
+    it('shows only the latest card error, so a generic fallback does not stack above the backend message', async () => {
+        // Given an Expensify card whose failed activation left both the generic fallback error and the backend error
+        // in the card's errors, with the backend error keyed later because the server stamps its key after dispatch
+        const GENERIC_ERROR = 'Oops... something went wrong and your request could not be completed. Please try again later.';
+        const BACKEND_ERROR = 'That did not match the last four digits on the card. Please try again.';
+        const card: Card = {
+            ...createExpensifyCard(1, DOMAIN_NAME),
+            errors: {
+                ...getMicroSecondOnyxErrorWithMessage(GENERIC_ERROR, 1700000000000000),
+                ...getMicroSecondOnyxErrorWithMessage(BACKEND_ERROR, 1700000000000001),
+            },
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(card));
+        });
+
+        // When the Wallet's assigned cards list renders
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the backend message shows, because the row renders the latest error and the backend error is keyed later
+        expect(screen.getByText(BACKEND_ERROR)).toBeOnTheScreen();
+        expect(screen.queryByText(GENERIC_ERROR)).not.toBeOnTheScreen();
+    });
+
+    it('keeps each card error on a grouped domain row', async () => {
+        // Given a legacy combo card whose physical and virtual halves each carry their own error
+        const PHYSICAL_ERROR = 'Physical card could not be activated.';
+        const VIRTUAL_ERROR = 'Virtual card could not be approved.';
+        const physicalCard: Card = {...createExpensifyCard(1, DOMAIN_NAME), errors: getMicroSecondOnyxErrorWithMessage(PHYSICAL_ERROR, 1700000000000001)};
+        const virtualCard: Card = {...createExpensifyCard(2, DOMAIN_NAME, {isVirtual: true}), errors: getMicroSecondOnyxErrorWithMessage(VIRTUAL_ERROR, 1700000000000002)};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(physicalCard, virtualCard));
+        });
+
+        // When the Wallet's assigned cards list renders and both halves collapse into one row
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both halves' errors still show, because collapsing to the latest error happens per card, not per row
+        expect(screen.getByText(PHYSICAL_ERROR)).toBeOnTheScreen();
+        expect(screen.getByText(VIRTUAL_ERROR)).toBeOnTheScreen();
     });
 
     it('asks the admin to review a bank account Wise needs more info on', async () => {
