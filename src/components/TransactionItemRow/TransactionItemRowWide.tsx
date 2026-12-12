@@ -385,6 +385,20 @@ function TransactionItemRowWide({
                         />
                     </View>
                 );
+            case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+                return (
+                    <View
+                        key={column}
+                        style={[columnStyle]}
+                    >
+                        <DateCell
+                            date={transactionItem.exportFailed ?? ''}
+                            showTooltip={shouldShowTooltip}
+                            isLargeScreenWidth
+                            shouldUseLocalTimeZone
+                        />
+                    </View>
+                );
             case CONST.SEARCH.TABLE_COLUMNS.CATEGORY:
                 return (
                     <View
