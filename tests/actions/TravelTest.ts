@@ -1,4 +1,4 @@
-import {acceptSpotnanaTerms, requestTravelAccess, setTravelProvisioningTaxID} from '@libs/actions/Travel';
+import {acceptSpotnanaTerms, getUpcomingHotelStaysForDefaultWorkspaceChange, requestTravelAccess, setTravelProvisioningTaxID} from '@libs/actions/Travel';
 import {makeRequestWithSideEffects} from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 
@@ -123,6 +123,31 @@ describe('actions/Travel', () => {
             });
 
             expect(travelProvisioning?.taxID).toBe(TAX_ID);
+        });
+    });
+
+    describe('getUpcomingHotelStaysForDefaultWorkspaceChange', () => {
+        it('returns the count of upcoming hotel stays for the workspace', async () => {
+            // Given the API finds 2 upcoming hotel stays on the card the change would deactivate
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce({jsonCode: 200, upcomingHotelStayCount: 2});
+
+            // When the count is requested for the workspace being made the default
+            const upcomingHotelStayCount = await getUpcomingHotelStaysForDefaultWorkspaceChange(POLICY_ID);
+
+            // Then that workspace is sent and the count comes back
+            expect(mockMakeRequestWithSideEffects).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE, {policyID: POLICY_ID}, {});
+            expect(upcomingHotelStayCount).toBe(2);
+        });
+
+        it('returns 0 when the response has no count', async () => {
+            // Given an API that doesn't return the count yet
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce({jsonCode: 200});
+
+            // When the count is requested
+            const upcomingHotelStayCount = await getUpcomingHotelStaysForDefaultWorkspaceChange(POLICY_ID);
+
+            // Then there's nothing to warn about, so the default workspace changes as usual
+            expect(upcomingHotelStayCount).toBe(0);
         });
     });
 });

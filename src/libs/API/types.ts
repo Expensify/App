@@ -2060,6 +2060,7 @@ const SIDE_EFFECT_REQUEST_COMMANDS = {
     REVOKE_ALL_SESSIONS: 'RevokeAllSessions',
     AUTHENTICATE_PUSHER: 'AuthenticatePusher',
     GENERATE_SPOTNANA_TOKEN: 'GenerateSpotnanaToken',
+    GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE: 'GetUpcomingHotelStaysForDefaultWorkspaceChange',
     GET_MISSING_ONYX_MESSAGES: 'GetMissingOnyxMessages',
     GET_SUPPORTAL_REASON: 'GetSupportalReason',
     CREATE_SUPPORT_TICKET: 'CreateSupportTicket',
@@ -2142,6 +2143,7 @@ type SideEffectRequestCommandParameters = {
     [SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP]: Parameters.ReconnectAppParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.LOAD_PERSONAL_DETAILS]: null;
     [SIDE_EFFECT_REQUEST_COMMANDS.GENERATE_SPOTNANA_TOKEN]: Parameters.GenerateSpotnanaTokenParams;
+    [SIDE_EFFECT_REQUEST_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE]: Parameters.GetUpcomingHotelStaysForDefaultWorkspaceChangeParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.TWO_FACTOR_AUTH_VALIDATE]: Parameters.ValidateTwoFactorAuthParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.CONNECT_AS_DELEGATE]: Parameters.ConnectAsDelegateParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.DISCONNECT_AS_DELEGATE]: EmptyObject;

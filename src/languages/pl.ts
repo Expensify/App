@@ -5964,6 +5964,16 @@ ${amount} dla ${merchant} - ${date}`,
             roleSelectorDescription: `Przydziel rolę, aby zarządzać uprawnieniami członka w przestrzeni roboczej. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Porównaj role w przestrzeni roboczej</a>.`,
             roleSelectorFeedback: 'Nie widzisz potrzebnej roli?',
             roleSelectorFeedbackLink: 'Daj nam znać',
+            changeDefaultWorkspace: {
+                title: 'Zmienić domyślne miejsce pracy?',
+                confirm: 'Zmień miejsce pracy',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `Masz 1 nadchodzący pobyt w hotelu zarezerwowany kartą Expensify Travel Card z ${workspaceName}. Zmiana domyślnego miejsca pracy dezaktywuje tę kartę, a hotele mogą anulować rezerwacje, gdy zapisana karta zostanie odrzucona. Musisz anulować ten pobyt i zarezerwować go ponownie inną kartą. Powrót do tego miejsca pracy później da Ci nową kartę, ale nie zaktualizuje karty w tej rezerwacji.`,
+                    few: `Masz ${count} nadchodzące pobyty w hotelu zarezerwowane kartą Expensify Travel Card z ${workspaceName}. Zmiana domyślnego miejsca pracy dezaktywuje tę kartę, a hotele mogą anulować rezerwacje, gdy zapisana karta zostanie odrzucona. Musisz anulować te pobyty i zarezerwować je ponownie inną kartą. Powrót do tego miejsca pracy później da Ci nową kartę, ale nie zaktualizuje karty w tych rezerwacjach.`,
+                    many: `Masz ${count} nadchodzących pobytów w hotelu zarezerwowanych kartą Expensify Travel Card z ${workspaceName}. Zmiana domyślnego miejsca pracy dezaktywuje tę kartę, a hotele mogą anulować rezerwacje, gdy zapisana karta zostanie odrzucona. Musisz anulować te pobyty i zarezerwować je ponownie inną kartą. Powrót do tego miejsca pracy później da Ci nową kartę, ale nie zaktualizuje karty w tych rezerwacjach.`,
+                    other: `Masz ${count} nadchodzących pobytów w hotelu zarezerwowanych kartą Expensify Travel Card z ${workspaceName}. Zmiana domyślnego miejsca pracy dezaktywuje tę kartę, a hotele mogą anulować rezerwacje, gdy zapisana karta zostanie odrzucona. Musisz anulować te pobyty i zarezerwować je ponownie inną kartą. Powrót do tego miejsca pracy później da Ci nową kartę, ale nie zaktualizuje karty w tych rezerwacjach.`,
+                }),
+            },
         },
         createdForClient: {
             title: 'Utworzyłeś przestrzeń roboczą dla swojego klienta!',

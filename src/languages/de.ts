@@ -5913,6 +5913,14 @@ ${amount} für ${merchant} – ${date}`,
             roleSelectorDescription: `Weisen Sie eine Rolle zu, um die Workspace-Berechtigungen eines Mitglieds zu verwalten. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Workspace-Rollen vergleichen</a>.`,
             roleSelectorFeedback: 'Sie sehen die benötigte Rolle nicht?',
             roleSelectorFeedbackLink: 'Lassen Sie es uns wissen',
+            changeDefaultWorkspace: {
+                title: 'Standard-Arbeitsbereich ändern?',
+                confirm: 'Arbeitsbereich wechseln',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `Sie haben 1 anstehenden Hotelaufenthalt, der mit Ihrer Expensify Travel Card von ${workspaceName} gebucht wurde. Wenn Sie Ihren Standard-Arbeitsbereich ändern, wird diese Karte deaktiviert und Hotels können Reservierungen stornieren, wenn die hinterlegte Karte abgelehnt wird. Sie müssen diesen Aufenthalt stornieren und mit einer anderen Karte neu buchen. Wenn Sie später wieder zurückwechseln, erhalten Sie eine neue Karte, aber diese wird nicht für die Karte in dieser Reservierung übernommen.`,
+                    other: `Sie haben ${count} bevorstehende Hotelaufenthalte, die mit Ihrer Expensify Travel Card von ${workspaceName} gebucht sind. Wenn Sie Ihren Standard-Arbeitsbereich ändern, wird diese Karte deaktiviert, und Hotels können Reservierungen stornieren, wenn die hinterlegte Karte abgelehnt wird. Sie müssen diese Aufenthalte stornieren und mit einer anderen Karte erneut buchen. Wenn Sie später wieder zurückwechseln, erhalten Sie eine neue Karte, aber diese wird nicht für die bereits bestehenden Reservierungen übernommen.`,
+                }),
+            },
         },
         createdForClient: {
             title: 'Du hast einen Workspace für deinen Kunden erstellt!',

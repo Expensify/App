@@ -1,5 +1,5 @@
 import * as API from '@libs/API';
-import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, RejectTravelBookingParams} from '@libs/API/parameters';
+import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, GetUpcomingHotelStaysForDefaultWorkspaceChangeParams, RejectTravelBookingParams} from '@libs/API/parameters';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildOptimisticRejectReportActionComment} from '@libs/ReportUtils';
@@ -302,10 +302,23 @@ function clearTravelBookingErrors(tripRoomReportID: string | undefined, pnrID: s
     Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReportID}`, {tripData: {bookingApprovalState: {[pnrID]: {errors: null}}}});
 }
 
+/**
+ * Returns how many upcoming hotel stays are booked with the Expensify Travel Card that making policyID the default workspace would deactivate.
+ */
+async function getUpcomingHotelStaysForDefaultWorkspaceChange(policyID: string): Promise<number> {
+    const parameters: GetUpcomingHotelStaysForDefaultWorkspaceChangeParams = {policyID};
+
+    // The count only decides whether to warn before the change, so it isn't stored in Onyx.
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE, parameters, {});
+    return response?.upcomingHotelStayCount ?? 0;
+}
+
 export {
     acceptSpotnanaTerms,
     approveTravelBookings,
     clearTravelBookingErrors,
+    getUpcomingHotelStaysForDefaultWorkspaceChange,
     rejectTravelBooking,
     cleanupTravelProvisioningSession,
     requestTravelAccess,

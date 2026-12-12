@@ -5897,6 +5897,14 @@ ${amount} para ${merchant} - ${date}`,
             roleSelectorDescription: `Asigna un rol para gestionar los permisos de espacio de trabajo de un miembro. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Comparar roles de espacio de trabajo</a>.`,
             roleSelectorFeedback: '¿No ves el rol que necesitas?',
             roleSelectorFeedbackLink: 'Cuéntanos',
+            changeDefaultWorkspace: {
+                title: '¿Cambiar el espacio de trabajo predeterminado?',
+                confirm: 'Cambiar espacio de trabajo',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `Tienes 1 próxima estancia en hotel reservada con tu Expensify Travel Card de ${workspaceName}. Cambiar tu espacio de trabajo predeterminado desactiva esa tarjeta, y los hoteles pueden cancelar las reservas cuando la tarjeta registrada sea rechazada. Tendrás que cancelar y volver a reservar esa estancia con otra tarjeta. Si cambias de nuevo más tarde obtendrás una tarjeta nueva, pero no actualizará la tarjeta de esa reserva.`,
+                    other: `Tienes ${count} próximas estancias de hotel reservadas con tu Expensify Travel Card de ${workspaceName}. Cambiar tu espacio de trabajo predeterminado desactiva esa tarjeta, y los hoteles pueden cancelar las reservas si la tarjeta registrada es rechazada. Tendrás que cancelar y volver a reservar esas estancias con otra tarjeta. Si más adelante vuelves a cambiar, recibirás una tarjeta nueva, pero no actualizará la tarjeta asociada a esas reservas.`,
+                }),
+            },
         },
         createdForClient: {
             title: '¡Has creado un espacio de trabajo para tu cliente!',

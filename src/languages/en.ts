@@ -6044,6 +6044,14 @@ const translations = {
             }),
             settlementFrequency: 'Settlement frequency',
             setAsDefault: 'Set as default workspace',
+            changeDefaultWorkspace: {
+                title: 'Change default workspace?',
+                confirm: 'Change workspace',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `You have 1 upcoming hotel stay booked with your Expensify Travel Card from ${workspaceName}. Changing your default workspace deactivates that card, and hotels may cancel reservations when the card on file is declined. You'll need to cancel and rebook that stay with a different card. Switching back later gives you a new card, but it won't update the card on that reservation.`,
+                    other: `You have ${count} upcoming hotel stays booked with your Expensify Travel Card from ${workspaceName}. Changing your default workspace deactivates that card, and hotels may cancel reservations when the card on file is declined. You'll need to cancel and rebook those stays with a different card. Switching back later gives you a new card, but it won't update the card on those reservations.`,
+                }),
+            },
             defaultNote: `Receipts sent to ${CONST.EMAIL.RECEIPTS} will appear in this workspace.`,
             archive: 'Archive workspace',
             archiveConfirmation: 'Are you sure you want to archive this workspace?',

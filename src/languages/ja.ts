@@ -5823,6 +5823,14 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             roleSelectorDescription: `メンバーのワークスペース権限を管理するロールを割り当ててください。<a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">ワークスペースロールを比較</a>。`,
             roleSelectorFeedback: '必要なロールが見つかりませんか？',
             roleSelectorFeedbackLink: 'お知らせください',
+            changeDefaultWorkspace: {
+                title: 'デフォルトのワークスペースを変更しますか？',
+                confirm: 'ワークスペースを変更',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `${workspaceName} の Expensify Travel Card で予約済みの今後のホテル宿泊が 1 件あります。デフォルトのワークスペースを変更するとそのカードは無効になり、登録されているカードが拒否された場合、ホテル側で予約がキャンセルされることがあります。その宿泊は一度キャンセルして、別のカードで再予約する必要があります。後で元のワークスペースに戻すと新しいカードが発行されますが、その予約に登録されているカード情報は更新されません。`,
+                    other: `${workspaceName} の Expensify Travel Card で予約済みの今後のホテル宿泊が ${count} 件あります。デフォルトのワークスペースを変更するとそのカードは無効化され、登録されているカードの決済が拒否された場合、ホテル側で予約がキャンセルされることがあります。これらの宿泊は一度キャンセルし、別のカードで予約を取り直す必要があります。あとで元のワークスペースに戻すと新しいカードが発行されますが、それまでの予約に登録されているカード情報は更新されません。`,
+                }),
+            },
         },
         createdForClient: {
             title: 'クライアントのワークスペースを作成しました！',
