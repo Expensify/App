@@ -139,7 +139,7 @@ function useReportActionsNewActionLiveTail({
                 if (isOffline && linkedReportActionID && action?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
                     liveTailJumpRef.current = {stage: 'await_prune'};
                     setTreatAsNoPaginationAnchor(true);
-                    navigation.setParams({reportActionID: ''});
+                    navigation.setParams({reportActionID: '', reportActionAlignment: undefined});
                 }
                 const index = sortedVisibleReportActions.findIndex((item) => item.reportActionID === action?.reportActionID);
                 if (action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
@@ -187,7 +187,7 @@ function useReportActionsNewActionLiveTail({
         if (isInSidePanel) {
             return;
         }
-        navigation.setParams({reportActionID: ''});
+        navigation.setParams({reportActionID: '', reportActionAlignment: undefined});
     });
 
     useEffect(() => {
