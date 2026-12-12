@@ -109,6 +109,7 @@ import {
 import {
     allHavePendingRTERViolation,
     getOriginalTransactionWithSplitInfo,
+    getReimbursable,
     hasOnlyPendingCardTransactions,
     hasOnlyUnsettledExpenses,
     hasReceipt as hasReceiptTransactionUtils,
@@ -207,8 +208,7 @@ function isSplitAction({
         return false;
     }
 
-    // Check the workspace settings first, so the loop over the report's expenses only runs on Submit & Close workspaces with instant submit
-    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(report.reportID)) {
+    if (!getReimbursable(reportTransaction) && isSubmitAndClose(policy) && isInstantSubmitEnabled(policy)) {
         return false;
     }
 
@@ -631,7 +631,7 @@ function isReceivedPaymentAction(report: Report, currentAccountID: number, repor
         return false;
     }
 
-    if (policy?.preventPayoutNonReimbursableReports && hasOnlyNonReimbursableTransactions(report.reportID, reportTransactions)) {
+    if (policy?.preventPayoutNonReimbursableReports && hasOnlyNonReimbursableTransactions(reportTransactions)) {
         return false;
     }
 
@@ -989,7 +989,7 @@ function isMergeAction(
     }
 
     // Check the workspace settings first, so the loop over the report's expenses only runs on Submit & Close workspaces with instant submit
-    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(parentReport.reportID)) {
+    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(reportTransactions)) {
         return false;
     }
 
@@ -1005,6 +1005,8 @@ function isMergeActionForSelectedTransactions(
     rules: OnyxCollection<Rule>,
     // The full list is needed because the loop below resolves a different report owner on each pass.
     personalDetails: OnyxEntry<PersonalDetailsList>,
+    // Every transaction of each report, because a report can hold expenses that are not selected.
+    transactionsByReportID: Map<string, Transaction[]>,
     currentUserAccountID?: number,
 ) {
     if ([transactions, reports, policies].some((collection) => collection?.length > 2)) {
@@ -1050,7 +1052,7 @@ function isMergeActionForSelectedTransactions(
 
         const policy = policyMap.get(report.policyID);
         // Check the workspace settings first, so the loop over the report's expenses only runs on Submit & Close workspaces with instant submit
-        if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(report.reportID)) {
+        if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(transactionsByReportID.get(report.reportID) ?? [])) {
             return false;
         }
         return isMoneyRequestReportEligibleForMerge(
