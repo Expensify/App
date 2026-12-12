@@ -276,6 +276,7 @@ import type {
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
 import type {DeferredAttachmentEdit} from '@src/types/onyx/DeferredAttachmentEdits';
+import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Decision} from '@src/types/onyx/OriginalMessage';
 import type PersonalDetails from '@src/types/onyx/PersonalDetails';
 import type {CurrentUserPersonalDetails, Timezone} from '@src/types/onyx/PersonalDetails';
@@ -529,6 +530,8 @@ type MergeReportsProps = {
     allTransactionViolation?: OnyxCollection<TransactionViolation[]>;
     allReports?: OnyxCollection<Report>;
     allReportsTransactions: Record<string, Transaction[]>;
+    /** Transactions and violations of every report, used to read the destination report's transactions. */
+    allReportsTransactionsAndViolations: OnyxEntry<ReportTransactionsAndViolationsDerivedValue>;
     allReportActions?: Record<string, OnyxEntry<ReportActions>>;
     hash?: number;
     bankAccountList: OnyxEntry<BankAccountList>;
@@ -10041,6 +10044,7 @@ function mergeReports({
     policyTagList,
     allTransactionViolation,
     allReportsTransactions,
+    allReportsTransactionsAndViolations,
     bankAccountList,
     allReports: allReportsParam,
     allReportActions = {},
@@ -10079,6 +10083,7 @@ function mergeReports({
         policyCategories,
         policyTagList: policyTagList ?? {},
         transactions: transactionsToMove,
+        allReportsTransactionsAndViolations,
         allTransactionViolation,
         reports,
         rules,

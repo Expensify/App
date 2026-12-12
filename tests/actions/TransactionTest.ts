@@ -24,6 +24,7 @@ import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, PersonalDetailsList, Policy, Report, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
+import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
@@ -132,6 +133,7 @@ const CARLOS_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
 type LegacyChangeTransactionsReportProps = Omit<
     Parameters<typeof changeTransactionsReportAction>[0],
     | 'transactions'
+    | 'allReportsTransactionsAndViolations'
     | 'allTransactionViolation'
     | 'personalPolicyOutputCurrency'
     | 'selfDMReportActions'
@@ -150,9 +152,18 @@ type LegacyChangeTransactionsReportProps = Omit<
 
 function changeTransactionsReport({allTransactions, transactionIDs, transactionViolations, personalPolicyOutputCurrency, selfDMReportActions, ...rest}: LegacyChangeTransactionsReportProps) {
     const transactions = transactionIDs.map((id) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]).filter((transaction): transaction is Transaction => !!transaction);
+    const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {};
+    for (const transaction of Object.values(allTransactions ?? {})) {
+        if (!transaction?.reportID) {
+            continue;
+        }
+        allReportsTransactionsAndViolations[transaction.reportID] ??= {transactions: {}, violations: {}};
+        allReportsTransactionsAndViolations[transaction.reportID].transactions[transaction.transactionID] = transaction;
+    }
     changeTransactionsReportAction({
         transactionIDs,
         transactions,
+        allReportsTransactionsAndViolations,
         allTransactionViolation: transactionViolations,
         personalPolicyOutputCurrency,
         selfDMReportActions,
@@ -2355,6 +2366,7 @@ describe('actions/Transaction', () => {
             undeleteTransactionsAction({
                 transactionIDs: [trashedExpenseID],
                 transactions,
+                allReportsTransactionsAndViolations: undefined,
                 isASAPSubmitBetaEnabled: false,
                 accountID: ADMIN_ACCOUNT_ID,
                 email: ADMIN_EMAIL,

@@ -58,6 +58,7 @@ import {policyIDsWithEmptyReportsSelector} from '@selectors/Report';
 import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type WorkspaceListItem = {
     text: string;
@@ -153,42 +154,46 @@ function DynamicNewReportWorkspaceSelectionPage({route}: NewReportWorkspaceSelec
             // Move the explicit transaction list instead
             const allMatchingQueryParams = isOffline ? {} : getAllMatchingQueryParams(areAllMatchingItemsSelected, excludedTransactions, currentSearchQueryJSON);
             setNavigationActionToMicrotaskQueue(() => {
-                changeTransactionsReport({
-                    isVendorMatchingBetaEnabled,
-                    transactionIDs,
-                    isASAPSubmitBetaEnabled,
-                    accountID: currentUserPersonalDetails?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                    email: currentUserPersonalDetails?.email ?? '',
-                    currentUserPersonalDetails,
-                    newReport: optimisticReport,
-                    policy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`],
-                    policies,
-                    policyCategories: undefined,
-                    policyTagList,
-                    transactions,
-                    allTransactionViolation: transactionViolations,
-                    reports: reportsForCall,
-                    rules,
-                    cardList,
-                    isTrackIntentUser,
-                    personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-                    selfDMReportActions,
-                    delegateAccountID,
-                    getCurrencyDecimals,
-                    getCurrencySymbol,
-                    ...allMatchingQueryParams,
-                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                // The optimistic report has no expenses yet, so only the self DM report's transactions are needed
+                Onyx.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS).then((allReportsTransactionsAndViolations) => {
+                    changeTransactionsReport({
+                        isVendorMatchingBetaEnabled,
+                        transactionIDs,
+                        isASAPSubmitBetaEnabled,
+                        accountID: currentUserPersonalDetails?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                        email: currentUserPersonalDetails?.email ?? '',
+                        currentUserPersonalDetails,
+                        newReport: optimisticReport,
+                        policy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`],
+                        policies,
+                        policyCategories: undefined,
+                        policyTagList,
+                        transactions,
+                        allReportsTransactionsAndViolations,
+                        allTransactionViolation: transactionViolations,
+                        reports: reportsForCall,
+                        rules,
+                        cardList,
+                        isTrackIntentUser,
+                        personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                        selfDMReportActions,
+                        delegateAccountID,
+                        getCurrencyDecimals,
+                        getCurrencySymbol,
+                        ...allMatchingQueryParams,
+                        personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    });
+
+                    // eslint-disable-next-line rulesdir/no-default-id-values
+                    setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, policyID, activePolicyID ?? '');
+
+                    if (selectedTransactionIDs.length) {
+                        clearSelectedTransactions(true);
+                    }
+                    if (selectedTransactionsKeys.length) {
+                        clearSelectedTransactions();
+                    }
                 });
-
-                // eslint-disable-next-line rulesdir/no-default-id-values
-                setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, policyID, activePolicyID ?? '');
-
-                if (selectedTransactionIDs.length) {
-                    clearSelectedTransactions(true);
-                }
-                if (selectedTransactionsKeys.length) {
-                    clearSelectedTransactions();
-                }
             });
 
             Navigation.dismissModal();

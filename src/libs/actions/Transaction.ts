@@ -47,7 +47,6 @@ import {
     findSelfDMReportID,
     getIOUReportActionMessage,
     getReimbursableTotal,
-    getReportTransactions,
     getTransactionDetails,
     getUnheldReimbursableTotal,
     hasViolations as hasViolationsReportUtils,
@@ -94,6 +93,7 @@ import type {
     TransactionViolation,
     TransactionViolations,
 } from '@src/types/onyx';
+import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {OriginalMessageIOU, OriginalMessageModifiedExpense} from '@src/types/onyx/OriginalMessage';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
@@ -904,6 +904,8 @@ type ChangeTransactionsReportProps = {
     policyCategories?: OnyxEntry<PolicyCategories>;
     policyTagList: OnyxEntry<PolicyTagLists>;
     transactions: Transaction[];
+    /** Transactions and violations of every report. Needs at least the destination report and, when unreporting, the self DM report. */
+    allReportsTransactionsAndViolations: OnyxEntry<ReportTransactionsAndViolationsDerivedValue>;
     allTransactionViolation?: OnyxCollection<TransactionViolation[]>;
     reports: OnyxCollection<Report>;
     rules: OnyxCollection<Rule>;
@@ -937,6 +939,7 @@ function getChangeTransactionsReportOnyxData({
     policyCategories,
     policyTagList,
     transactions,
+    allReportsTransactionsAndViolations,
     allTransactionViolation = {},
     reports,
     rules,
@@ -1161,7 +1164,7 @@ function getChangeTransactionsReportOnyxData({
     const getTargetReportCurrencies = (targetReportID: string) => {
         if (!targetReportCurrenciesByReport[targetReportID]) {
             targetReportCurrenciesByReport[targetReportID] = new Set(
-                getReportTransactions(targetReportID)
+                Object.values(allReportsTransactionsAndViolations?.[targetReportID]?.transactions ?? {})
                     .filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
                     .map((transaction) => transaction.currency),
             );
@@ -2176,7 +2179,7 @@ function getChangeTransactionsReportOnyxData({
         });
     }
 
-    const reportTransactions = getReportTransactions(reportID);
+    const reportTransactions = Object.values(allReportsTransactionsAndViolations?.[reportID]?.transactions ?? {});
     for (const transaction of reportTransactions) {
         if (!isGroupPolicy(policy) || !policy?.id) {
             continue;

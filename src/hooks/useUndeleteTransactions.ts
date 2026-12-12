@@ -32,11 +32,12 @@ function useUndeleteTransactions() {
 
     return async (transactions: Transaction[]) => {
         const transactionIDs = transactions.map((transaction) => transaction.transactionID);
-        const [policyTagList, introSelected, rules, cardList] = await Onyx.multiGet([
+        const [policyTagList, introSelected, rules, cardList, allReportsTransactionsAndViolations] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
 
         undeleteTransactions({
@@ -49,6 +50,7 @@ function useUndeleteTransactions() {
             policy,
             policyTagList,
             transactions,
+            allReportsTransactionsAndViolations,
             allTransactionViolation: transactionViolations,
             reports,
             rules,
