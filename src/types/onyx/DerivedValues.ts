@@ -9,8 +9,6 @@ import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Report from './Report';
 import type Rule from './Rule';
-import type Transaction from './Transaction';
-import type TransactionViolations from './TransactionViolation';
 
 /**
  * The attributes of a report.
@@ -69,25 +67,6 @@ type ReportAttributesDerivedValue = {
      */
     locale: string | null;
 };
-
-/**
- * The transactions and violations of a report.
- */
-type ReportTransactionsAndViolations = {
-    /**
-     * The transactions of the report.
-     */
-    transactions: Record<string, Transaction>;
-    /**
-     * The violations of the report.
-     */
-    violations: Record<string, TransactionViolations>;
-};
-
-/**
- * The derived value for report transactions.
- */
-type ReportTransactionsAndViolationsDerivedValue = Record<string, ReportTransactionsAndViolations>;
 
 /**
  * The derived value for report outstanding reports.
@@ -264,8 +243,6 @@ export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
-    ReportTransactionsAndViolationsDerivedValue,
-    ReportTransactionsAndViolations,
     OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,

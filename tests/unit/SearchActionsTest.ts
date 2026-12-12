@@ -35,8 +35,7 @@ import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQue
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
-import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ExportTemplate, Policy, Report, ReportTransactionsAndViolationsByReportID, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
@@ -408,7 +407,7 @@ describe('SearchActions', () => {
         it('includes the report in reportIDList when all of its transactions are selected', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 report1: {transactions: {[transaction.transactionID]: transaction}, violations: {}},
             };
 
@@ -434,7 +433,7 @@ describe('SearchActions', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const includedTransaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
             const excludedTransaction = {...createRandomTransaction(2), transactionID: 'tx2', reportID: 'report1'};
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 report1: {
                     transactions: {[includedTransaction.transactionID]: includedTransaction, [excludedTransaction.transactionID]: excludedTransaction},
                     violations: {},
@@ -467,7 +466,7 @@ describe('SearchActions', () => {
         const chatReportID = 'chat1';
         const baseReport: Report = {...createRandomReport(1), reportID, chatReportID, transactionCount: 2};
 
-        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined) {
+        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined) {
             return rejectMoneyRequestsOnSearch({
                 hash: 123,
                 selectedTransactions: {tx1: {reportID}},
@@ -494,7 +493,7 @@ describe('SearchActions', () => {
                 reportID,
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             };
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 [reportID]: {transactions: {[pendingDeleteTransaction.transactionID]: pendingDeleteTransaction}, violations: {}},
             };
 

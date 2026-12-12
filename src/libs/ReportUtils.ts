@@ -56,8 +56,8 @@ import type {
     TransactionViolations,
     ViolationName,
     VisibleReportActionsDerivedValue,
+    ReportTransactionsAndViolations,
 } from '@src/types/onyx';
-import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';

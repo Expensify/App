@@ -17,6 +17,7 @@ import type {Unit} from './Policy';
 import type RecentWaypoint from './RecentWaypoint';
 import type ReportAction from './ReportAction';
 import type {ViolationName} from './TransactionViolation';
+import type TransactionViolations from './TransactionViolation';
 
 /** Model of waypoint */
 type Waypoint = {
@@ -820,8 +821,22 @@ type UnreportedTransaction = Omit<Transaction, 'reportID'> & {
     reportID: '0';
 };
 
+/** The transactions of a report and their violations */
+type ReportTransactionsAndViolations = {
+    /** The report's transactions, keyed by their Onyx key */
+    transactions: Record<string, Transaction>;
+
+    /** The non-empty violations of those transactions, keyed by their Onyx key */
+    violations: Record<string, TransactionViolations>;
+};
+
+/** The transactions and violations of every report, keyed by reportID */
+type ReportTransactionsAndViolationsByReportID = Record<string, ReportTransactionsAndViolations>;
+
 export default Transaction;
 export type {
+    ReportTransactionsAndViolations,
+    ReportTransactionsAndViolationsByReportID,
     WaypointCollection,
     Comment,
     Receipt,

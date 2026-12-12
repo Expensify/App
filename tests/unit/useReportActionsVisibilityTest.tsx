@@ -10,6 +10,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportActions} from '@src/types/onyx';
 
+import type * as ReportTransactionsAndViolationsSelectors from '@selectors/ReportTransactionsAndViolations';
 import type {ReactNode} from 'react';
 
 import Onyx from 'react-native-onyx';
@@ -18,6 +19,16 @@ import getOnyxValue from '../utils/getOnyxValue';
 import {getFakeReportAction} from '../utils/ReportTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+// Onyx seeds the transactions collection before any test runs, so the not-yet-loaded state is simulated
+let mockAreTransactionsLoaded = true;
+jest.mock('@selectors/ReportTransactionsAndViolations', () => {
+    const actual = jest.requireActual<typeof ReportTransactionsAndViolationsSelectors>('@selectors/ReportTransactionsAndViolations');
+    return {
+        ...actual,
+        areTransactionsLoadedSelector: (state: Parameters<typeof actual.areTransactionsLoadedSelector>[0]) => actual.areTransactionsLoadedSelector(state) && mockAreTransactionsLoaded,
+    };
+});
 
 /**
  * Guards that `useReportActionsVisibility` subscribes to VISIBLE_REPORT_ACTIONS scoped to its own
@@ -75,6 +86,7 @@ describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', 
     });
 
     beforeEach(async () => {
+        mockAreTransactionsLoaded = true;
         await Onyx.clear();
         TestHelper.signInWithTestUser(1, 'test@test.com');
         await waitForBatchedUpdates();
@@ -152,7 +164,7 @@ describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', 
         unmount();
     });
 
-    it('keeps IOU actions while transactions are unloaded, then filters against loaded transactions', async () => {
+    it('should keep IOU actions while transactions are unloaded, then filter against loaded transactions', async () => {
         // Given an IOU action whose transaction data has not loaded yet.
         const action = getFakeReportAction(1, {
             reportActionID: 'iou',
@@ -161,7 +173,7 @@ describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', 
         });
         await setReportActions(REPORT_A, {iou: action});
         await waitForBatchedUpdates();
-        await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, null);
+        mockAreTransactionsLoaded = false;
         const props = buildHookProps(REPORT_A, {iou: action});
         const {result, unmount} = renderHook(() => useReportActionsVisibility(props), {wrapper});
         await waitForBatchedUpdates();
@@ -169,7 +181,14 @@ describe('useReportActionsVisibility scopes VISIBLE_REPORT_ACTIONS per report', 
 
         // When transactions finish loading without any transactions for this report.
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
+            mockAreTransactionsLoaded = true;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}otherReportTransaction`, {
+                transactionID: 'otherReportTransaction',
+                reportID: 'otherReport',
+                amount: 100,
+                currency: 'USD',
+                created: '2026-10-30',
+            });
             await waitForBatchedUpdates();
         });
 
@@ -261,6 +280,7 @@ describe('VISIBLE_REPORT_ACTIONS reflects deleted report actions', () => {
     });
 
     beforeEach(async () => {
+        mockAreTransactionsLoaded = true;
         await Onyx.clear();
         TestHelper.signInWithTestUser(1, 'test@test.com');
         await waitForBatchedUpdates();
