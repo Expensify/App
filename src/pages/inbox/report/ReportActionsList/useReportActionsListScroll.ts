@@ -1,5 +1,6 @@
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useReportActionsScroll from '@hooks/useReportActionsScroll';
 import useReportScrollManager from '@hooks/useReportScrollManager';
@@ -21,6 +22,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
 import type {UseReportActionsListScrollParams} from './types';
@@ -157,14 +159,23 @@ function useReportActionsListScroll({
         loadOlderChats(false);
     };
 
+    const {isOffline} = useNetwork();
+    const isFocused = useIsFocused();
     const [newestFetchedReportActionID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {selector: newestFetchedReportActionIDSelector});
     const [canLoadNewerReportActions = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: canLoadNewerReportActionsSelector});
     const requestedNewerCursorRef = useRef(newestFetchedReportActionID);
     const listHeightRef = useRef(0);
+    const newerChatsTransitionRef = useRef<ReturnType<typeof TransitionTracker.runAfterTransitions> | undefined>(undefined);
+
+    const isListAtBottom = () => {
+        const scrollOffset = listRef.current?.getAbsoluteLastScrollOffset?.();
+        return listHeightRef.current > 0 && scrollOffset !== undefined && scrollOffset <= listHeightRef.current * START_REACHED_THRESHOLD;
+    };
 
     const loadNewerChatsAfterTransitions = () => {
-        if (!canLoadNewerReportActions) {
-            // FlashList won't call this again while the list stays at the bottom, so let the effect below ask for this page once loading ends
+        // No page loads while OpenReport or another page is loading, and loadNewerChats sends nothing while offline or unfocused. FlashList
+        // won't call this again while the list stays at the bottom, so let the effect below ask for this page once it can load
+        if (!canLoadNewerReportActions || isOffline || !isFocused) {
             requestedNewerCursorRef.current = undefined;
             return;
         }
@@ -174,20 +185,24 @@ function useReportActionsListScroll({
             return;
         }
 
-        TransitionTracker.runAfterTransitions({
+        newerChatsTransitionRef.current?.cancel();
+        newerChatsTransitionRef.current = TransitionTracker.runAfterTransitions({
             callback: () => {
-                requestAnimationFrame(() => loadNewerChats(false));
+                requestAnimationFrame(() => {
+                    // The user can scroll away while the transition runs, and FlashList asks again once they return to the bottom
+                    if (!isListAtBottom()) {
+                        requestedNewerCursorRef.current = undefined;
+                        return;
+                    }
+                    loadNewerChats(false);
+                });
             },
         });
     };
 
     // FlashList won't call onStartReached again while the user stays at the bottom, so ask for the next page when the cursor moves.
     const loadNewerChatsIfAtBottom = useEffectEvent(() => {
-        if (!hasNewerActions || !newestFetchedReportActionID || requestedNewerCursorRef.current === newestFetchedReportActionID || listHeightRef.current <= 0) {
-            return;
-        }
-        const scrollOffset = listRef.current?.getAbsoluteLastScrollOffset?.();
-        if (scrollOffset === undefined || scrollOffset > listHeightRef.current * START_REACHED_THRESHOLD) {
+        if (!hasNewerActions || !newestFetchedReportActionID || requestedNewerCursorRef.current === newestFetchedReportActionID || !isListAtBottom()) {
             return;
         }
         loadNewerChatsAfterTransitions();
@@ -195,7 +210,9 @@ function useReportActionsListScroll({
 
     useEffect(() => {
         loadNewerChatsIfAtBottom();
-    }, [hasNewerActions, newestFetchedReportActionID, canLoadNewerReportActions]);
+    }, [hasNewerActions, newestFetchedReportActionID, canLoadNewerReportActions, isOffline, isFocused]);
+
+    useEffect(() => () => newerChatsTransitionRef.current?.cancel(), []);
 
     useFollowActionBadgeTarget({
         reportID,
