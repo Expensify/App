@@ -13048,13 +13048,43 @@ function navigateToLinkedReportAction(
         const topmostRHP = rootState?.routes.findLast((route) => route.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR);
         const rhpState = topmostRHP?.state;
         const rhpIndex = rhpState?.index ?? (rhpState?.routes.length ? rhpState.routes.length - 1 : -1);
-        const routeBelow = rhpIndex > 0 ? rhpState?.routes.at(rhpIndex - 1) : undefined;
-        const routeBelowParams = routeBelow?.params as {reportID?: string} | undefined;
+        const routesBelow = rhpIndex > 0 ? (rhpState?.routes.slice(0, rhpIndex) ?? []) : [];
 
-        if (routeBelow?.key && routeBelowParams?.reportID === ancestor.report.reportID) {
-            Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, routeBelow.key, rhpState?.key);
-            Navigation.goBack();
-            return;
+        // Only needed when a one-expense report is below, and it reads report actions, so it is looked up once and only then
+        let displayedAncestorReportID: string | undefined;
+        const getDisplayedAncestorReportID = () => {
+            displayedAncestorReportID ??= getDisplayedReportID(ancestor.report.reportID, isOffline);
+            return displayedAncestorReportID;
+        };
+
+        // In nested threads (an expense, a thread on one of its comments, a thread on a comment of that thread, and so
+        // on) the screen showing the ancestor can be anywhere below this one, not only right under it. The closest one
+        // is reused, so going back from it still returns to where the stack was opened.
+        const ancestorRoute = routesBelow.findLast((route) => {
+            const reportIDBelow = (route.params as {reportID?: string} | undefined)?.reportID;
+            if (!reportIDBelow) {
+                return false;
+            }
+            if (reportIDBelow === ancestor.report.reportID) {
+                return true;
+            }
+
+            // A one-expense report shows the comments of its transaction thread inline, so a screen below can show the
+            // ancestor's comment while its reportID is the expense report's, not the thread's.
+            return isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports)) && reportIDBelow === getDisplayedAncestorReportID();
+        });
+        if (ancestorRoute?.key) {
+            Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, ancestorRoute.key, rhpState?.key);
+
+            // A screen right below is revealed with a plain back, which keeps goBack's navigation checks and transition
+            // handling. Only nested threads have to pop several screens at once.
+            if (ancestorRoute.key === routesBelow.at(-1)?.key) {
+                Navigation.goBack();
+                return;
+            }
+            if (Navigation.popToRHPRoute(ancestorRoute.key)) {
+                return;
+            }
         }
 
         Navigation.navigate(

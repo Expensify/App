@@ -63,6 +63,7 @@ import {View} from 'react-native';
 
 import MoneyRequestReportEmptyStateView from './MoneyRequestReportEmptyStateView';
 import MoneyRequestReportTransactionList from './MoneyRequestReportTransactionList';
+import OneTransactionThreadCommentRedirectHandler from './OneTransactionThreadCommentRedirectHandler';
 import SelectionToolbar from './SelectionToolbar';
 import useMoneyRequestReportData from './useMoneyRequestReportData';
 import useMoneyRequestReportPagination from './useMoneyRequestReportPagination';
@@ -477,11 +478,17 @@ function MoneyRequestReportActionsList({onLayout}: MoneyRequestReportListProps) 
     const reportIDFromRoute = route?.params?.reportID;
 
     return (
-        <MoneyRequestReportActionsListContent
-            key={reportIDFromRoute ?? ''}
-            reportIDFromRoute={reportIDFromRoute}
-            onLayout={onLayout}
-        />
+        <>
+            <OneTransactionThreadCommentRedirectHandler
+                reportID={reportIDFromRoute}
+                reportActionID={route?.params?.reportActionID}
+            />
+            <MoneyRequestReportActionsListContent
+                key={reportIDFromRoute ?? ''}
+                reportIDFromRoute={reportIDFromRoute}
+                onLayout={onLayout}
+            />
+        </>
     );
 }
 
