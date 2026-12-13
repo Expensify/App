@@ -202,9 +202,6 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
         openPolicyExpensifyCardsPage(policyID, defaultFundID);
     }, [canWriteExpensifyCard, defaultFundID, fundCardSettings?.hasOnceLoaded, fundCardSettings?.isLoading, policyID]);
 
-    const spendRule = getSpendRuleByCardID(expensifyCardSettings, cardID);
-    const spendRulesSummary = spendRule ? getSpendRuleSummaryText(spendRule.formValues, currency, translate, convertToDisplayString) : [];
-
     const deactivateCard = () => {
         showConfirmModal({
             title: translate('workspace.card.deactivateCardModal.deactivateCard'),
@@ -226,7 +223,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
             }
 
             // The card leaves Onyx as soon as it's deactivated, so its details are saved for the new card first
-            const issueNewCardData = getIssueNewCardDataFromCard(card, cardholder?.login ?? '', currency, spendRule?.ruleID);
+            const issueNewCardData = getIssueNewCardDataFromCard(card, cardholder?.login ?? '', currency, getSpendRuleByCardID(expensifyCardSettings, cardID)?.ruleID);
             setIssueNewCardStepAndData({
                 policyID,
                 data: issueNewCardData,
@@ -270,6 +267,9 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
             unfreezeCardAction(Number(card?.fundID ?? defaultFundID ?? CONST.DEFAULT_NUMBER_ID), card, session?.accountID ?? CONST.DEFAULT_NUMBER_ID);
         });
     };
+
+    const spendRule = getSpendRuleByCardID(expensifyCardSettings, cardID);
+    const spendRulesSummary = spendRule ? getSpendRuleSummaryText(spendRule.formValues, currency, translate, convertToDisplayString) : [];
 
     const navigateToSpendRules = () => {
         if (!spendRule) {
