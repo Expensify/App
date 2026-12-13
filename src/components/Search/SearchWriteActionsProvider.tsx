@@ -304,23 +304,28 @@ function useReconcileSelectionWithData({
                         continue;
                     }
                     const isEmptyReportExcluded = !!reportKey && isExpenseReportType && (Object.hasOwn(excludedTransactions, reportKey) || excludedReportKeys.has(reportKey));
+                    const groupByCount = reportKey ? getGroupByCount(transactionGroup, searchResultsData, reportKey) : undefined;
+                    const isCheckWithUncheckedRows = !!reportKey && !isExpenseReportType && isGroupEntry(reportKey) && groupKeysWithUncheckedRows.has(reportKey);
+                    // The group's own entry is read at its own count, since rows that still claim the group can carry an older one
+                    const hasGroupEntryCheckEnded = isCheckWithUncheckedRows && hasGroupGrownSinceCheck(selectedTransactions[reportKey]?.claimedGroupCount, groupByCount);
                     if (isEmptyReportExcluded) {
                         inferredExcludedTransactions[reportKey] = liveSelectionEntries.get(reportKey) ?? mapEmptyReportToSelectedEntry(transactionGroup)[1];
-                    } else if (reportKey && !Object.hasOwn(excludedTransactions, reportKey) && (reportKey in selectedTransactions || areAllMatchingItemsSelected)) {
+                    } else if (
+                        reportKey &&
+                        !Object.hasOwn(excludedTransactions, reportKey) &&
+                        (reportKey in selectedTransactions || areAllMatchingItemsSelected) &&
+                        // A check that rows were unchecked from ends once an expense joins the group, as it does while the group lists rows
+                        !hasGroupEntryCheckEnded
+                    ) {
                         const emptyReportSelection = liveSelectionEntries.get(reportKey) ?? mapEmptyReportToSelectedEntry(transactionGroup)[1];
                         newTransactionList[reportKey] = {
                             ...emptyReportSelection,
                             isSelected: areAllMatchingItemsSelected || selectedTransactions[reportKey]?.isSelected,
-                            ...(isExpenseReportType
-                                ? {}
-                                : {
-                                      claimedGroupCount: getLowerCount(selectedTransactions[reportKey]?.claimedGroupCount, getGroupByCount(transactionGroup, searchResultsData, reportKey)),
-                                  }),
+                            ...(isExpenseReportType ? {} : {claimedGroupCount: getLowerCount(selectedTransactions[reportKey]?.claimedGroupCount, groupByCount)}),
                         };
-                    } else if (reportKey && !isExpenseReportType && isGroupEntry(reportKey) && groupKeysWithUncheckedRows.has(reportKey) && groupClaims.has(reportKey)) {
+                    } else if (reportKey && isCheckWithUncheckedRows && groupClaims.has(reportKey)) {
                         // The checked rows a group no longer lists can have all left it, so the rest of a check that rows were unchecked from still stands unless an expense joined since
                         const claimedGroupCount = groupClaims.get(reportKey)?.claimedGroupCount;
-                        const groupByCount = getGroupByCount(transactionGroup, searchResultsData, reportKey);
                         if (!hasGroupGrownSinceCheck(claimedGroupCount, groupByCount) && hasUnloadedGroupRows(resolveGroupCount(transactionGroup, searchResultsData, reportKey), [])) {
                             groupEntriesForStandingChecks.set(reportKey, buildGroupEntryForStandingCheck(transactionGroup, claimedGroupCount, groupByCount));
                         }

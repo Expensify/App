@@ -3538,6 +3538,64 @@ describe('Lazily loaded group selection', () => {
                         // Then the header reads checked, since every expense the group now holds is selected
                         expect(readGroupCheckbox(result, groupKey, [], 2)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
                     });
+
+                    it('ends the check once an expense joins the group while it lists none of its rows, as it does while the group lists them', async () => {
+                        pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
+                        pagingGroup = {...buildCategoryGroup(groupKey, loadedRows), count: 5};
+                        const {result, rerender} = renderSelection(PagingWrapper);
+
+                        // Given every loaded row unchecked, so the group's own entry holds the check for the two rows not loaded yet
+                        await uncheckEveryLoadedRow(result);
+
+                        // When a refresh lists none of the group's rows while its count stays at five, so no expense has joined
+                        await refreshRows(rerender, []);
+
+                        // Then the group's own entry still holds the check with the three rows taken out of it, since the count still holds the two rows not loaded yet
+                        expect(result.current.selectedTransactions[groupKey]?.isSelected).toBe(true);
+                        expect(Object.keys(result.current.excludedTransactions).sort()).toEqual(loadedRows.map((row) => row.keyForList).sort());
+
+                        // When an expense joins the group, so its group-by count rises to six while it still lists none of its rows
+                        const searchDataAfterJoin: SearchResultDataType = {};
+                        searchDataAfterJoin[`${CONST.SEARCH.GROUP_PREFIX}advertising`] = {category: groupKey, count: 6, total: 600, currency: CONST.CURRENCY.USD};
+                        pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataAfterJoin};
+                        pagingGroup = {...pagingGroup, count: 6};
+                        await refreshRows(rerender, []);
+
+                        // Then the check ends, so the new expense, which nobody checked, is neither counted nor exported, and the exclusions end with it
+                        expect(result.current.selectedTransactions).toEqual({});
+                        expect(result.current.excludedTransactions).toEqual({});
+                    });
+                });
+
+                it('keeps a header check made while the group lists no rows until its count rises again, though the row left from an earlier check claims an older count', async () => {
+                    const searchDataWithCount = (count: number): SearchResultDataType => {
+                        const data: SearchResultDataType = {};
+                        data[`${CONST.SEARCH.GROUP_PREFIX}advertising`] = {category: groupKey, count, total: count * 100, currency: CONST.CURRENCY.USD};
+                        return data;
+                    };
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataWithCount(5)};
+                    pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
+                    const {result, rerender} = renderSelection(PagingWrapper);
+
+                    // Given a group of five with two rows loaded, checked from its header, then one row unchecked, so the other holds the check at five,
+                    // and an expense joined while the group listed none of its rows, which leaves that row claiming the group at five
+                    await pressHeader(result, firstPage);
+                    await pressRow(result, firstRow);
+                    await refreshRows(rerender, []);
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataWithCount(6)};
+                    pagingGroup = {...pagingGroup, count: 6};
+                    await refreshRows(rerender, []);
+
+                    // When the header is checked again, so the group's own entry holds a check made once the group held six
+                    await pressHeader(result, []);
+                    expect(result.current.selectedTransactions[groupKey]?.claimedGroupCount).toBe(6);
+
+                    // When the list refreshes with the count still at six, so no expense has joined since that check
+                    await refreshRows(rerender, []);
+
+                    // Then the check stands, since it is read at its own count rather than the older one the row carries
+                    expect(result.current.selectedTransactions[groupKey]?.isSelected).toBe(true);
+                    expect(result.current.selectedTransactions[groupKey]?.claimedGroupCount).toBe(6);
                 });
 
                 it('keeps the rows not loaded yet selected when the last checked row is deleted, so the group itself holds the check', async () => {

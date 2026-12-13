@@ -368,9 +368,29 @@ describe('ExpenseGroupedSearchView', () => {
         });
         await waitForBatchedUpdates();
 
-        // Then the selection counts as one item, so the checkbox shows partly checked and pressing it clears, as with any partial selection
+        // Then the rows not loaded yet count as one more item, selected while the listed rows are not,
+        // so the checkbox shows partly checked and pressing it clears, as with any partial selection
         expect(mockTopBar.current?.selectedItemsLength).toBe(1);
-        expect(mockTopBar.current?.totalItems).toBe(3);
+        expect(mockTopBar.current?.totalItems).toBe(4);
+        expect(mockTopBar.current?.isSelectAllChecked).toBe(false);
+    });
+
+    it('keeps the page checkbox from reading checked when the only row a group lists is unchecked while the group itself holds the check for its other rows', async () => {
+        // Given a group listing one row, unchecked, while the group's own entry holds its header check for the rows not loaded yet
+        mockSelectedTransactions.current = selectKeys('group-0');
+
+        // When the view renders with every page of the search loaded, since the group's other rows load through the group's own search
+        renderView({
+            data: createMockGroupData([{transactionCount: 1}]),
+            canSelectMultiple: true,
+            tableHeaderVisible: true,
+            hasLoadedAllTransactions: true,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the rows not loaded yet count as one more item, selected while the listed row is not, so the checkbox reads partly checked
+        expect(mockTopBar.current?.selectedItemsLength).toBe(1);
+        expect(mockTopBar.current?.totalItems).toBe(2);
         expect(mockTopBar.current?.isSelectAllChecked).toBe(false);
     });
 
