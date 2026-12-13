@@ -26227,7 +26227,7 @@ var GithubUtils = class {
         per_page: 100
       },
       ({ data }, done) => {
-        if (data.find((pr) => pr.number === oldestPR)) {
+        if (data.some((pr) => pr.number === oldestPR)) {
           done();
         }
         return data;

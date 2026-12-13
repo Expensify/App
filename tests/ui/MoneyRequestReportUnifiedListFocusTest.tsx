@@ -145,7 +145,7 @@ describe('MoneyRequestReportUnifiedList expansion focus', () => {
                 />,
             );
             act(() => {
-                for (const callback of [...frames.values()]) {
+                for (const callback of frames.values()) {
                     callback(0);
                 }
             });

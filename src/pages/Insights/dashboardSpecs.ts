@@ -62,6 +62,7 @@ const WORKFLOW_STAGES: InsightsChartStage[] = [
         durationField: 'reimburseAverageTime',
         color: colors.blue200,
         comparisonColor: colors.green200,
+        isPolicyEligible: arePaymentsEnabled,
     },
 ];
 
@@ -129,6 +130,9 @@ type InsightsChartSpec = {
 
     /** Sections GetInsightsDetails returns for a point of the chart, left out by charts it doesn't support */
     detailsSections?: InsightsDetailsSection[];
+
+    /** Shows the time period in the average's pill, like "$61k monthly avg" instead of "$61k avg" */
+    shouldNameAveragePeriod?: boolean;
 };
 
 /** Sections of a ranking chart's points, which unlike a time chart's also get the item's recent history */
@@ -137,6 +141,8 @@ const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
     CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY,
     CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
 ];
+
+const COMPLIANCE_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY];
 
 /** Violations kept at submission or approval */
 const VIOLATION_HAS_VALUES: HasFilterValues = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
@@ -214,7 +220,8 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             titleKey: 'search.spendOverTime',
             emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
             view: CONST.SEARCH.VIEW.LINE,
-            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
+            shouldNameAveragePeriod: true,
         },
         supportingCharts: [
             {
@@ -356,6 +363,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
             hasViolationStageControl: true,
             metric: CONST.SEARCH.CHART_METRIC.COUNT,
+            detailsSections: COMPLIANCE_DETAILS_SECTIONS,
         },
         supportingCharts: [
             {
@@ -369,6 +377,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
@@ -385,6 +394,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
@@ -401,6 +411,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 isFullWidth: true,
                 groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: 15,
@@ -423,6 +434,11 @@ function isStackedChart(chart: InsightsChartSpec): boolean {
     return !!chart.stages && chart.groupBy !== CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE;
 }
 
+/** Returns the view a chart is drawn with, which is bars instead of a donut when it shows a comparison */
+function getChartViewForComparison(chart: InsightsChartSpec, isCompared: boolean): SearchView {
+    return isCompared && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
+}
+
 /** Whether the workspace filter covers the workspace. No selected workspaces means every workspace is in scope. */
 function isPolicyIDInScope(policyID: string, policyIDs: string[]): boolean {
     return policyIDs.length === 0 || policyIDs.includes(policyID);
@@ -430,7 +446,7 @@ function isPolicyIDInScope(policyID: string, policyIDs: string[]): boolean {
 
 /** Returns the workspaces the filter leaves in scope */
 function getPoliciesInScope(policies: OnyxCollection<Policy>, policyIDs: string[]): Policy[] {
-    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && isPolicyIDInScope(policy.id, policyIDs));
+    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy?.id && isPolicyIDInScope(policy.id, policyIDs));
 }
 
 /** Returns the workspaces in scope the dashboard counts, archived ones included. */
@@ -585,6 +601,7 @@ export {
     applyViolationStage,
     getAccessibleDashboards,
     getChartSpec,
+    getChartViewForComparison,
     getControlPlanCoverage,
     getEligiblePolicyIDs,
     getEnabledStages,

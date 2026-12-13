@@ -11,6 +11,7 @@ import ScrollView from '@components/ScrollView';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -29,6 +30,9 @@ import {isUserValidatedSelector} from '@selectors/Account';
 import React from 'react';
 import {View} from 'react-native';
 
+import ContactMethodList from './ContactMethodList';
+import ContactMethodSectionTitle from './ContactMethodSectionTitle';
+
 function DynamicContactMethodsPage() {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
@@ -41,8 +45,10 @@ function DynamicContactMethodsPage() {
     const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
+    const {isBetaEnabled} = usePermissions();
+    const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
 
-    const options = getContactMethodsOptions(translate, formatPhoneNumber, loginList, session?.email);
+    const options = isAlertContactMethodEnabled ? [] : getContactMethodsOptions(translate, formatPhoneNumber, loginList, session?.email);
 
     const addNewContactMethod = () => {
         if (isActingAsDelegate) {
@@ -71,6 +77,7 @@ function DynamicContactMethodsPage() {
                 <View style={[styles.ph5, styles.mv3, styles.flexRow, styles.flexWrap]}>
                     <RenderHTML html={translate('contacts.helpText', {email: CONST.EMAIL.RECEIPTS})} />
                 </View>
+                {isAlertContactMethodEnabled && <ContactMethodList />}
                 {options.map(
                     (option) =>
                         !!option && (
@@ -100,7 +107,12 @@ function DynamicContactMethodsPage() {
                             </OfflineWithFeedback>
                         ),
                 )}
-                {!!integrationServerLogins && integrationServerLogins.length > 0 && <View style={styles.dividerLine} />}
+                {!!integrationServerLogins && integrationServerLogins.length > 0 && (
+                    <>
+                        <View style={styles.dividerLine} />
+                        {isAlertContactMethodEnabled && <ContactMethodSectionTitle>{translate('contacts.integrationServerLogin.title')}</ContactMethodSectionTitle>}
+                    </>
+                )}
                 {integrationServerLogins?.map((login) => {
                     const {title, description} = getIntegrationServerLoginCopy(login, translate);
                     return (
@@ -115,11 +127,18 @@ function DynamicContactMethodsPage() {
                                 accessibilityLabel={[title, login.partnerUserID, description].join(', ')}
                             >
                                 <MenuItem.Row>
-                                    <MenuItem.Content>
-                                        <MenuItem.Label>{title}</MenuItem.Label>
-                                        <MenuItem.FieldValue>{login.partnerUserID}</MenuItem.FieldValue>
-                                        <MenuItem.Description>{description}</MenuItem.Description>
-                                    </MenuItem.Content>
+                                    {isAlertContactMethodEnabled ? (
+                                        <MenuItem.Content>
+                                            <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{login.partnerUserID}</MenuItem.Title>
+                                            <MenuItem.Description>{description}</MenuItem.Description>
+                                        </MenuItem.Content>
+                                    ) : (
+                                        <MenuItem.Content>
+                                            <MenuItem.Label>{title}</MenuItem.Label>
+                                            <MenuItem.FieldValue>{login.partnerUserID}</MenuItem.FieldValue>
+                                            <MenuItem.Description>{description}</MenuItem.Description>
+                                        </MenuItem.Content>
+                                    )}
                                     <MenuItem.Trailing>
                                         {!!login.errorFields?.revoke && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                                         <MenuItem.Chevron />

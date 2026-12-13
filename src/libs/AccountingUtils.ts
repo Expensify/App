@@ -70,7 +70,7 @@ const CONNECTION_NAME_BY_EXPORT_LABEL = new Map<string, ConnectionName>([
 
 const EXPORT_TEMPLATE_SEARCH_PREFIX = 'template:';
 const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set(
-    [...Object.values(CONST.EXPORT_LABELS), ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES, CONST.SEARCH.COUNT_EXPORT_LABEL].map((label) => label.toLowerCase()),
+    [...Object.values(CONST.EXPORT_LABELS), ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES].map((label) => label.toLowerCase()),
 );
 
 /** Returns a picker ID distinct from accounting destinations, even for identical names. */
