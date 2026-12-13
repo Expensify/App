@@ -4,14 +4,13 @@
 import ScrollView from '@components/ScrollView';
 import MerchantMatchTypeSelector from '@components/Search/FilterComponents/MerchantMatchTypeSelector';
 import NegatableFilter from '@components/Search/FilterComponents/NegatableFilter';
+import useFilterPopupFocusWithoutPan from '@components/Search/hooks/useFilterPopupFocusWithoutPan';
 import useTextFilterValidation from '@components/Search/hooks/useTextFilterValidation';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
-import useFocusWithoutPan from '@hooks/useFocusWithoutPan';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useKeyboardState from '@hooks/useKeyboardState';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -67,10 +66,7 @@ function MerchantFilterPopup({baseFilterKey, values, label, updateFilterForm, cl
     const error = useTextFilterValidation(baseFilterKey, value);
 
     const inputRef = useRef<BaseTextInputRef>(null);
-    // `PopoverWithMeasuredContent` uses `isSmallScreenWidth` to decide whether this popup is bottom-docked. Only the docked sheet follows the keyboard itself.
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
-    useFocusWithoutPan(inputRef, isSmallScreenWidth);
+    useFilterPopupFocusWithoutPan(inputRef);
 
     const applyChanges = () => {
         if (error) {

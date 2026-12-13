@@ -1,4 +1,6 @@
+import useFilterPopupFocusWithoutPan from '@components/Search/hooks/useFilterPopupFocusWithoutPan';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -7,7 +9,7 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 
 import BasePopup from './BasePopup';
 
@@ -45,6 +47,9 @@ function TextInputPopup({
     const styles = useThemeStyles();
     const [value, setValue] = useState(initialValue);
 
+    const inputRef = useRef<BaseTextInputRef>(null);
+    useFilterPopupFocusWithoutPan(inputRef);
+
     const applyChanges = () => {
         onChange(value);
         closeOverlay();
@@ -67,6 +72,7 @@ function TextInputPopup({
             style={style}
         >
             <TextInput
+                ref={inputRef}
                 placeholder={placeholder}
                 value={value}
                 onChangeText={setValue}

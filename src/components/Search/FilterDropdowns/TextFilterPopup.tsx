@@ -1,11 +1,10 @@
 import NegatableFilter from '@components/Search/FilterComponents/NegatableFilter';
+import useFilterPopupFocusWithoutPan from '@components/Search/hooks/useFilterPopupFocusWithoutPan';
 import useTextFilterValidation from '@components/Search/hooks/useTextFilterValidation';
 import type {ReportFieldTextKey, SearchTextFilterKeys} from '@components/Search/types';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
-import useFocusWithoutPan from '@hooks/useFocusWithoutPan';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getFilterFormValues} from '@libs/SearchQueryUtils';
@@ -38,10 +37,7 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
     const error = useTextFilterValidation(baseFilterKey, value);
 
     const inputRef = useRef<BaseTextInputRef>(null);
-    // `PopoverWithMeasuredContent` uses `isSmallScreenWidth` to decide whether this popup is bottom-docked. Only the docked sheet follows the keyboard itself.
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
-    useFocusWithoutPan(inputRef, isSmallScreenWidth);
+    useFilterPopupFocusWithoutPan(inputRef);
 
     const applyChanges = () => {
         if (error) {
