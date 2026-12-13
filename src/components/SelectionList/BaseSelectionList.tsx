@@ -100,6 +100,7 @@ function BaseSelectionListImpl({
     shouldDisableHoverStyle = false,
     selectionButtonPosition,
     setShouldDisableHoverStyle = () => {},
+    shouldUseOptionRole = true,
 }: SelectionListProps<ListItem>) {
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
@@ -326,6 +327,7 @@ function BaseSelectionListImpl({
                 isLastItem={index === data.length - 1}
                 shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
                 selectionButtonPosition={selectionButtonPosition}
+                shouldUseOptionRole={shouldUseOptionRole}
             />
         );
     };
@@ -512,7 +514,7 @@ function BaseSelectionListImpl({
                 <>
                     {!shouldHeaderBeInsideList && header}
                     <FlashList
-                        role={getListboxRole(canSelectMultiple)}
+                        role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                         data={data}
                         renderItem={renderItem}
                         ref={listRef}

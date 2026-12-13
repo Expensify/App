@@ -74,6 +74,9 @@ jest.mock('@shopify/flash-list', () => {
     return {FlashList};
 });
 
+// Only web lists are listboxes, so the list's own role is checked with the web helper
+jest.mock('@components/SelectionList/utils/getListboxRole', () => jest.requireActual<Record<string, unknown>>('@components/SelectionList/utils/getListboxRole/index.web'));
+
 type BaseSelectionListTestProps<TItem extends ListItem> = {
     data: TItem[];
     canSelectMultiple?: boolean;
@@ -477,5 +480,48 @@ describe('BaseSelectionList', () => {
         fireEvent(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}7`), 'focus', {nativeEvent: {sourceCapabilities: {firesTouchEvents: false}}});
 
         expect(mockScrollToIndex).not.toHaveBeenCalled();
+    });
+
+    describe('row roles', () => {
+        function renderList(shouldUseOptionRole?: boolean) {
+            render(
+                <OnyxListItemProvider>
+                    <BaseSelectionList
+                        data={mockItems}
+                        ListItem={SingleSelectListItem}
+                        onSelectRow={onSelectRowMock}
+                        shouldUseOptionRole={shouldUseOptionRole}
+                    />
+                </OnyxListItemProvider>,
+            );
+        }
+
+        function getListboxes() {
+            return screen.UNSAFE_queryAllByProps({role: CONST.ROLE.LISTBOX}).filter((element) => typeof element.type === 'string');
+        }
+
+        function getRowRoles() {
+            return mockItems.map((item) => screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`).props.role as unknown);
+        }
+
+        it('makes the list a listbox of options by default', () => {
+            // Given a single-select list that does not set shouldUseOptionRole, like most lists
+            // When it renders
+            renderList();
+
+            // Then the list is a listbox and every row is one of its options
+            expect(getListboxes()).toHaveLength(1);
+            expect(getRowRoles()).toEqual(mockItems.map(() => CONST.ROLE.OPTION));
+        });
+
+        it('keeps the rows as buttons outside a listbox when they are not choices', () => {
+            // Given a list whose rows are not choices
+            // When it renders
+            renderList(false);
+
+            // Then the list is not a listbox and its rows stay buttons, including the selected one
+            expect(getListboxes()).toHaveLength(0);
+            expect(getRowRoles()).toEqual(mockItems.map(() => CONST.ROLE.BUTTON));
+        });
     });
 });

@@ -1,4 +1,5 @@
 import type {ListItem} from '@components/SelectionList/ListItem/types';
+import canLabelRowWithoutRole from '@components/SelectionList/utils/canLabelRowWithoutRole';
 import getListItemAccessibilityProps from '@components/SelectionList/utils/getListItemAccessibilityProps';
 
 import {getBrowser, isMobile} from '@libs/Browser';
@@ -10,8 +11,11 @@ jest.mock('@libs/Browser', () => ({
     isMobile: jest.fn(),
 }));
 
+jest.mock('@components/SelectionList/utils/canLabelRowWithoutRole', () => jest.fn(() => true));
+
 const mockGetBrowser = jest.mocked(getBrowser);
 const mockIsMobile = jest.mocked(isMobile);
+const mockCanLabelRowWithoutRole = jest.mocked(canLabelRowWithoutRole);
 
 const item: ListItem = {text: 'Concierge', alternateText: 'concierge@expensify.com', keyForList: 'concierge'};
 
@@ -19,6 +23,7 @@ describe('getListItemAccessibilityProps', () => {
     beforeEach(() => {
         mockGetBrowser.mockReturnValue(CONST.BROWSER.CHROME);
         mockIsMobile.mockReturnValue(false);
+        mockCanLabelRowWithoutRole.mockReturnValue(true);
     });
 
     describe('role resolution', () => {
@@ -99,6 +104,43 @@ describe('getListItemAccessibilityProps', () => {
         it('derives the label from the item when no explicit label is given', () => {
             const {accessibleAndAccessibilityLabel} = getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON});
             expect(accessibleAndAccessibilityLabel).toEqual({accessible: undefined, accessibilityLabel: 'Concierge, concierge@expensify.com'});
+        });
+
+        it('does not label a row without a role on web', () => {
+            // Given web, where ARIA doesn't allow a name on an element with no role, and a read-only split participant
+            mockCanLabelRowWithoutRole.mockReturnValue(false);
+            const inertItem: ListItem = {...item, isInteractive: false};
+
+            // When its accessibility props are computed
+            const {role, accessibleAndAccessibilityLabel} = getListItemAccessibilityProps({item: inertItem, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false});
+
+            // Then the row has an empty label, so screen readers read its text instead
+            expect(role).toBeUndefined();
+            expect(accessibleAndAccessibilityLabel.accessibilityLabel).toBe('');
+        });
+
+        it('keeps the label on a row without a role on native', () => {
+            // Given native, where screen readers read the label of any accessible element, and a read-only split participant
+            mockCanLabelRowWithoutRole.mockReturnValue(true);
+            const inertItem: ListItem = {...item, isInteractive: false};
+
+            // When its accessibility props are computed
+            const {accessibleAndAccessibilityLabel} = getListItemAccessibilityProps({item: inertItem, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false});
+
+            // Then the row keeps its label
+            expect(accessibleAndAccessibilityLabel.accessibilityLabel).toBe('Concierge, concierge@expensify.com');
+        });
+
+        it('keeps the label on a row with a role on web', () => {
+            // Given web and an interactive row in a list whose rows are not choices, like the editable recipient row
+            mockCanLabelRowWithoutRole.mockReturnValue(false);
+
+            // When its accessibility props are computed
+            const {role, accessibleAndAccessibilityLabel} = getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false});
+
+            // Then the row is a button and keeps its name
+            expect(role).toBe(CONST.ROLE.BUTTON);
+            expect(accessibleAndAccessibilityLabel.accessibilityLabel).toBe('Concierge, concierge@expensify.com');
         });
     });
 
