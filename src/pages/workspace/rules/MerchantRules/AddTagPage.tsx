@@ -44,7 +44,7 @@ function AddTagPage({route}: AddTagPageProps) {
         value: string;
     }> = [];
     for (const tag of Object.values(tagList?.tags ?? {})) {
-        // Tags being deleted must not be offered as replacements for the saved value.
+        // The rule keeps its own tag even once disabled, but not one being deleted, matching the rule page's tag row.
         if (tag.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
             continue;
         }
