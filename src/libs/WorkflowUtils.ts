@@ -821,13 +821,17 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
  * On `employeeList` only the advanced approval modes run more than one workflow, so under every other mode a workflow
  * that no rule routes is inert unless it is the default one. Such workflows can still be derived from `employeeList`,
  * because downgrading a workspace or switching an HR provider to basic approval leaves each member's `submitsTo` in place.
+ * A workflow no rule routes that starts at the default approver stays, because it is the path the members no rule covers
+ * take when the default workflow's rules only list other members.
  */
 function getEnforcedApprovalWorkflows(approvalWorkflows: ApprovalWorkflow[], policy: OnyxEntry<Policy>, shouldUseRules: boolean): ApprovalWorkflow[] {
     if (policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL || isHRAdvancedMode(policy)) {
         return approvalWorkflows;
     }
 
-    return approvalWorkflows.filter((workflow) => workflow.isDefault || (shouldUseRules && !!workflow.isRuleBased));
+    const defaultApprover = getHRFinalApprover(policy) ?? getDefaultApprover(policy);
+
+    return approvalWorkflows.filter((workflow) => workflow.isDefault || (shouldUseRules && (!!workflow.isRuleBased || workflow.approvers.at(0)?.email === defaultApprover)));
 }
 
 /**

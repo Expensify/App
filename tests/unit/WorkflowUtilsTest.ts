@@ -3948,6 +3948,20 @@ describe('WorkflowUtils', () => {
             },
         );
 
+        it('keeps the workflow of the members no rule covers while the beta is on, when it starts at the default approver', () => {
+            // Given a basic workspace whose default workflow is routed by rules through two approvers, and a member no rule
+            // covers who submits to the default approver, which the converter keeps apart from the rule-based default workflow
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: '2@example.com'});
+            const ruleBasedDefaultWorkflow = buildWorkflow([1], [2, 4], {isDefault: true, isRuleBased: true});
+            const fallbackWorkflow = buildWorkflow([3], [2], {isRuleBased: false});
+            const fallbackWorkflows = [ruleBasedDefaultWorkflow, fallbackWorkflow, inertWorkflow];
+
+            // When the beta is enabled
+            // Then the fallback workflow stays, because that member's reports stop at the default approver rather than follow
+            // the rule-based chain, while the workflow that starts at another approver is still dropped
+            expect(getEnforcedApprovalWorkflows(fallbackWorkflows, policy, true)).toEqual([ruleBasedDefaultWorkflow, fallbackWorkflow]);
+        });
+
         it('enforces every workflow in advanced mode while the beta is on, even when no rule routes them', () => {
             // Given a workspace on an approval mode that routes by `employeeList`, with a workflow no rule covers
             const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED});
@@ -4016,6 +4030,20 @@ describe('WorkflowUtils', () => {
 
             // Then the rule-based workflow keeps its members, and only the member no rule covers joins the default workflow
             expect(result).toEqual([{...defaultWorkflow, members: [...defaultWorkflow.members, ...inertWorkflow.members]}, ruleBasedWorkflow]);
+        });
+
+        it('leaves a member no rule covers on their own workflow when it starts at the default approver', () => {
+            // Given a basic workspace whose default workflow is routed by rules through two approvers, and a member no rule
+            // covers who submits to the default approver
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: '2@example.com'});
+            const ruleBasedDefaultWorkflow = buildWorkflow([1], [2, 4], {isDefault: true, isRuleBased: true});
+            const fallbackWorkflow = buildWorkflow([3], [2], {isRuleBased: false});
+
+            // When the workflows are read from a member's side with the beta enabled
+            const result = getEnforcedApprovalWorkflowsForMembers([ruleBasedDefaultWorkflow, fallbackWorkflow], policy, true);
+
+            // Then that member isn't moved onto the rule-based default workflow, whose second approver never sees their reports
+            expect(result).toEqual([ruleBasedDefaultWorkflow, fallbackWorkflow]);
         });
 
         it('leaves the workflows alone when every one of them is enforced', () => {
