@@ -145,6 +145,10 @@ function BaseSelectionListImpl({
             if (itemIsSelected && (canSelectMultiple || acc.selectedOptions.length === 0)) {
                 acc.selectedOptions.push(item);
             }
+            // A row that does nothing on press is not an arrow-key stop
+            if (item?.isInteractive === false && !isItemDisabled) {
+                acc.disabledArrowKeyIndexes.push(idx);
+            }
             if (!isEffectivelyDisabled) {
                 return acc;
             }

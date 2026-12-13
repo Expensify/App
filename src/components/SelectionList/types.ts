@@ -98,7 +98,7 @@ type BaseSelectionListProps<TItem extends ListItem> = {
     /** Maximum number of title lines per row. Values above 1 enable wrapping */
     titleNumberOfLines?: number;
 
-    /** Whether rows are choices (options in a listbox). Pass `false` for rows that open an editor, so they stay buttons */
+    /** Whether rows are choices (options in a listbox). Defaults to `true`; pass `false` for rows that open an editor, so they stay buttons */
     shouldUseOptionRole?: boolean;
 };
 

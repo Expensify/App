@@ -52,46 +52,44 @@ function ListItemRenderer<TItem extends ListItem>({
 }: ListItemRendererProps<TItem>) {
     // The provider wraps each row rather than the whole list, so a list rendered in the header or footer, such as a field's dropdown, keeps its own row roles
     return (
-        <>
-            <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
-                <ListItem
-                    item={item}
-                    isFocused={isFocused}
-                    isDisabled={isDisabled}
-                    showTooltip={showTooltip}
-                    canSelectMultiple={canSelectMultiple}
-                    onSelectRow={() => {
-                        if (shouldSingleExecuteRowSelect) {
-                            singleExecution(() => selectRow(item, index))();
-                        } else {
-                            selectRow(item, index);
-                        }
-                    }}
-                    onSelectionButtonPress={onSelectionButtonPress ? () => onSelectionButtonPress(item) : undefined}
-                    onDismissError={() => onDismissError?.(item)}
-                    shouldPreventEnterKeySubmit={shouldPreventEnterKeySubmit}
-                    titleNumberOfLines={titleNumberOfLines}
-                    alternateTextNumberOfLines={alternateTextNumberOfLines}
-                    onFocus={(event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
-                        if (shouldIgnoreFocus || isDisabled) {
-                            return;
-                        }
-                        // Prevent unexpected scrolling on mobile Chrome after the context menu closes by ignoring programmatic focus not triggered by direct user interaction.
-                        if (isMobileChrome() && event.nativeEvent && !event.nativeEvent.sourceCapabilities) {
-                            return;
-                        }
-                        setFocusedIndex(normalizedIndex ?? index);
-                    }}
-                    shouldSyncFocus={shouldSyncFocus}
-                    isFocusVisible={isFocusVisible}
-                    shouldDisableHoverStyle={shouldDisableHoverStyle}
-                    selectionButtonPosition={selectionButtonPosition}
-                    isFirstItem={isFirstItem}
-                    isLastItem={isLastItem}
-                />
-            </ListItemOptionRoleContext.Provider>
+        <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
+            <ListItem
+                item={item}
+                isFocused={isFocused}
+                isDisabled={isDisabled}
+                showTooltip={showTooltip}
+                canSelectMultiple={canSelectMultiple}
+                onSelectRow={() => {
+                    if (shouldSingleExecuteRowSelect) {
+                        singleExecution(() => selectRow(item, index))();
+                    } else {
+                        selectRow(item, index);
+                    }
+                }}
+                onSelectionButtonPress={onSelectionButtonPress ? () => onSelectionButtonPress(item) : undefined}
+                onDismissError={() => onDismissError?.(item)}
+                shouldPreventEnterKeySubmit={shouldPreventEnterKeySubmit}
+                titleNumberOfLines={titleNumberOfLines}
+                alternateTextNumberOfLines={alternateTextNumberOfLines}
+                onFocus={(event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
+                    if (shouldIgnoreFocus || isDisabled) {
+                        return;
+                    }
+                    // Prevent unexpected scrolling on mobile Chrome after the context menu closes by ignoring programmatic focus not triggered by direct user interaction.
+                    if (isMobileChrome() && event.nativeEvent && !event.nativeEvent.sourceCapabilities) {
+                        return;
+                    }
+                    setFocusedIndex(normalizedIndex ?? index);
+                }}
+                shouldSyncFocus={shouldSyncFocus}
+                isFocusVisible={isFocusVisible}
+                shouldDisableHoverStyle={shouldDisableHoverStyle}
+                selectionButtonPosition={selectionButtonPosition}
+                isFirstItem={isFirstItem}
+                isLastItem={isLastItem}
+            />
             {item.footerContent && item.footerContent}
-        </>
+        </ListItemOptionRoleContext.Provider>
     );
 }
 
