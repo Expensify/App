@@ -93,7 +93,7 @@ function SearchTypeMenuWide() {
     // Intentionally left enabled (no focus freeze): the wide menu renders in the search navigator's ExtraContent
     // slot, where useIsFocused() does not track visibility, so freezing on it would be unreliable.
     const {counts: todoCounts} = useTodoCounts();
-    const approveTripsCount = useApproveTripsCount();
+    const approveTripsCount = useApproveTripsCount(typeMenuSections.some((section) => section.menuItems.some((item) => item.key === CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS)));
     const reportCounts = {...todoCounts, [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: approveTripsCount};
 
     const route = useRoute();

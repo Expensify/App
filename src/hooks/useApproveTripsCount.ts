@@ -17,13 +17,12 @@ function approveTripsCountSelector(reports: OnyxCollection<Report>): number {
     return count;
 }
 
-// Users who approve no trips select the same 0 on every report write, so Onyx skips the re-render
+// Users without Needs approval select the same 0 on every report write, so Onyx skips the re-render
 const idleCountSelector = (): number => 0;
 
 /** How many trips wait on the user's approval, for the Travel → Needs approval badge */
-function useApproveTripsCount(): number {
-    const [isTripApprover = false] = useOnyx(ONYXKEYS.NVP_TRIP_APPROVER);
-    const [count = 0] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isTripApprover ? approveTripsCountSelector : idleCountSelector});
+function useApproveTripsCount(isNeedsApprovalVisible: boolean): number {
+    const [count = 0] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isNeedsApprovalVisible ? approveTripsCountSelector : idleCountSelector});
     return count;
 }
 
