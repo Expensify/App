@@ -237,7 +237,13 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
             }
 
             // The card leaves Onyx as soon as it's deactivated, so its details are saved for the new card first
-            const issueNewCardData = getIssueNewCardDataFromCard(card, cardholder?.login ?? '', currency, getSpendRuleByCardID(expensifyCardSettings, cardID)?.ruleID);
+            const issueNewCardData = getIssueNewCardDataFromCard(
+                card,
+                cardholder?.login ?? '',
+                currency,
+                getSpendRuleByCardID(expensifyCardSettings, cardID)?.ruleID,
+                cardholder?.timezone?.selected,
+            );
             setIssueNewCardStepAndData({
                 policyID,
                 data: issueNewCardData,

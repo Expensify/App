@@ -1454,7 +1454,13 @@ function shouldShowShippingAddressStep(data: Partial<IssueNewCardData> | undefin
 }
 
 /** Issue card flow data for a new card with the same details as the given card, so the admin can replace it in a few steps */
-function getIssueNewCardDataFromCard(card: Card, assigneeEmail: string, currency: string, spendRuleID: string | undefined): Partial<IssueNewCardData> {
+function getIssueNewCardDataFromCard(
+    card: Card,
+    assigneeEmail: string,
+    currency: string,
+    spendRuleID: string | undefined,
+    assigneeTimeZone: SelectedTimezone | undefined,
+): Partial<IssueNewCardData> {
     const isVirtual = !!card.nameValuePairs?.isVirtual;
 
     return {
@@ -1464,8 +1470,8 @@ function getIssueNewCardDataFromCard(card: Card, assigneeEmail: string, currency
         limitType: card.nameValuePairs?.limitType,
         limit: card.nameValuePairs?.unapprovedExpenseLimit,
         cardTitle: card.nameValuePairs?.cardTitle,
-        validFrom: isVirtual ? card.nameValuePairs?.validFrom : undefined,
-        validThru: isVirtual ? card.nameValuePairs?.validThru : undefined,
+        validFrom: isVirtual && card.nameValuePairs?.validFrom ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validFrom, assigneeTimeZone) : undefined,
+        validThru: isVirtual && card.nameValuePairs?.validThru ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validThru, assigneeTimeZone) : undefined,
         spendRuleEnabled: !!spendRuleID,
         spendRuleOption: spendRuleID ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING : undefined,
         spendRuleID,
