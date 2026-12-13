@@ -10,6 +10,7 @@ import AccountingSubtabSwitcher from '@components/Search/SearchPageHeader/Accoun
 import type {SearchQueryContextValue} from '@components/Search/types';
 
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
+import useTodoCounts from '@hooks/useTodoCounts';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -114,6 +115,23 @@ function mockVisibleSearches(keys: SearchKey[]) {
     jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue(sections);
 }
 
+function mockAwaitingExportCount(count: number) {
+    jest.mocked(useTodoCounts).mockReturnValue({
+        counts: {
+            [SEARCH_KEYS.SUBMIT]: 0,
+            [SEARCH_KEYS.APPROVE]: 0,
+            [SEARCH_KEYS.PAY]: 0,
+            [SEARCH_KEYS.EXPORT]: count,
+        },
+        reportIDs: {
+            [SEARCH_KEYS.SUBMIT]: [],
+            [SEARCH_KEYS.APPROVE]: [],
+            [SEARCH_KEYS.PAY]: [],
+            [SEARCH_KEYS.EXPORT]: [],
+        },
+    });
+}
+
 function mockCurrentSearch(searchKey: SearchKey) {
     jest.mocked(useSearchQueryContext).mockReturnValue({...defaultSearchContext, currentSearchKey: searchKey});
 }
@@ -148,6 +166,7 @@ describe('Accounting subtabs', () => {
 
     beforeEach(async () => {
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+        mockAwaitingExportCount(0);
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -185,6 +204,19 @@ describe('Accounting subtabs', () => {
             // Then that search opens the same way the navigation bar opens it
             expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.RECONCILIATION});
+        });
+
+        it('should badge the Awaiting export tab with its to-do count', async () => {
+            // Given three reports awaiting export
+            mockVisibleSearches(ALL_ACCOUNTING_KEYS);
+            mockCurrentSearch(SEARCH_KEYS.STATEMENTS);
+            mockAwaitingExportCount(3);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the Awaiting export tab carries the count, the same as its pill on the narrow layout
+            expect(screen.getByText('3')).toBeOnTheScreen();
         });
 
         it('should keep the search title and show no tabs for a search the user cannot see', async () => {
