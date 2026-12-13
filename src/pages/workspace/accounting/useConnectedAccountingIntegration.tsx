@@ -279,6 +279,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         const zohoBooksOrganizationList = policy?.connections?.zohoBooks?.data?.organizations;
         const currentZohoBooksOrganization = zohoBooksOrganizationList?.find((organization) => organization.id === policy?.connections?.zohoBooks?.config?.subsidiaryID);
         const digitsCompanyName = policy?.connections?.digits?.data?.company?.name;
+        const countWorkspaceName = policy?.connections?.count?.data?.workspace?.name;
         const certiniaConfig = policy?.connections?.financialforce?.config;
         const certiniaCompanies = policy?.connections?.financialforce?.data?.companies ?? [];
         const certiniaCompanyID = getCertiniaSelectedCompanyID(certiniaConfig);
@@ -450,6 +451,14 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                     : {
                           description: translate('workspace.digits.entity'),
                           title: digitsCompanyName,
+                      };
+            case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                // A COUNT sign-in covers exactly one COUNT workspace, so there is nothing to pick here. Another workspace needs a new sign-in.
+                return !countWorkspaceName
+                    ? undefined
+                    : {
+                          description: translate('workspace.count.workspace'),
+                          title: countWorkspaceName,
                       };
 
             default:
