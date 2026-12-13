@@ -8386,6 +8386,11 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 deactivateConfirmation: 'La disattivazione di questa carta rifiuterà tutte le transazioni future e non può essere annullata.',
             },
             searchRules: 'Trova regola di spesa',
+            deactivatedCard: {
+                title: 'Carta disattivata',
+                heading: 'Carta disattivata. Vuoi emetterne una nuova?',
+                description: 'La carta è stata disattivata con successo. Vuoi emettere una nuova carta per questo membro?',
+            },
         },
         accounting: {
             settings: 'impostazioni',

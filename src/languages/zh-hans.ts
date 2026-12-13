@@ -8063,6 +8063,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 deactivateConfirmation: '停用此卡将拒绝所有未来交易，且此操作无法撤销。',
             },
             searchRules: '查找支出规则',
+            deactivatedCard: {title: '卡已停用', heading: '卡已停用。要重新发一张吗？', description: '此卡已成功停用。您想为该成员开通一张新卡吗？'},
         },
         accounting: {
             settings: '设置',

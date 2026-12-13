@@ -8464,6 +8464,11 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 deactivateConfirmation: 'La désactivation de cette carte entraînera le refus de toutes les futures transactions et est irréversible.',
             },
             searchRules: 'Rechercher une règle de dépense',
+            deactivatedCard: {
+                title: 'Carte désactivée',
+                heading: 'Carte désactivée. En émettre une nouvelle ?',
+                description: 'La carte a été désactivée avec succès. Voulez-vous émettre une nouvelle carte pour ce membre ?',
+            },
         },
         accounting: {
             settings: 'paramètres',

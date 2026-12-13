@@ -8374,6 +8374,11 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 deactivateConfirmation: 'Als je deze kaart deactiveert, worden alle toekomstige transacties geweigerd en dit kan niet ongedaan worden gemaakt.',
             },
             searchRules: 'Uitgavenregel zoeken',
+            deactivatedCard: {
+                title: 'Kaart gedeactiveerd',
+                heading: 'Kaart gedeactiveerd. Wil je een nieuwe uitgeven?',
+                description: 'De kaart is succesvol gedeactiveerd. Wil je een nieuwe kaart aan dit lid uitgeven?',
+            },
         },
         accounting: {
             settings: 'instellingen',

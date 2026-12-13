@@ -8385,6 +8385,11 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 deactivateConfirmation: 'Desativar este cartão recusará todas as transações futuras e não poderá ser desfeito.',
             },
             searchRules: 'Encontrar regra de gasto',
+            deactivatedCard: {
+                title: 'Cartão desativado',
+                heading: 'Cartão desativado. Emitir um novo?',
+                description: 'O cartão foi desativado com sucesso. Você quer emitir um novo cartão para este membro?',
+            },
         },
         accounting: {
             settings: 'configurações',
