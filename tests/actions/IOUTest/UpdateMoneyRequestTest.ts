@@ -1295,6 +1295,12 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
     });
 
     describe('updateMoneyRequestTaxRate', () => {
+        afterEach(async () => {
+            // Onyx.clear() does not reset NetworkState, so turn forced offline back off or it leaks into later tests.
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+            await waitForBatchedUpdates();
+        });
+
         it.each([
             {oldTaxCode: 'unavailable', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
             {oldTaxCode: '', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
@@ -1310,7 +1316,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             const transactionThreadReport = {reportID: '2'};
             const policy: Policy = {
                 ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
-                taxRates: {taxes: {reused: {name: 'Destination tax', value: '7%'}}},
+                taxRates: {...CONST.DEFAULT_TAX, taxes: {reused: {name: 'Destination tax', value: '7%'}}},
             };
             const transaction: Transaction = {
                 ...createRandomTransaction(1),
@@ -1320,7 +1326,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 taxValue: oldTaxValue,
                 taxAmount: 200,
             };
-            await Onyx.merge(ONYXKEYS.NETWORK, {isOffline: true});
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReport.reportID}`, transactionThreadReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
