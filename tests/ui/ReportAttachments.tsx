@@ -15,6 +15,7 @@ import type {AuthScreensParamList} from '@navigation/types';
 
 import AttachmentModalScreen from '@pages/media/AttachmentModalScreen';
 import {AttachmentModalContextProvider} from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
+import AddAttachmentModalCarouselView from '@pages/media/AttachmentModalScreen/routes/report/ReportAddAttachmentModalContent/AddAttachmentModalCarouselView';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -268,4 +269,56 @@ describe('ReportAttachments', () => {
             expect(getOpenReportParams(reportAttachmentID)).toEqual(expect.objectContaining({fullPolicySnapshotPolicyID: 'policy1', fullPolicySnapshotLastModified: '123'}));
         },
     );
+
+    it.each([
+        {scenario: 'a loaded chat', hasLoaded: true, hasActions: true, attachmentID: undefined, shouldFetch: false},
+        {scenario: 'a cold chat', hasLoaded: false, hasActions: true, attachmentID: undefined, shouldFetch: true},
+        {scenario: 'evicted actions', hasLoaded: true, hasActions: false, attachmentID: undefined, shouldFetch: true},
+        {scenario: 'a missing target action', hasLoaded: true, hasActions: true, attachmentID: '90000001_0', shouldFetch: true},
+    ])('checks whether attachment preview needs OpenReport for $scenario', async ({hasLoaded, hasActions, attachmentID, shouldFetch}) => {
+        // Given a chat whose load state and messages match the scenario, because only a loaded chat can skip OpenReport
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportAttachmentID}`, reportAttachmentOnyx);
+            if (hasActions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAttachmentID}`, reportActionsAttachmentOnyx);
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportAttachmentID}`, {hasOnceLoadedReportActions: hasLoaded, isLoadingInitialReportActions: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+        const mockFetch = getGlobalFetchMock();
+        global.fetch = mockFetch;
+        mockFetch.pause();
+        try {
+            // When the user picks a new file to send in that chat
+            renderPage(SCREENS.REPORT_ADD_ATTACHMENT, {
+                reportID: reportAttachmentID,
+                attachmentID,
+                file: {name: 'receipt.jpg', uri: 'blob:local-receipt', type: 'image/jpeg', width: 800, height: 600},
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then OpenReport and the spinner appear only when the chat still needs loading, otherwise the photo shows right away
+            expect({
+                requests: getFetchMockCalls(WRITE_COMMANDS.OPEN_REPORT).length,
+                spinner: !!screen.queryByTestId('attachment-loading-spinner'),
+                preview: !!screen.UNSAFE_queryByType(AddAttachmentModalCarouselView),
+            }).toEqual({requests: shouldFetch ? 1 : 0, spinner: shouldFetch, preview: !shouldFetch});
+
+            if (!shouldFetch) {
+                // An unrelated background refresh should not hide the locally selected photo.
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportAttachmentID}`, {isLoadingInitialReportActions: true});
+                });
+                await waitForBatchedUpdatesWithAct();
+                expect(screen.queryByTestId('attachment-loading-spinner')).toBeNull();
+                expect(screen.UNSAFE_queryByType(AddAttachmentModalCarouselView)).not.toBeNull();
+                expect(getFetchMockCalls(WRITE_COMMANDS.OPEN_REPORT)).toHaveLength(0);
+            }
+        } finally {
+            await act(async () => {
+                await mockFetch.resume();
+            });
+            await waitForBatchedUpdatesWithAct();
+        }
+    });
 });
