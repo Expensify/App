@@ -11,11 +11,9 @@ import Onyx from 'react-native-onyx';
 let active = false;
 let currentActiveSession: Session = {};
 let timer: NodeJS.Timeout;
+let isWaitingForReconnect = false;
 // Gives normal flows, like the Reauthentication middleware, time to refresh the session before we ask for it
 const TIMING_BEFORE_RECONNECT_MS = 3500; // 3.5s
-
-// Gives the reconnect time to bring back a new session before we sign in again
-const TIMING_BEFORE_REAUTHENTICATION_MS = 10000; // 10s
 
 // We subscribe to sessions changes
 // We do not depend on updates on the UI to call the `deactivate` function
@@ -30,6 +28,19 @@ Onyx.connectWithoutView({
     },
 });
 
+// Only used to know when ReconnectApp answered, not by the UI, so we can use `connectWithoutView`
+Onyx.connectWithoutView({
+    key: ONYXKEYS.IS_LOADING_REPORT_DATA,
+    callback: (isLoadingReportData) => {
+        if (isLoadingReportData || !isWaitingForReconnect) {
+            return;
+        }
+        isWaitingForReconnect = false;
+        // The new session from the same answer can reach the session callback right after this one
+        timer = setTimeout(tryReauthenticate, 0);
+    },
+});
+
 function isSameSession(session: Session): boolean {
     return (
         currentActiveSession.authToken === session.authToken &&
@@ -40,6 +51,7 @@ function isSameSession(session: Session): boolean {
 
 function deactivate() {
     active = false;
+    isWaitingForReconnect = false;
     currentActiveSession = {};
     clearInterval(timer);
 }
@@ -70,8 +82,9 @@ function tryReconnect() {
     }
 
     // The server sends back a new session while it still accepts this one, so SAML users aren't sent to their identity provider
+    // A slow answer, or one held while the app is in the background, can still bring the new session, so wait for it
+    isWaitingForReconnect = true;
     reconnect();
-    timer = setTimeout(tryReauthenticate, TIMING_BEFORE_REAUTHENTICATION_MS);
 }
 
 function tryReauthenticate() {
