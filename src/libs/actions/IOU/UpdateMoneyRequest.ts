@@ -427,7 +427,6 @@ function updateMoneyRequestBillable({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport` */
     parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     if (!transactionID || !transactionThreadReport?.reportID) {
@@ -519,7 +518,6 @@ function updateMoneyRequestReimbursable({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport` */
     parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     if (!transactionID || !transactionThreadReport?.reportID) {
@@ -717,7 +715,6 @@ function updateMoneyRequestAttendees({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport` */
     parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
