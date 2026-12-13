@@ -39,7 +39,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true, shouldStay
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
         selector: isIdle ? idleReportsSelector : undefined,
     });
-    const [allTransactions, transactionsMetadata] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: isIdle ? idleTransactionsSelector : undefined});
+    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: isIdle ? idleTransactionsSelector : undefined});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: isIdle ? idlePoliciesSelector : undefined,
     });
@@ -75,7 +75,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true, shouldStay
         bankAccountList: undefined,
         currentUserAccountID,
         login: '',
-        areTransactionsLoaded: transactionsMetadata.status === 'loaded',
+        areTransactionsLoaded: true,
         approvalRulesByPolicyID,
     });
     const hasReportAwaitingApproval = reports.length > 0;

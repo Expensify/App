@@ -108,11 +108,11 @@
 
 ### [react-native-screens+4.28.0+007+tab-bar-item-selection-hidden.patch](react-native-screens+4.28.0+007+tab-bar-item-selection-hidden.patch)
 
-- Reason: Adds an iOS `tabBarItemSelectionHidden` prop to `Tabs.Host` that hides the iOS 26 liquid glass selection, which UIKit offers no API for. On Android the selected tab shows neither a bold label nor its selected icon while the active indicator is transparent. Used for Account, which has no bar item with the Insights beta (React Navigation patch 005). Leaving that state for another tab does not show the selection on the hidden tab first: on iOS the selection is shown again only after the tab switch, which runs without animation, and on Android the hidden tab keeps a transparent active indicator until it is selected again, so it does not fade out in the color of the new tab, which the shared indicator color takes on. On a foldable iPhone UIKit draws the tab bar items in a floating bar beside the tab bar and moves the selection views into it, so the patch searches the whole tab bar controller view, skipping the selected tab's content view, rather than the tab bar alone.
+- Reason: Adds an iOS `tabBarItemSelectionHidden` prop to `Tabs.Host` that hides the iOS 26 liquid glass selection, which UIKit offers no API for. On Android the selected tab shows neither a bold label nor its selected icon while the active indicator is transparent. Used for Account, which has no bar item with the Insights beta (React Navigation patch 005). Leaving that state for another tab does not show the selection on the hidden tab first: on iOS the selection is shown again only after the tab switch, which runs without animation, and on Android the hidden tab keeps a transparent active indicator until it is selected again, so it does not fade out in the color of the new tab, which the shared indicator color takes on. On a foldable iPhone UIKit draws the tab bar items in a floating bar beside the tab bar and moves the selection views into it, so the patch searches the whole tab bar controller view, skipping the selected tab's content view, rather than the tab bar alone. The floating bar iPadOS draws at the top gives each item its own `_UITabSelectionView`, whose `hidden` and `alpha` UIKit animates on every selection change, so the patch covers that view with an empty `maskView` instead.
 - Upstream PR/issue: not reported, because the iOS part hides private UIKit views by class name, which RNScreens would not take as is.
 - E/App issue: [#104197](https://github.com/Expensify/App/issues/104197), [#105025](https://github.com/Expensify/App/issues/105025)
 - PR introducing patch: [#104491](https://github.com/Expensify/App/pull/104491)
-- PR updating patch: [#105139](https://github.com/Expensify/App/pull/105139)
+- PR updating patch: [#105139](https://github.com/Expensify/App/pull/105139), [#108905](https://github.com/Expensify/App/pull/108905)
 
 ### [react-native-screens+4.28.0+008+fix-android-tab-screen-removals.patch](react-native-screens+4.28.0+008+fix-android-tab-screen-removals.patch)
 
@@ -171,3 +171,17 @@
 - Upstream PR/issue: not reported yet.
 - E/App issue: [#105632](https://github.com/Expensify/App/issues/105632)
 - PR introducing patch: [#107724](https://github.com/Expensify/App/pull/107724)
+
+### [react-native-screens+4.28.0+016+fallback-to-react-native-status-bar.patch](react-native-screens+4.28.0+016+fallback-to-react-native-status-bar.patch)
+
+- Reason: iOS asks the active native screen for the status bar style. When the screen does not set a style, or clears its option, use React Native's `StatusBar` style so the icons stay readable against the app's background.
+- Upstream PR/issue: https://github.com/software-mansion/react-native-screens/issues/5137#issuecomment-6715750171
+- E/App issue: https://github.com/Expensify/App/issues/101427
+- PR introducing patch: https://github.com/Expensify/App/pull/108858
+
+### [react-native-screens+4.28.0+017+header-subviews-loop-survives-sync-mount.patch](react-native-screens+4.28.0+017+header-subviews-loop-survives-sync-mount.patch)
+
+- Reason: Fixes an iOS crash, NSGenericException "Collection was mutated while being enumerated", in `-[RNSScreenStackHeaderConfig updateHeaderStateInShadowTreeInContextOfNavigationBar:]`. On every layout of the navigation controller, the header config goes over its React subviews and has each one update its shadow state. With synchronous shadow state updates on, a subview whose frame changed commits and mounts right away, and that mount includes any React commit that is still waiting, which can add or remove header subviews from the array being enumerated. On a folded iPhone Duo the App takes the scan button out of the vertical bar items while a keyboard is open, and when that removal is still waiting as UIKit moves the bar items for the keyboard, it mounts mid-loop and crashes. The patch goes over a copy of the subviews. A subview that is unmounted during the loop still sends its update, for a node that is no longer in the shadow tree, and React drops it. The same change is upstream in 4.31.0, so the patch can go when the App moves to that version.
+- Upstream PR/issue: https://github.com/software-mansion/react-native-screens/pull/4851 (fixes https://github.com/software-mansion/react-native-screens/issues/4811)
+- E/App issue: https://github.com/Expensify/App/issues/109383
+- PR introducing patch: https://github.com/Expensify/App/pull/109402

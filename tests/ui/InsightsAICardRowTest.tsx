@@ -21,7 +21,6 @@ import type {AIInsight, InsightsScope} from '@src/types/onyx';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
-import * as Reanimated from 'react-native-reanimated';
 
 import currencyList from '../unit/currencyList.json';
 import createMock from '../utils/createMock';
@@ -33,7 +32,6 @@ jest.mock('@components/Search/SearchRouter/useAskConcierge', () => jest.fn());
 const LOADING_TITLE = 'Generating AI Insights...';
 const LOADING_SUBTITLE = "This shouldn't take more than a minute";
 const mockAskConcierge = jest.fn();
-const ROW_HEIGHT_TIMING = expect.objectContaining({duration: CONST.ANIMATED_TRANSITION});
 
 const INSIGHTS_SCOPE: InsightsScope = {
     searchKey: CONST.INSIGHTS.SEARCH_KEY.SPEND,
@@ -76,17 +74,6 @@ function renderRowElement(insights: AIInsight[] | undefined, hasFailedToLoad = f
             />
         </ComposeProviders>
     );
-}
-
-/** Reports a new content height for the row, the way React Native does after the row lays out its content. */
-function layOutRowContent(height: number) {
-    const [content] = screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function');
-    fireEvent(content, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 1000, height}}});
-}
-
-function getRowStyle(): Record<string, unknown> {
-    const style: unknown = StyleSheet.flatten(screen.root.props.style);
-    return isRecord(style) ? style : {};
 }
 
 function getLoaderMinHeight(): unknown {
@@ -210,6 +197,17 @@ describe('InsightsAICardRow', () => {
         expect(screen.getByText(SPIKE.title)).toBeOnTheScreen();
     });
 
+    it('names each Explain button after its insight', async () => {
+        // Given two insights on one dashboard, whose Explain buttons look the same on screen
+        await renderRow([SPIKE, TREND]);
+        await waitForBatchedUpdatesWithAct();
+
+        // When a screen reader user moves through the row
+        // Then each button says which insight it explains, instead of every one reading "Explain"
+        expect(screen.getByLabelText(`Explain ${SPIKE.title}`)).toBeOnTheScreen();
+        expect(screen.getByLabelText(`Explain ${TREND.title}`)).toBeOnTheScreen();
+    });
+
     it.each([
         ['desktop', false, false],
         ['tablet', false, true],
@@ -272,10 +270,8 @@ describe('InsightsAICardRow', () => {
         // When the row renders
         await renderRow([]);
 
-        // Then the row is hidden and takes no space, including the dashboard gap under it
-        expect(screen.queryByText(LOADING_TITLE)).toBeNull();
-        expect(getRowStyle().height).toBe(0);
-        expect(getRowStyle().marginBottom).toBeLessThan(0);
+        // Then the row renders nothing, so the dashboard doesn't keep space or a gap for it
+        expect(screen.toJSON()).toBeNull();
     });
 
     it('renders nothing when the request failed', async () => {
@@ -283,9 +279,8 @@ describe('InsightsAICardRow', () => {
         // When the row renders
         await renderRow(undefined, true);
 
-        // Then the row is hidden, so the loading message doesn't stay forever
-        expect(screen.queryByText(LOADING_TITLE)).toBeNull();
-        expect(getRowStyle().height).toBe(0);
+        // Then the row renders nothing, so the loading message doesn't stay forever
+        expect(screen.toJSON()).toBeNull();
     });
 
     it('renders nothing while offline with no insights', async () => {
@@ -295,75 +290,24 @@ describe('InsightsAICardRow', () => {
         // When the row renders without insights
         await renderRow(undefined);
 
-        // Then the row is hidden instead of loading forever
-        expect(screen.queryByText(LOADING_TITLE)).toBeNull();
-        expect(getRowStyle().height).toBe(0);
+        // Then the row renders nothing instead of loading forever
+        expect(screen.toJSON()).toBeNull();
     });
 
-    it('animates the row height when cards replace the loader, and back when the loader returns', async () => {
-        // Given the loader has laid out at its reserved height, which the row takes without animating because nothing moved yet
-        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
-        const {rerender} = await renderRow(undefined);
-        layOutRowContent(168);
-        expect(withTimingSpy).not.toHaveBeenCalledWith(expect.anything(), ROW_HEIGHT_TIMING);
-
-        // When taller cards arrive because a title wraps
-        rerender(renderRowElement([SPIKE, TREND]));
-        layOutRowContent(196);
-
-        // Then the row animates to the cards' height, so the chart below slides instead of jumping
-        expect(withTimingSpy).toHaveBeenCalledWith(196, ROW_HEIGHT_TIMING);
-
-        // When a filter change brings the loader back
-        withTimingSpy.mockClear();
-        rerender(renderRowElement(undefined));
-        layOutRowContent(168);
-
-        // Then the row animates back to the loader's height too
-        expect(withTimingSpy).toHaveBeenCalledWith(168, ROW_HEIGHT_TIMING);
-    });
-
-    it('snaps to a new height when the same cards rewrap on resize', async () => {
-        // Given the cards are shown and laid out
-        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
-        await renderRow([SPIKE, TREND]);
-        layOutRowContent(168);
-
-        // When the window narrows and a title wraps, without any new content
-        layOutRowContent(196);
-
-        // Then the row takes the new height at once, because only arriving content animates
-        expect(withTimingSpy).not.toHaveBeenCalledWith(expect.anything(), ROW_HEIGHT_TIMING);
-    });
-
-    it('changes the row height without animating when reduced motion is enabled', async () => {
-        // Given the user has requested less motion and the loader is laid out
-        jest.spyOn(Accessibility, 'useReducedMotion').mockReturnValue(true);
-        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
-        const {rerender} = await renderRow(undefined);
-        layOutRowContent(168);
-
-        // When taller cards arrive
-        rerender(renderRowElement([SPIKE, TREND]));
-        layOutRowContent(196);
-
-        // Then the row jumps straight to the cards' height
-        expect(withTimingSpy).not.toHaveBeenCalledWith(expect.anything(), ROW_HEIGHT_TIMING);
-    });
-
-    it('animates the row to no height when no cards come back', async () => {
-        // Given the loader is laid out while the insights generate
-        const withTimingSpy = jest.spyOn(Reanimated, 'withTiming');
-        const {rerender} = await renderRow(undefined);
-        layOutRowContent(168);
-
-        // When the backend returns no insights
+    it('restores the row after switching back to a dashboard with cards', async () => {
+        // Given the row rendered nothing because another dashboard has no cards
+        const {rerender} = await renderRow([SPIKE, TREND]);
         rerender(renderRowElement([]));
-        layOutRowContent(0);
+        await act(async () => jest.advanceTimersByTimeAsync(0));
+        expect(screen.toJSON()).toBeNull();
 
-        // Then the row's height and the gap under it animate away together, so the chart slides up into the freed space
-        expect(withTimingSpy).toHaveBeenCalledWith(0, ROW_HEIGHT_TIMING);
-        expect(withTimingSpy).toHaveBeenCalledWith(1, ROW_HEIGHT_TIMING);
+        // When the user switches back to a dashboard with cards
+        rerender(renderRowElement([SPIKE, TREND]));
+        await act(async () => jest.advanceTimersByTimeAsync(0));
+
+        // Then the cards show again instead of staying collapsed
+        expect(screen.getByText(SPIKE.title)).toBeOnTheScreen();
+        expect(screen.getByText(TREND.title)).toBeOnTheScreen();
     });
 
     it('keeps cached insights visible while offline', async () => {

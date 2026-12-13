@@ -173,6 +173,8 @@ type RenderOptions = {
     transactionThreadReportID?: string;
     snapshotData?: Record<string, unknown>;
     report?: OnyxTypes.Report | undefined;
+    routeReportID?: string;
+    parentReportLoadingState?: OnyxTypes.ReportLoadingState;
 };
 
 /** Seeds the real REPORT_ACTIONS collection so getReportAction()/getIOUActionForTransactionID() (both real,
@@ -193,12 +195,13 @@ const pageProps = {
 } as unknown as React.ComponentProps<typeof SearchMoneyRequestReportPage>;
 
 function renderPage(options: RenderOptions) {
-    const {allReportTransactions = {}, reportActions = [], transactionThreadReportID = undefined, snapshotData} = options;
+    const {allReportTransactions = {}, reportActions = [], transactionThreadReportID = undefined, snapshotData, routeReportID, parentReportLoadingState} = options;
     // `'report' in options` distinguishes "not passed" (default to mockReport) from an explicit
     // `{report: undefined}` (the report-not-loaded-yet case) — a destructuring default would swallow the latter.
     const report = 'report' in options ? options.report : mockReport;
     mockUseTransactionsAndViolationsForReport.mockReturnValue({transactions: allReportTransactions, violations: {}, isLoaded: true});
     mockUseTransactionThreadReportID.mockReturnValue({
+        isSingleExpenseTableView: false,
         transactionThreadReportID,
         effectiveTransactionThreadReportID: transactionThreadReportID,
         reportActions,
@@ -207,6 +210,9 @@ function renderPage(options: RenderOptions) {
         currentSearchResults: snapshotData ? ({data: snapshotData, search: {}} as never) : undefined,
     } as ReturnType<typeof useSearchResultsContext>);
     mockUseOnyx.mockImplementation((key: string) => {
+        if (parentReportLoadingState && key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${report?.parentReportID}`) {
+            return [parentReportLoadingState, {status: 'loaded'}];
+        }
         if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`) {
             return [mockReportLoadingState, {status: 'loaded'}];
         }
@@ -222,7 +228,8 @@ function renderPage(options: RenderOptions) {
         return [undefined, {status: 'loaded'}];
     });
 
-    return render(<SearchMoneyRequestReportPage {...pageProps} />);
+    const props = routeReportID ? ({route: {...pageProps.route, params: {reportID: routeReportID, backTo: undefined}}} as unknown as typeof pageProps) : pageProps;
+    return render(<SearchMoneyRequestReportPage {...props} />);
 }
 
 function setUpDefaultMocks() {
@@ -439,4 +446,101 @@ describe('SearchMoneyRequestReportPage bill access', () => {
             logSpy.mockRestore();
         },
     );
+});
+
+describe('SearchMoneyRequestReportPage not-found telemetry', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        setUpDefaultMocks();
+    });
+
+    afterEach(async () => {
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.clear();
+    });
+
+    function getReceiptNotFoundLogCalls(logSpy: jest.SpyInstance<void, Parameters<typeof Log.info>>) {
+        return logSpy.mock.calls.filter(([message]) => message === '[Receipt] not found page shown');
+    }
+
+    it('logs the not-found screen with a [Receipt] line so it reaches Sentry', async () => {
+        // Given a Search report with the placeholder ID -1, which the page shows as not found
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({allReportTransactions: {[transaction.transactionID]: transaction}, report: {...mockReport, reportID: '-1'}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then one [Receipt] line is logged, since the page's own [SearchMoneyRequestReportPage] line is never forwarded
+        const notFoundLogCalls = getReceiptNotFoundLogCalls(logSpy);
+        expect(notFoundLogCalls).toHaveLength(1);
+        expect(notFoundLogCalls.at(0)?.at(2)).toEqual(
+            expect.objectContaining({
+                event: 'notFound',
+                screen: 'searchReport',
+                reportID: '-1',
+                isInvalidReportPath: 'true',
+                hasDeleteTransactionNavigateBackUrl: 'false',
+                isParentActionDeleted: 'false',
+                isParentActionMissingAfterLoad: 'false',
+            }),
+        );
+        logSpy.mockRestore();
+    });
+
+    it('flags an invalid link as an invalid path when the report is not in Onyx', async () => {
+        // Given an invalid route ID with no report in Onyx, offline so the missing report check shows the not-found page
+        const logSpy = jest.spyOn(Log, 'info');
+        mockUseNetwork.mockReturnValue({isOffline: true});
+
+        // When the page renders
+        renderPage({report: undefined, routeReportID: '-1'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the line flags the invalid path, so Sentry doesn't count a bad link as a missing report
+        const notFoundLogCalls = getReceiptNotFoundLogCalls(logSpy);
+        expect(notFoundLogCalls).toHaveLength(1);
+        expect(notFoundLogCalls.at(0)?.at(2)).toEqual(expect.objectContaining({screen: 'searchReport', reportID: '-1', isInvalidReportPath: 'true'}));
+        logSpy.mockRestore();
+    });
+
+    it('keeps a parent action missing after load apart from a deleted one', async () => {
+        // Given a report whose parent actions have loaded without its parent action
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({
+            allReportTransactions: {[transaction.transactionID]: transaction},
+            report: {...mockReport, parentReportID: OTHER_REPORT_ID, parentReportActionID: 'missingParentActionID'},
+            parentReportLoadingState: mockReportLoadingState,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the missing flag is set, matching what the transaction thread screen sends
+        const notFoundLogCalls = getReceiptNotFoundLogCalls(logSpy);
+        expect(notFoundLogCalls).toHaveLength(1);
+        expect(notFoundLogCalls.at(0)?.at(2)).toEqual(expect.objectContaining({isParentActionDeleted: 'false', isParentActionMissingAfterLoad: 'true'}));
+        logSpy.mockRestore();
+    });
+
+    it('does not log a not-found line for a report that loads', async () => {
+        // Given a Search report with one expense
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({allReportTransactions: {[transaction.transactionID]: transaction}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is logged, so the Sentry count only holds screens the user actually saw
+        expect(getReceiptNotFoundLogCalls(logSpy)).toHaveLength(0);
+        logSpy.mockRestore();
+    });
 });

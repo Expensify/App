@@ -131,6 +131,9 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** Report actions of the chat report of `report`, where a skipped confirmation adds the expense */
     chatReportActions: OnyxEntry<ReportActions>;
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
+    existingTransactionDraft: OnyxEntry<Transaction>;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -242,6 +245,7 @@ function handleMoneyRequestStepDistanceNavigation({
     isVendorMatchingBetaEnabled,
     reusableDistanceRoutes,
     chatReportActions,
+    existingTransactionDraft,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -384,6 +388,7 @@ function handleMoneyRequestStepDistanceNavigation({
                             reportActionsList: undefined,
                             getCurrencyDecimals,
                             rules,
+                            personalDetailsByLogins,
                             reusableDistanceRoutes,
                         });
                         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
@@ -478,6 +483,7 @@ function handleMoneyRequestStepDistanceNavigation({
                         parentChatReportActions: chatReportActions,
                         // The participants are built from the chat of `report`, so getMoneyRequestInformation always adds the expense to that chat
                         participantChatReportActions: undefined,
+                        existingTransactionDraft,
                     });
                     commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

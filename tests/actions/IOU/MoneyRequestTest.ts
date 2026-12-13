@@ -881,6 +881,7 @@ describe('MoneyRequest', () => {
             participantsPolicyTags: {},
             rules: undefined,
             chatReportActions: undefined,
+            existingTransactionDraft: undefined,
         };
         const splitShares: SplitShares = {
             [firstSplitParticipantID]: {
@@ -1277,6 +1278,27 @@ describe('MoneyRequest', () => {
                     recentWaypoints: baseParams.recentWaypoints,
                 }),
             );
+        });
+
+        it('plans the distance request with the given draft transaction when skipping confirmation', () => {
+            // Given a draft transaction for a non-track distance expense that skips confirmation
+            const existingTransactionDraft = {...fakeTransaction, transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                existingTransactionDraft,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the distance request is planned with that draft
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
         });
 
         it('should plan a distance request for non-TRACK iouType when from manual distance step and skipping confirmation', async () => {

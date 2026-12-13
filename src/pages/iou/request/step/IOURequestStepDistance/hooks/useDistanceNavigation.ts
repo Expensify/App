@@ -163,6 +163,7 @@ function useDistanceNavigation({
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [reusableDistanceRoutes] = useOnyx(ONYXKEYS.REUSABLE_DISTANCE_ROUTES);
+    const [existingTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
 
     const delegateAccountID = useDelegateAccountID();
     const {formatPhoneNumber, dateFnsLocale} = useLocalize();
@@ -240,6 +241,7 @@ function useDistanceNavigation({
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             reusableDistanceRoutes,
             chatReportActions,
+            existingTransactionDraft,
         });
     };
 }

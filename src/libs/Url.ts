@@ -44,6 +44,17 @@ function hasSameExpensifyOrigin(url1: string, url2: string): boolean {
 }
 
 /**
+ * Whether the URL is on exactly the given origin. A string that isn't an absolute URL, such as an in-app route, is on no origin.
+ */
+function isURLOnOrigin(url: string, origin: string): boolean {
+    try {
+        return new URL(url).origin === origin;
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Appends or updates a query parameter in a given URL.
  */
 function appendParam(url: string, paramName: string, paramValue: string) {
@@ -170,6 +181,7 @@ export {
     getSearchParamFromUrl,
     getSearchParamFromPath,
     hasSameExpensifyOrigin,
+    isURLOnOrigin,
     getPathFromURL,
     appendParam,
     hasURL,

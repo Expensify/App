@@ -23,8 +23,8 @@ import React, {Fragment} from 'react';
 import {View} from 'react-native';
 import Animated, {css, cubicBezier, FadeOut} from 'react-native-reanimated';
 
+import getInsightsAICardRowContent from './getInsightsAICardRowContent';
 import InsightsAICard from './InsightsAICard';
-import InsightsAICardRowHeightTransition from './InsightsAICardRowHeightTransition';
 import InsightsAILoadingIndicator from './InsightsAILoadingIndicator';
 
 const MAX_CARD_COUNT = 4;
@@ -37,7 +37,6 @@ const CARD_ENTER_ANIMATION = css.keyframes({
     to: {opacity: 1, transform: [{translateY: 0}]},
 });
 const EXITING_LOADER = FadeOut.duration(CONST.SEARCH.ANIMATION.FADE_DURATION);
-const LOADING_CONTENT_KEY = 'loading';
 
 type InsightsAICardRowProps = {
     insights: AIInsight[] | undefined;
@@ -72,38 +71,31 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
         variables.insightsAILoadingAnimationSize + styles.mb4.marginBottom + lineHeightScale.text + styles.mb1.marginBottom + lineHeightScale.text * variables.insightsAIReservedTextLines;
     const reservedHeightStyle = StyleUtils.getMinimumHeight(Math.max(reservedCardsHeight, reservedLoaderHeight));
 
-    const isLoading = insights === undefined && !hasFailedToLoad && !isOffline;
+    const content = getInsightsAICardRowContent(insights, hasFailedToLoad, isOffline);
 
-    if (isLoading) {
+    if (content === undefined) {
         return (
-            <InsightsAICardRowHeightTransition contentKey={LOADING_CONTENT_KEY}>
-                <Animated.View
-                    key={insightsScope.searchKey}
-                    exiting={isReducedMotionEnabled ? undefined : EXITING_LOADER}
-                    style={[reservedHeightStyle, styles.justifyContentCenter]}
-                >
-                    <InsightsAILoadingIndicator searchKey={insightsScope.searchKey} />
-                </Animated.View>
-            </InsightsAICardRowHeightTransition>
+            <Animated.View
+                key={insightsScope.searchKey}
+                exiting={isReducedMotionEnabled ? undefined : EXITING_LOADER}
+                style={[reservedHeightStyle, styles.justifyContentCenter]}
+            >
+                <InsightsAILoadingIndicator searchKey={insightsScope.searchKey} />
+            </Animated.View>
         );
     }
 
-    const cards = (insights ?? [])
-        // The type requires a chip, but insights persisted from older responses have only text, and the card would crash on them
-        .filter((insight) => !!insight.chip)
-        .map((insight) => (
-            <InsightsAICard
-                key={insight.id}
-                insight={insight}
-                insightsScope={insightsScope}
-            />
-        ));
-
-    if (!cards.length) {
-        return <InsightsAICardRowHeightTransition contentKey={undefined} />;
+    if (!content.length) {
+        return null;
     }
 
-    const cardsContentKey = cards.map((card) => card.key).join(',');
+    const cards = content.map((insight) => (
+        <InsightsAICard
+            key={insight.id}
+            insight={insight}
+            insightsScope={insightsScope}
+        />
+    ));
 
     const renderSlot = (card: ReactElement | undefined, index: number, slotStyle: StyleProp<ViewStyle>, cardIndex = index) => {
         const revealStyle =
@@ -131,34 +123,30 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
 
     if (shouldUseNarrowLayout) {
         return (
-            <InsightsAICardRowHeightTransition contentKey={cardsContentKey}>
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={hasHoverSupport()}
-                    style={[pageGutterEdgeToEdge, styles.pt5, styles.pb7]}
-                    contentContainerStyle={pageGutter}
-                >
-                    {cards.map((card, index) => renderSlot(card, index, styles.insightsAICard))}
-                </ScrollView>
-            </InsightsAICardRowHeightTransition>
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={hasHoverSupport()}
+                style={[pageGutterEdgeToEdge, styles.pt5, styles.pb7]}
+                contentContainerStyle={pageGutter}
+            >
+                {cards.map((card, index) => renderSlot(card, index, styles.insightsAICard))}
+            </ScrollView>
         );
     }
 
     const rows = Array.from({length: Math.ceil(cards.length / cardsPerRow)}, (row, rowIndex) => cards.slice(rowIndex * cardsPerRow, (rowIndex + 1) * cardsPerRow));
 
     return (
-        <InsightsAICardRowHeightTransition contentKey={cardsContentKey}>
-            <View style={[styles.pv5, styles.gap8]}>
-                {rows.map((row, rowIndex) => (
-                    <View
-                        key={row.at(0)?.key}
-                        style={styles.flexRow}
-                    >
-                        {Array.from({length: cardsPerRow}, (slot, index) => renderSlot(row.at(index), index, [styles.flex1, styles.mnw0], rowIndex * cardsPerRow + index))}
-                    </View>
-                ))}
-            </View>
-        </InsightsAICardRowHeightTransition>
+        <View style={[styles.pv5, styles.gap8]}>
+            {rows.map((row, rowIndex) => (
+                <View
+                    key={row.at(0)?.key}
+                    style={styles.flexRow}
+                >
+                    {Array.from({length: cardsPerRow}, (slot, index) => renderSlot(row.at(index), index, [styles.flex1, styles.mnw0], rowIndex * cardsPerRow + index))}
+                </View>
+            ))}
+        </View>
     );
 }
 

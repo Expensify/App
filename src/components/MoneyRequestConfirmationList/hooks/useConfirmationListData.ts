@@ -220,7 +220,6 @@ function useConfirmationListDataWithPolicy({
         isScanRequest,
         isTypeSplit,
         isTypeInvoice,
-        isPerDiemRequest,
         isTimeRequest,
         shouldHideToSection,
         shouldShowReadOnlySplits,
@@ -406,6 +405,7 @@ function useConfirmationListDataWithPolicy({
         splitBillControllerProps: {
             transaction,
             isTypeSplit,
+            isReadOnly,
             iouAmount,
             iouCurrencyCode,
             currentUserAccountID: currentUserPersonalDetails.accountID,

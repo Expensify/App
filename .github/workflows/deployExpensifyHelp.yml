@@ -30,15 +30,13 @@ jobs:
   build:
     env:
       IS_PR_FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Checkout
         uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
         with:
-          fetch-depth: 0
-
-      - name: Install pcregrep
-        run: sudo apt-get install -y pcregrep
+          # The PR preview is built from the merge commit, so we need its first parent.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Setup NodeJS
         uses: ./.github/actions/composite/setupNode
@@ -51,11 +49,41 @@ jobs:
       - name: Check for duplicates and cycles in redirects.csv
         run: ./.github/scripts/verifyRedirect.sh
 
+      - name: Resolve base for docs validation
+        id: docs_base
+        # A manual run on main redeploys the selected commit without a PR or push to compare.
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              BASE_SHA=$(git rev-parse --verify HEAD^1)
+              ;;
+            push)
+              # A push can contain several commits, so compare against the tip before the push.
+              git fetch --depth=1 --no-tags origin "$BEFORE_SHA"
+              BASE_SHA=$(git rev-parse --verify FETCH_HEAD)
+              ;;
+            workflow_dispatch)
+              git fetch --depth=1 --no-tags origin refs/heads/main
+              BASE_SHA=$(git rev-parse --verify FETCH_HEAD)
+              ;;
+          esac
+          echo "sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+
       - name: Enforce that a redirect link has been created
-        run: ./.github/scripts/enforceRedirect.sh
+        if: steps.docs_base.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ steps.docs_base.outputs.sha }}
+        run: ./.github/scripts/enforceRedirect.sh "$BASE_SHA"
 
       - name: Enforce iframe and Cloudflare CDN usage
-        run: ./.github/scripts/enforceVideoFormats.sh
+        if: steps.docs_base.outputs.sha != ''
+        env:
+          BASE_SHA: ${{ steps.docs_base.outputs.sha }}
+        run: ./.github/scripts/enforceVideoFormats.sh "$BASE_SHA"
 
       - name: Generate allowed URLs whitelist for AI search
         run: npx bun .github/scripts/generateAllowedUrls.ts
