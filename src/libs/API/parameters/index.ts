@@ -9,6 +9,7 @@ export type {default as ApproveDigitalWalletCardAdditionParams} from './ApproveD
 export type {default as AddNewContactMethodParams} from './AddNewContactMethodParams';
 export type {default as AddPaymentCardParams} from './AddPaymentCardParams';
 export type {default as VerifySetupIntentParams} from './VerifySetupIntentParams';
+export type {default as ClearOutstandingBalanceParams} from './ClearOutstandingBalanceParams';
 export type {default as VerifySetupIntentAndRequestPolicyOwnerChangeParams} from './VerifySetupIntentAndRequestPolicyOwnerChangeParams';
 export type {default as AddPersonalBankAccountParams} from './AddPersonalBankAccountParams';
 export type {default as CreateCollectOnlyDepositAccountParams} from './CreateCollectOnlyDepositAccountParams';
@@ -110,6 +111,7 @@ export type {default as UpdateCampfireExportToMultipleAccountsParams} from './Up
 export type {default as UpdateCampfireCardProgramAccountParams} from './UpdateCampfireCardProgramAccountParams';
 export type {default as UpdateCampfireAutoSyncParams} from './UpdateCampfireAutoSyncParams';
 export type {default as UpdateCampfireAccountingMethodParams} from './UpdateCampfireAccountingMethodParams';
+export type {default as UpdateCampfireAutoCreateVendorParams} from './UpdateCampfireAutoCreateVendorParams';
 export type {default as UpdateCampfireSyncReimbursedReportsParams} from './UpdateCampfireSyncReimbursedReportsParams';
 export type {default as UpdateCampfireBillPaymentAccountParams} from './UpdateCampfireBillPaymentAccountParams';
 export type {default as UpdateCampfireSyncExpensifyCardSettlementsParams} from './UpdateCampfireSyncExpensifyCardSettlementsParams';
@@ -434,6 +436,7 @@ export type {default as TogglePolicyReceiptPartnersParams} from './TogglePolicyR
 export type {default as EnablePolicyDistanceRatesParams} from './EnablePolicyDistanceRatesParams';
 export type {default as EnablePolicyTravelParams} from './EnablePolicyTravelParams';
 export type {default as SetPolicyTravelSettingsParams} from './SetPolicyTravelSettingsParams';
+export type {default as SetPolicyTravelMemberAccessParams} from './SetPolicyTravelMemberAccessParams';
 export type {default as EnablePolicyTagsParams} from './EnablePolicyTagsParams';
 export type {default as SetPolicyTagsEnabled} from './SetPolicyTagsEnabled';
 export type {default as EnablePolicyWorkflowsParams} from './EnablePolicyWorkflowsParams';
@@ -579,6 +582,7 @@ export type {default as DisablePolicyBillableModeParams} from './DisablePolicyBi
 export type {default as SetWorkspaceEReceiptsEnabled} from './SetWorkspaceEReceiptsEnabled';
 export type {default as SetPolicyAttendeeTrackingEnabledParams} from './SetPolicyAttendeeTrackingEnabledParams';
 export type {default as SetPolicyPublicReceiptVisibilityEnabledParams} from './SetPolicyPublicReceiptVisibilityEnabledParams';
+export type {default as PolicySetAutoJoiningParams} from './PolicySetAutoJoiningParams';
 export type {default as ConfigureExpensifyCardsForPolicyParams} from './ConfigureExpensifyCardsForPolicyParams';
 export type {default as SetExpensifyCardRuleParams} from './SetExpensifyCardRuleParams';
 export type {default as CreateExpensifyCardParams} from './CreateExpensifyCardParams';

@@ -133,6 +133,24 @@ describe('hasPolicyRelevantFieldChanged', () => {
             expect(hasPolicyRelevantFieldChanged(basePolicy, updated)).toBe(true);
         });
 
+        it('returns true when reimburser changes', () => {
+            // Given a policy whose reimburser is reassigned to another user
+            const updated = createMock<Policy>({...basePolicy, reimburser: 'newpayer@example.com'});
+
+            // When hasPolicyRelevantFieldChanged compares the policies
+            // Then it returns true so bill Pay badges recompute
+            expect(hasPolicyRelevantFieldChanged(basePolicy, updated)).toBe(true);
+        });
+
+        it('returns true when achAccount.reimburser changes', () => {
+            // Given a policy whose achAccount reimburser is reassigned to another user
+            const updated = createMock<Policy>({...basePolicy, achAccount: {...basePolicy.achAccount, reimburser: 'newpayer@example.com'}});
+
+            // When hasPolicyRelevantFieldChanged compares the policies
+            // Then it returns true so bill Pay badges recompute
+            expect(hasPolicyRelevantFieldChanged(basePolicy, updated)).toBe(true);
+        });
+
         it('returns true when autoReimbursement.limit changes', () => {
             const updated = createMock<Policy>({...basePolicy, autoReimbursement: {limit: 999}});
             expect(hasPolicyRelevantFieldChanged(basePolicy, updated)).toBe(true);
