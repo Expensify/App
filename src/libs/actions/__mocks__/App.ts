@@ -11,7 +11,8 @@ jest.mock('@libs/actions/OnyxUpdates');
 jest.mock('@libs/actions/OnyxUpdateManager/utils/applyUpdates');
 
 const AppImplementation = jest.requireActual<typeof AppImport>('@libs/actions/App');
-const {setLocale, setSidebarLoaded, openApp, handleRestrictedEvent, finalReconnectAppAfterActivatingReliableUpdates, updateLastVisitedPath, KEYS_TO_PRESERVE} = AppImplementation;
+const {setLocale, setSidebarLoaded, openApp, onAppDataRefreshed, handleRestrictedEvent, finalReconnectAppAfterActivatingReliableUpdates, updateLastVisitedPath, KEYS_TO_PRESERVE} =
+    AppImplementation;
 
 type AppMockValues<TKey extends OnyxKey = never> = {
     missingOnyxUpdatesToBeApplied: Array<OnyxUpdatesFromServer<TKey>> | undefined;
@@ -76,6 +77,7 @@ export {
     setLocale,
     setSidebarLoaded,
     openApp,
+    onAppDataRefreshed,
     handleRestrictedEvent,
     finalReconnectAppAfterActivatingReliableUpdates,
     updateLastVisitedPath,
