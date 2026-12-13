@@ -5,6 +5,8 @@ import reauthenticate from '@libs/Reauthentication';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type {OnyxUpdate} from 'react-native-onyx';
+
 import Onyx from 'react-native-onyx';
 
 jest.mock('@libs/Log');
@@ -13,9 +15,23 @@ jest.mock('@libs/Reauthentication', () => ({__esModule: true, default: jest.fn((
 jest.mock('@libs/NetworkState', () => ({getIsOffline: jest.fn(() => false)}));
 
 const TIME_BEFORE_RECONNECT_MS = 3500;
-const TIME_BEFORE_REAUTHENTICATION_MS = 10000;
+const SLOW_RECONNECT_ANSWER_MS = 15000;
+
+async function waitForOnyx(promise: Promise<void>) {
+    await jest.advanceTimersByTimeAsync(0);
+    await promise;
+    await jest.advanceTimersByTimeAsync(0);
+}
+
+/** Sends ReconnectApp and applies its answer, which sets isLoadingReportData back to false after any session it brings */
+async function answerReconnect(sessionUpdates: Array<OnyxUpdate<typeof ONYXKEYS.SESSION>> = []) {
+    await waitForOnyx(Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, true));
+    await waitForOnyx(Onyx.update([...sessionUpdates, {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.IS_LOADING_REPORT_DATA, value: false}]));
+}
 
 describe('AttachmentImageReauthenticator', () => {
+    let testCount = 0;
+
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
         jest.useFakeTimers();
@@ -26,7 +42,10 @@ describe('AttachmentImageReauthenticator', () => {
         jest.mocked(getIsOffline).mockReturnValue(false);
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        // A new session stops whatever the test left waiting, so it can't reauthenticate in the next test
+        testCount++;
+        await waitForOnyx(Onyx.merge(ONYXKEYS.SESSION, {authToken: `nextTestToken${testCount}`}));
         jest.clearAllTimers();
     });
 
@@ -38,10 +57,10 @@ describe('AttachmentImageReauthenticator', () => {
         // Given a receipt shown with an expired session
         activateReauthenticator({authToken: 'firstToken', encryptedAuthToken: 'firstEncryptedToken'});
 
-        // When the first wait is over
-        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
+        // When the first wait is over, and ReconnectApp has not answered yet
+        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS + SLOW_RECONNECT_ANSWER_MS);
 
-        // Then the app reconnects, so a session the server still accepts comes back without signing in again
+        // Then the app reconnects and waits for the answer, so a session the server still accepts comes back without signing in again
         expect(reconnect).toHaveBeenCalledTimes(1);
         expect(reauthenticate).not.toHaveBeenCalled();
     });
@@ -51,13 +70,11 @@ describe('AttachmentImageReauthenticator', () => {
         activateReauthenticator({authToken: 'secondToken', encryptedAuthToken: 'secondEncryptedToken'});
         await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
 
-        // When the reconnect brings back a new session
-        const sessionMerge = Onyx.merge(ONYXKEYS.SESSION, {authToken: 'secondTokenRefreshed', encryptedAuthToken: 'secondEncryptedTokenRefreshed'});
-        await jest.advanceTimersByTimeAsync(0);
-        await sessionMerge;
-        await jest.advanceTimersByTimeAsync(TIME_BEFORE_REAUTHENTICATION_MS);
+        // When ReconnectApp answers late with a new session
+        await jest.advanceTimersByTimeAsync(SLOW_RECONNECT_ANSWER_MS);
+        await answerReconnect([{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SESSION, value: {authToken: 'secondTokenRefreshed', encryptedAuthToken: 'secondEncryptedTokenRefreshed'}}]);
 
-        // Then the app does not sign in again, since the new session already works
+        // Then the app does not sign in again, since the new session already works, however long the answer took
         expect(reconnect).toHaveBeenCalledTimes(1);
         expect(reauthenticate).not.toHaveBeenCalled();
     });
@@ -65,29 +82,24 @@ describe('AttachmentImageReauthenticator', () => {
     test('does not reauthenticate when the reconnect only brings back a new creation date', async () => {
         // Given a receipt shown with an expired session that already reconnected
         const expiredSession = {authToken: 'fifthToken', encryptedAuthToken: 'fifthEncryptedToken', creationDate: 1};
-        const sessionSet = Onyx.set(ONYXKEYS.SESSION, expiredSession);
-        await jest.advanceTimersByTimeAsync(0);
-        await sessionSet;
+        await waitForOnyx(Onyx.set(ONYXKEYS.SESSION, expiredSession));
         activateReauthenticator(expiredSession);
         await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
 
-        // When the reconnect keeps the same token but starts a new creation date
-        const sessionMerge = Onyx.merge(ONYXKEYS.SESSION, {creationDate: 2});
-        await jest.advanceTimersByTimeAsync(0);
-        await sessionMerge;
-        await jest.advanceTimersByTimeAsync(TIME_BEFORE_REAUTHENTICATION_MS);
+        // When ReconnectApp answers with the same token but a new creation date
+        await answerReconnect([{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SESSION, value: {creationDate: 2}}]);
 
         // Then the app does not sign in again, since the receipt can load with the refreshed session
         expect(reauthenticate).not.toHaveBeenCalled();
     });
 
-    test('reauthenticates when the session is still the same after the reconnect', async () => {
+    test('reauthenticates when ReconnectApp answers without a new session', async () => {
         // Given a receipt shown with an expired session that already reconnected
         activateReauthenticator({authToken: 'thirdToken', encryptedAuthToken: 'thirdEncryptedToken'});
         await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
 
-        // When no new session comes back before the second wait is over
-        await jest.advanceTimersByTimeAsync(TIME_BEFORE_REAUTHENTICATION_MS);
+        // When ReconnectApp answers and the session is still the same
+        await answerReconnect();
 
         // Then the app signs in again, so the receipt still loads
         expect(reconnect).toHaveBeenCalledTimes(1);
@@ -98,9 +110,9 @@ describe('AttachmentImageReauthenticator', () => {
         // Given the app is offline
         jest.mocked(getIsOffline).mockReturnValue(true);
 
-        // When a receipt is shown with an expired session and both waits are over
+        // When a receipt is shown with an expired session and the wait is over
         activateReauthenticator({authToken: 'fourthToken', encryptedAuthToken: 'fourthEncryptedToken'});
-        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS + TIME_BEFORE_REAUTHENTICATION_MS);
+        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS + SLOW_RECONNECT_ANSWER_MS);
 
         // Then nothing is sent, since neither request can reach the server
         expect(reconnect).not.toHaveBeenCalled();
