@@ -364,6 +364,9 @@ type GetPerDiemExpensePolicyIDParams = {
     isASAPSubmitBetaEnabled: boolean;
     rules: OnyxCollection<OnyxTypes.Rule>;
     currentUserAccountIDParam: number;
+
+    /** Needed in full because the IOU report is looked up on whichever chat the expense resolves to */
+    allReports: OnyxCollection<OnyxTypes.Report>;
 };
 
 /**
@@ -379,11 +382,11 @@ function getPerDiemExpensePolicyID({
     isASAPSubmitBetaEnabled,
     rules,
     currentUserAccountIDParam,
+    allReports,
 }: GetPerDiemExpensePolicyIDParams): string | undefined {
     const {payeeAccountID = currentUserAccountIDParam, participant} = participantParams;
     const payerAccountID = Number(participant.accountID);
     const isPolicyExpenseChat = participant.isPolicyExpenseChat;
-    const allReports = getAllReports();
 
     const isMoneyRequestReport = isMoneyRequestReportReportUtils(report);
     const parentChatReport = getChatReportFromMoneyRequestReport(report);

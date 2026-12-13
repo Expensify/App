@@ -91,6 +91,7 @@ function usePerDiemSubmission({
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
 
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserPersonalDetails.accountID, currentUserPersonalDetails.login ?? '');
 
@@ -107,6 +108,7 @@ function usePerDiemSubmission({
               isASAPSubmitBetaEnabled,
               rules,
               currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+              allReports,
           })
         : undefined;
     const [perDiemExpensePolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPerDiemExpensePolicyID}`);
