@@ -2,7 +2,10 @@ import NegatableFilter from '@components/Search/FilterComponents/NegatableFilter
 import useTextFilterValidation from '@components/Search/hooks/useTextFilterValidation';
 import type {ReportFieldTextKey, SearchTextFilterKeys} from '@components/Search/types';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useFocusWithoutPan from '@hooks/useFocusWithoutPan';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getFilterFormValues} from '@libs/SearchQueryUtils';
@@ -11,7 +14,7 @@ import {FILTER_VIEW_MAP, getFilterNegatableValue} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import type {SearchAdvancedFiltersForm} from '@src/types/form/SearchAdvancedFiltersForm';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 
 import type {PopoverComponentProps} from './FilterPopupButton';
 
@@ -34,6 +37,12 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
 
     const error = useTextFilterValidation(baseFilterKey, value);
 
+    const inputRef = useRef<BaseTextInputRef>(null);
+    // `PopoverWithMeasuredContent` uses `isSmallScreenWidth` to decide whether this popup is bottom-docked. Only the docked sheet follows the keyboard itself.
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {isSmallScreenWidth} = useResponsiveLayout();
+    useFocusWithoutPan(inputRef, isSmallScreenWidth);
+
     const applyChanges = () => {
         if (error) {
             return;
@@ -55,6 +64,7 @@ function TextFilterPopup({baseFilterKey, values, label, updateFilterForm, closeO
                 onNegationChange={setIsNegated}
             >
                 <TextInput
+                    ref={inputRef}
                     placeholder={label}
                     value={value}
                     errorText={error}

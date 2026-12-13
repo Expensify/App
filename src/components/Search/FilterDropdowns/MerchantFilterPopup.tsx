@@ -6,9 +6,12 @@ import MerchantMatchTypeSelector from '@components/Search/FilterComponents/Merch
 import NegatableFilter from '@components/Search/FilterComponents/NegatableFilter';
 import useTextFilterValidation from '@components/Search/hooks/useTextFilterValidation';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useFocusWithoutPan from '@hooks/useFocusWithoutPan';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useKeyboardState from '@hooks/useKeyboardState';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -21,7 +24,7 @@ import CONST from '@src/CONST';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type {MerchantMatchType, SearchAdvancedFiltersForm} from '@src/types/form/SearchAdvancedFiltersForm';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {PopoverComponentProps} from './FilterPopupButton';
@@ -63,6 +66,12 @@ function MerchantFilterPopup({baseFilterKey, values, label, updateFilterForm, cl
 
     const error = useTextFilterValidation(baseFilterKey, value);
 
+    const inputRef = useRef<BaseTextInputRef>(null);
+    // `PopoverWithMeasuredContent` uses `isSmallScreenWidth` to decide whether this popup is bottom-docked. Only the docked sheet follows the keyboard itself.
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {isSmallScreenWidth} = useResponsiveLayout();
+    useFocusWithoutPan(inputRef, isSmallScreenWidth);
+
     const applyChanges = () => {
         if (error) {
             return;
@@ -89,6 +98,7 @@ function MerchantFilterPopup({baseFilterKey, values, label, updateFilterForm, cl
                     onNegationChange={setIsNegated}
                 >
                     <TextInput
+                        ref={inputRef}
                         placeholder={label}
                         value={value}
                         errorText={error}

@@ -10,6 +10,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+import useWindowHeightWhileTyping from '@hooks/useWindowHeightWhileTyping';
 
 import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
 import isTablet from '@libs/isTablet';
@@ -85,7 +86,8 @@ function FilterPopupButton({
     // The modal's avoidKeyboard pads from a modal-local frame and falls short when the modal window is inset, so on phones the sheet pads itself and drops the landscape height cap that would clip it.
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
     const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
-    const {windowHeight} = useWindowDimensions();
+    const {windowHeight: currentWindowHeight} = useWindowDimensions();
+    const windowHeight = useWindowHeightWhileTyping(currentWindowHeight);
     const viewportOffsetTop = useViewportOffsetTop();
     const modalWindowHeight = Dimensions.get('window').height;
     const keyboardRoomStyle = useAnimatedStyle(() => ({
