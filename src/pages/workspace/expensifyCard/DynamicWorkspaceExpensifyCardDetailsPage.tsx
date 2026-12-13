@@ -63,7 +63,14 @@ import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
 
 import variables from '@styles/variables';
 
-import {deactivateCard as deactivateCardAction, freezeCard as freezeCardAction, openCardDetailsPage, setIssueNewCardStepAndData, unfreezeCard as unfreezeCardAction} from '@userActions/Card';
+import {
+    deactivateCard as deactivateCardAction,
+    freezeCard as freezeCardAction,
+    openCardDetailsPage,
+    setIssueNewCardStepAndData,
+    unfreezeCard as unfreezeCardAction,
+    updateSelectedExpensifyCardFeed,
+} from '@userActions/Card';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -156,9 +163,10 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
 
     const workspaceCard = workspaceCards?.[cardID];
     const card = workspaceCard ?? cardFromCardList;
+    const cardFundID = card?.fundID ? Number(card.fundID) : defaultFundID;
     const currency = useCurrencyForExpensifyCard({
         policyID,
-        fundID: defaultFundID,
+        fundID: cardFundID,
     });
     const [cardholder] = usePersonalDetail(card?.accountID);
     const isVirtual = !!card?.nameValuePairs?.isVirtual;
@@ -221,6 +229,11 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                     afterTransition: () => deactivateCardAction(defaultFundID, card),
                 });
                 return;
+            }
+
+            // The issue card flow issues on the selected feed, so the new card goes on the old card's feed
+            if (cardFundID !== defaultFundID) {
+                updateSelectedExpensifyCardFeed(cardFundID, policyID);
             }
 
             // The card leaves Onyx as soon as it's deactivated, so its details are saved for the new card first
