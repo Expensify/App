@@ -220,9 +220,10 @@ function ExpenseGroupedSearchView({
     const groupItems = data.filter(isTransactionGroupListItemType);
     const flattenedTransactions = groupItems.flatMap((item) => item.transactions);
     const emptyReports = groupItems.filter((item) => item.transactions.length === 0 && !!item.keyForList);
+    // A group with rows can still be selected under its own key, which stands for rows not counted here, so the page reads partly checked
     const selectedItemsLength =
         flattenedTransactions.reduce((acc, item) => acc + (isRowSelected(item.keyForList, selectedTransactions) ? 1 : 0), 0) +
-        emptyReports.reduce((acc, item) => acc + (isRowSelected(item.keyForList, selectedTransactions) ? 1 : 0), 0);
+        groupItems.reduce((acc, item) => acc + (isRowSelected(item.keyForList, selectedTransactions) ? 1 : 0), 0);
     const totalItems = flattenedTransactions.filter((item) => !isRowDeleted(item)).length + emptyReports.filter((item) => !isRowDeleted(item)).length;
 
     // Visibility is computed over the rendered (possibly split) list.

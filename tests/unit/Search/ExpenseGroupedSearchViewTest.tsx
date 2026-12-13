@@ -355,6 +355,25 @@ describe('ExpenseGroupedSearchView', () => {
         expect(mockTopBar.current?.isSelectAllChecked).toBe(true);
     });
 
+    it('counts a group selected under its own key once none of its loaded rows are, so the page checkbox reads partly checked rather than empty', async () => {
+        // Given a group whose loaded rows were all unchecked from its header check, which its own entry still holds for the rows not loaded yet
+        mockSelectedTransactions.current = selectKeys('group-0');
+
+        // When the view renders while the group still has rows to load
+        renderView({
+            data: createMockGroupData([{transactionCount: 2}, {transactionCount: 1}]),
+            canSelectMultiple: true,
+            tableHeaderVisible: true,
+            hasLoadedAllTransactions: false,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the selection counts as one item, so the checkbox shows partly checked and pressing it clears, as with any partial selection
+        expect(mockTopBar.current?.selectedItemsLength).toBe(1);
+        expect(mockTopBar.current?.totalItems).toBe(3);
+        expect(mockTopBar.current?.isSelectAllChecked).toBe(false);
+    });
+
     it('toggles selection on row tap while in mobile selection mode, instead of navigating', async () => {
         const onSelectRow = jest.fn();
         renderView({data: createMockGroupData([{transactionCount: 1}, {transactionCount: 1}]), isMobileSelectionModeEnabled: true, onSelectRow});

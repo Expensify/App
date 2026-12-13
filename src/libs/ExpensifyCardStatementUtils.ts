@@ -114,9 +114,21 @@ function isWithdrawalIDGroup(value: SearchResultDataType[keyof SearchResultDataT
     return typeof value === 'object' && value !== null && 'entryID' in value && typeof value.entryID === 'number';
 }
 
-function getSelectedSettlementGroups(selectedTransactions: SelectedTransactions, searchData: SearchResultDataType | undefined): SearchWithdrawalIDGroup[] | undefined {
+function getSelectedSettlementGroups(
+    selectedTransactions: SelectedTransactions,
+    excludedTransactions: SelectedTransactions,
+    searchData: SearchResultDataType | undefined,
+): SearchWithdrawalIDGroup[] | undefined {
     if (!searchData) {
         return [];
+    }
+
+    // A settlement checked from its header keeps its group key while an expense unchecked from that check is excluded, so it is only partly selected
+    const groupKeysWithExcludedTransactions = new Set<string>();
+    for (const [key, exclusion] of Object.entries(excludedTransactions)) {
+        if (!key.startsWith(CONST.SEARCH.GROUP_PREFIX) && exclusion?.groupKey?.startsWith(CONST.SEARCH.GROUP_PREFIX)) {
+            groupKeysWithExcludedTransactions.add(exclusion.groupKey);
+        }
     }
 
     // A settlement can be selected two ways: its collapsed row is checked directly (its group key lands in
@@ -145,16 +157,17 @@ function getSelectedSettlementGroups(selectedTransactions: SelectedTransactions,
         const selectedTransactionCount = selectedTransactionCountByGroupKey.get(groupKey) ?? 0;
         const isRowSelectedDirectly = directlySelectedGroupKeys.has(groupKey);
         const areAllTransactionsSelected = group.count > 0 && selectedTransactionCount >= group.count;
+        const hasExcludedTransaction = groupKeysWithExcludedTransactions.has(groupKey);
 
         // Whole settlement selected: include it in the statement.
-        if (isRowSelectedDirectly || areAllTransactionsSelected) {
+        if (!hasExcludedTransaction && (isRowSelectedDirectly || areAllTransactionsSelected)) {
             settlementGroups.push(group);
             continue;
         }
 
         // Only some of this settlement's transactions are selected. The statement always covers the whole settlement,
         // so a partial selection would export more than what's on screen. Hide the action entirely.
-        if (selectedTransactionCount > 0) {
+        if (selectedTransactionCount > 0 || isRowSelectedDirectly) {
             return undefined;
         }
 
@@ -167,6 +180,7 @@ function getSelectedSettlementGroups(selectedTransactions: SelectedTransactions,
 function getExpensifyCardStatementSelection(
     queryJSON: SearchQueryJSON | undefined,
     selectedTransactions: SelectedTransactions | undefined,
+    excludedTransactions: SelectedTransactions,
     searchData: SearchResultDataType | undefined,
 ): ExpensifyCardStatementSelection | undefined {
     if (!isExpensifyCardStatementSearch(queryJSON) || !selectedTransactions) {
@@ -185,7 +199,7 @@ function getExpensifyCardStatementSelection(
         return undefined;
     }
 
-    const selectedSettlementGroups = getSelectedSettlementGroups(selectedTransactions, searchData);
+    const selectedSettlementGroups = getSelectedSettlementGroups(selectedTransactions, excludedTransactions, searchData);
     if (!selectedSettlementGroups || selectedSettlementGroups.length === 0) {
         return undefined;
     }

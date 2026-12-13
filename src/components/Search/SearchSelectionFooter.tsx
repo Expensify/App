@@ -27,7 +27,7 @@ import type {SearchFooterCount, SearchFooterTotal, SelectedTransactionInfo, Sele
 import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionContext} from './SearchContext';
 import SearchPageFooter from './SearchPageFooter';
-import {getClaimedGroupKeys, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getClaimedGroupKeys, getRowsCheckedInExcludedGroups, getRowsExcludedFromGroupClaims, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchSelectionFooterProps = {
     /** The (sorting-aware) results the page is displaying; source of the footer's totals metadata. */
@@ -57,6 +57,12 @@ type FooterCurrencyState = {
 const EMPTY_REPORT_IDS: string[] = [];
 const EMPTY_SOURCES: Record<string, number> = {};
 const EMPTY_SELECTED_TRANSACTIONS = getEmptyObject<SelectedTransactions>();
+
+function getEntryTransactionIDs(entries: SelectedTransactions): string[] {
+    return Object.values(entries)
+        .map((entry) => entry.transaction?.transactionID)
+        .filter((transactionID): transactionID is string => !!transactionID);
+}
 
 type AnsweredFooterTotals = {
     /** The breakdown the snapshot's `total` belongs to */
@@ -254,7 +260,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const selectedTransactionsKeys = Object.keys(selectedTransactions ?? {});
     const excludedTransactionsKeys = Object.keys(excludedTransactions);
     const isExpenseType = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE;
-    const selectedExpenseCount = getTransactionCount(selectedTransactionsKeys, selectedTransactions, currentSearchResults?.data);
+    // A group's entry counts and totals every expense in it, so the rows unchecked inside it come off both, as an export leaves them out
+    const rowsExcludedFromGroupClaims = getRowsExcludedFromGroupClaims(selectedTransactions, excludedTransactions, areAllMatchingItemsSelected);
+    const rowsExcludedFromGroupClaimsTransactionIDs = getEntryTransactionIDs(rowsExcludedFromGroupClaims);
+    const selectedExpenseCount = getTransactionCount(selectedTransactionsKeys, selectedTransactions, currentSearchResults?.data) - Object.keys(rowsExcludedFromGroupClaims).length;
     // The Reports footer is also expense-based, so excluding one report removes each of its child expenses here.
     const excludedExpenseCount = isExpenseType || isReportsSearch ? getTransactionCount(excludedTransactionsKeys, excludedTransactions, currentSearchResults?.data) : 0;
 
@@ -282,18 +291,12 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     }
 
     // Individually-selected transactions (loose rows in a grouped view, or every row on a flat search).
-    const selectedTransactionIDs = selectedTransactionsKeys
-        .map((key) => selectedTransactions[key]?.transaction?.transactionID)
-        .filter((transactionID): transactionID is string => !!transactionID);
-    const excludedTransactionIDs = excludedTransactionsKeys
-        .map((key) => excludedTransactions[key]?.transaction?.transactionID)
-        .filter((transactionID): transactionID is string => !!transactionID);
+    const selectedTransactionIDs = getEntryTransactionIDs(selectedTransactions);
+    const excludedTransactionIDs = getEntryTransactionIDs(excludedTransactions);
     // A group's exclusion takes off the rows checked again inside it along with the rest of the group, so the count and the total add them back.
     const rowsCheckedInExcludedGroups = getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions);
     const rowsCheckedInExcludedGroupsCount = Object.keys(rowsCheckedInExcludedGroups).length;
-    const rowsCheckedInExcludedGroupsTransactionIDs = Object.values(rowsCheckedInExcludedGroups)
-        .map((transaction) => transaction.transaction?.transactionID)
-        .filter((transactionID): transactionID is string => !!transactionID);
+    const rowsCheckedInExcludedGroupsTransactionIDs = getEntryTransactionIDs(rowsCheckedInExcludedGroups);
     const selectedReportIDs = !isReportsSearch ? EMPTY_REPORT_IDS : selectedReports.map((report) => report.reportID).filter((reportID): reportID is string => !!reportID);
     const excludedReportIDs = !isReportsSearch
         ? EMPTY_REPORT_IDS
@@ -386,10 +389,15 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         Object.entries(currentSearchResults?.data ?? {}).some(
             ([key, group]) => isGroupEntry(key) && !!group && typeof group === 'object' && 'isCashBack' in group && !!group.isCashBack && !selectedTransactions[key],
         );
-    // Groups that share expenses add up to more than they hold, so their sum can't tell whether every expense is selected.
+    // Shared groups add up to more than they hold, and exclusions without Select all are already off the selection's figures, so neither can use the whole search's.
     const areAllSelectedForFooter =
         areAllMatchingItemsSelected ||
-        (!sharedGroupUnion && selectedTransactionsKeys.length > 0 && metadataCount !== undefined && selectedExpenseCount === metadataCount && !hasUnselectedCashBackGroup);
+        (!sharedGroupUnion &&
+            selectedTransactionsKeys.length > 0 &&
+            excludedTransactionsKeys.length === 0 &&
+            metadataCount !== undefined &&
+            selectedExpenseCount === metadataCount &&
+            !hasUnselectedCashBackGroup);
     const hasPartialSelection = selectedTransactionsKeys.length > 0 && !areAllSelectedForFooter;
 
     // Both selectors stay available for whatever the footer is describing. A hand-picked selection is counted and summed
@@ -402,9 +410,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     // — so only the count selector steps aside for it.
     //
     // It reaches the selection one of two ways: as a single group entry when its expenses are not loaded, or as those
-    // expenses each flagged `isSelectedViaGroup` when they are. The flag is cleared as soon as one of them is toggled
-    // off, so a part-deselected group counts as an individual selection again and keeps both selectors. Where groups share expenses, an expense can
-    // also list the other groups whose header check covers it.
+    // expenses each flagged `isSelectedViaGroup` when they are. Unchecking one expense of a fully loaded group clears the flag
+    // from the rest, so the group counts as an individual selection again and keeps both selectors. A group with expenses
+    // still to load keeps the flag and records the unchecked expense as an exclusion instead. Where groups share expenses,
+    // an expense can also list the other groups whose header check covers it.
     //
     // Only a grouped search is affected. A Reports search carries the same flag, because a report row is a group row
     // there, but a report is that search's natural unit and its expenses are exactly what the selection holds.
@@ -467,10 +476,12 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         !(!hasCustomFooterCurrency || !selectedCurrency) &&
         (isReportsSearch
             ? areAllSelectedReportsConverted(selectedReportIDs, (reportID) => isReportFresh(reportID, selectedCurrency))
-            : areAllSelectedEntriesConverted(
-                  selectedTransactions,
-                  (key) => isGroupFresh(key, selectedCurrency),
-                  (transactionID) => isTransactionFresh(transactionID, selectedCurrency),
+            : [selectedTransactions, rowsExcludedFromGroupClaims].every((entries) =>
+                  areAllSelectedEntriesConverted(
+                      entries,
+                      (key) => isGroupFresh(key, selectedCurrency),
+                      (transactionID) => isTransactionFresh(transactionID, selectedCurrency),
+                  ),
               ));
 
     const hasExcludedExpenses = isExpenseType && excludedTransactionsKeys.length > 0;
@@ -546,6 +557,21 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     } else {
         const selectedTransactionItems = Object.values(selectedTransactions);
         const fallbackCurrency = effectiveDefaultCurrency ?? selectedTransactionItems.at(0)?.groupCurrency ?? selectedTransactionItems.at(0)?.currency;
+        const sumEntries = (entries: SelectedTransactions, shouldConvert: boolean) =>
+            Object.entries(entries).reduce((total, [key, transaction]) => {
+                if (!doesEntryMatchFooterTotal(key, transaction, footerTotalBreakdown)) {
+                    return total;
+                }
+                let convertedAmount;
+                if (shouldConvert && selectedCurrency) {
+                    if (isGroupEntry(key)) {
+                        convertedAmount = getConvertedGroupAmount(key, selectedCurrency);
+                    } else if (transaction.transaction?.transactionID) {
+                        convertedAmount = convertedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency];
+                    }
+                }
+                return total - (convertedAmount ?? getEntrySource(transaction, footerTotalBreakdown));
+            }, 0);
         if (shouldUseClientTotal && sharedGroupUnion) {
             // The union is asked for the breakdown on display, so the expenses checked on their own add only the amounts it counts.
             const looseTotal = sharedGroupUnion.looseEntries.reduce((total, transaction) => {
@@ -577,21 +603,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
             const total =
                 shouldConvertSelectedTotal && isReportsSearch && selectedCurrency
                     ? selectedReportIDs.reduce((acc, reportID) => acc - (convertedReports?.[reportID]?.[selectedCurrency] ?? 0), 0)
-                    : selectedTransactionsKeys.reduce((acc, key) => {
-                          const transaction = selectedTransactions[key];
-                          if (!doesEntryMatchFooterTotal(key, transaction, footerTotalBreakdown)) {
-                              return acc;
-                          }
-                          let convertedAmount;
-                          if (shouldConvertSelectedTotal && selectedCurrency) {
-                              if (isGroupEntry(key)) {
-                                  convertedAmount = getConvertedGroupAmount(key, selectedCurrency);
-                              } else if (transaction.transaction?.transactionID) {
-                                  convertedAmount = convertedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency];
-                              }
-                          }
-                          return acc - (convertedAmount ?? getEntrySource(transaction, footerTotalBreakdown));
-                      }, 0);
+                    : sumEntries(selectedTransactions, shouldConvertSelectedTotal) - sumEntries(rowsExcludedFromGroupClaims, shouldConvertSelectedTotal);
             footerData = {
                 count: selectedExpenseCount,
                 total,
@@ -616,24 +628,11 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 !hasConversionFailed &&
                 selectedCurrencyConvertedTotal
             ) {
-                const getConvertedTotal = (entries: Array<[string, SelectedTransactionInfo]>) =>
-                    entries.reduce((total, [key, transaction]) => {
-                        const transactionID = transaction.transaction?.transactionID;
-                        let convertedAmount;
-                        if (isGroupEntry(key)) {
-                            convertedAmount = getConvertedGroupAmount(key, selectedCurrency);
-                        } else if (transactionID) {
-                            convertedAmount = convertedTransactions?.[transactionID]?.[selectedCurrency];
-                        }
-                        return total - (convertedAmount ?? getEntrySource(transaction, footerTotalBreakdown));
-                    }, 0);
                 let excludedConvertedTotal = 0;
                 if (hasExcludedReports && selectedCurrency) {
                     excludedConvertedTotal = excludedReportIDs.reduce((total, reportID) => total - (convertedReports?.[reportID]?.[selectedCurrency] ?? 0), 0);
                 } else if (hasExcludedExpenses) {
-                    excludedConvertedTotal =
-                        getConvertedTotal(excludedKeysForTotal.map((key): [string, SelectedTransactionInfo] => [key, excludedTransactions[key]])) -
-                        getConvertedTotal(rowsCheckedInExcludedGroupsForTotal);
+                    excludedConvertedTotal = sumEntries(excludedTransactions, true) - sumEntries(rowsCheckedInExcludedGroups, true);
                 }
                 footerData = {
                     count: Math.max(selectedCurrencyConvertedTotal.count - excludedExpenseCount + rowsCheckedInExcludedGroupsCount, 0),
@@ -711,10 +710,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 });
             }
 
-            // Individually-selected transactions convert by transaction ID (the loose rows in a grouped view, or the
-            // whole selection on a flat search). Request only the ones without a covering request, so growing a
-            // selection converts just the delta.
-            const transactionIDsToConvert = selectedTransactionIDs.filter((transactionID) => !wasTransactionRequested(transactionID, selectedCurrency));
+            // Rows unchecked inside a selected group are converted too, as they come off its total, and covered rows are skipped so growing a selection converts only new rows.
+            const transactionIDsToConvert = [...selectedTransactionIDs, ...rowsExcludedFromGroupClaimsTransactionIDs].filter(
+                (transactionID) => !wasTransactionRequested(transactionID, selectedCurrency),
+            );
             if (transactionIDsToConvert.length > 0) {
                 getFooterConvertedAmounts({
                     queryJSON: currentSearchQueryJSON,
@@ -805,6 +804,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         metadataTotal,
         reportSourceByID,
         rowsCheckedInExcludedGroupsTransactionIDs,
+        rowsExcludedFromGroupClaimsTransactionIDs,
         selectedCurrency,
         selectedGroupKeys,
         isSharedGroupUnionSelected,

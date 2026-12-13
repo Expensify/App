@@ -233,6 +233,7 @@ jest.mock('@libs/SearchUIUtils', () => {
         getAllMatchingExportQueryAndExclusions,
         getColumnsToShow,
         getExportCurrencyColumn,
+        getGroupTotalsByBreakdown,
         getTransactionsByReportID,
         replaceIncludedFilterValues,
     } = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
@@ -250,6 +251,8 @@ jest.mock('@libs/SearchUIUtils', () => {
         canChangeWorkspaceOfSearchReport,
         canPolicyAdminChangeApprover,
         getColumnsToShow,
+        // A group checked through its header while its rows are still loading is merged into one entry carrying the group's totals
+        getGroupTotalsByBreakdown,
         replaceIncludedFilterValues,
         // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
         getTransactionsByReportID,
@@ -1747,6 +1750,172 @@ describe('useSearchBulkActions - export options', () => {
         expect(transactionIDList).toEqual([]);
         expect(JSON.stringify(query)).toContain('Food');
         expect(mockShowDecisionModal).not.toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle'}));
+    });
+
+    describe('a group checked through its header with one row unchecked while the rest are still loading', () => {
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}category`;
+
+        beforeEach(() => {
+            // A five-expense group checked through its header, then one of its loaded rows unchecked, which takes that row out of the check
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({groupKey, isSelectedViaGroup: true})};
+            mockExcludedTransactions = {tx2: makeSelectedTransaction({groupKey, isSelectedViaGroup: true})};
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {[groupKey]: {category: 'Travel', count: 5, total: 500, currency: 'USD'}});
+            mockCurrentSearchResults = searchResults;
+            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: 'Travel'});
+        });
+
+        // jest.clearAllMocks() only clears recorded calls, so the group filter installed above has to be undone by hand.
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
+        it('exports the current view as the group less that row', async () => {
+            // Given the selection above
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            // When the user exports the current view
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+            // Then the group goes out as a filter with the row excluded, and without the group flag, which the server refuses alongside an exclusion
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            const {isGroupExport, transactionIDList, excludedTransactionIDList, query} = getLastCSVExportParameters();
+            expect(isGroupExport).toBe(false);
+            expect(transactionIDList).toEqual([]);
+            expect(excludedTransactionIDList).toEqual(['tx2']);
+            expect(JSON.stringify(query)).toContain('Travel');
+        });
+
+        it('explains why nothing downloads rather than leaving the row in when an expense of another group is checked as well', async () => {
+            // Given an expense of another group checked on its own as well, which no current-view export can send next to an exclusion
+            mockSelectedTransactions = {...mockSelectedTransactions, tx3: makeSelectedTransaction()};
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            // When the user exports the current view
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+            // Then nothing is exported, and the message says the two can't go in one file rather than asking for a retry that would fail the same way
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(
+                    expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedMixedGroupSelectionDescription'}),
+                );
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+        });
+
+        it('sends the row as an exclusion of a template export', async () => {
+            // Given the selection above
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'Custom template')).toBeDefined();
+            });
+
+            // When a template is picked
+            getExportOptionByText(result.current.headerButtonsOptions, 'Custom template')?.onSelected?.();
+
+            // Then the group's query goes out with the row excluded from it
+            const [parameters] = jest.mocked(queueExportSearchWithTemplate).mock.calls.at(0) ?? [];
+            expect(parameters?.excludedTransactionIDList).toEqual(['tx2']);
+            expect(parameters?.transactionIDList).toEqual([]);
+            expect(parameters?.jsonQuery).toContain('Travel');
+        });
+    });
+
+    describe('a group checked through its header with one unchecked row that left it, which the group-by count no longer holds', () => {
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}category`;
+        const otherGroupKey = `${CONST.SEARCH.GROUP_PREFIX}meals`;
+
+        beforeEach(() => {
+            // A five-expense group checked through its header, then one of its loaded rows unchecked and submitted under a drafts filter, which hid it,
+            // and the group-by count caught up with one expense fewer
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({groupKey, isSelectedViaGroup: true})};
+            mockExcludedTransactions = {tx2: makeSelectedTransaction({groupKey, isSelectedViaGroup: true, leftAtGroupCount: 5, isDroppedFromGroupCount: true})};
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [groupKey]: {category: 'Travel', count: 4, total: 400, currency: 'USD'},
+                [otherGroupKey]: {category: 'Meals', count: 3, total: 300, currency: 'USD'},
+            });
+            mockCurrentSearchResults = searchResults;
+            jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: 'Travel'});
+        });
+
+        // jest.clearAllMocks() only clears recorded calls, so the group filter installed above has to be undone by hand.
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
+        async function exportCurrentView() {
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            return getLastCSVExportParameters();
+        }
+
+        it('still leaves the row out of an export of the group alone', async () => {
+            // Given the selection above
+            // When the user exports the current view
+            const {transactionIDList, excludedTransactionIDList} = await exportCurrentView();
+
+            // Then the row stays out, since the fall in the count may have been another expense's while the row's own change is still on its way to the server
+            expect(transactionIDList).toEqual([]);
+            expect(excludedTransactionIDList).toEqual(['tx2']);
+        });
+
+        it('still leaves the row out with another group checked through its header', async () => {
+            // Given another group checked through its header as well
+            mockSelectedTransactions = {...mockSelectedTransactions, tx3: makeSelectedTransaction({groupKey: otherGroupKey, isSelectedViaGroup: true})};
+
+            // When the user exports the current view
+            const {excludedTransactionIDList} = await exportCurrentView();
+
+            // Then the row stays out, since its submit can still be on its way to the server, or be undone while the row is off the loaded page
+            expect(excludedTransactionIDList).toEqual(['tx2']);
+        });
+
+        it('still leaves the row out once the rows the group loaded hold its check for every expense it has', async () => {
+            // Given the group's loaded rows covering every expense it now holds, so no entry stands for the group in their place
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({groupKey, isSelectedViaGroup: true, isEntireGroupSelected: true, coveredGroupCount: 4})};
+
+            // When the user exports the current view
+            const {transactionIDList, excludedTransactionIDList} = await exportCurrentView();
+
+            // Then the export, still filtered by the group, leaves the row out, since a failed submit would bring it back into that filter
+            expect(transactionIDList).toEqual([]);
+            expect(excludedTransactionIDList).toEqual(['tx2']);
+        });
+
+        it('explains why nothing downloads when an expense is checked on its own as well, rather than taking the row in', async () => {
+            // Given an expense of another group checked on its own as well, which no current-view export can send next to an exclusion
+            mockSelectedTransactions = {...mockSelectedTransactions, tx4: makeSelectedTransaction()};
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            // When the user exports the current view
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+            // Then nothing is exported and the message says why, since dropping the exclusion could export the row the user unchecked
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(
+                    expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedMixedGroupSelectionDescription'}),
+                );
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+        });
     });
 
     // Regression tests for https://github.com/Expensify/App/issues/104843: a selected date group added no filter to the
