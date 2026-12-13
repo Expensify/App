@@ -357,16 +357,37 @@ type PerDiemExpenseInformationForSelfDMResult = {
     >;
 };
 
-type GetPerDiemExpensePolicyIDParams = {
+type GetPerDiemExpenseChatReportParams = {
     report: OnyxEntry<OnyxTypes.Report>;
     participantParams: RequestMoneyParticipantParams;
+
+    /** The participant's workspace chat, the report at `participantParams.participant.reportID` */
+    policyExpenseChat: OnyxEntry<OnyxTypes.Report>;
+    currentUserAccountIDParam: number;
+};
+
+/**
+ * Resolves the chat a per diem expense lands in: the chat of the report it's created from, then the participant's
+ * workspace chat, then the DM with the participant. Shared with `usePerDiemSubmission`, which subscribes to this chat's
+ * IOU report before calling `getPerDiemExpensePolicyID`.
+ */
+function getPerDiemExpenseChatReport({report, participantParams, policyExpenseChat, currentUserAccountIDParam}: GetPerDiemExpenseChatReportParams): OnyxInputValue<OnyxTypes.Report> {
+    const {payeeAccountID = currentUserAccountIDParam, participant} = participantParams;
+    const payerAccountID = Number(participant.accountID);
+
+    const parentChatReport = getChatReportFromMoneyRequestReport(report);
+    const parentChatReportCandidate = parentChatReport?.reportID ? parentChatReport : null;
+    const policyExpenseChatCandidate = participant.isPolicyExpenseChat ? (policyExpenseChat ?? null) : null;
+    return parentChatReportCandidate ?? policyExpenseChatCandidate ?? getChatByParticipants([payerAccountID, payeeAccountID]) ?? null;
+}
+
+type GetPerDiemExpensePolicyIDParams = GetPerDiemExpenseChatReportParams & {
     existingIOUReport?: OnyxEntry<OnyxTypes.Report>;
     isASAPSubmitBetaEnabled: boolean;
     rules: OnyxCollection<OnyxTypes.Rule>;
-    currentUserAccountIDParam: number;
 
-    /** Needed in full because the IOU report is looked up on whichever chat the expense resolves to */
-    allReports: OnyxCollection<OnyxTypes.Report>;
+    /** The IOU report of the chat `getPerDiemExpenseChatReport` resolves to */
+    chatIOUReport: OnyxEntry<OnyxTypes.Report>;
 };
 
 /**
@@ -378,31 +399,25 @@ type GetPerDiemExpensePolicyIDParams = {
 function getPerDiemExpensePolicyID({
     report,
     participantParams,
+    policyExpenseChat,
+    chatIOUReport,
     existingIOUReport,
     isASAPSubmitBetaEnabled,
     rules,
     currentUserAccountIDParam,
-    allReports,
 }: GetPerDiemExpensePolicyIDParams): string | undefined {
-    const {payeeAccountID = currentUserAccountIDParam, participant} = participantParams;
-    const payerAccountID = Number(participant.accountID);
-    const isPolicyExpenseChat = participant.isPolicyExpenseChat;
-
+    const isPolicyExpenseChat = participantParams.participant.isPolicyExpenseChat;
     const isMoneyRequestReport = isMoneyRequestReportReportUtils(report);
-    const parentChatReport = getChatReportFromMoneyRequestReport(report);
-    const moneyRequestReportID = isMoneyRequestReport ? report?.reportID : '';
-
-    const parentChatReportCandidate = parentChatReport?.reportID ? parentChatReport : null;
-    const policyExpenseChatCandidate = isPolicyExpenseChat ? (allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.reportID}`] ?? null) : null;
-    const chatReport = parentChatReportCandidate ?? policyExpenseChatCandidate ?? getChatByParticipants([payerAccountID, payeeAccountID]) ?? null;
+    const chatReport = getPerDiemExpenseChatReport({report, participantParams, policyExpenseChat, currentUserAccountIDParam});
 
     let iouReport: OnyxInputValue<OnyxTypes.Report> = null;
     if (existingIOUReport) {
         iouReport = existingIOUReport;
-    } else if (moneyRequestReportID) {
-        iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`] ?? null;
-    } else if (chatReport) {
-        iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
+    } else if (isMoneyRequestReport && report?.reportID) {
+        iouReport = report;
+    } else if (chatReport?.iouReportID && chatIOUReport?.reportID === chatReport.iouReportID) {
+        // Only trust the IOU report passed in when it is the one this chat points at
+        iouReport = chatIOUReport;
     }
     const shouldCreateNew = shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, false, isASAPSubmitBetaEnabled, rules);
 
@@ -1330,6 +1345,7 @@ export {
     computePerDiemExpenseAmount,
     isValidPerDiemExpenseAmount,
     hasCompletePerDiemCustomUnit,
+    getPerDiemExpenseChatReport,
     getPerDiemExpensePolicyID,
     getPerDiemExpenseInformation,
     submitPerDiemExpense,
