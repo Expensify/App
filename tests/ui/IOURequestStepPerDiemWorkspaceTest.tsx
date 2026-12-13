@@ -14,8 +14,9 @@ import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 
 import {IOURequestStepPerDiemWorkspaceContent as IOURequestStepPerDiemWorkspace} from '@pages/iou/request/step/IOURequestStepPerDiemWorkspace';
 
-import {setCustomUnitID} from '@userActions/IOU/MoneyRequest';
+import {setCustomUnitID, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
+import {setTransactionReport} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,7 +45,6 @@ const mockPolicyExpenseChats: Record<string, Report> = {};
 jest.mock('@libs/ReportUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
     getPolicyExpenseChat: jest.fn((_ownerAccountID: number | undefined, policyID: string | undefined) => (policyID ? mockPolicyExpenseChats[policyID] : undefined)),
-    findSelfDMReportID: jest.fn(() => 'self-dm'),
 }));
 
 // The test plays the server's part by setting the loading flag and the workspace's per diem unit itself
@@ -311,6 +311,40 @@ describe('IOURequestStepPerDiemWorkspace', () => {
         // Then what they filled in stays, since the per diem unit still belongs to A
         expect(resetPerDiemCustomUnit).not.toHaveBeenCalled();
         expect(setCustomUnitID).toHaveBeenCalledWith(TRANSACTION_ID, UNIT_A_ID, POLICY_A_ID);
+    });
+
+    it('puts a draft from global create on the self DM whose stored ID arrives after the page opens', async () => {
+        // Given the page opened before the self DM report ID was stored
+        const selectWorkspace = await renderPage(createSelfDMDraftFilledForWorkspaceA());
+
+        // When the stored self DM report ID and its report arrive, and the user picks a workspace
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, {
+                reportID: SELF_DM_REPORT_ID,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+            });
+        });
+        await selectWorkspace(createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the draft is tracked on that self DM, because the page reads the self DM ID reactively instead of only on render
+        expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+        expect(setMoneyRequestParticipantsFromReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: SELF_DM_REPORT_ID}), ACCOUNT_ID, false);
+    });
+
+    it('does not open confirmation for a draft from global create while no self DM is known', async () => {
+        // Given a draft from global create without auto reporting, and no self DM stored or loaded
+        const selectWorkspace = await renderPage(createSelfDMDraftFilledForWorkspaceA());
+
+        // When the user picks a workspace
+        await selectWorkspace(createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is written, because the draft has no self DM to sit on yet
+        expect(setTransactionReport).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('stops waiting on a workspace whose rates fetch failed', async () => {
