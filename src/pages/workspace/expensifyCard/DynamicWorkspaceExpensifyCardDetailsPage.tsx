@@ -65,6 +65,8 @@ import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
 import variables from '@styles/variables';
 
 import {
+    clearIssueNewCardFlow,
+    clearIssueNewCardFormData,
     deactivateCard as deactivateCardAction,
     freezeCard as freezeCardAction,
     openCardDetailsPage,
@@ -249,6 +251,10 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 getSpendRuleByCardID(expensifyCardSettings, cardID)?.ruleID,
                 cardholder?.timezone?.selected,
             );
+
+            // An unfinished issue card flow can hold another member's shipping address
+            clearIssueNewCardFlow(policyID);
+            clearIssueNewCardFormData();
             setIssueNewCardStepAndData({
                 policyID,
                 data: issueNewCardData,
