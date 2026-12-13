@@ -103,7 +103,20 @@ describe('TripDetailsView', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('describes a round-trip flight as one booking and shows its badge and deadline with travel approval', async () => {
+    it('describes a round-trip flight as one booking with travel approval', async () => {
+        // Given a round-trip flight that doesn't need approval
+        await setUpTrip([CONST.BETAS.TRAVEL_APPROVAL]);
+
+        // When the trip room shows its booking cards
+        renderTripDetails();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the subtitle counts the booking once instead of counting its legs
+        expect(screen.getByText(/Round trip/)).toBeOnTheScreen();
+        expect(screen.queryByText(/2 trips/)).not.toBeOnTheScreen();
+    });
+
+    it('shows the badge and deadline instead of the subtitle while a booking waits for approval', async () => {
         // Given a round-trip flight waiting for approval, with two hours left
         await setUpTrip([CONST.BETAS.TRAVEL_APPROVAL], buildOutstandingBooking('2026-11-16T14:00:00'));
 
@@ -111,11 +124,11 @@ describe('TripDetailsView', () => {
         renderTripDetails();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the card counts the booking once, and shows its status and how long is left to decide
-        expect(screen.getByText(/Round trip/)).toBeOnTheScreen();
-        expect(screen.queryByText(/2 trips/)).not.toBeOnTheScreen();
+        // Then the card shows its status and how long is left to decide, and the total moves to the bottom row as in the final design
         expect(screen.getByText('Outstanding')).toBeOnTheScreen();
         expect(screen.getByText(/^Auto-approves in .+ Free cancellation until then\.$/)).toBeOnTheScreen();
+        expect(screen.queryByText(/Round trip/)).not.toBeOnTheScreen();
+        expect(screen.queryByText(/2 trips/)).not.toBeOnTheScreen();
     });
 
     it('says the deadline has passed once it goes by while the trip room is open', async () => {
