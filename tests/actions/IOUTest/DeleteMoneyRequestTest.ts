@@ -706,6 +706,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
             // When Opening a thread report with the given details
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
@@ -817,6 +818,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             // When Opening a thread report with the given details
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
@@ -959,6 +961,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
@@ -1109,6 +1112,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
@@ -1446,6 +1450,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
@@ -1642,6 +1647,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,

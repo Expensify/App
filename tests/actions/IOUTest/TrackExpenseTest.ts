@@ -2736,6 +2736,7 @@ describe('actions/IOU/TrackExpense', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
@@ -2853,6 +2854,7 @@ describe('actions/IOU/TrackExpense', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
