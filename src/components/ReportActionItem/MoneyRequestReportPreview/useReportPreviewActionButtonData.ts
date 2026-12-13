@@ -9,8 +9,6 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {loginSelector} from '@src/selectors/PersonalDetails';
 
-import {delegateEmailSelector} from '@selectors/Account';
-
 function useReportPreviewActionButtonData(iouReportID: string | undefined) {
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
@@ -18,7 +16,6 @@ function useReportPreviewActionButtonData(iouReportID: string | undefined) {
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
 
     return {
@@ -28,7 +25,6 @@ function useReportPreviewActionButtonData(iouReportID: string | undefined) {
         userBillingGracePeriodEnds,
         amountOwed,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
     };
 }

@@ -49,7 +49,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -100,7 +99,6 @@ function ReportSubmitToContent({
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [personalDetails] = useAllPersonalDetails();
@@ -310,7 +308,6 @@ function ReportSubmitToContent({
             amountOwed,
             shouldResolveAcknowledgedViolations,
             ownerBillingGracePeriodEnd,
-            delegateEmail,
             delegateAccountID,
             submitterLogin,
             personalDetailsByLogins: getPersonalDetailsByLogin(),

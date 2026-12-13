@@ -34,7 +34,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
 import React, {useEffect, useRef} from 'react';
@@ -114,9 +113,6 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {
-        selector: delegateEmailSelector,
-    });
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const delegateAccountID = useDelegateAccountID();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {
@@ -244,7 +240,6 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     }
                     startApprovedAnimation();
                 },
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 rules,
@@ -352,7 +347,6 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     startSubmittingAnimation();
                 },
                 ownerBillingGracePeriodEnd,
-                delegateEmail,
                 delegateAccountID,
                 submitterLogin,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
@@ -408,7 +402,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             currentUserEmailParam: email ?? '',
             hasViolations,
             isASAPSubmitBetaEnabled,
-            delegateEmail,
+            delegateAccountID,
             isTrackIntentUser,
             getCurrencyDecimals,
             rules,
@@ -563,7 +557,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     }
                 }
 
-                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateEmail, isTrackIntentUser, rules);
+                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateAccountID, isTrackIntentUser, rules);
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.REOPEN]: {

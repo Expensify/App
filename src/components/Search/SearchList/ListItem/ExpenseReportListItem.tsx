@@ -260,10 +260,9 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
     });
     // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
     const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
-        useReportPaymentContext({
-            chatReportPolicyID: chatReport?.policyID,
-        });
+    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
+        chatReportPolicyID: chatReport?.policyID,
+    });
 
     const handleOnButtonPress = async () => {
         const pressTimeInputs = await beginSearchActionPress(liveReportItem.action);
@@ -303,7 +302,6 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
             chatReportPolicy,
             searchData,
             chatReportActions,
-            delegateEmail,
             delegateAccountID,
             isTrackIntentUser,
             // Pass the row-scoped, live violations (keyed by this report's snapshot transactions) instead of the

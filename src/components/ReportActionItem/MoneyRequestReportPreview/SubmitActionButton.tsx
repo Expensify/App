@@ -80,7 +80,6 @@ function SubmitActionButtonContent() {
         userBillingGracePeriodEnds,
         amountOwed,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
     } = useReportPreviewActionButtonData(iouReportID);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
@@ -181,7 +180,6 @@ function SubmitActionButtonContent() {
                 shouldResolveAcknowledgedViolations,
                 onSubmitted: startSubmittingAnimation,
                 ownerBillingGracePeriodEnd,
-                delegateEmail,
                 delegateAccountID,
                 submitterLogin,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),

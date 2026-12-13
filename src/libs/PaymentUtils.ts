@@ -55,7 +55,6 @@ type SelectPaymentTypeParams = {
     userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     ownerLogin: string | undefined;
@@ -261,7 +260,6 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         userBillingGracePeriodEnds,
         amountOwed,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
         isTrackIntentUser,
         ownerLogin,
@@ -303,7 +301,6 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
                 ownerBillingGracePeriodEnd,
                 ownerLogin,
                 full: true,
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 getCurrencyDecimals,

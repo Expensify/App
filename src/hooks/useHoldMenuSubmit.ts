@@ -15,7 +15,6 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 
@@ -59,7 +58,6 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
     const moneyRequestReportTransactions = useReportTransactions(moneyRequestReport?.reportID);
     const getChatReportActions = usePayChatReportActions(chatReport, undefined);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
@@ -130,7 +128,6 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                     full,
                     onApproved: animationCallback,
                     expenseReportPolicy: policy,
-                    delegateEmail,
                     delegateAccountID,
                     isTrackIntentUser,
                     allTransactionViolations: transactionViolations,
