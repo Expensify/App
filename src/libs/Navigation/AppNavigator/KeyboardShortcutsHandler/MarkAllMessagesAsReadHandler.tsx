@@ -16,7 +16,9 @@ function MarkAllMessagesAsReadHandler() {
     const reportAttributesDerived = useReportAttributes();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const markAllMessagesAsRead = useMarkAllMessagesAsRead();
-    const onMarkAllMessagesAsRead = useEffectEvent(() => markAllMessagesAsRead(reportNameValuePairs, undefined, reportAttributesDerived, session));
+    const onMarkAllMessagesAsRead = useEffectEvent(() => {
+        markAllMessagesAsRead(reportNameValuePairs, undefined, reportAttributesDerived, session);
+    });
 
     useEffect(() => {
         const shortcutConfig = CONST.KEYBOARD_SHORTCUTS.MARK_ALL_MESSAGES_AS_READ;
