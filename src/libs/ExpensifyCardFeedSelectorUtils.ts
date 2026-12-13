@@ -123,6 +123,19 @@ function getAdminExpensifyCardFeedEntries(
     });
 }
 
+/** Stops at the first visible feed, for callers that only need to know whether the admin has any */
+function hasAdminExpensifyCardFeed(
+    cardSettingsCollection: OnyxCollection<ExpensifyCardSettings>,
+    policies: OnyxCollection<Policy>,
+    domains: OnyxCollection<Domain>,
+    currentUserAccountID: number,
+): boolean {
+    return Object.entries(cardSettingsCollection ?? {}).some(
+        ([settingsKey, settings]) =>
+            !!settings && isExpensifyCardFeedVisibleToAdmin(settings, policies, getFundIdFromSettingsKey(settingsKey), domains, currentUserAccountID, DEFAULT_CARD_FEED_PROGRAMS),
+    );
+}
+
 function partitionExpensifyCardFeedsForSelector(entries: ExpensifyCardFeedEntry[], policyID: string): {primary: ExpensifyCardFeedEntry[]; other: ExpensifyCardFeedEntry[]} {
     if (entries.length === 0) {
         return {primary: [], other: []};
@@ -170,4 +183,11 @@ function getExpensifyCardFeedDescription(
     return policyOwner ? getDescriptionForPolicyDomainCard(Str.extractEmailDomain(policyOwner), policies) : '';
 }
 
-export {getAdminExpensifyCardFeedEntries, getExpensifyCardFeedDescription, partitionExpensifyCardFeedsForSelector, type ExpensifyCardFeedEntry, type ExpensifyCardFeedProgram};
+export {
+    getAdminExpensifyCardFeedEntries,
+    getExpensifyCardFeedDescription,
+    hasAdminExpensifyCardFeed,
+    partitionExpensifyCardFeedsForSelector,
+    type ExpensifyCardFeedEntry,
+    type ExpensifyCardFeedProgram,
+};

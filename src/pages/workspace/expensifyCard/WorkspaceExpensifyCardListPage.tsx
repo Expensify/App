@@ -1,9 +1,7 @@
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
-import CardFeedIcon from '@components/CardFeedIcon';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import type {InlineEditSaveResult} from '@components/EditableCell';
-import FeedSelector from '@components/FeedSelector';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -17,14 +15,14 @@ import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrencyForExpensifyCard from '@hooks/useCurrencyForExpensifyCard';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useEmptyViewHeaderHeight from '@hooks/useEmptyViewHeaderHeight';
-import useExpensifyCardFeedsForFeedSelector from '@hooks/useExpensifyCardFeedsForFeedSelector';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -53,7 +51,7 @@ import {
     isCurrencySupportedForECards,
     shouldConfirmExpensifyCardLimitTypeChange,
 } from '@libs/CardUtils';
-import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
+import {hasAdminExpensifyCardFeed} from '@libs/ExpensifyCardFeedSelectorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
@@ -64,8 +62,6 @@ import Navigation from '@navigation/Navigation';
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
 import {getCardExportAccountTitle, getPolicyCardExportSettings} from '@pages/workspace/companyCards/utils';
-
-import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -81,6 +77,7 @@ import {View} from 'react-native';
 
 import EmptyCardView from './EmptyCardView';
 import useExpensifyCardBulkExportOptions from './useExpensifyCardBulkExportOptions';
+import WorkspaceExpensifyCardListFeedSelector from './WorkspaceExpensifyCardListFeedSelector';
 
 type WorkspaceExpensifyCardListPageProps = {
     /** Route from navigation */
@@ -100,16 +97,17 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     const {showConfirmModal} = useConfirmModal();
     const policyID = route.params.policyID;
     const policy = usePolicy(policyID);
-    const [personalDetails] = useAllPersonalDetails();
     const [cardOnWaitlist] = useOnyx(`${ONYXKEYS.COLLECTION.NVP_EXPENSIFY_ON_CARD_WAITLIST}${policyID}`);
     const [cardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${fundID}`);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [domains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const settings = getCardSettings(cardSettings);
-    const {allFeeds: allAdminExpensifyCardFeeds} = useExpensifyCardFeedsForFeedSelector(policyID);
-    const shouldShowSelector = allAdminExpensifyCardFeeds.length >= 1;
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const [cardSettingsCollection] = useOnyx(ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS);
+    const [domains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
+    // Selected down to a boolean so writes to unrelated policies don't re-render every card row
+    const [shouldShowSelector = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => hasAdminExpensifyCardFeed(cardSettingsCollection, policies, domains, currentUserAccountID),
+    });
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const {isAccountLocked} = useLockedAccountState();
@@ -123,16 +121,6 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     // Only the page header stays fixed above the card list; the header buttons scroll away with the table rows.
     const headerHeight = useEmptyViewHeaderHeight(false, isBankAccountVerified);
     const [footerHeight, setFooterHeight] = useState(0);
-    const cardFeedIcon = (
-        <CardFeedIcon
-            isExpensifyCardFeed
-            iconProps={{
-                height: variables.cardIconHeight,
-                width: variables.cardIconWidth,
-                additionalStyles: styles.cardIcon,
-            }}
-        />
-    );
 
     // Mirrors the Accounting section's own eligibility check on the card details page, so the column follows the same
     // rules as that section rather than introducing a second set of them.
@@ -147,6 +135,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const policyMembersAccountIDs = Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails));
     const allCards = getCardsByCardholderName(cardsList, policyMembersAccountIDs);
+    const [personalDetails] = usePersonalDetailsByIDs(allCards.flatMap((card) => [card.accountID, card.nameValuePairs?.frozen?.byAccountID]));
 
     // Row click handlers close over the card from that render. Read the live list from a ref so
     // no-op/confirm checks use the same card persist will use, and so confirm still persists
@@ -413,12 +402,10 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                     (!shouldChangeLayout || isInLandscapeMode) && [styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween],
                 ]}
             >
-                <FeedSelector
+                <WorkspaceExpensifyCardListFeedSelector
+                    fundID={fundID}
+                    cardSettings={cardSettings}
                     wrapperStyle={isInLandscapeMode ? styles.flex1 : undefined}
-                    onFeedSelect={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_SELECT_FEED.path))}
-                    CardFeedIcon={cardFeedIcon}
-                    feedName={translate('workspace.common.expensifyCard')}
-                    supportingText={getExpensifyCardFeedDescription(cardSettings, allPolicies, domains, fundID, cardList)}
                 />
                 {isBankAccountVerified && (canWriteExpensifyCard || secondaryActions.length > 0 || !isCardListEmpty) && getHeaderButtons()}
             </View>
