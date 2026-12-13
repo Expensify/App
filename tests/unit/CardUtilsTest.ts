@@ -5059,6 +5059,7 @@ describe('getIssueNewCardDataFromCard', () => {
         availableSpend: 160000,
         domainName: 'expensify-policy1234.exfy',
         lastFourPAN: '4321',
+        lastUpdated: '',
         fraud: 'none',
         nameValuePairs: {
             cardTitle: "Alice's card",
