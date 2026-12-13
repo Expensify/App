@@ -9,7 +9,15 @@ import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+const mockAppDataRefreshListeners = new Set<() => void>();
+
 jest.mock('@libs/Log');
+jest.mock('@libs/actions/App', () => ({
+    onAppDataRefreshed: jest.fn((callback: () => void) => {
+        mockAppDataRefreshListeners.add(callback);
+        return () => mockAppDataRefreshListeners.delete(callback);
+    }),
+}));
 jest.mock('@libs/actions/Reconnect', () => ({reconnect: jest.fn()}));
 jest.mock('@libs/Reauthentication', () => ({__esModule: true, default: jest.fn(() => Promise.resolve({wasSuccessful: true}))}));
 jest.mock('@libs/NetworkState', () => ({getIsOffline: jest.fn(() => false)}));
@@ -23,10 +31,15 @@ async function waitForOnyx(promise: Promise<void>) {
     await jest.advanceTimersByTimeAsync(0);
 }
 
-/** Sends ReconnectApp and applies its answer, which sets isLoadingReportData back to false after any session it brings */
+/** Applies a successful ReconnectApp answer, which refreshes the app data after any session it brings */
 async function answerReconnect(sessionUpdates: Array<OnyxUpdate<typeof ONYXKEYS.SESSION>> = []) {
-    await waitForOnyx(Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, true));
-    await waitForOnyx(Onyx.update([...sessionUpdates, {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.IS_LOADING_REPORT_DATA, value: false}]));
+    if (sessionUpdates.length > 0) {
+        await waitForOnyx(Onyx.update(sessionUpdates));
+    }
+    for (const listener of mockAppDataRefreshListeners) {
+        listener();
+    }
+    await jest.advanceTimersByTimeAsync(0);
 }
 
 describe('AttachmentImageReauthenticator', () => {
@@ -104,6 +117,19 @@ describe('AttachmentImageReauthenticator', () => {
         // Then the app signs in again, so the receipt still loads
         expect(reconnect).toHaveBeenCalledTimes(1);
         expect(reauthenticate).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not reauthenticate when another request stops the loading state before ReconnectApp answers', async () => {
+        // Given a receipt shown with an expired session that already reconnected
+        activateReauthenticator({authToken: 'sixthToken', encryptedAuthToken: 'sixthEncryptedToken'});
+        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
+
+        // When GetMissingOnyxMessages finishes first and sets isLoadingReportData back to false
+        await waitForOnyx(Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, true));
+        await waitForOnyx(Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, false));
+
+        // Then the app keeps waiting, since only the ReconnectApp answer can bring the new session
+        expect(reauthenticate).not.toHaveBeenCalled();
     });
 
     test('does nothing while offline', async () => {
