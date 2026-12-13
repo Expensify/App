@@ -290,7 +290,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the admin saves the workflow
-        fireEvent.press(screen.getByText(translateLocal('common.save')));
+        fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
         await waitForBatchedUpdatesWithAct();
 
         // The editor defers the write to the close animation, so run that callback to get the write to happen.
@@ -318,7 +318,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             renderEditPage();
             await waitForBatchedUpdatesWithAct();
 
-            fireEvent.press(screen.getByText(translateLocal('common.save')));
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
             await waitForBatchedUpdatesWithAct();
 
             // Pops just this screen (via the mocked Navigation.goBack) rather than tearing down the whole RHP stack
@@ -344,7 +344,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             renderEditPage();
             await waitForBatchedUpdatesWithAct();
 
-            fireEvent.press(screen.getByText(translateLocal('common.save')));
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
             await waitForBatchedUpdatesWithAct();
 
             const [, options] = jest.mocked(Navigation.goBack).mock.calls.at(-1) ?? [];
@@ -367,7 +367,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await waitForBatchedUpdatesWithAct();
 
             // When the admin saves Alice's workflow
-            fireEvent.press(screen.getByText(translateLocal('common.save')));
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
             await waitForBatchedUpdatesWithAct();
             const [, options] = jest.mocked(Navigation.goBack).mock.calls.at(-1) ?? [];
             options?.afterTransition?.();
@@ -393,20 +393,19 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the editor isn't shown, since saving the workflow would drop its fork unseen, which only removing it should do
-            expect(screen.queryByText(translateLocal('common.save'))).toBeNull();
+            expect(screen.queryByText(translateLocal('workflowsApprovalPanel.saveWorkflow'))).toBeNull();
             expect(updateApprovalWorkflowRules).not.toHaveBeenCalled();
         });
     });
 
     describe('Delete', () => {
         it('pops only the editor and removes the workflow after the transition', async () => {
-            // Bob's workflow (submits to Carol) is not the policy's default, so the Delete button renders for it.
+            // Given Bob's workflow, which submits to Carol and so isn't the policy's default, is open in the editor
             renderEditPage(bobsWorkflowRoute);
             await waitForBatchedUpdatesWithAct();
 
-            // MenuItem's onPressAction only forwards to onPress when it is handed a truthy event, so fireEvent.press
-            // has to supply one rather than being called bare the way the Save button above can be.
-            fireEvent.press(screen.getByText(translateLocal('common.delete')), {nativeEvent: {}});
+            // When the admin presses the trash button in the header and confirms
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.delete')}), {nativeEvent: {}});
             await waitForBatchedUpdatesWithAct();
 
             expect(Navigation.goBack).toHaveBeenCalled();
@@ -417,6 +416,101 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             options?.afterTransition?.();
 
             expect(removeApprovalWorkflow).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('report total conditions', () => {
+        const aliceApprover: Approver = {email: ALICE_EMAIL, displayName: 'alice'};
+        const bobOverLimitApprover: Approver = {email: BOB_EMAIL, displayName: 'bob', overLimitAmount: 10000};
+
+        /** Resumes an edit of Alice's workflow where the admin added Bob as a step that only gets the reports over 100.00 */
+        async function resumeEditWithApprovers(approvers: Approver[]) {
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                    action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                    approvers,
+                    originalApprovers: [aliceApprover],
+                    members: [{email: ALICE_EMAIL, displayName: 'alice'}],
+                    availableMembers: [],
+                    usedApproverEmails: [],
+                    isDefault: true,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderEditPage();
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        async function saveAndFinishTransition() {
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
+            await waitForBatchedUpdatesWithAct();
+            const [, options] = jest.mocked(Navigation.goBack).mock.calls.at(-1) ?? [];
+            options?.afterTransition?.();
+        }
+
+        it("can't be saved when every step has a condition, since some reports would have no one to approve them", async () => {
+            // Given the only step of Alice's workflow only gets the reports over 100.00
+            await resumeEditWithApprovers([{...aliceApprover, overLimitAmount: 10000}]);
+
+            // When the admin tries to save
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the admin is told to add a step for every report, and nothing is saved
+            expect(screen.getByText(translateLocal('workflowsApprovalPanel.alwaysStepRequired'))).toBeOnTheScreen();
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            expect(updateApprovalWorkflow).not.toHaveBeenCalled();
+        });
+
+        it('saves the conditions without a warning from Advanced', async () => {
+            // Given a Control workspace, which opens the editor in Advanced, and a changed workflow with a condition
+            await resumeEditWithApprovers([aliceApprover, bobOverLimitApprover]);
+
+            // When the admin saves
+            await saveAndFinishTransition();
+
+            // Then the condition is saved as it is, without asking the admin first
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(jest.mocked(updateApprovalWorkflow).mock.calls.at(0)?.[0].approvers.at(1)?.overLimitAmount).toBe(10000);
+        });
+
+        it('warns before a change saved from Simple drops the conditions, and drops them once the admin agrees', async () => {
+            // Given a changed workflow with a condition, while the admin is in Simple where conditions are hidden
+            await resumeEditWithApprovers([aliceApprover, bobOverLimitApprover]);
+            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: new RegExp(translateLocal('workflowsApprovalPanel.simple'))}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin saves and agrees to remove the Advanced settings
+            await saveAndFinishTransition();
+
+            // Then the admin was warned, and Bob is saved as a step that gets every report
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: translateLocal('workflowsApprovalPanel.removeAdvancedSettingsTitle'),
+                    confirmText: translateLocal('workflowsApprovalPanel.saveAndRemove'),
+                }),
+            );
+            const savedApprovers = jest.mocked(updateApprovalWorkflow).mock.calls.at(0)?.[0].approvers;
+            expect(savedApprovers?.map((approver) => approver.email)).toEqual([ALICE_EMAIL, BOB_EMAIL]);
+            expect(savedApprovers?.at(1)?.overLimitAmount).toBeUndefined();
+        });
+
+        it('saves nothing when the admin cancels the warning about dropping the conditions', async () => {
+            // Given a changed workflow with a condition, while the admin is in Simple
+            await resumeEditWithApprovers([aliceApprover, bobOverLimitApprover]);
+            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: new RegExp(translateLocal('workflowsApprovalPanel.simple'))}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin saves but cancels the warning
+            mockShowConfirmModal.mockResolvedValueOnce({action: 'CLOSE'});
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the editor stays open and the workflow keeps its condition
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            expect(updateApprovalWorkflow).not.toHaveBeenCalled();
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.approvers.at(1)?.overLimitAmount).toBe(10000);
         });
     });
 
@@ -443,13 +537,13 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
 
             // And saving is blocked until the admin picks a new approver or deletes the workflow
             jest.mocked(Navigation.goBack).mockClear();
-            fireEvent.press(screen.getByText(translateLocal('common.save')));
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
             await waitForBatchedUpdatesWithAct();
             expect(Navigation.goBack).not.toHaveBeenCalled();
         });
     });
 
-    it('includes the expenses-from error in the row accessible name and clears it after repair', async () => {
+    it('tells screen readers the members field needs a review and stops once it is repaired', async () => {
         // Given an editable workflow with a member validation error
         await act(async () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
@@ -465,13 +559,15 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        // When the editor opens, the row must announce the error rather than only display it
+        // When the editor opens, the field must announce that it needs a review rather than only display the error
         renderEditPage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the interactive row includes both its member label and the localized error
-        const errorLabel = `bob. ${translateLocal('common.error.fieldRequired')}`;
+        // Then the field names its members and that it needs a review, and the error itself shows below it
+        const fieldLabel = `${translateLocal('workflowsApprovalPanel.workflowAppliesTo')}, bob`;
+        const errorLabel = `${fieldLabel}. ${translateLocal('common.yourReviewIsRequired')}`;
         expect(screen.getByRole(CONST.ROLE.BUTTON, {name: errorLabel})).toBeOnTheScreen();
+        expect(screen.getByText(translateLocal('common.error.fieldRequired'))).toBeOnTheScreen();
 
         // When the member error is repaired
         await act(async () => {
@@ -479,8 +575,8 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        // Then stale error copy is no longer part of the row's name
-        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'bob'})).toBeOnTheScreen();
+        // Then the stale review announcement is no longer part of the field's name
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: fieldLabel})).toBeOnTheScreen();
         expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: errorLabel})).not.toBeOnTheScreen();
     });
 

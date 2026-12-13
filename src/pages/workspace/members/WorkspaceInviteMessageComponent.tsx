@@ -122,7 +122,7 @@ function WorkspaceInviteMessageComponent({
     const [allPersonalDetails] = useAllPersonalDetails();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!(workflow?.isInitialFlow || workflow?.isFastEdit)});
+    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!workflow?.isFastEdit});
 
     const hasSubmittedWorkflowInvitationRef = useRef(false);
 
@@ -357,9 +357,7 @@ function WorkspaceInviteMessageComponent({
                 if (approvalWorkflowDraft?.pendingInviteMembers) {
                     setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
                 }
-                // forceReplace so the invite page is removed from the stack. Otherwise it stays
-                // underneath the Approver page and an iOS swipe-back reopens the invite confirm page.
-                Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0), {forceReplace: true});
+                Navigation.goBack(backTo);
             }
             return;
         }

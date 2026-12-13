@@ -53,7 +53,6 @@ const INITIAL_APPROVAL_WORKFLOW: ApprovalWorkflowOnyx = {
     isDefault: false,
     action: CONST.APPROVAL_WORKFLOW.ACTION.CREATE,
     originalApprovers: [],
-    isInitialFlow: true,
 };
 
 /** The integration a policy's approval workflow comes from, when it comes from one instead of being built here. */
@@ -130,6 +129,29 @@ type GetApproversParams = {
 /** Whether the approver only gets the reports over an amount, which makes them an optional over-limit approver */
 function isOptionalOverLimitApprover(approver: Approver | undefined): boolean {
     return approver?.overLimitAmount !== undefined;
+}
+
+/**
+ * Whether a step of a workflow being edited has no approver yet. A step can hold a condition before it has an approver, and an
+ * agent still being created has an account ID before it has an email.
+ */
+function isEmptyApprovalStep(approver: Approver | undefined): boolean {
+    return !approver?.email && !approver?.accountID;
+}
+
+/** A step with no approver yet. It only needs a placeholder approver when it has a condition to keep. */
+function buildEmptyApprovalStep(overLimitAmount: number | undefined): Approver | undefined {
+    return overLimitAmount === undefined ? undefined : {email: '', displayName: '', overLimitAmount};
+}
+
+/** Whether a step gets every report, so every report has someone to approve it. A workflow with no steps yet starts with one that does. */
+function hasAlwaysApprovalStep(approvers: Array<Approver | undefined>): boolean {
+    return approvers.length === 0 || approvers.some((approver) => !isOptionalOverLimitApprover(approver));
+}
+
+/** Whether a step only gets the reports over an amount */
+function hasApprovalStepConditions(approvers: Array<Approver | undefined>): boolean {
+    return approvers.some(isOptionalOverLimitApprover);
 }
 
 /** Whether approval workflow rules send a report for `amount` to the approver, which skips an optional over-limit approver the report isn't over */
@@ -272,7 +294,8 @@ type RouteApprover = {
 };
 
 type BuildApproversFromRoutesParams = {
-    firstEmail: string | undefined;
+    /** Who gets a report first, or who gets a report for `amount` first when the first step depends on the report total */
+    firstEmail: string | undefined | ((amount: number) => string | undefined);
 
     /** Amounts a report's total is compared to, beyond the approval limits `getApprovalLimit` finds */
     approvalLimits?: number[];
@@ -498,7 +521,7 @@ function buildApproversFromRoutes({
     const limits = new Set(approvalLimits);
     const getRoute = (amount: number): RouteApprover[] => {
         const route: RouteApprover[] = [];
-        let email = firstEmail;
+        let email = typeof firstEmail === 'function' ? firstEmail(amount) : firstEmail;
         while (email && canRouteTo(email)) {
             // A report never goes to the same approver twice, so its approvals end there. The approver is kept, flagged, for the
             // admin to fix.
@@ -545,13 +568,11 @@ function buildApproversFromRoutes({
 
     for (const [routeIndex, route] of routesOverLimits.entries()) {
         // The same approver can approve at different steps for different amounts, so each step of the route is looked for
-        // after the approver before it rather than anywhere in the workflow
-        let previousIndex = 0;
-        const approvedEmails = new Set(route.slice(0, 1).map(({email}) => email));
+        // after the approver before it rather than anywhere in the workflow. The search starts before the first step, since
+        // a first step with a condition only gets the reports over its amount.
+        let previousIndex = -1;
+        const approvedEmails = new Set<string>();
         for (const [position, {email, isCircularReference}] of route.entries()) {
-            if (position === 0) {
-                continue;
-            }
             if (isCircularReference) {
                 break;
             }
@@ -1303,6 +1324,21 @@ type ApproverNextHop = {
 };
 
 /**
+ * Who gets a report first once it's submitted, by report total. Usually that's the first approver for every total, but when the
+ * first step has a condition the reports it skips go straight to the next step that gets them.
+ */
+function getSubmissionHops(approvers: Approver[]): ApproverNextHop[] {
+    const {approvalLimits, routes} = getApprovalWorkflowRoutes(approvers);
+    const routeIndexesByFirstEmail = new Map<string, number[]>();
+    for (const [routeIndex, route] of routes.entries()) {
+        const firstApproverIndex = route.at(0);
+        const firstEmail = firstApproverIndex === undefined ? '' : (approvers.at(firstApproverIndex)?.email ?? '');
+        routeIndexesByFirstEmail.set(firstEmail, [...(routeIndexesByFirstEmail.get(firstEmail) ?? []), routeIndex]);
+    }
+    return [...routeIndexesByFirstEmail.entries()].map(([nextEmail, routeIndexes]) => ({nextEmail, amountRanges: getAmountRanges(routeIndexes, approvalLimits, () => false)}));
+}
+
+/**
  * Where each of a workflow's approvers sends the reports they approve, by index, lowest totals first, or undefined for an approver
  * no report reaches. An approver reports reach in a single place never gets the reports of the routes that skip them, so their
  * ranges also cover those, which keeps them to a single split on an approval limit. The ranges of an approver reports reach in
@@ -1606,9 +1642,25 @@ function getWorkflowMemberEmails(members: Member[]): string[] {
     return members.map((member) => member.email).filter((email): email is string => !!email);
 }
 
+/** The filter that matches report totals in `amountRanges`, or undefined when they cover every total */
+function buildAmountRangesFilter(amountRanges: AmountRange[]): RuleFilterNode | undefined {
+    const rangeFilters = amountRanges.flatMap(({over, upTo}): RuleFilterNode[] => {
+        const overComparison = over === undefined ? undefined : buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN, over);
+        const upToComparison = upTo === undefined ? undefined : buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN_OR_EQUAL_TO, upTo);
+        if (overComparison && upToComparison) {
+            return [buildAnd(overComparison, upToComparison)];
+        }
+        const comparison = overComparison ?? upToComparison;
+        return comparison ? [comparison] : [];
+    });
+
+    // A range without bounds covers every report, so the rule doesn't need to look at the amount
+    return rangeFilters.length < amountRanges.length ? undefined : rangeFilters.reduce((left, right) => buildOr(left, right));
+}
+
 /**
- * Build the AST rule chain for a single `ApprovalWorkflow`: a `ReportSubmit` rule forwarding members'
- * reports to the first approver, plus `ReportApprove` rules for every approver describing the next hop
+ * Build the AST rule chain for a single `ApprovalWorkflow`: `ReportSubmit` rules forwarding members'
+ * reports to the first approver who gets them, plus `ReportApprove` rules for every approver describing the next hop
  * (forward to the next approver or approve), split on the amount where the approvers' amounts route reports apart.
  */
 function buildApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow): ApprovalWorkflowRule[] {
@@ -1625,7 +1677,14 @@ function buildApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow): Approva
     }
 
     const fromComparison = buildSubmitterFilter(memberEmails);
-    const rules: ApprovalWorkflowRule[] = [{triggers: buildSubmitTriggers(), filters: fromComparison, actions: buildForwardActions(firstApproverEmail)}];
+    const rules: ApprovalWorkflowRule[] = getSubmissionHops(approvers).map(({nextEmail, amountRanges}) => {
+        const amountFilter = buildAmountRangesFilter(amountRanges);
+        return {
+            triggers: buildSubmitTriggers(),
+            filters: amountFilter ? buildAnd(fromComparison, amountFilter) : fromComparison,
+            actions: buildForwardActions(nextEmail),
+        };
+    });
     for (const [approverIndex, nextHops] of getApproversNextHops(approvers).entries()) {
         const email = approvers.at(approverIndex)?.email;
         if (!email || !nextHops) {
@@ -1634,18 +1693,7 @@ function buildApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow): Approva
 
         const source = buildAnd(fromComparison, buildToComparison(email));
         for (const {nextEmail, amountRanges} of nextHops) {
-            const rangeFilters = amountRanges.flatMap(({over, upTo}): RuleFilterNode[] => {
-                const overComparison = over === undefined ? undefined : buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN, over);
-                const upToComparison = upTo === undefined ? undefined : buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN_OR_EQUAL_TO, upTo);
-                if (overComparison && upToComparison) {
-                    return [buildAnd(overComparison, upToComparison)];
-                }
-                const comparison = overComparison ?? upToComparison;
-                return comparison ? [comparison] : [];
-            });
-
-            // A range without bounds covers every report, so the rule doesn't need to look at the amount
-            const amountFilter = rangeFilters.length < amountRanges.length ? undefined : rangeFilters.reduce((left, right) => buildOr(left, right));
+            const amountFilter = buildAmountRangesFilter(amountRanges);
             rules.push({
                 triggers: buildApproveTriggers(),
                 filters: amountFilter ? buildAnd(source, amountFilter) : source,
@@ -2158,12 +2206,25 @@ function groupApprovalWorkflowRulesBySubmitter(rules: Record<string, ApprovalWor
  */
 function buildApproverChainFromRules({submitter, rules, employees, personalDetailsByEmail}: BuildApproverChainFromRulesParams): Approver[] {
     const submission = resolveApprovalHop(submitter, rules, undefined);
-    const approvalRules = Object.values(rules).filter((rule) => !isSubmitRule(rule) && extractSubmitterEmails(rule).includes(submitter));
+    const submitterRules = Object.values(rules).filter((rule) => extractSubmitterEmails(rule).includes(submitter));
+    const submitRules = submitterRules.filter((rule) => isSubmitRule(rule) && !getFilter(rule.filters, CONST.SEARCH.SYNTAX_FILTER_KEYS.TO));
+    const approvalRules = submitterRules.filter((rule) => !isSubmitRule(rule));
     const getApproverRules = (email: string) => approvalRules.filter((rule) => getFilter(rule.filters, CONST.SEARCH.SYNTAX_FILTER_KEYS.TO)?.right === email);
 
+    // A first step with a condition splits the submit rules on the report total, so who gets a report first depends on it
+    const isSubmissionSplitOnAmount = submitRules.some((rule) => !!getFilter(rule.filters, CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT));
+    const getSubmissionFirstEmail = (amount: number) => {
+        const matchingRule = submitRules.find((rule) => evaluateApprovalWorkflowRule(rule, {submitterEmail: submitter, reportTotal: amount}));
+        return matchingRule ? getForwardApprover(matchingRule) : undefined;
+    };
+    let firstEmail: BuildApproversFromRoutesParams['firstEmail'] = employees[submitter]?.submitsTo;
+    if (submission) {
+        firstEmail = isSubmissionSplitOnAmount ? getSubmissionFirstEmail : submission.nextEmail;
+    }
+
     return buildApproversFromRoutes({
-        firstEmail: submission ? submission.nextEmail : employees[submitter]?.submitsTo,
-        approvalLimits: approvalRules.flatMap((rule) => getFilterAmounts(rule.filters)),
+        firstEmail,
+        approvalLimits: [...submitRules, ...approvalRules].flatMap((rule) => getFilterAmounts(rule.filters)),
         getNextApproverEmail: (email, amount) => {
             const approverRules = getApproverRules(email);
 
@@ -2908,6 +2969,10 @@ export {
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,
     isOptionalOverLimitApprover,
+    isEmptyApprovalStep,
+    buildEmptyApprovalStep,
+    hasAlwaysApprovalStep,
+    hasApprovalStepConditions,
     isOverLimitAmountBelowPreviousApprover,
     INITIAL_APPROVAL_WORKFLOW,
     mergeWorkflowMembersWithAvailableMembers,

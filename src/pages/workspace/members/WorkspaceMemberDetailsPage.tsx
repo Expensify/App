@@ -349,11 +349,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         }
 
         // Seed the draft before the plan gates so the create page already has it when an upgrade lands there.
-        // This entry point goes straight to the create page, skipping the Expenses from and Approver steps that turn
-        // `isInitialFlow` off, and Expenses from discards the draft on the way out while that flag is still set.
         setApprovalWorkflow({
             ...INITIAL_APPROVAL_WORKFLOW,
-            isInitialFlow: false,
             members: [{email: memberLogin, displayName, avatar: details?.avatar}],
             availableMembers,
             usedApproverEmails,

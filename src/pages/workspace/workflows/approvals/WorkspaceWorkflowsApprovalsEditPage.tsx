@@ -2,12 +2,14 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FixedFooter from '@components/FixedFooter';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
+import Header from '@components/Header';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
@@ -24,10 +26,13 @@ import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/Rul
 import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
+    getApproverChainKey,
     getWorkflowMemberEmails,
+    hasAlwaysApprovalStep,
     hasApprovalWorkflowForks,
     includesEveryWorkspaceMember,
     isApprovalWorkflowLockedByIntegration,
+    isEmptyApprovalStep,
 } from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -60,12 +65,14 @@ import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
+import useApprovalWorkflowEditorMode from './useApprovalWorkflowEditorMode';
 
 type WorkspaceWorkflowsApprovalsEditPageProps = WithPolicyAndFullscreenLoadingProps &
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT>;
 
 function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsEditPageProps) {
     const styles = useThemeStyles();
+    const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
     const {translate, localeCompare} = useLocalize();
     const [personalDetails] = useAllPersonalDetails();
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
@@ -78,6 +85,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
     const {showConfirmModal} = useConfirmModal();
     const isDeleting = useRef(false);
     const {isLoading, startWithLoading} = usePressLoading();
+    const {mode, setMode, confirmApproversToSave} = useApprovalWorkflowEditorMode(policy);
 
     const getApprovalWorkflowData = () => {
         if (!policy || !personalDetails) {
@@ -110,7 +118,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
 
     const {currentApprovalWorkflow, defaultApprovalWorkflow, defaultWorkflowMembers, usedApproverEmails} = getApprovalWorkflowData();
 
-    const updateApprovalWorkflowCallback = () => {
+    const updateApprovalWorkflowCallback = async () => {
         if (!approvalWorkflow || !initialApprovalWorkflow) {
             return;
         }
@@ -119,11 +127,20 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             return;
         }
 
+        const getMemberEmailsKey = (members: ApprovalWorkflow['members']) => getWorkflowMemberEmails(members).sort().join(',');
+        const hasChanges =
+            getApproverChainKey(approvalWorkflow.approvers) !== getApproverChainKey(initialApprovalWorkflow.approvers) ||
+            getMemberEmailsKey(approvalWorkflow.members) !== getMemberEmailsKey(initialApprovalWorkflow.members);
+        const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers, hasChanges);
+        if (!approversToSave) {
+            return;
+        }
+
         // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
         const isDefault =
             approvalWorkflow.isDefault ||
             includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        const workflowToSave = {...approvalWorkflow, isDefault};
+        const workflowToSave = {...approvalWorkflow, approvers: approversToSave, isDefault};
 
         startWithLoading(() => {
             // Pop just this screen rather than the whole RHP stack, so entry points that pushed the editor on top of
@@ -141,7 +158,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             // We need to remove members and approvers that are no longer in the updated workflow
             const memberEmails = new Set(approvalWorkflow.members.map((member) => member.email));
             const membersToRemove = initialApprovalWorkflow.members.filter((initialMember) => !memberEmails.has(initialMember.email));
-            const approversToRemove = initialApprovalWorkflow.approvers.filter((initialApprover) => !approvalWorkflow.approvers.some((approver) => approver.email === initialApprover.email));
+            const approversToRemove = initialApprovalWorkflow.approvers.filter((initialApprover) => !approversToSave.some((approver) => approver.email === initialApprover.email));
             Navigation.goBack(undefined, {
                 afterTransition: () => {
                     updateApprovalWorkflow(workflowToSave, membersToRemove, approversToRemove, policy);
@@ -169,6 +186,24 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             },
         });
     };
+
+    const confirmRemoveApprovalWorkflow = () => {
+        showConfirmModal({
+            title: translate('workflowsEditApprovalsPage.deleteTitle'),
+            prompt: translate('workflowsEditApprovalsPage.deletePrompt'),
+            confirmText: translate('common.delete'),
+            cancelText: translate('common.cancel'),
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+        }).then((result) => {
+            if (result.action !== ModalActions.CONFIRM) {
+                return;
+            }
+            removeApprovalWorkflowCallback();
+        });
+    };
+
+    // Every report needs someone to approve it, so a workflow whose steps all have a condition can't be saved
+    const hasAlwaysStep = hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
 
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
 
@@ -243,36 +278,37 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
                     onLinkPress={goBackFromInvalidPolicy}
                     addBottomSafeAreaPadding
                 >
-                    <HeaderWithBackButtonAndTitle title={translate('workflowsEditApprovalsPage.title')} />
+                    <HeaderWithBackButtonAndTitle title={translate('workflowsApprovalPanel.editWorkflow')}>
+                        {/* The default workflow is for everyone who isn't in another workflow, so it can't be deleted */}
+                        {!!approvalWorkflow && !!initialApprovalWorkflow && !approvalWorkflow.isDefault && (
+                            <Header.IconButton
+                                tooltipText={translate('common.delete')}
+                                onPress={confirmRemoveApprovalWorkflow}
+                                iconSrc={icons.Trashcan}
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_DELETE}
+                            />
+                        )}
+                    </HeaderWithBackButtonAndTitle>
                     {!!approvalWorkflow && !!initialApprovalWorkflow && (
                         <>
                             <ApprovalWorkflowEditor
                                 approvalWorkflow={approvalWorkflow}
-                                removeApprovalWorkflow={async () => {
-                                    const result = await showConfirmModal({
-                                        title: translate('workflowsEditApprovalsPage.deleteTitle'),
-                                        prompt: translate('workflowsEditApprovalsPage.deletePrompt'),
-                                        confirmText: translate('common.delete'),
-                                        cancelText: translate('common.cancel'),
-                                        buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                                    });
-                                    if (result.action !== ModalActions.CONFIRM) {
-                                        return;
-                                    }
-                                    removeApprovalWorkflowCallback();
-                                }}
                                 policy={policy}
                                 policyID={route.params.policyID}
+                                mode={mode}
+                                onModeChange={setMode}
                                 ref={formRef}
                             />
                             <FixedFooter addBottomSafeAreaPadding>
                                 <FormAlertWithSubmitButton
-                                    isAlertVisible={!isEmptyObject(approvalWorkflow?.errors)}
+                                    isAlertVisible={!isEmptyObject(approvalWorkflow?.errors) || !hasAlwaysStep}
+                                    message={hasAlwaysStep ? undefined : translate('workflowsApprovalPanel.alwaysStepRequired')}
+                                    isDisabled={isEmptyApprovalStep(approvalWorkflow.approvers.at(0)) || !hasAlwaysStep}
                                     onSubmit={updateApprovalWorkflowCallback}
                                     onFixTheErrorsLinkPressed={() => {
                                         formRef.current?.scrollTo({y: 0, animated: true});
                                     }}
-                                    buttonText={translate('common.save')}
+                                    buttonText={translate('workflowsApprovalPanel.saveWorkflow')}
                                     enabledWhenOffline
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVALS_EDIT_SAVE}
                                     shouldShowLoadingImmediatelyOnPress={false}

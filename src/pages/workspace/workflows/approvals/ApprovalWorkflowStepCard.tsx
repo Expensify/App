@@ -1,0 +1,193 @@
+/**
+ * One step of the approval workflow being edited: its approver, and in Advanced mode the report total it only gets the
+ * reports over.
+ */
+import Badge from '@components/Badge';
+import Button from '@components/Button';
+import FormHelpMessage from '@components/FormHelpMessage';
+import Icon from '@components/Icon';
+import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
+import RenderHTML from '@components/RenderHTML';
+import ThreeDotsMenu from '@components/ThreeDotsMenu';
+import UserPill from '@components/UserPill';
+
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
+import useTheme from '@hooks/useTheme';
+import useThemeStyles from '@hooks/useThemeStyles';
+
+import Navigation from '@libs/Navigation/Navigation';
+import Parser from '@libs/Parser';
+import {isEmptyApprovalStep, isOptionalOverLimitApprover} from '@libs/WorkflowUtils';
+
+import variables from '@styles/variables';
+
+import {callIfAuthenticated} from '@userActions/Session';
+import {clearApprovalWorkflowStepApprover, removeApprovalWorkflowApprover} from '@userActions/Workflow';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {ApprovalWorkflowOnyx} from '@src/types/onyx';
+
+import {authTokenTypeSelector} from '@selectors/Session';
+import {Str} from 'expensify-common';
+import React from 'react';
+import {View} from 'react-native';
+
+type ApprovalWorkflowStepCardProps = {
+    approvalWorkflow: ApprovalWorkflowOnyx;
+
+    /** Where the step is in the workflow, from 0 */
+    stepIndex: number;
+
+    /** Whether the editor shows the report total conditions */
+    isAdvancedMode: boolean;
+
+    /** Whether the step can only get the reports over an amount */
+    canHaveCondition: boolean;
+
+    policyID: string;
+
+    /** Currency the report totals are in */
+    currency: string;
+
+    /** Error to show under the step, as HTML */
+    errorText?: string;
+
+    /** Content shown at the bottom of the card, such as a hint about the approver */
+    children?: React.ReactNode;
+};
+
+function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, canHaveCondition, policyID, currency, errorText, children}: ApprovalWorkflowStepCardProps) {
+    const styles = useThemeStyles();
+    const theme = useTheme();
+    const icons = useMemoizedLazyExpensifyIcons(['Close', 'Filters', 'MoneyCircle', 'Plus', 'Trashcan']);
+    const {translate, formatPhoneNumber} = useLocalize();
+    const {convertToDisplayString} = useCurrencyListActions();
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+
+    const step = approvalWorkflow.approvers.at(stepIndex);
+    const approver = isEmptyApprovalStep(step) ? undefined : step;
+    const approverName = Str.isSMSLogin(approver?.displayName ?? '') ? formatPhoneNumber(approver?.displayName ?? '') : (approver?.displayName ?? '');
+    const hasCondition = isOptionalOverLimitApprover(step);
+    const shouldShowCondition = isAdvancedMode && hasCondition;
+    const shouldShowAddCondition = isAdvancedMode && canHaveCondition && !hasCondition;
+
+    const openApproverPicker = () => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, stepIndex));
+    const openCondition = () => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, stepIndex, !hasCondition));
+    const removeApprover = () => clearApprovalWorkflowStepApprover({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
+    const deleteStep = () => removeApprovalWorkflowApprover({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
+
+    return (
+        <View style={[styles.borderedContentCardLarge, styles.p5, styles.gap3]}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
+                <Badge
+                    success
+                    text={translate('workflowsApprovalPanel.step', {stepNumber: stepIndex + 1})}
+                    badgeStyles={styles.ml0}
+                />
+                {/* Every workflow needs a first step, so only the steps after it can be deleted */}
+                {stepIndex > 0 && (
+                    <ThreeDotsMenu
+                        shouldSelfPosition
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_STEP_MENU}
+                        menuItems={[
+                            {
+                                text: translate('workflowsApprovalPanel.deleteStep'),
+                                icon: icons.Trashcan,
+                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_DELETE_STEP,
+                                onSelected: deleteStep,
+                            },
+                        ]}
+                    />
+                )}
+            </View>
+            {shouldShowCondition && (
+                <PressableWithFeedback
+                    onPress={callIfAuthenticated(openCondition, session)}
+                    accessibilityRole={CONST.ROLE.BUTTON}
+                    accessibilityLabel={translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_CONDITION}
+                    style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.alignSelfStart]}
+                >
+                    <Icon
+                        src={icons.MoneyCircle}
+                        fill={theme.icon}
+                        width={variables.iconSizeNormal}
+                        height={variables.iconSizeNormal}
+                    />
+                    <RenderHTML html={translate('workflowsApprovalPanel.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})} />
+                </PressableWithFeedback>
+            )}
+            <View style={[styles.flexRow, styles.flexWrap, styles.gap3]}>
+                {approver ? (
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.mw100, styles.userPill]}>
+                        <PressableWithFeedback
+                            onPress={callIfAuthenticated(openApproverPicker, session)}
+                            accessibilityRole={CONST.ROLE.BUTTON}
+                            accessibilityLabel={[approverName, errorText ? Parser.htmlToText(errorText) : undefined].filter(Boolean).join('. ')}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_APPROVER}
+                            style={styles.flexShrink1}
+                        >
+                            <UserPill
+                                avatar={approver.avatar}
+                                displayName={approver.displayName}
+                                email={approver.email}
+                                style={[styles.borderNone, styles.p0]}
+                            />
+                        </PressableWithFeedback>
+                        <PressableWithFeedback
+                            onPress={removeApprover}
+                            accessibilityRole={CONST.ROLE.BUTTON}
+                            accessibilityLabel={translate('workflowsApprovalPanel.removeApprover', {approverName})}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_REMOVE_APPROVER}
+                        >
+                            <Icon
+                                src={icons.Close}
+                                fill={theme.icon}
+                                width={variables.iconSizeSmall}
+                                height={variables.iconSizeSmall}
+                            />
+                        </PressableWithFeedback>
+                    </View>
+                ) : (
+                    <Button
+                        onPress={callIfAuthenticated(openApproverPicker, session)}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADD_APPROVER}
+                        style={styles.flex1}
+                        innerStyles={styles.outlinedButton}
+                    >
+                        <Button.Icon src={icons.Plus} />
+                        <Button.Text>{translate('workflowsApprovalPanel.addApprover')}</Button.Text>
+                    </Button>
+                )}
+                {shouldShowAddCondition && (
+                    <Button
+                        onPress={callIfAuthenticated(openCondition, session)}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADD_CONDITION}
+                        style={approver ? undefined : styles.flex1}
+                        innerStyles={styles.outlinedButton}
+                    >
+                        <Button.Icon src={icons.Filters} />
+                        <Button.Text>{translate('workflowsApprovalLimitPage.addCondition')}</Button.Text>
+                    </Button>
+                )}
+            </View>
+            {!!errorText && (
+                <FormHelpMessage
+                    message={errorText}
+                    isError
+                    shouldShowRedDotIndicator
+                    shouldRenderMessageAsHTML
+                    style={[styles.alignItemsStart, styles.mt0, styles.mb0]}
+                />
+            )}
+            {children}
+        </View>
+    );
+}
+
+export default ApprovalWorkflowStepCard;

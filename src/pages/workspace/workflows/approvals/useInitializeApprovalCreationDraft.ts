@@ -30,7 +30,7 @@ function useInitializeApprovalCreationDraft({policy, approvalWorkflow, available
             return;
         }
 
-        initializeApprovalCreationDraft({availableMembers, usedApproverEmails, isInitialFlow: false});
+        initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
     }, [approvalWorkflow, policy, shouldShowNotFoundView, availableMembers, usedApproverEmails, isControlWorkspace]);
 }
 

@@ -361,13 +361,9 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    describe.each([false, true])('unsubmitted standalone invitation (fast edit: %s)', (isFastEdit) => {
+    describe('unsubmitted fast edit invitation', () => {
         beforeEach(async () => {
-            await seedHandOff({
-                action: isFastEdit ? CONST.APPROVAL_WORKFLOW.ACTION.EDIT : CONST.APPROVAL_WORKFLOW.ACTION.CREATE,
-                isFastEdit,
-                isInitialFlow: !isFastEdit,
-            });
+            await seedHandOff({action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT, isFastEdit: true});
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${POLICY_ID}`, ALICE_EMAIL);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_ROLE_DRAFT}${POLICY_ID}`, CONST.POLICY.ROLE.USER);
@@ -412,19 +408,6 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         });
     });
 
-    it.each(REMOVAL_ACTIONS)('preserves a submitted creation flow when the invitation screen is removed through %s', async (actionType) => {
-        // Given the initial creation invitation
-        await seedHandOff({action: CONST.APPROVAL_WORKFLOW.ACTION.CREATE, isInitialFlow: true});
-
-        // When Invite accepts the candidates and the screen is removed
-        await renderAndPressInvite(DIRECT_EXPENSES_FROM_ROUTE);
-        await removeInvitationScreen(actionType);
-
-        // Then the approver step still owns the accepted workflow draft
-        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL, DANA_EMAIL]);
-        expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
-    });
-
     it('protects a submitted workflow before the asynchronous draft read completes', async () => {
         // Given a fast-edit invitation whose draft read will remain pending during navigation
         await seedHandOff({isFastEdit: true});
@@ -454,29 +437,17 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         }
     });
 
-    it('replaces the invite page with the Approver step without saving when the invite came from the Edit page', async () => {
-        // Given an invite reached from the Edit page, which owns the save
+    it('returns to the picker without saving when the draft is not a fast edit', async () => {
+        // Given an invite whose draft did not come from the "+N more" shortcut, so this page does not own its save
         await seedHandOff({isFastEdit: false});
-
-        // When the admin sends the invite
-        await renderAndPressInvite(EDIT_PAGE_EXPENSES_FROM_ROUTE);
-
-        // Then the invite page is replaced by the Approver step so it cannot be reopened by a swipe-back, and nothing is saved here
-        expect(navigateMock).toHaveBeenCalledWith(`workspaces/${POLICY_ID}/workflows/approvals/approver?approverIndex=0`, {forceReplace: true});
-        expect(goBackMock).not.toHaveBeenCalled();
-        expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
-    });
-
-    it('still continues the create flow to the approver step', async () => {
-        // Given an invite reached from the first step of creating a workflow
-        await seedHandOff({action: CONST.APPROVAL_WORKFLOW.ACTION.CREATE, isInitialFlow: true});
 
         // When the admin sends the invite
         await renderAndPressInvite(DIRECT_EXPENSES_FROM_ROUTE);
 
-        // Then the admin continues to the approver step and nothing is saved yet
-        expect(navigateMock).toHaveBeenCalledTimes(1);
-        expect(navigateMock.mock.calls.at(0)?.at(0)).toBe(`workspaces/${POLICY_ID}/workflows/approvals/approver?approverIndex=0`);
+        // Then the accepted invitees join the draft and the admin goes back to the picker, with nothing saved here
+        expect(goBackMock).toHaveBeenCalledWith(DIRECT_EXPENSES_FROM_ROUTE);
+        expect(navigateMock).not.toHaveBeenCalled();
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL, DANA_EMAIL]);
         expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
     });
 });

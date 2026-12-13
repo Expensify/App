@@ -977,10 +977,6 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policy.id));
 
-        // The create page is the first step here, unlike the Workflows tab's wizard, so the draft must not look like
-        // it is still on that wizard's opening step. Expenses from discards such a draft when the user leaves it.
-        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.isInitialFlow).toBe(false);
-
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

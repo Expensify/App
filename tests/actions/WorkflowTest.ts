@@ -1,15 +1,15 @@
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {WriteCommand} from '@libs/API/types';
-import {INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
+import {INITIAL_APPROVAL_WORKFLOW, isEmptyApprovalStep} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import {generatePolicyID} from '@src/libs/actions/Policy/Policy';
 import * as Task from '@src/libs/actions/Task';
 import {
+    addApprovalWorkflowStep,
     clearApprovalWorkflow,
-    clearApprovalWorkflowApprover,
-    clearApprovalWorkflowApprovers,
+    clearApprovalWorkflowStepApprover,
     clearApprovalWorkflowRulesErrors,
     createApprovalWorkflow,
     createApprovalWorkflowRules,
@@ -23,8 +23,8 @@ import {
     selectApprovalWorkflowForEdit,
     setApprovalWorkflow,
     setApprovalWorkflowApprover,
-    setApprovalWorkflowIsInitialFlow,
     setApprovalWorkflowMembers,
+    setApprovalWorkflowStepCondition,
     updateApprovalWorkflow,
     updateApprovalWorkflowRules,
     validateApprovalWorkflow,
@@ -176,32 +176,77 @@ describe('actions/Workflow', () => {
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 
-    describe('clearApprovalWorkflowApprover', () => {
-        it('should clear an approver', async () => {
-            mockFetch.pause();
+    describe('approval workflow steps', () => {
+        it('should add an empty step at the end of the workflow', async () => {
+            // Given a workflow with one approver
+            const currentApprovalWorkflow: ApprovalWorkflowOnyx = {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                approvers: [{email: 'approver1@example.com', displayName: 'Approver 1'}],
+            };
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
 
+            // When the admin adds a step
+            addApprovalWorkflowStep(currentApprovalWorkflow);
+            await waitForBatchedUpdates();
+
+            // Then the workflow ends with a step that has no approver yet, for the admin to fill
+            const approvalWorkflow = await getApprovalWorkflowState();
+            expect(approvalWorkflow?.approvers).toHaveLength(2);
+            expect(isEmptyApprovalStep(approvalWorkflow?.approvers.at(1))).toBe(true);
+        });
+
+        it('should keep a step in place, with its condition, when its approver is taken off it', async () => {
+            // Given a workflow whose second step only gets the reports over $1,000.00, followed by another step
             const currentApprovalWorkflow: ApprovalWorkflowOnyx = {
                 ...INITIAL_APPROVAL_WORKFLOW,
                 approvers: [
-                    {
-                        email: 'approver1@example.com',
-                        avatar: 'avatar1',
-                        displayName: 'Approver 1',
-                    },
+                    {email: 'approver1@example.com', displayName: 'Approver 1'},
+                    {email: 'approver2@example.com', displayName: 'Approver 2', overLimitAmount: 100000},
+                    {email: 'approver3@example.com', displayName: 'Approver 3'},
                 ],
             };
-            Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
+
+            // When the admin takes the approver off the second step
+            clearApprovalWorkflowStepApprover({approverIndex: 1, currentApprovalWorkflow});
             await waitForBatchedUpdates();
 
-            clearApprovalWorkflowApprover({approverIndex: 0, currentApprovalWorkflow});
-            await waitForBatchedUpdates();
-
+            // Then the step stays where it is, still only for reports over $1,000.00, so the approver picked next keeps that condition
             const approvalWorkflow = await getApprovalWorkflowState();
-            expect(approvalWorkflow?.approvers).toEqual([]);
-            expect(approvalWorkflow?.errors).toBeUndefined();
+            expect(approvalWorkflow?.approvers).toHaveLength(3);
+            expect(isEmptyApprovalStep(approvalWorkflow?.approvers.at(1))).toBe(true);
+            expect(approvalWorkflow?.approvers.at(1)?.overLimitAmount).toBe(100000);
+            expect(approvalWorkflow?.approvers.at(2)?.email).toBe('approver3@example.com');
+        });
 
-            await mockFetch.resume();
+        it('should set and remove the condition of a step, whether or not it has an approver', async () => {
+            // Given a workflow with an approver on its first step and no approver yet on its second
+            const currentApprovalWorkflow: ApprovalWorkflowOnyx = {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                approvers: [{email: 'approver1@example.com', displayName: 'Approver 1'}, undefined],
+            };
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
+
+            // When the admin gives both steps a condition
+            setApprovalWorkflowStepCondition({approverIndex: 0, overLimitAmount: 50000, currentApprovalWorkflow});
             await waitForBatchedUpdates();
+            const workflowWithFirstCondition = await getApprovalWorkflowState();
+            setApprovalWorkflowStepCondition({approverIndex: 1, overLimitAmount: 100000, currentApprovalWorkflow: workflowWithFirstCondition ?? undefined});
+            await waitForBatchedUpdates();
+
+            // Then each step only gets the reports over its amount, and the empty step keeps its condition for the approver picked later
+            const workflowWithConditions = await getApprovalWorkflowState();
+            expect(workflowWithConditions?.approvers.at(0)).toEqual({email: 'approver1@example.com', displayName: 'Approver 1', overLimitAmount: 50000});
+            expect(isEmptyApprovalStep(workflowWithConditions?.approvers.at(1))).toBe(true);
+            expect(workflowWithConditions?.approvers.at(1)?.overLimitAmount).toBe(100000);
+
+            // When the admin makes the empty step approve every report again
+            setApprovalWorkflowStepCondition({approverIndex: 1, overLimitAmount: undefined, currentApprovalWorkflow: workflowWithConditions ?? undefined});
+            await waitForBatchedUpdates();
+
+            // Then the step is left with nothing set on it
+            const approvalWorkflow = await getApprovalWorkflowState();
+            expect(approvalWorkflow?.approvers.at(1)).toBeFalsy();
         });
     });
 
@@ -235,21 +280,22 @@ describe('actions/Workflow', () => {
             expect(approvalWorkflow?.errors).toBeUndefined();
         });
 
-        it('should not leave the place of a cleared approver at the end once the approver after them is removed', async () => {
-            // Given a workflow whose first approver was cleared, leaving only the approver after them
+        it('should keep the steps before the removed one, even a step with no approver yet', async () => {
+            // Given a workflow whose first step has no approver yet, followed by a step with one
             const currentApprovalWorkflow: ApprovalWorkflowOnyx = {
                 ...INITIAL_APPROVAL_WORKFLOW,
                 approvers: [undefined, {email: 'approver2@example.com', displayName: 'Approver 2'}],
             };
             await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
 
-            // When that approver is removed too
+            // When the second step is deleted
             removeApprovalWorkflowApprover({approverIndex: 1, currentApprovalWorkflow});
             await waitForBatchedUpdates();
 
-            // Then no approver is left, so the editor asks for a first approver instead of showing an empty approver before an additional one
+            // Then the empty first step stays, since deleting a step only takes that step out
             const approvalWorkflow = await getApprovalWorkflowState();
-            expect(approvalWorkflow?.approvers).toHaveLength(0);
+            expect(approvalWorkflow?.approvers).toHaveLength(1);
+            expect(isEmptyApprovalStep(approvalWorkflow?.approvers.at(0))).toBe(true);
         });
     });
 
@@ -392,22 +438,18 @@ describe('actions/Workflow', () => {
     });
 
     describe('approval workflow draft', () => {
-        it('stores the members, the initial-flow flag and cleared approvers of the workflow being edited', async () => {
+        it('stores the members of the workflow being edited', async () => {
             // Given a workflow being edited with one approver
             setApprovalWorkflow({...INITIAL_APPROVAL_WORKFLOW, approvers: [{email: employee1Email, displayName: employee1Email}]});
             await waitForBatchedUpdates();
 
-            // When the admin picks members, leaves the initial flow and clears the approvers
+            // When the admin picks members
             setApprovalWorkflowMembers([{email: employee2Email, displayName: employee2Email}]);
-            setApprovalWorkflowIsInitialFlow(false);
-            clearApprovalWorkflowApprovers();
             await waitForBatchedUpdates();
 
-            // Then the draft reflects each change
+            // Then the draft has them
             const workflowState = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
             expect(workflowState?.members).toEqual([{email: employee2Email, displayName: employee2Email}]);
-            expect(workflowState?.isInitialFlow).toBe(false);
-            expect(workflowState?.approvers).toEqual([]);
 
             // When the draft is discarded
             clearApprovalWorkflow();
@@ -468,7 +510,7 @@ describe('actions/Workflow', () => {
                 personalDetailsByEmail: {},
                 shouldUseApprovalWorkflowRules: false,
             });
-            clearApprovalWorkflowApprover({approverIndex: 0, currentApprovalWorkflow: undefined});
+            clearApprovalWorkflowStepApprover({approverIndex: 0, currentApprovalWorkflow: undefined});
             await waitForBatchedUpdates();
 
             // Then no draft is created

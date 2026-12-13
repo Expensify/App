@@ -3882,14 +3882,7 @@ ${amount} για ${merchant} - ${date}`,
     workflowsDelayedSubmissionPage: {
         autoReportingFrequencyErrorMessage: 'Δεν ήταν δυνατή η αλλαγή της συχνότητας υποβολής. Δοκιμάστε ξανά ή επικοινωνήστε με την υποστήριξη.',
     },
-    workflowsCreateApprovalsPage: {
-        title: 'Επιβεβαιώστε',
-        header: 'Προσθέστε περισσότερους εγκριτές ή επιβεβαιώστε',
-        additionalApprover: 'Πρόσθετος εγκρίνων',
-        submitButton: 'Προσθήκη ροής εργασίας',
-    },
     workflowsEditApprovalsPage: {
-        title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',
     },
@@ -3916,8 +3909,6 @@ ${amount} για ${merchant} - ${date}`,
         overSetAmount: 'Μόνο για αναφορές πάνω από ένα ορισμένο ποσό',
         reportTotal: 'Σύνολο αναφοράς',
         approvesOverAmount: ({approverName, amount}: {approverName: string; amount: string}) => `Ο/Η ${approverName} εγκρίνει μόνο αναφορές πάνω από ${amount}.`,
-        removeApprover: 'Αφαίρεση εγκρίνοντα',
-        next: 'Επόμενο',
         enterAmountError: 'Παρακαλούμε εισαγάγετε ένα έγκυρο ποσό',
     },
     workflowsApprovalForkPage: {

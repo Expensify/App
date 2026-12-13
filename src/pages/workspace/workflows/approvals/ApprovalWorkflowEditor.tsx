@@ -1,34 +1,28 @@
+import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
-import MenuItem from '@components/MenuItem';
-import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
-import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import ScrollView from '@components/ScrollView';
+import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
+import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
+import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 import Text from '@components/Text';
-import UserPill from '@components/UserPill';
-import UserPills from '@components/UserPills';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import Parser from '@libs/Parser';
 import {isControlPolicy} from '@libs/PolicyUtils';
-import sortAlphabetically from '@libs/sortAlphabetically';
-import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
-import {getApproverTitles, getNonMemberApproverError} from '@libs/WorkflowUtils';
+import {getNonMemberApproverError, isEmptyApprovalStep} from '@libs/WorkflowUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
+import {addApprovalWorkflowStep} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES from '@src/ROUTES';
 import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
 import type {Approver} from '@src/types/onyx/ApprovalWorkflow';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
@@ -37,86 +31,78 @@ import type {ComponentRef, ForwardedRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as ScrollViewRN} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
+import ApprovalWorkflowMembersField from './ApprovalWorkflowMembersField';
+import ApprovalWorkflowStepCard from './ApprovalWorkflowStepCard';
+
+type ApprovalWorkflowEditorMode = ValueOf<typeof CONST.APPROVAL_WORKFLOW.EDITOR_MODE>;
+
 type ApprovalWorkflowEditorProps = {
     approvalWorkflow: ApprovalWorkflowOnyx;
-    removeApprovalWorkflow?: () => void | Promise<void>;
 
     /** The policy for the current route */
     policy: OnyxEntry<Policy>;
 
     policyID: string;
+
+    /** Whether the steps show their report total conditions */
+    mode: ApprovalWorkflowEditorMode;
+
+    onModeChange: (mode: ApprovalWorkflowEditorMode) => void;
+
     ref: ForwardedRef<ComponentRef<typeof ScrollViewRN>>;
 };
 
-function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, policy, policyID, ref}: ApprovalWorkflowEditorProps) {
-    const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
+function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onModeChange, ref}: ApprovalWorkflowEditorProps) {
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const styles = useThemeStyles();
-    const {translate, toLocaleOrdinalWithWords, localeCompare, formatPhoneNumber} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
+    const {translate, formatPhoneNumber} = useLocalize();
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const approverCount = approvalWorkflow.approvers.length;
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
+    const isControlWorkspace = isControlPolicy(policy);
+    const isAdvancedMode = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED;
+    const approvers = approvalWorkflow.approvers;
 
-    const approverDescriptions = getApproverTitles({
-        approvers: approvalWorkflow.approvers,
-        getTitle: (position, count, approver, isLast) => {
-            if (approverCount <= 1) {
-                return translate('workflowsPage.approver');
-            }
-            return position > 0 && isLast ? translate('workflowsPage.finalApprover') : `${toLocaleOrdinalWithWords(position + 1)} ${translate('workflowsPage.approver').toLowerCase()}`;
-        },
-        currency,
-        translate,
-        convertToDisplayString,
-    });
+    // A new workflow starts with an empty first step, since every workflow needs one
+    const stepCount = Math.max(approvers.length, 1);
+    const canAddStep = approvers.length > 0 && !isEmptyApprovalStep(approvers.at(-1));
+
+    // The page the editor is on, for the upgrade flow to come back to
+    const editorRoute =
+        approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT
+            ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, approvalWorkflow.originalApprovers?.at(0)?.email ?? '', approvalWorkflow.memberEmail)
+            : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
+    const navigateToUpgrade = () => Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, editorRoute));
 
     const getApprovalPendingAction = (index: number) => {
-        // The approver's own `pendingAction` takes precedence — it's set when an approver was
-        // seeded from an optimistic agent creation (Workflows > Add agent) and the
-        // CREATE_AGENT response hasn't arrived yet. Showing opacity here is exactly what
-        // signals to the admin that the agent is still being confirmed by the server.
-        const approverPendingAction = approvalWorkflow?.approvers.at(index)?.pendingAction;
+        // The approver's own `pendingAction` comes first. It's set while an agent added from Workflows > Add agent waits for
+        // the CREATE_AGENT response, and the opacity tells the admin the server hasn't confirmed the agent yet.
+        const approverPendingAction = approvers.at(index)?.pendingAction;
         if (approverPendingAction) {
             return approverPendingAction;
         }
         let pendingAction: PendingAction | undefined;
         if (index === 0) {
-            if (approvalWorkflow?.members) {
-                for (const member of approvalWorkflow.members) {
-                    pendingAction = pendingAction ?? member.pendingFields?.submitsTo;
-                }
+            for (const member of approvalWorkflow.members) {
+                pendingAction = pendingAction ?? member.pendingFields?.submitsTo;
             }
             return pendingAction;
         }
-        const previousApprover = approvalWorkflow?.approvers.at(index - 1);
-        const previousMember = approvalWorkflow?.members?.find((member) => member?.email === previousApprover?.email);
+        const previousApprover = approvers.at(index - 1);
+        const previousMember = approvalWorkflow.members.find((member) => member?.email === previousApprover?.email);
         return previousMember?.pendingFields?.forwardsTo;
     };
 
-    const sortedMembers = approvalWorkflow.isDefault ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
-
-    const members = approvalWorkflow.isDefault
-        ? translate('workspace.common.everyone')
-        : sortedMembers.map((m) => (Str.isSMSLogin(m.displayName) ? formatPhoneNumber(m.displayName) : m.displayName)).join(', ');
-
-    const memberPills = sortedMembers.map((m) => ({
-        // A just-invited member is stored without an avatar, so fall back to the email-based default
-        // avatar instead of the generic fallback icon.
-        avatar: m.avatar ?? getDefaultAvatarURL({accountEmail: m.email}),
-        displayName: m.displayName,
-        email: m.email,
-    }));
-
     const approverErrorMessage = (approver: Approver | undefined, approverIndex: number) => {
-        const previousApprover = approvalWorkflow.approvers.slice(0, approverIndex).findLast(Boolean);
-        const error = approvalWorkflow?.errors?.[`approver-${approverIndex}`];
+        const previousApprover = approvers.slice(0, approverIndex).findLast(Boolean);
+        const error = approvalWorkflow.errors?.[`approver-${approverIndex}`];
 
         // Flag a route to a non-member as soon as the editor opens, rather than only after a Save attempt
         const nonMemberApproverError = getNonMemberApproverError(approver, approvalWorkflow.isDefault);
@@ -142,193 +128,116 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
         return translate(error);
     };
 
-    const editApprover = (approverIndex: number) => {
-        // Every report reaches the first approver, so there's nothing to set for them besides who they are
-        if (approverIndex === 0) {
-            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, approverIndex));
-        } else {
-            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, approverIndex));
-        }
-    };
-
-    const handleExpensesFromPress = () => {
-        // Key the EDIT backTo off the persisted first approver, not the mutated draft. The edit page
-        // resolves its workflow from policy.employeeList by first-approver email, so an unsaved approver
-        // change would point backTo at a non-existent workflow and render the not-found ("Not here") view.
-        const firstApproverEmail = approvalWorkflow.originalApprovers?.at(0)?.email ?? '';
-        // Always pass a backTo so that after editing expenses-from (including the invite-a-member detour),
-        // we return to the page we came from. For EDIT that's the edit page; for CREATE we're on the
-        // confirm (new) page, so return there instead of falling through to the Approver step.
-        // Preserve memberEmail so a fresh edit mount (e.g. after refresh) re-resolves this exact workflow
-        // instead of the first one sharing firstApproverEmail.
-        const backTo =
-            approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT
-                ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, firstApproverEmail, approvalWorkflow.memberEmail)
-                : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
-
-        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path, backTo));
-    };
-
-    // User should be allowed to add additional approver only if they upgraded to Control Plan, otherwise redirected to the Upgrade Page
-    const addAdditionalApprover = () => {
-        if (!isControlPolicy(policy) && approverCount > 0) {
-            Navigation.navigate(
-                ROUTES.WORKSPACE_UPGRADE.getRoute(
-                    policyID,
-                    CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias,
-                    ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, approverCount),
-                ),
-            );
+    // Report total conditions are a Control feature, so Advanced is where a Collect workspace upgrades
+    const selectMode = (selectedMode: string) => {
+        const isAdvancedSelected = selectedMode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED;
+        if (isAdvancedSelected && !isControlWorkspace) {
+            navigateToUpgrade();
             return;
         }
-        Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, approverCount));
+        onModeChange(isAdvancedSelected ? CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED : CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE);
     };
+
+    // Approving in several steps is a Control feature, so adding a second step is where a Collect workspace upgrades
+    const addStep = () => {
+        if (!isControlWorkspace) {
+            navigateToUpgrade();
+            return;
+        }
+        addApprovalWorkflowStep(approvalWorkflow);
+    };
+
+    const modeTabs: Array<TabSelectorBaseItem<ApprovalWorkflowEditorMode>> = [
+        {
+            key: CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE,
+            title: translate('workflowsApprovalPanel.simple'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MODE.SIMPLE,
+        },
+        {
+            key: CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED,
+            title: translate('workflowsApprovalPanel.advanced'),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MODE.ADVANCED,
+        },
+    ];
 
     return (
         <ScrollView
-            style={[styles.flex1]}
+            style={styles.flex1}
             ref={ref}
             addBottomSafeAreaPadding
         >
-            <View style={[styles.mh5]}>
-                {approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && (
-                    <Text style={[styles.textHeadlineH1, styles.mv3]}>{translate('workflowsCreateApprovalsPage.header')}</Text>
-                )}
-
-                <MenuItemSectionRoot
-                    accessibilityLabel={[members || translate('workflowsExpensesFromPage.title'), approvalWorkflow?.errors?.members ? translate(approvalWorkflow.errors.members) : undefined]
-                        .filter(Boolean)
-                        .join('. ')}
-                    onPress={!approvalWorkflow.isDefault ? callIfAuthenticated(handleExpensesFromPress, session) : undefined}
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MEMBERS}
+            <View style={[styles.mh5, styles.pb5]}>
+                <Text
+                    variant="labelStrong"
+                    style={[styles.mt3, styles.mb3]}
                 >
-                    <MenuItem.Row>
-                        <MenuItemField.Content name={translate('workflowsExpensesFromPage.title')}>
-                            {approvalWorkflow.isDefault ? <MenuItem.FieldValue numberOfLines={4}>{members}</MenuItem.FieldValue> : <UserPills users={memberPills} />}
-                        </MenuItemField.Content>
-                        {!approvalWorkflow.isDefault && (
-                            <MenuItem.Trailing>
-                                <MenuItem.Chevron />
-                            </MenuItem.Trailing>
-                        )}
-                    </MenuItem.Row>
-                    {!!approvalWorkflow?.errors?.members && (
-                        <FormHelpMessage
-                            isError
-                            message={translate(approvalWorkflow.errors.members)}
-                            shouldShowRedDotIndicator
-                            style={[styles.alignItemsStart]}
+                    {translate('workflowsApprovalPanel.whoIsThisFor')}
+                </Text>
+                <ApprovalWorkflowMembersField
+                    approvalWorkflow={approvalWorkflow}
+                    policy={policy}
+                />
+                <View style={[styles.mt5, styles.mb5]}>
+                    <TabSelectorContextProvider activeTabKey={mode}>
+                        <TabSelectorBase
+                            tabs={modeTabs}
+                            activeTabKey={mode}
+                            onTabPress={selectMode}
+                            contentContainerStyles={[styles.ph0, styles.pb0]}
+                            equalWidth
                         />
-                    )}
-                </MenuItemSectionRoot>
-
-                {approvalWorkflow.approvers.map((approver, approverIndex) => {
-                    const errorText = approverErrorMessage(approver, approverIndex);
+                    </TabSelectorContextProvider>
+                </View>
+                {Array.from({length: stepCount}, (_, stepIndex) => {
+                    const approver = approvers.at(stepIndex);
+                    const errorText = approverErrorMessage(isEmptyApprovalStep(approver) ? undefined : approver, stepIndex);
                     // Without rules an approver has one employeeList entry shared by every workflow they are in, so an edit here
                     // reaches all of them. With rules each workflow routes through its own rules and the edit stays in this one.
                     const isApproverInMultipleWorkflows =
-                        !shouldUseApprovalWorkflowRules && !errorText && approvalWorkflow.usedApproverEmails.some((approverEmail) => approverEmail === approver?.email);
-                    const hintText = isApproverInMultipleWorkflows ? translate('workflowsPage.approverInMultipleWorkflows') : undefined;
+                        !shouldUseApprovalWorkflowRules && !errorText && !!approver?.email && approvalWorkflow.usedApproverEmails.some((approverEmail) => approverEmail === approver.email);
 
                     return (
                         <OfflineWithFeedback
                             // eslint-disable-next-line react/no-array-index-key
-                            key={`approver-${approver?.email}-${approverIndex}`}
-                            pendingAction={getApprovalPendingAction(approverIndex)}
+                            key={`step-${approver?.email}-${stepIndex}`}
+                            pendingAction={getApprovalPendingAction(stepIndex)}
                         >
-                            <MenuItemSectionRoot
-                                accessibilityLabel={[
-                                    formatPhoneNumber(approver?.displayName ?? '') || approverDescriptions.at(approverIndex),
-                                    errorText ? Parser.htmlToText(errorText) : undefined,
-                                ]
-                                    .filter(Boolean)
-                                    .join('. ')}
-                                onPress={callIfAuthenticated(() => editApprover(approverIndex), session)}
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_APPROVER}
-                                style={errorText || hintText ? styles.pb0 : undefined}
+                            {stepIndex > 0 && <View style={[styles.borderLeft, styles.h10, styles.alignSelfCenter]} />}
+                            <ApprovalWorkflowStepCard
+                                approvalWorkflow={approvalWorkflow}
+                                stepIndex={stepIndex}
+                                isAdvancedMode={isAdvancedMode}
+                                // Without rules every member submits to the first approver, whatever the report total
+                                canHaveCondition={stepIndex > 0 || shouldUseApprovalWorkflowRules}
+                                policyID={policyID}
+                                currency={currency}
+                                errorText={errorText}
                             >
-                                <MenuItem.Row>
-                                    <MenuItemField.Content name={approverDescriptions.at(approverIndex) ?? ''}>
-                                        {!!approver && (
-                                            <View style={styles.pr3}>
-                                                <UserPill
-                                                    avatar={approver.avatar}
-                                                    displayName={approver.displayName}
-                                                    email={approver.email}
-                                                    style={styles.userPillStandalone}
-                                                />
-                                            </View>
-                                        )}
-                                    </MenuItemField.Content>
-                                    <MenuItem.Trailing>
-                                        <MenuItem.Chevron />
-                                    </MenuItem.Trailing>
-                                </MenuItem.Row>
-                            </MenuItemSectionRoot>
-                            {(!!errorText || !!hintText) && (
-                                <View style={styles.pb3}>
-                                    {!!errorText && (
-                                        <FormHelpMessage
-                                            message={errorText}
-                                            isError
-                                            shouldShowRedDotIndicator
-                                            shouldRenderMessageAsHTML
-                                            style={[styles.alignItemsStart, styles.mt1, styles.mb0]}
-                                        />
-                                    )}
-                                    {!!hintText && (
-                                        <PressableWithoutFeedback
-                                            onPress={callIfAuthenticated(() => editApprover(approverIndex), session)}
-                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_APPROVER}
-                                            accessible={false}
-                                            tabIndex={-1}
-                                        >
-                                            <FormHelpMessage
-                                                isError={false}
-                                                shouldShowRedDotIndicator={false}
-                                                message={hintText}
-                                                style={styles.menuItemError}
-                                            />
-                                        </PressableWithoutFeedback>
-                                    )}
-                                </View>
-                            )}
+                                {isApproverInMultipleWorkflows && (
+                                    <FormHelpMessage
+                                        isError={false}
+                                        shouldShowRedDotIndicator={false}
+                                        message={translate('workflowsPage.approverInMultipleWorkflows')}
+                                        style={[styles.mt0, styles.mb0]}
+                                    />
+                                )}
+                            </ApprovalWorkflowStepCard>
                         </OfflineWithFeedback>
                     );
                 })}
-
-                <MenuItemSectionRoot
-                    onPress={addAdditionalApprover}
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
-                >
-                    <MenuItemField.Row name={approverCount > 0 ? translate('workflowsCreateApprovalsPage.additionalApprover') : translate('workflowsPage.approver')}>
-                        {!!approvalWorkflow?.errors?.additionalApprover && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
-                        <MenuItem.Chevron />
-                    </MenuItemField.Row>
-                    {!!approvalWorkflow?.errors?.additionalApprover && (
-                        <MenuItem.HelpText
-                            isError
-                            message={translate(approvalWorkflow.errors.additionalApprover)}
-                        />
-                    )}
-                </MenuItemSectionRoot>
-
-                {!!removeApprovalWorkflow && !approvalWorkflow.isDefault && (
-                    <View style={styles.mt6}>
-                        <MenuItemSectionRoot
-                            onPress={removeApprovalWorkflow}
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_DELETE}
+                {canAddStep && (
+                    <>
+                        <View style={[styles.borderLeft, styles.h10, styles.alignSelfCenter]} />
+                        <Button
+                            onPress={callIfAuthenticated(addStep, session)}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
+                            size={CONST.BUTTON_SIZE.LARGE}
+                            innerStyles={styles.outlinedButton}
                         >
-                            <MenuItem.Row>
-                                <MenuItem.Leading>
-                                    <MenuItem.Icon src={icons.Trashcan} />
-                                </MenuItem.Leading>
-                                <MenuItem.Content>
-                                    <MenuItem.Title>{translate('common.delete')}</MenuItem.Title>
-                                </MenuItem.Content>
-                            </MenuItem.Row>
-                        </MenuItemSectionRoot>
-                    </View>
+                            <Button.Icon src={icons.Plus} />
+                            <Button.Text>{translate('workflowsApprovalPanel.addStep')}</Button.Text>
+                        </Button>
+                    </>
                 )}
             </View>
         </ScrollView>
@@ -336,3 +245,4 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
 }
 
 export default ApprovalWorkflowEditor;
+export type {ApprovalWorkflowEditorMode};
