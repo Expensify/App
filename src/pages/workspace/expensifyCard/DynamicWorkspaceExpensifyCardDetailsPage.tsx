@@ -215,6 +215,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 return;
             }
 
+            // The issue card flow opens only from workspace pages, so quick settings only deactivates the card
             if (isQuickSettingsFlow || !card) {
                 Navigation.goBack(undefined, {
                     afterTransition: () => deactivateCardAction(defaultFundID, card),
