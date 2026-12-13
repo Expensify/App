@@ -735,7 +735,7 @@ describe('useAdvancedSearchFilters', () => {
             mockUseShouldReturnTripRooms.mockReturnValue(false);
         });
 
-        it('only offers Status, Date, Workspace and From for trip rooms', async () => {
+        it('only offers Status, Date, Workspace, From and To for trip rooms', async () => {
             // Given a trip search with the TravelApproval beta, which returns trip rooms
             mockUseShouldReturnTripRooms.mockReturnValue(true);
 
@@ -748,6 +748,7 @@ describe('useAdvancedSearchFilters', () => {
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.TYPE,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.TO,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
                 ]);
