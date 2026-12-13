@@ -539,4 +539,3 @@ function getGroupPendingDeleteOnyxUpdate(hash: number | undefined, groupKeys: Se
 }
 
 export {createSearchOnyxUpdateBatchContext, getGroupPendingDeleteOnyxUpdate, getSearchOnyxUpdate, shouldOptimisticallyUpdateSearch};
-export type {SearchOnyxUpdateBatchContext};
