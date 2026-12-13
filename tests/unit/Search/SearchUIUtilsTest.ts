@@ -12417,7 +12417,7 @@ describe('SearchUIUtils', () => {
         });
 
         describe('Travel section', () => {
-            const createSectionsForPolicy = (travelSettings: WorkspaceTravelSettings | undefined, isTripApprover = false) =>
+            const createSectionsForPolicy = (travelSettings: WorkspaceTravelSettings | undefined) =>
                 SearchUIUtils.createTypeMenuSections({
                     currentUserEmail: adminEmail,
                     currentUserAccountID: adminAccountID,
@@ -12435,7 +12435,6 @@ describe('SearchUIUtils', () => {
                     defaultExpensifyCard: undefined,
                     draftTransactionIDs: [],
                     isTrackIntentUser: false,
-                    isTripApprover,
                     session: undefined,
                 });
 
@@ -12446,8 +12445,7 @@ describe('SearchUIUtils', () => {
                 // When looking for the Travel section in the Spend menu
                 const travelSection = sections.find((section) => section.translationPath === 'search.tabs.travel');
 
-                // Then it holds only the Trips search, which is a trip search
-                expect(travelSection?.menuItems).toHaveLength(1);
+                // Then it starts with the Trips search, which is a trip search
                 expect(travelSection?.menuItems.at(0)).toStrictEqual(
                     expect.objectContaining({
                         key: CONST.SEARCH.SEARCH_KEYS.TRIPS,
@@ -12458,9 +12456,9 @@ describe('SearchUIUtils', () => {
                 );
             });
 
-            it('should add Needs approval after Trips for a trip approver, with its own empty state', () => {
-                // Given a workspace set up for travel and a user Spotnana has named as a trip approver
-                const sections = createSectionsForPolicy({spotnanaCompanyID: 'spotnana-company-1', hasAcceptedTerms: true}, true);
+            it('should add Needs approval after Trips for members of a travel workspace, with its own empty state', () => {
+                // Given a workspace set up for travel, since only its members can be asked to approve a booking
+                const sections = createSectionsForPolicy({spotnanaCompanyID: 'spotnana-company-1', hasAcceptedTerms: true});
 
                 // When looking for the Travel section in the Spend menu
                 const travelSection = sections.find((section) => section.translationPath === 'search.tabs.travel');
@@ -12477,18 +12475,6 @@ describe('SearchUIUtils', () => {
                 );
                 expect(needsApproval?.searchQuery).toContain(`status:${CONST.SEARCH.TRIP_STATUS.OUTSTANDING}`);
                 expect(needsApproval?.searchQuery).toContain(`to:${adminAccountID}`);
-            });
-
-            it('should not show Needs approval to a user Spotnana has never named as a trip approver', () => {
-                // Given a workspace set up for travel and a user who has never approved a trip
-                const sections = createSectionsForPolicy({spotnanaCompanyID: 'spotnana-company-1', hasAcceptedTerms: true});
-
-                // When listing the Spend menu
-                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
-
-                // Then Trips shows but Needs approval doesn't, like the expense Needs approval only shows for approvers
-                expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.TRIPS);
-                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS);
             });
 
             it('should count the trips waiting on the user in the Travel badge', () => {
@@ -12517,9 +12503,10 @@ describe('SearchUIUtils', () => {
                 // When looking for the Trips search in the Spend menu
                 const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
 
-                // Then there is no Travel section and no Trips search
+                // Then there is no Travel section, so no Trips or Needs approval search
                 expect(sections.find((section) => section.translationPath === 'search.tabs.travel')).toBeUndefined();
                 expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.TRIPS);
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS);
             });
 
             it('should remove the Travel section for users without the TravelApproval beta', () => {
