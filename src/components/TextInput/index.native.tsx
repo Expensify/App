@@ -25,6 +25,9 @@ function TextInput({ref, navigation, ...props}: BaseTextInputProps) {
         }
 
         const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
+            // Only the input that currently owns focus should dismiss the custom keyboard on background;
+            // otherwise a sibling disableKeyboard input would dismiss the active field's keyboard.
+            // isTextInputFocused returns null when the ref isn't ready, which also skips dismissal.
             if (!nextAppState.match(/inactive|background/) || (navigation && !navigation.isFocused()) || !isTextInputFocused(textInputRef)) {
                 return;
             }
