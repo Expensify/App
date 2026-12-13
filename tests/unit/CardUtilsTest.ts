@@ -5072,7 +5072,7 @@ describe('getIssueNewCardDataFromCard', () => {
     it('copies the limit, limit type and name, and keeps a physical card physical', () => {
         // Given a physical card without a spend rule
         // When the admin replaces it
-        const data = getIssueNewCardDataFromCard(physicalCard, 'alice@example.com', CONST.CURRENCY.USD, undefined);
+        const data = getIssueNewCardDataFromCard(physicalCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
 
         // Then the new card gets the same details for the same cardholder, with no spend rule
         expect(data).toMatchObject({
@@ -5089,16 +5089,16 @@ describe('getIssueNewCardDataFromCard', () => {
     });
 
     it('copies the expiration dates of a virtual card and the spend rule it uses', () => {
-        // Given a virtual card with an expiration date and a spend rule
+        // Given a virtual card valid for December and January in Los Angeles, saved in UTC, with a spend rule
         const virtualCard: Card = {
             ...physicalCard,
-            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01', validThru: '2027-01-31'},
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 08:00:00', validThru: '2027-02-01 07:59:59'},
         };
 
         // When the admin replaces it
-        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, '5678');
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, '5678', 'America/Los_Angeles');
 
-        // Then the new card is virtual, expires on the same dates and copies the same spend rule
+        // Then the new card is virtual, gets the same calendar dates the issue card flow expects and copies the same spend rule
         expect(data).toMatchObject({
             cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL,
             validFrom: '2026-12-01',
