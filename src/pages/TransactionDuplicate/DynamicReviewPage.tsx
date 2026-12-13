@@ -83,7 +83,9 @@ function DynamicReviewPage() {
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
+        selector: guidedSetupAndTourStatusSelector,
+    });
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // The whole carousel this screen is about to displace, so the restore effect below can hand it back exactly as
@@ -158,6 +160,8 @@ function DynamicReviewPage() {
     });
     const hasLoadedThreadReportActions = hasLoadedReportActions(reportLoadingState, isOffline);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
+    // When an admin opens the review without having opened the expense, only a thread stub (reportID, no parentReportID) is in Onyx.
+    // Treat the missing parent as deleted only once the thread's own actions have loaded; until then wait for the fetch instead of showing not-found.
     const isThreadStub = !!report?.reportID && !report?.parentReportID;
     const {hasLoadedParentReportActions, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
@@ -234,7 +238,11 @@ function DynamicReviewPage() {
             if (!displaced) {
                 return;
             }
-            setActiveTransactionIDs(displaced.ids, {source: displaced.source, snapshotHash: displaced.snapshotHash, descriptors: displaced.descriptors});
+            setActiveTransactionIDs(displaced.ids, {
+                source: displaced.source,
+                snapshotHash: displaced.snapshotHash,
+                descriptors: displaced.descriptors,
+            });
         }, []),
     );
 
@@ -253,8 +261,16 @@ function DynamicReviewPage() {
         }
 
         const siblingTransactionIDsList = transactions.map((transaction) => transaction.transactionID);
-        setActiveTransactionIDs(siblingTransactionIDsList, {source: CAROUSEL_SOURCE.duplicateReview(transactionID)}).then(() => {
-            Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: Navigation.getActiveRoute(), anchorTransactionID: pressedTransactionID}));
+        setActiveTransactionIDs(siblingTransactionIDsList, {
+            source: CAROUSEL_SOURCE.duplicateReview(transactionID),
+        }).then(() => {
+            Navigation.navigate(
+                ROUTES.SEARCH_REPORT.getRoute({
+                    reportID,
+                    backTo: Navigation.getActiveRoute(),
+                    anchorTransactionID: pressedTransactionID,
+                }),
+            );
         });
     };
 
