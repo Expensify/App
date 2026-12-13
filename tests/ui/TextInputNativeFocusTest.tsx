@@ -44,8 +44,12 @@ describe('native TextInput background keyboard dismissal', () => {
         // Given a normal field owns focus while a date-picker-like input is also mounted
         render(
             <>
-                <TextInput testID="description" />
                 <TextInput
+                    accessibilityRole="text"
+                    testID="description"
+                />
+                <TextInput
+                    accessibilityRole="text"
                     testID="date"
                     disableKeyboard
                 />
@@ -67,6 +71,7 @@ describe('native TextInput background keyboard dismissal', () => {
         // Given the keyboard-disabled input itself owns focus
         render(
             <TextInput
+                accessibilityRole="text"
                 testID="amount"
                 disableKeyboard
             />,
@@ -84,6 +89,7 @@ describe('native TextInput background keyboard dismissal', () => {
         // Given an input that was focused but no longer owns focus
         render(
             <TextInput
+                accessibilityRole="text"
                 testID="amount"
                 disableKeyboard
             />,
@@ -104,6 +110,7 @@ describe('native TextInput background keyboard dismissal', () => {
         const navigation = createMock<NonNullable<BaseTextInputProps['navigation']>>({isFocused: () => false});
         render(
             <TextInput
+                accessibilityRole="text"
                 testID="amount"
                 disableKeyboard
                 navigation={navigation}
@@ -120,7 +127,12 @@ describe('native TextInput background keyboard dismissal', () => {
 
     it('does not dismiss for an ordinary focused input', () => {
         // Given an input that uses the software keyboard
-        render(<TextInput testID="description" />);
+        render(
+            <TextInput
+                accessibilityRole="text"
+                testID="description"
+            />,
+        );
         mockFocusedInputID = 'description';
 
         // When the app backgrounds
@@ -137,12 +149,13 @@ describe('native TextInput background keyboard dismissal', () => {
         const {unmount} = render(
             <TextInput
                 ref={refType === 'object' ? objectRef : callbackRef}
+                accessibilityRole="text"
                 testID="amount"
                 disableKeyboard
             />,
         );
         const input = refType === 'object' ? objectRef.current : callbackRef.mock.calls.at(-1)?.[0];
-        expect(input).toEqual(expect.objectContaining({isFocused: expect.any(Function)}));
+        expect(typeof input?.isFocused).toBe('function');
         mockFocusedInputID = 'amount';
         act(() => emitAppState('background'));
         expect(dismissKeyboard).toHaveBeenCalledTimes(1);
