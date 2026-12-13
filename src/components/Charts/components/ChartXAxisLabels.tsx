@@ -76,6 +76,10 @@ function ChartXAxisLabels({
     const truncatedLabels = (() => {
         const lastIndex = labels.length - 1;
         return labels.map((label, i) => {
+            // Leave skipped indices empty so useChartParagraphs avoids allocating paragraphs that will never be drawn.
+            if (i % labelSkipInterval !== 0) {
+                return '';
+            }
             let maxWidth = regularLabelMaxWidth;
             if (i === 0) {
                 maxWidth = firstLabelMaxWidth;
@@ -86,9 +90,8 @@ function ChartXAxisLabels({
         });
     })();
 
-    // Wrapped bar labels render from the full label text and let Skia wrap or ellipsize. Single-line axis labels render from the pre-truncated text,
-    // leaving skipped indices empty so useChartParagraphs avoids allocating paragraphs that will never be drawn.
-    const paragraphLabels = wrapConfig ? labels : truncatedLabels.map((label, i) => (i % labelSkipInterval === 0 ? label : ''));
+    // Wrapped bar labels render from the full label text and let Skia wrap or ellipsize. Single-line axis labels render from the pre-truncated text.
+    const paragraphLabels = wrapConfig ? labels : truncatedLabels;
     const paragraphLayoutWidth = wrapConfig ? wrapConfig.columnWidth : MAX_X_AXIS_LABEL_WIDTH;
     const paragraphs = useChartParagraphs(paragraphLabels, fontManager, fontSize, labelColor, paragraphLayoutWidth, wrapConfig?.maxLines);
 
