@@ -397,6 +397,20 @@ describe('Reviewing duplicates that load late', () => {
         expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID}));
     });
 
+    it('does not show the not found view while only the thread stub is in Onyx', async () => {
+        // Given the thread is only a stub, so its parent report and expense are not known yet
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens and the fetch of the thread is still pending
+        await renderPage();
+
+        // Then the page waits for the fetch and does not tell the admin that the page is not here
+        expect(screen.queryByTestId('FullPageNotFoundView')).not.toBeOnTheScreen();
+    });
+
     it('does not open the thread when it is already loaded with its parent report', async () => {
         // Given the thread is loaded with its parent report (the default setup)
 

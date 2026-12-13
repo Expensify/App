@@ -3065,53 +3065,45 @@ describe('getTransactionThreadPrimaryAction', () => {
         );
     });
 
-    it('should return REVIEW DUPLICATES when a workspace admin who is not the submitter or approver views the duplicated expense', async () => {
-        // Given a workspace admin who is neither the submitter nor the approver of an expense report with a duplicated expense
-        const report = createMock<Report>({
-            reportID: REPORT_ID,
-            type: CONST.REPORT.TYPE.EXPENSE,
-            ownerAccountID: 999,
-            managerID: 888,
-            stateNum: CONST.REPORT.STATE_NUM.OPEN,
-            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-        });
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
-        const policy = createMock<Policy>({id: 'POLICY_ID', role: CONST.POLICY.ROLE.ADMIN});
-        const TRANSACTION_ID = 'TRANSACTION_ID';
-        const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
-        const violation = createMock<TransactionViolation>({name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION});
+    it.each([
+        {isFromReviewDuplicates: false, expectedAction: CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.REVIEW_DUPLICATES, source: 'the expense'},
+        {isFromReviewDuplicates: true, expectedAction: CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.KEEP_THIS_ONE, source: 'the duplicates review'},
+    ])(
+        'should return $expectedAction when a workspace admin who is not the submitter or approver views the duplicated expense from $source',
+        async ({isFromReviewDuplicates, expectedAction}) => {
+            // Given a workspace admin who is neither the submitter nor the approver of an expense report with a duplicated expense
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 999,
+                managerID: 888,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            const policy = createMock<Policy>({id: 'POLICY_ID', role: CONST.POLICY.ROLE.ADMIN});
+            const TRANSACTION_ID = 'TRANSACTION_ID';
+            const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+            const violation = createMock<TransactionViolation>({name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION});
 
-        // When the transaction thread primary action is evaluated
-        const result = getTransactionThreadPrimaryAction(CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, createMock<Report>({}), report, undefined, transaction, [violation], policy, false);
+            // When the transaction thread primary action is evaluated, either from the expense or from the duplicates review
+            const result = getTransactionThreadPrimaryAction(
+                CURRENT_USER_EMAIL,
+                CURRENT_USER_ACCOUNT_ID,
+                createMock<Report>({}),
+                report,
+                undefined,
+                transaction,
+                [violation],
+                policy,
+                isFromReviewDuplicates,
+            );
 
-        // Then the admin gets the REVIEW DUPLICATES action
-        expect(result).toBe(CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.REVIEW_DUPLICATES);
-    });
-
-    it('should return KEEP THIS ONE when a workspace admin who is not the submitter or approver reviews the duplicated expense', async () => {
-        // Given a workspace admin who is neither the submitter nor the approver of an expense report with a duplicated expense
-        const report = createMock<Report>({
-            reportID: REPORT_ID,
-            type: CONST.REPORT.TYPE.EXPENSE,
-            ownerAccountID: 999,
-            managerID: 888,
-            stateNum: CONST.REPORT.STATE_NUM.OPEN,
-            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-        });
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
-        const policy = createMock<Policy>({id: 'POLICY_ID', role: CONST.POLICY.ROLE.ADMIN});
-        const TRANSACTION_ID = 'TRANSACTION_ID';
-        const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
-        const violation = createMock<TransactionViolation>({name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION});
-
-        // When the transaction thread primary action is evaluated from the duplicates review
-        const result = getTransactionThreadPrimaryAction(CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, createMock<Report>({}), report, undefined, transaction, [violation], policy, true);
-
-        // Then the admin gets the KEEP THIS ONE action
-        expect(result).toBe(CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.KEEP_THIS_ONE);
-    });
+            // Then the admin gets REVIEW DUPLICATES from the expense and KEEP THIS ONE from the review
+            expect(result).toBe(expectedAction);
+        },
+    );
 
     it('should return MARK AS CASH if has all RTER violations', async () => {
         const report = createMock<Report>({

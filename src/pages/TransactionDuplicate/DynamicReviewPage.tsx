@@ -158,6 +158,7 @@ function DynamicReviewPage() {
     });
     const hasLoadedThreadReportActions = hasLoadedReportActions(reportLoadingState, isOffline);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
+    const isThreadStub = !!report?.reportID && !report?.parentReportID;
     const {hasLoadedParentReportActions, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
         parentReportActionID: report?.parentReportActionID,
@@ -165,7 +166,7 @@ function DynamicReviewPage() {
         parentReportLoadingState,
         isOffline,
         shouldRequireParentReportActionID: false,
-        shouldTreatMissingParentReportAsDeleted: true,
+        shouldTreatMissingParentReportAsDeleted: !isThreadStub || hasLoadedThreadReportActions,
     });
     const wasTransactionDeleted = isThreadReportDeletedForReview || wasParentActionDeleted;
     const isLoadingPage =
