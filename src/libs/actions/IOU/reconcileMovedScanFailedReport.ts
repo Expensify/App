@@ -10,11 +10,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
-
-import {getAllReports} from '.';
 
 /** Every key this reconciliation writes to, so the updates it builds are checked against the real Onyx value types. */
 type ReconciliationUpdate = OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>;
@@ -114,9 +112,9 @@ function reconcileMovedScanFailedReport(
     optimisticReportID: string,
     realReportID: string,
     realActionIDByTransactionID: Map<string, string>,
+    allReports: OnyxCollection<Report>,
     hasResponseValue: (key: string, field: string) => boolean = () => false,
 ): ReconciliationUpdate[] {
-    const allReports = getAllReports();
     const optimisticReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${optimisticReportID}`];
     if (!optimisticReport) {
         return [];
