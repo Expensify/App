@@ -74,6 +74,37 @@ There are two main components:
 />
 ```
 
+## Pinning the pre-selected item
+
+A searchable list focuses its search input on open, so on mobile the keyboard covers most of the list. When the list can open with an item already selected, move that item to the top so it stays visible instead of sitting in its natural position behind the keyboard.
+
+- **Snapshot the selection when the list opens**, for example with `useInitialSelection` (from `@hooks/useInitialSelection`), and pin the snapshot rather than the live selection. Otherwise a tap reorders the list while the user is looking at it. If the saved value loads after the first render, take the snapshot once it is available, or the selected row is never pinned.
+- **Pin before filtering.** Call `moveInitialSelectionToTop` (from `@libs/SelectionListOrderUtils`) on the full list and filter its result, so the selected item also stays first in search results.
+- **Short lists keep their natural order.** `moveInitialSelectionToTop` returns the list unchanged when it has fewer than `CONST.STANDARD_LIST_ITEM_LIMIT` items. Use `shouldMoveInitialSelectionToTop` when other logic needs to know whether the pin applied.
+- **A clear or "None" row goes directly below the pinned selection**, not above it.
+
+```tsx
+const initialSelectedValue = useInitialSelection(selectedValue, {resetOnFocus: true});
+const orderedOptions = moveInitialSelectionToTop(options, initialSelectedValue ? [initialSelectedValue] : []);
+const filteredOptions = orderedOptions.filter((option) => isSearchMatch(option, searchText));
+
+<SelectionList
+    data={filteredOptions}
+    ListItem={SingleSelectListItem}
+    onSelectRow={handleSelectRow}
+    shouldShowTextInput
+    textInputOptions={{
+        label: "Search items",
+        value: searchText,
+        onChangeText: setSearchText,
+        headerMessage
+    }}
+    initiallyFocusedItemKey={initialSelectedValue}
+/>
+```
+
+`SelectionScreen` does not pin by itself: it renders the `data` it receives as is. A page built on it must call `useSelectionListSearch` with the full list and pass the returned `filteredData` and `textInputOptions` to `SelectionScreen`. The hook snapshots the selected items, pins them, and then filters. It also returns `pinnedValues` for callers that need to know what was pinned.
+
 ## Related Components
 
 - `SelectionScreen` - Wrapper component that includes screen layout (1 section)

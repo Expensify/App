@@ -18,8 +18,8 @@ import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
 
 import isEmpty from 'lodash/isEmpty';
 import React, {useContext} from 'react';

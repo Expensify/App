@@ -1,7 +1,7 @@
 /**
  * Gives a screen the safe area insets UIKit gives its view, rather than the window's. On a foldable iPhone the vertical
  * bar only reaches the safe area of the screens: with the app in the left half of a split screen, the bar sits on the
- * left edge, where the window has no inset. Modals cover the bar, so they go back to the window's insets.
+ * left edge, where the window has no inset. Full-height modals keep the screen's side insets, so their own bar fits too.
  */
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
@@ -11,44 +11,58 @@ import React, {createContext, useContext, useState} from 'react';
 // eslint-disable-next-line no-restricted-imports -- The screen's insets replace the window's for everything under it, so they go in the library's own context.
 import {SafeAreaInsetsContext, SafeAreaListener} from 'react-native-safe-area-context';
 
+import type WindowSafeAreaInsetsProps from './types';
+
+type ScreenAndWindowInsets = {
+    /** The window's insets */
+    window: EdgeInsets;
+
+    /** The screen's insets, which a modal inside another modal can no longer read from the library's context */
+    screen: EdgeInsets;
+};
+
 /**
- * The window's insets, kept for the modals of a screen. Every screen of a stack inside a screen shares the outer screen's
- * insets, so only the outermost one, where this is still null, measures them.
+ * The window's and the screen's insets, kept for the modals of a screen. Every screen of a stack inside a screen shares
+ * the outer screen's insets, so only the outermost one, where this is still null, measures them.
  */
-const WindowSafeAreaInsetsContext = createContext<EdgeInsets | null>(null);
+const ScreenAndWindowInsetsContext = createContext<ScreenAndWindowInsets | null>(null);
 
 function isSameInsets(first: EdgeInsets | null, second: EdgeInsets) {
     return first?.top === second.top && first.right === second.right && first.bottom === second.bottom && first.left === second.left;
 }
 
 function ScreenSafeAreaInsets({children}: ChildrenProps) {
-    const windowInsetsOfOuterScreen = useContext(WindowSafeAreaInsetsContext);
+    const insetsOfOuterScreen = useContext(ScreenAndWindowInsetsContext);
     const windowInsets = useContext(SafeAreaInsetsContext);
     // Starts from the window's insets, so the first layout doesn't wait for the native view to report its own.
     const [screenInsets, setScreenInsets] = useState(windowInsets);
 
-    if (windowInsetsOfOuterScreen) {
+    if (insetsOfOuterScreen) {
         return children;
     }
 
+    const screenAndWindowInsets = windowInsets && screenInsets ? {window: windowInsets, screen: screenInsets} : null;
     return (
         <SafeAreaListener onChange={({insets}) => setScreenInsets((previousInsets) => (isSameInsets(previousInsets, insets) ? previousInsets : insets))}>
-            <WindowSafeAreaInsetsContext.Provider value={windowInsets}>
+            <ScreenAndWindowInsetsContext.Provider value={screenAndWindowInsets}>
                 <SafeAreaInsetsContext.Provider value={screenInsets}>{children}</SafeAreaInsetsContext.Provider>
-            </WindowSafeAreaInsetsContext.Provider>
+            </ScreenAndWindowInsetsContext.Provider>
         </SafeAreaListener>
     );
 }
 
-/** Gives a modal opened from a screen the window's insets again, as it covers the vertical bar the screen keeps clear of. */
-function WindowSafeAreaInsets({children}: ChildrenProps) {
-    const windowInsets = useContext(WindowSafeAreaInsetsContext);
+/** Gives a modal opened from a screen the window's insets again, as the screen's include e.g. the vertical bar in Split View. */
+function WindowSafeAreaInsets({children, shouldKeepScreenSideInsets = false}: WindowSafeAreaInsetsProps) {
+    // Read from the screen, not the library's context, which a modal this one is opened from has set to the window's.
+    const insetsOfScreen = useContext(ScreenAndWindowInsetsContext);
 
-    if (!windowInsets) {
+    if (!insetsOfScreen) {
         return children;
     }
 
-    return <SafeAreaInsetsContext.Provider value={windowInsets}>{children}</SafeAreaInsetsContext.Provider>;
+    const {window: windowInsets, screen: screenInsets} = insetsOfScreen;
+    const modalInsets = shouldKeepScreenSideInsets ? {...windowInsets, left: screenInsets.left, right: screenInsets.right} : windowInsets;
+    return <SafeAreaInsetsContext.Provider value={modalInsets}>{children}</SafeAreaInsetsContext.Provider>;
 }
 
 export default ScreenSafeAreaInsets;

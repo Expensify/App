@@ -45,6 +45,7 @@ jest.mock('@libs/getPlatform', () => ({__esModule: true, default: () => 'ios'}))
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({addToWalletButtonStyles: {}})}));
 
 const card = createMock<Card>({cardID: 123, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {feedCountry: CONST.COUNTRY.GB}});
+const anyBoolean: unknown = expect.any(Boolean);
 const mockExecuteScenario = jest.fn().mockResolvedValue(undefined);
 const available = {isInWallet: false, isCardAvailable: true, isWalletAvailable: true, refreshWalletStatus: jest.fn().mockResolvedValue(undefined)};
 
@@ -69,7 +70,12 @@ describe('Native AddToWalletButton', () => {
         fireEvent.press(screen.getByText('Add to wallet'));
 
         // Then MFA owns native launch and success, while the badge stays usable after initialization.
-        expect(mockExecuteScenario).toHaveBeenCalledWith(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {card, cardHolderName: 'Jane', cardDescription: 'Virtual card'});
+        expect(mockExecuteScenario).toHaveBeenCalledWith(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {
+            card,
+            cardHolderName: 'Jane',
+            cardDescription: 'Virtual card',
+            isUnifiedPushProvisioningEnabled: anyBoolean,
+        });
         expect(handleAddCardToWallet).not.toHaveBeenCalled();
         expect(getPaymentMethods).not.toHaveBeenCalled();
         expect(screen.queryByText('Loading wallet')).toBeNull();
@@ -93,7 +99,7 @@ describe('Native AddToWalletButton', () => {
 
             // Then the legacy helper and success side effects stay unchanged.
             await waitFor(() => expect(getPaymentMethods).toHaveBeenCalledTimes(1));
-            expect(handleAddCardToWallet).toHaveBeenCalledWith(legacyCard, 'Jane', 'Card');
+            expect(handleAddCardToWallet).toHaveBeenCalledWith(legacyCard, 'Jane', 'Card', {isUnifiedPushProvisioningEnabled: anyBoolean});
             expect(mockExecuteScenario).not.toHaveBeenCalled();
             expect(Navigation.navigate).toHaveBeenCalled();
         },

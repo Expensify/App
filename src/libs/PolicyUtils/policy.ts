@@ -23,7 +23,7 @@ import createPolicyCollectionMemo from './createPolicyCollectionMemo';
 import {getPerDiemCustomUnit, isPerDiemEligiblePolicy} from './customUnits';
 import {isTimeTrackingEnabled} from './features';
 import {canCreateExpensesOnPolicy, canCreateRoomsOnPolicy, canEditWorkspaceSettings, getPolicyRole, isPolicyAdmin, isPolicyOwner, isPolicyUser} from './permissions';
-import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isPaidGroupPolicy, isSubmitPolicy, shouldCheckPolicyForErrors} from './policyType';
+import {isArchivedOrPendingDeletePolicy, isArchivedPolicy, isControlPolicy, isGroupPolicy, isPaidGroupPolicy, shouldCheckPolicyForErrors} from './policyType';
 
 const activePoliciesMemo = createPolicyCollectionMemo<readonly Policy[]>();
 const activePoliciesWithExpenseChatMemo = createPolicyCollectionMemo<readonly Policy[]>();
@@ -74,24 +74,12 @@ function getActivePolicies(policies: OnyxCollection<Policy> | null, currentUserL
 }
 
 /**
- * Filter out the active policies, which will exclude policies with pending deletion
- * and policies the current user doesn't belong to.
- * These will be policies that has expense chat enabled.
- * These are policies that we can use to create reports with in NewDot.
+ * The workspaces the user can submit expenses to: the ones `canCreateReportOnPolicy` accepts, limited to those with a name
+ * so they can be listed in a picker.
  */
 function getActivePoliciesWithExpenseChat(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined): readonly Policy[] {
-    return activePoliciesWithExpenseChatMemo(policies, currentUserLogin ?? '', () =>
-        Object.values(policies ?? {}).filter<Policy>(
-            (policy): policy is Policy =>
-                !!policy &&
-                policy.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-                !!policy.name &&
-                !!policy.id &&
-                !!getPolicyRole(policy, currentUserLogin) &&
-                canCreateExpensesOnPolicy(policy, currentUserLogin) &&
-                (isPaidGroupPolicy(policy) || isSubmitPolicy(policy)) &&
-                !isArchivedPolicy(policy),
-        ),
+    return activePoliciesWithExpenseChatMemo(policies, `${currentUserLogin ?? ''}:${getTeachersUnitePolicyID()}`, () =>
+        Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => canCreateReportOnPolicy(policy, currentUserLogin) && !!policy.name),
     );
 }
 
@@ -142,6 +130,16 @@ function shouldShowPolicy(policy: OnyxEntry<Policy>, shouldShowPendingDeletePoli
             (shouldShowPendingDeletePolicy || policy?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || Object.keys(policy.errors ?? {}).length > 0) &&
             !!getPolicyRole(policy, currentUserLogin))
     );
+}
+
+/** Checks whether to list the workspace in a workspace picker, leaving out workspaces the user only asked to join */
+function shouldShowPolicyInWorkspaceList(
+    policy: OnyxEntry<Policy>,
+    shouldShowPendingDeletePolicy: boolean,
+    currentUserLogin: string | undefined,
+    includeArchivedPolicy: boolean,
+): policy is Policy {
+    return !!policy && !policy.isJoinRequestPending && shouldShowPolicy(policy, shouldShowPendingDeletePolicy, currentUserLogin, includeArchivedPolicy);
 }
 
 /**
@@ -295,19 +293,22 @@ function hasAnyPaidPolicy(policies: OnyxCollection<Policy> | null) {
 }
 
 /**
-/**
- * Whether the user can create a report on this workspace: a paid (Team/Corporate) or Submit workspace the user
- * has a role on. Submit workspaces are free but still support report creation, so they belong here even though
- * they're excluded from `getGroupPaidPolicies`. A policy stub (e.g. the `{id, name}` the backend sends for a
- * preferred workspace the user is not a member of) has no type or role and is rejected. Workspaces whose role for the user
- * cannot create expenses (e.g. approve-only) are excluded.
+ * Whether a workspace can be the destination for a new report or expense (default workspace,
+ * picker rows, move/duplicate targets). Flow-specific filters go on top of this.
+ *
+ * - Group workspaces only (Team, Corporate, Submit), never the personal one.
+ * - Not archived or pending delete, even with errors. Use `shouldShowPolicy` for Workspaces-page visibility instead.
+ * - No pending join request.
+ * - The user's own member entry being pending delete is ignored: after a failed leave they are still a member.
+ * - The role must allow creating expenses, which also rejects role-less stubs and approve-only members.
+ * - Teachers Unite only supports split expenses.
  */
 function canCreateReportOnPolicy(policy: OnyxEntry<Policy>, currentUserLogin?: string): policy is Policy {
     return (
-        !!policy &&
+        !!policy?.id &&
+        isGroupPolicy(policy) &&
         !policy.isJoinRequestPending &&
-        (isPaidGroupPolicy(policy) || isSubmitPolicy(policy)) &&
-        shouldShowPolicy(policy, false, currentUserLogin) &&
+        !isArchivedOrPendingDeletePolicy(policy) &&
         canCreateExpensesOnPolicy(policy, currentUserLogin) &&
         !isTeachersUnitePolicyID(policy.id)
     );
@@ -444,6 +445,7 @@ export {
     hasOfficeWorkArrangement,
     getPolicyIDOrDefault,
     shouldShowPolicy,
+    shouldShowPolicyInWorkspaceList,
     getPoliciesForRoomCreation,
     getOwnedPaidPolicies,
     canCreateCategoryInSitu,

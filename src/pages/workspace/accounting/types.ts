@@ -1,15 +1,32 @@
-import type {MenuItemProps} from '@components/MenuItem';
-import type {OfflineWithFeedbackProps} from '@components/OfflineWithFeedback';
-
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 
+import type CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 import type {ErrorFields, PendingAction, PendingFields} from '@src/types/onyx/OnyxCommon';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel, WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
-type MenuItemData = MenuItemProps & {pendingAction?: OfflineWithFeedbackProps['pendingAction']; errors?: OfflineWithFeedbackProps['errors']};
+type AccountingRowFeedback = {
+    pendingAction?: PendingAction;
+    brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
+};
+
+type AccountingEntityRow = AccountingRowFeedback &
+    WithSentryLabelWhenPressable & {
+        description: string;
+        title: string;
+        onPress?: () => void;
+    };
+
+type AccountingConfigurationRow = AccountingRowFeedback & {
+    title: string;
+    icon: IconAsset;
+    sentryLabel: SentryLabel;
+    onPress?: () => void;
+};
 
 type ConnectionsAccountingPageProps = WithPolicyConnectionsProps & {
     policy: OnyxEntry<Policy>;
@@ -42,4 +59,4 @@ type AccountingIntegration = {
     hasUnmetConnectPrerequisite?: boolean;
 };
 
-export type {MenuItemData, ConnectionsAccountingPageProps, AccountingIntegration};
+export type {AccountingEntityRow, AccountingConfigurationRow, ConnectionsAccountingPageProps, AccountingIntegration};

@@ -4,6 +4,10 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
+
+import type * as ReportActionsModule from '@libs/actions/Report';
+import {navigateToAndOpenChildReport} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ReportActionItemThread from '@pages/inbox/report/ReportActionItemThread';
@@ -11,7 +15,7 @@ import ReportActionItemThread from '@pages/inbox/report/ReportActionItemThread';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -42,9 +46,19 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(() => ''),
 }));
 
+const mockOpenSidePanel = jest.fn();
+jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
+
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn(() => false));
 
+// Only the thread opener is replaced, so the support ticket flow below still runs the real action
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
+    navigateToAndOpenChildReport: jest.fn(),
+}));
+
 const mockNavigate = jest.mocked(Navigation.navigate);
+const mockNavigateToAndOpenChildReport = jest.mocked(navigateToAndOpenChildReport);
 
 function buildReportAction(childOldestFourAccountIDs: string | undefined): ReportAction {
     return {
@@ -67,18 +81,20 @@ function buildSupportTicketAction(childReportID: string | undefined): ReportActi
     };
 }
 
-function renderThread(reportAction: ReportAction, processingAgentIDs?: number[]) {
+function renderThread(reportAction: ReportAction, processingAgentIDs?: number[], isInSidePanel = false) {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
-            <ReportActionItemThread
-                report={undefined}
-                reportAction={reportAction}
-                isHovered={false}
-                onSecondaryInteraction={jest.fn()}
-                isEditingInline={false}
-                processingAgentIDs={processingAgentIDs}
-            />
-        </ComposeProviders>,
+        <IsInSidePanelContext.Provider value={isInSidePanel}>
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <ReportActionItemThread
+                    report={undefined}
+                    reportAction={reportAction}
+                    isHovered={false}
+                    onSecondaryInteraction={jest.fn()}
+                    isEditingInline={false}
+                    processingAgentIDs={processingAgentIDs}
+                />
+            </ComposeProviders>
+        </IsInSidePanelContext.Provider>,
     );
 }
 
@@ -122,6 +138,24 @@ describe('ReportActionItemThread', () => {
         expect(mockCapturedAccountIDs).toEqual([]);
     });
 
+    it('should open the thread in the side panel when the replies row is pressed there', async () => {
+        // Given a thread row rendered in the side panel, whose thread report is already loaded, with the real thread opener
+        mockNavigate.mockClear();
+        mockNavigateToAndOpenChildReport.mockImplementationOnce(jest.requireActual<typeof ReportActionsModule>('@libs/actions/Report').navigateToAndOpenChildReport);
+        const reportAction = buildReportAction(`${FIRST_COMMENTER_ACCOUNT_ID}`);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, {reportID: reportAction.childReportID});
+        renderThread(reportAction, undefined, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the replies row is pressed
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the side panel switches to the thread, and the main pane does not navigate
+        expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: reportAction.childReportID});
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
     describe('support ticket replies', () => {
         beforeEach(async () => {
             mockNavigate.mockClear();
@@ -153,6 +187,58 @@ describe('ReportActionItemThread', () => {
 
             // Then nothing is opened, instead of a new chat thread being created
             expect(mockNavigate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('opening a thread', () => {
+        const CURRENT_USER_ACCOUNT_ID = 1;
+        const CONCIERGE_REPORT_ID = '100';
+        const conciergeChat: Report = {reportID: CONCIERGE_REPORT_ID, type: CONST.REPORT.TYPE.CHAT};
+
+        beforeEach(async () => {
+            mockNavigateToAndOpenChildReport.mockClear();
+            await Onyx.clear();
+            await Onyx.multiSet({
+                [ONYXKEYS.SESSION]: {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user@test.com'},
+                [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.SUBMIT},
+                [ONYXKEYS.CONCIERGE_REPORT_ID]: CONCIERGE_REPORT_ID,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CONCIERGE_REPORT_ID}`, conciergeChat);
+        });
+
+        it('passes the stored guided setup flag, so a new thread carries guided setup data only while the flow is not finished', async () => {
+            // Given a user whose onboarding NVP says the guided setup flow is not finished and the tour was viewed
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, selfTourViewed: true});
+            renderThread(buildReportAction(`${FIRST_COMMENTER_ACCOUNT_ID}`));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the replies row is pressed
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the thread is opened with the tour state and the stored flag read from the NVP
+            expect(mockNavigateToAndOpenChildReport).toHaveBeenCalledTimes(1);
+            const args = mockNavigateToAndOpenChildReport.mock.calls.at(0) ?? [];
+            expect(args.at(6)).toBe(true);
+            expect(args.at(7)).toEqual(expect.objectContaining({reportID: CONCIERGE_REPORT_ID}));
+            expect(args.at(8)).toBe(false);
+        });
+
+        it('passes no flag when the NVP has none, so openReport keeps its own fallback instead of treating the flow as finished', async () => {
+            // Given an onboarding NVP without the guided setup flag, which the selectors would read as a finished flow
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: false});
+            renderThread(buildReportAction(`${FIRST_COMMENTER_ACCOUNT_ID}`));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the replies row is pressed
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the flag is passed as missing, not as `true`, so guided setup is not skipped for a user who never finished it
+            expect(mockNavigateToAndOpenChildReport).toHaveBeenCalledTimes(1);
+            const args = mockNavigateToAndOpenChildReport.mock.calls.at(0) ?? [];
+            expect(args.at(6)).toBe(false);
+            expect(args.at(8)).toBeUndefined();
         });
     });
 });

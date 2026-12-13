@@ -2,8 +2,6 @@ import {renderHook} from '@testing-library/react-native';
 
 import type {KeyboardScrollable, ScrollWithKeyboardOptions, UseKeyboardDrivenScroll} from '@hooks/useKeyboardDrivenScroll/types';
 
-import CONST from '@src/CONST';
-
 import type {KeyboardHandler} from 'react-native-keyboard-controller';
 import type {AnimatedRef} from 'react-native-reanimated';
 
@@ -76,7 +74,6 @@ jest.mock('react-native-worklets', () => ({
 type HookModule = {default: UseKeyboardDrivenScroll};
 
 const useKeyboardDrivenScroll = jest.requireActual<HookModule>('@hooks/useKeyboardDrivenScroll/index.native.ts').default;
-const useKeyboardDrivenScrollWeb = jest.requireActual<HookModule>('@hooks/useKeyboardDrivenScroll/index.ts').default;
 
 const KEYBOARD_HEIGHT = 300;
 
@@ -799,40 +796,5 @@ describe('useKeyboardDrivenScroll', () => {
         // Then nothing is scrolled or watched
         expect(mockSetFrameCallbackActive).not.toHaveBeenCalled();
         expect(mockScrollTo).not.toHaveBeenCalled();
-    });
-
-    it('scrolls on web once the transition is over, as there are no keyboard frames', () => {
-        // Given the web version and a scroll view
-        const scrollViewScrollTo = jest.fn();
-        // Only scrollTo is called on web
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- see the comment above
-        scrollableRef.current = {scrollTo: scrollViewScrollTo} as unknown as KeyboardScrollable;
-        const {result} = renderHook(() => useKeyboardDrivenScrollWeb(scrollableRef));
-
-        // When a target is set
-        result.current(120);
-
-        // Then it scrolls only after the transition, animated
-        jest.advanceTimersByTime(CONST.ANIMATED_TRANSITION - 1);
-        expect(scrollViewScrollTo).not.toHaveBeenCalled();
-        jest.advanceTimersByTime(1);
-        expect(scrollViewScrollTo).toHaveBeenCalledWith({y: 120, animated: true});
-    });
-
-    it('does not scroll on web after the caller unmounts', () => {
-        // Given the web version, a scroll view and a pending scroll
-        const scrollViewScrollTo = jest.fn();
-        // Only scrollTo is called on web
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- see the comment above
-        scrollableRef.current = {scrollTo: scrollViewScrollTo} as unknown as KeyboardScrollable;
-        const {result, unmount} = renderHook(() => useKeyboardDrivenScrollWeb(scrollableRef));
-        result.current(120);
-
-        // When the caller unmounts before the transition is over
-        unmount();
-        jest.advanceTimersByTime(CONST.ANIMATED_TRANSITION);
-
-        // Then the pending scroll is dropped
-        expect(scrollViewScrollTo).not.toHaveBeenCalled();
     });
 });

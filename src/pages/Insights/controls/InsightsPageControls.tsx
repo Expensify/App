@@ -37,13 +37,27 @@ type InsightsPageControlsProps = {
 
     /** Limits the workspace control to the workspaces the dashboard reports on, or lists every workspace when absent */
     isPolicyAvailable?: (policy: Policy) => boolean;
+
+    /** Whether there is more than one workspace to pick from */
+    shouldShowWorkspaceControl: boolean;
+
     onExport: () => Promise<void>;
     isExportDisabled?: boolean;
     isExporting?: boolean;
     captureRef?: InsightsCaptureRef;
 };
 
-function InsightsPageControls({filters, defaultFilters, onChange, isPolicyAvailable, onExport, isExportDisabled = false, isExporting = false, captureRef}: InsightsPageControlsProps) {
+function InsightsPageControls({
+    filters,
+    defaultFilters,
+    onChange,
+    isPolicyAvailable,
+    shouldShowWorkspaceControl,
+    onExport,
+    isExportDisabled = false,
+    isExporting = false,
+    captureRef,
+}: InsightsPageControlsProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {pageGutter} = useLayoutSpacing();
@@ -62,11 +76,13 @@ function InsightsPageControls({filters, defaultFilters, onChange, isPolicyAvaila
                 defaultValue={defaultFilters.compare}
                 onChange={(compare) => onChange({compare})}
             />
-            <InsightsWorkspaceControl
-                value={filters.policyIDs}
-                onChange={(policyIDs) => onChange({policyIDs})}
-                isPolicyAvailable={isPolicyAvailable}
-            />
+            {shouldShowWorkspaceControl && (
+                <InsightsWorkspaceControl
+                    value={filters.policyIDs}
+                    onChange={(policyIDs) => onChange({policyIDs})}
+                    isPolicyAvailable={isPolicyAvailable}
+                />
+            )}
             <InsightsGroupCurrencyControl
                 value={filters.groupCurrency}
                 defaultValue={defaultFilters.groupCurrency}

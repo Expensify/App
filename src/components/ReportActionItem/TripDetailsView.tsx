@@ -193,9 +193,9 @@ type TripDetailsViewProps = {
 
 function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransactions}: TripDetailsViewProps) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
 
     const getTripDescription = (amount: number, currency: string, reservations: ReservationData[]) => {
         const trips = `${reservations.length} ${reservations.length === 1 ? translate('travel.trip') : translate('travel.trips')}`;
@@ -228,7 +228,7 @@ function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransact
                         key={pnrID}
                         title={getBookingTitle(translate, reservations)}
                         subtitle={getTripDescription(totalFareAmount, currency, reservations)}
-                        containerStyles={[styles.ph0, styles.mh0, styles.mb0, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}
+                        containerStyles={[styles.ph0, styles.mh0, styles.mb0, styles.w100, StyleUtils.getMaximumWidth(CONST.REPORT.CAROUSEL_MAX_WIDTH_WIDE)]}
                         titleStyles={[styles.textStrong, styles.textNormal, styles.ph5]}
                         subtitleStyles={[styles.ph5, styles.pb1, styles.mt1]}
                         subtitleTextStyles={[styles.textLabelSupporting, styles.textLineHeightNormal]}

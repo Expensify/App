@@ -43,6 +43,8 @@ const domainNameSelector = (domain: OnyxEntry<Domain>) => (domain?.email ? Str.e
 
 const domainValidatedSelector = (domain: OnyxEntry<Domain>) => !!domain?.validated;
 
+const domainIsLoadingMembersSelector = (domain: OnyxEntry<Domain>) => !!domain?.isLoadingMembers;
+
 const domainSettingsPrimaryContactSelector = (domainSettings: OnyxEntry<DomainSettings>) => domainSettings?.settings?.technicalContactEmail;
 
 const metaIdentitySelector = (samlMetadata: OnyxEntry<SamlMetadata>) => samlMetadata?.metaIdentity;
@@ -200,6 +202,8 @@ function groupsSelector(domain: OnyxEntry<Domain>): DomainSecurityGroupWithID[] 
 }
 
 const accountLockSelector = (accountID: number) => (domain: OnyxEntry<Domain>) => domain?.[`${CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX}${accountID}`];
+
+const unlockRequestedSelector = (accountID: number) => (domain: OnyxEntry<Domain>) => domain?.[`${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`];
 
 function selectRestrictedPrimaryPolicyID(groupID?: string) {
     return (domain: OnyxEntry<Domain>): string | undefined => {
@@ -380,6 +384,7 @@ export {
     domainSamlSettingsStateSelector,
     domainNameSelector,
     domainValidatedSelector,
+    domainIsLoadingMembersSelector,
     metaIdentitySelector,
     adminAccountIDsSelector,
     memberAccountIDsSelector,
@@ -393,6 +398,7 @@ export {
     groupsSelector,
     vacationDelegateSelector,
     accountLockSelector,
+    unlockRequestedSelector,
     isAdminSelector,
     domainAccessSelector,
     hasPendingAdminshipRequestSelector,

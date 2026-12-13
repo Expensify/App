@@ -1,4 +1,5 @@
 import {PINNED_HEADER_ROW_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {PinnedGroupBackgroundContext, PinnedHeaderLeadingContext, useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
 import SearchSelectAllMenu from '@components/Search/SearchList/SearchSelectAllMenu';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
@@ -59,9 +60,25 @@ function SelectionTopBar({
     SearchTableHeader,
 }: SelectionTopBarProps) {
     const styles = useThemeStyles();
-    // Only with the checkbox, which then carries the row's vertical padding so the headings can span its full height.
-    const shouldCheckboxCarryPadding = !!SearchTableHeader && canSelectMultiple;
+    // A table header row has no vertical padding of its own, so the headings and their resize handles span its full
+    // height. The checkbox carries that padding, and the row keeps the same height without one.
+    const isTableHeader = !!SearchTableHeader;
     const columnResize = useColumnResizeController();
+    // Header keeps the checkbox in its group, beside the pinned headings.
+    const shouldPinCheckbox = useShouldHoldPins() && isTableHeader;
+
+    const selectAllCheckbox = canSelectMultiple && (
+        <View style={[styles.flexRow, styles.alignItemsCenter, isTableHeader && styles.pv2]}>
+            <SearchSelectAllMenu
+                isSelectAllChecked={isSelectAllChecked}
+                isIndeterminate={selectedItemsLength > 0 && (selectedItemsLength !== totalItems || !hasLoadedAllTransactions)}
+                selectedItemsLength={selectedItemsLength}
+                totalItems={totalItems}
+                shouldShowTextButton={selectAllButtonVisible}
+                onAllCheckboxPress={onAllCheckboxPress}
+            />
+        </View>
+    );
 
     return (
         <View
@@ -71,25 +88,16 @@ function SelectionTopBar({
                 isLargeScreenWidth && shouldSplitGroups && styles.searchListHeaderTableStickyOverlap,
                 // Resize lines hang below the column header, so keep them above the rows. Without one there are no handles.
                 !!columnResize && !!SearchTableHeader && styles.zIndex1,
-                shouldCheckboxCarryPadding && [styles.pv0, styles.pb0],
+                isTableHeader && [styles.pv0, styles.pb0],
             ]}
-            // The resize line starts at the row with this marker, and the sticky header's height is measured on it.
+            // Resize line starts here; sticky header height and group width are measured here.
             dataSet={{...(columnResize ? TABLE_ROW_DATA_SET : {}), ...(SearchTableHeader ? PINNED_HEADER_ROW_DATA_SET : {})}}
         >
-            {canSelectMultiple && (
-                <View style={[styles.flexRow, styles.alignItemsCenter, shouldCheckboxCarryPadding && styles.pv2]}>
-                    <SearchSelectAllMenu
-                        isSelectAllChecked={isSelectAllChecked}
-                        isIndeterminate={selectedItemsLength > 0 && (selectedItemsLength !== totalItems || !hasLoadedAllTransactions)}
-                        selectedItemsLength={selectedItemsLength}
-                        totalItems={totalItems}
-                        shouldShowTextButton={selectAllButtonVisible}
-                        onAllCheckboxPress={onAllCheckboxPress}
-                    />
-                </View>
-            )}
-
-            {SearchTableHeader}
+            {!shouldPinCheckbox && selectAllCheckbox}
+            {/* The header's pinned group covers the headings scrolling beneath with the header's own background. */}
+            <PinnedGroupBackgroundContext.Provider value={styles.searchListHeaderTableStyle.backgroundColor}>
+                {shouldPinCheckbox ? <PinnedHeaderLeadingContext.Provider value={selectAllCheckbox}>{SearchTableHeader}</PinnedHeaderLeadingContext.Provider> : SearchTableHeader}
+            </PinnedGroupBackgroundContext.Provider>
         </View>
     );
 }

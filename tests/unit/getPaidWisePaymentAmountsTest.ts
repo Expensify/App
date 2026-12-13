@@ -36,6 +36,15 @@ describe('getPaidWisePaymentAmounts', () => {
         expect(amounts).toEqual({fee: 129, rate: 0.7743, debitedAmount: 13044, creditedAmount: 10000, currency: CONST.CURRENCY.USD, paymentCurrency: CONST.CURRENCY.GBP, tax: 25});
     });
 
+    it('says the employee amount is an estimate when Wise did not guarantee the rate', () => {
+        // Given a pay action for a transfer at a rate Wise doesn't guarantee, where the employee can end up with another amount than the one recorded
+        const action = buildPayAction('1', '2026-11-05 10:00:00.000', {...wisePayment, creditedCurrency: 'KES', isFloatingRate: true});
+
+        // When its amounts are read
+        // Then Payment details gets the flag, so it can say the amount received is an estimate
+        expect(getPaidWisePaymentAmounts(action)).toMatchObject({paymentCurrency: 'KES', isFloatingRate: true});
+    });
+
     it('returns nothing until the backend adds the Wise amounts', () => {
         // Given a pay action posted at Pay, before Wise created the transfer
         const action = buildPayAction('1', '2026-11-05 10:00:00.000', {currency: CONST.CURRENCY.USD});
