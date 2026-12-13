@@ -56,6 +56,7 @@ import * as SearchQueryUtils from '@src/libs/SearchQueryUtils';
 import * as SearchUIUtils from '@src/libs/SearchUIUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {groupByPolicyAccountIDPoliciesSelector} from '@src/selectors/Policy';
 import type {SearchAdvancedFiltersForm, SearchAdvancedFiltersKey} from '@src/types/form/SearchAdvancedFiltersForm';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -16626,15 +16627,98 @@ describe('SearchUIUtils', () => {
         });
     });
 
-    describe('canDeleteAnyLoadedItem', () => {
+    const defaultDeleteOptionData = {
+        currentSearchResults: undefined,
+        currentUserAccountID: 1,
+        rules: undefined,
+        personalDetails: undefined,
+        cardList: undefined,
+        allReportActions: undefined,
+        nonPersonalAndWorkspaceCards: undefined,
+        policiesByAccountID: new Map<number, OnyxTypes.Policy>(),
+    };
+
+    describe('deleting unreported company card expenses', () => {
+        const feedPolicy = createMock<OnyxTypes.Policy>({id: 'workspace', policyAccountID: 123, role: CONST.POLICY.ROLE.ADMIN});
+        const card = createMock<OnyxTypes.Card>({cardID: 42, accountID: receiverAccountID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, fundID: '123'});
         const deleteOptionData = {
-            currentSearchResults: undefined,
-            currentUserAccountID: 1,
-            rules: undefined,
-            personalDetails: undefined,
-            cardList: undefined,
-            allReportActions: undefined,
+            ...defaultDeleteOptionData,
+            currentUserAccountID: adminAccountID,
+            cardList: {},
+            nonPersonalAndWorkspaceCards: {[card.cardID]: card},
+            policiesByAccountID: groupByPolicyAccountIDPoliciesSelector({[`${ONYXKEYS.COLLECTION.POLICY}${feedPolicy.id}`]: feedPolicy}),
         };
+        const transaction = createMock<OnyxTypes.Transaction>({
+            transactionID: '1',
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            managedCard: true,
+            cardID: card.cardID,
+            bank: card.bank,
+            comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+        });
+        const restricted = createMock<SelectedTransactionInfo>({transaction});
+        const allowed = createMock<SelectedTransactionInfo>({
+            transaction: {...transaction, transactionID: '2', comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW}},
+            reportAction: {
+                reportActionID: '3',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: receiverAccountID,
+                originalMessage: {IOUTransactionID: '2', type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+            },
+        });
+
+        it('offers Delete to the feed admin for either liability setting and both expenses together', () => {
+            // Given another member's restricted legacy expense and an allowed expense with an IOU action
+            const selection = {1: restricted, 2: allowed};
+
+            // When the admin selects one expense, both expenses or all matching expenses
+            const canDeleteRestricted = SearchUIUtils.shouldShowDeleteOption({1: restricted}, deleteOptionData);
+            const canDeleteAllowed = SearchUIUtils.shouldShowDeleteOption({2: allowed}, deleteOptionData);
+            const canDeleteBoth = SearchUIUtils.shouldShowDeleteOption(selection, deleteOptionData);
+            const canDeleteAllMatching = SearchUIUtils.canDeleteAnyLoadedItem(selection, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData);
+
+            // Then the cardholder setting and action history do not restrict the feed admin
+            expect(canDeleteRestricted).toBe(true);
+            expect(canDeleteAllowed).toBe(true);
+            expect(canDeleteBoth).toBe(true);
+            expect(canDeleteAllMatching).toBe(true);
+        });
+
+        it.each([
+            ['another workspace', {...card, fundID: '456'}],
+            ['a missing feed ID', {...card, fundID: undefined}],
+            ['an Expensify Card', {...card, bank: CONST.EXPENSIFY_CARD.BANK}],
+        ] as const)('hides Delete when the selection includes an expense with %s', (description, otherCard) => {
+            // Given an eligible expense and one whose card does not grant the admin permission
+            const other = createMock<SelectedTransactionInfo>({transaction: {...transaction, transactionID: '3', cardID: 43, bank: otherCard.bank}});
+            const data = {...deleteOptionData, nonPersonalAndWorkspaceCards: {...deleteOptionData.nonPersonalAndWorkspaceCards, 43: {...otherCard, cardID: 43}}};
+
+            // When the admin selects both expenses explicitly
+            const canDelete = SearchUIUtils.shouldShowDeleteOption({1: restricted, 3: other}, data);
+
+            // Then every selected expense must qualify
+            expect(canDelete).toBe(false);
+        });
+
+        it('keeps ownership and liability restrictions for a member of the feed workspace', () => {
+            // Given a non-admin who can see the card in workspace data
+            const member = {...feedPolicy, role: CONST.POLICY.ROLE.USER};
+            const data = {...deleteOptionData, policiesByAccountID: groupByPolicyAccountIDPoliciesSelector({[`${ONYXKEYS.COLLECTION.POLICY}${member.id}`]: member})};
+            const holderData = {...data, currentUserAccountID: receiverAccountID, cardList: {[card.cardID]: card}};
+
+            // When the member and the cardholder check the same expenses
+            const canDeleteOther = SearchUIUtils.shouldShowDeleteOption({2: allowed}, data);
+            const canDeleteRestricted = SearchUIUtils.shouldShowDeleteOption({1: restricted}, holderData);
+            const canDeleteAllowed = SearchUIUtils.shouldShowDeleteOption({2: allowed}, holderData);
+
+            // Then only the cardholder can delete, and only when permitted by the feed
+            expect(canDeleteOther).toBe(false);
+            expect(canDeleteRestricted).toBe(false);
+            expect(canDeleteAllowed).toBe(true);
+        });
+    });
+
+    describe('canDeleteAnyLoadedItem', () => {
         const makeSelected = (id: string, comment: OnyxTypes.Transaction['comment']) =>
             createMock<SelectedTransactionInfo>({transaction: createMock<OnyxTypes.Transaction>({transactionID: id, comment})});
 
@@ -16643,7 +16727,7 @@ describe('SearchUIUtils', () => {
             const selectedTransactions = {split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT})};
 
             // Then there is nothing to delete, since the backend skips split expenses
-            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(false);
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), defaultDeleteOptionData)).toBe(false);
         });
 
         it('is true when an expense next to a split can be deleted', () => {
@@ -16654,7 +16738,7 @@ describe('SearchUIUtils', () => {
             };
 
             // Then the one that isn't split can be deleted
-            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(true);
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), defaultDeleteOptionData)).toBe(true);
         });
     });
 
@@ -16812,7 +16896,7 @@ describe('SearchUIUtils', () => {
 
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID});
 
-            expect(SearchUIUtils.shouldShowDeleteOption(selectedTransactions, currentSearchResults, TEST_ACCOUNT_ID, undefined, undefined, undefined, undefined)).toBe(true);
+            expect(SearchUIUtils.shouldShowDeleteOption(selectedTransactions, {...defaultDeleteOptionData, currentSearchResults, currentUserAccountID: TEST_ACCOUNT_ID})).toBe(true);
         });
 
         it('should show delete option for unreported expense which can be deleted', async () => {
@@ -16997,7 +17081,7 @@ describe('SearchUIUtils', () => {
 
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID});
 
-            expect(SearchUIUtils.shouldShowDeleteOption(selectedTransactions, currentSearchResults, TEST_ACCOUNT_ID, undefined, undefined, undefined, undefined)).toBe(true);
+            expect(SearchUIUtils.shouldShowDeleteOption(selectedTransactions, {...defaultDeleteOptionData, currentSearchResults, currentUserAccountID: TEST_ACCOUNT_ID})).toBe(true);
         });
 
         describe('with a grouped search snapshot that carries no report actions', () => {
@@ -17074,6 +17158,7 @@ describe('SearchUIUtils', () => {
                 [TRANSACTION_KEY]: transaction,
                 [POLICY_KEY]: approvalPolicy,
             });
+            const deleteOptionData = {...defaultDeleteOptionData, currentSearchResults, currentUserAccountID: TEST_ACCOUNT_ID, personalDetails: personalDetailsList};
             const selectedTransactions = createMock<Record<string, SelectedTransactionInfo>>({
                 [TEST_TRANSACTION_ID]: {transaction, reportAction: iouAction, reportID: TEST_REPORT_ID, policyID: TEST_POLICY_ID, ownerAccountID: TEST_ACCOUNT_ID, isSelected: true},
             });
@@ -17101,15 +17186,7 @@ describe('SearchUIUtils', () => {
             it('hides the delete option when the live report actions show the report was forwarded since its last submit', () => {
                 // Given the live collection holds the submit and the later forward that the snapshot lacks
                 // When the submitter's selected expense is checked for the delete option
-                const canDelete = SearchUIUtils.shouldShowDeleteOption(
-                    selectedTransactions,
-                    currentSearchResults,
-                    TEST_ACCOUNT_ID,
-                    undefined,
-                    personalDetailsList,
-                    undefined,
-                    liveActionsAfterForward,
-                );
+                const canDelete = SearchUIUtils.shouldShowDeleteOption(selectedTransactions, {...deleteOptionData, allReportActions: liveActionsAfterForward});
 
                 // Then delete is hidden, because the live actions show the report already left first-level approval
                 expect(canDelete).toBe(false);
@@ -17118,15 +17195,7 @@ describe('SearchUIUtils', () => {
             it('keeps the delete option when the live report actions show no forward since the last submit', () => {
                 // Given the live collection holds only the submit
                 // When the submitter's selected expense is checked for the delete option
-                const canDelete = SearchUIUtils.shouldShowDeleteOption(
-                    selectedTransactions,
-                    currentSearchResults,
-                    TEST_ACCOUNT_ID,
-                    undefined,
-                    personalDetailsList,
-                    undefined,
-                    liveActionsAfterSubmit,
-                );
+                const canDelete = SearchUIUtils.shouldShowDeleteOption(selectedTransactions, {...deleteOptionData, allReportActions: liveActionsAfterSubmit});
 
                 // Then delete stays available while the report is still awaiting first-level approval
                 expect(canDelete).toBe(true);
@@ -17137,12 +17206,7 @@ describe('SearchUIUtils', () => {
                 // When the selection is checked for the delete option
                 const canDelete = SearchUIUtils.shouldShowDeleteOption(
                     {},
-                    currentSearchResults,
-                    TEST_ACCOUNT_ID,
-                    undefined,
-                    personalDetailsList,
-                    undefined,
-                    liveActionsAfterForward,
+                    {...deleteOptionData, allReportActions: liveActionsAfterForward},
                     selectedReports,
                     CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
                 );

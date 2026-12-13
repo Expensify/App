@@ -162,6 +162,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
 import {doesPersonalDetailExistSelector} from '@src/selectors/PersonalDetails';
+import {groupByPolicyAccountIDPoliciesSelector} from '@src/selectors/Policy';
 import type {BillingGraceEndPeriod, ExportTemplate, Policy, Report, ReportAction, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
@@ -581,6 +582,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
+    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const isExpenseReportType = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
@@ -3212,6 +3214,17 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             onSelected: () => Navigation.navigate(ROUTES.SEARCH_CHANGE_WORKSPACE_RHP),
         };
 
+        const deleteOptionData = {
+            currentSearchResults: currentSearchResults?.data,
+            currentUserAccountID: accountID,
+            rules,
+            personalDetails,
+            cardList,
+            allReportActions,
+            nonPersonalAndWorkspaceCards,
+            policiesByAccountID: groupByPolicyAccountIDPoliciesSelector(policies),
+        };
+
         if (areAllMatchingItemsSelected) {
             // Approve and Submit are report actions, and the backend skips the matching reports the user can't act on.
             const shouldShowApproveOptionForAllMatchingItems =
@@ -3269,14 +3282,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // The backend only deletes what the user can delete, so one deletable loaded item is enough to offer it.
             const shouldShowDeleteOptionForAllMatchingItems =
                 canQueueDelete &&
-                canDeleteAnyLoadedItem(selectedTransactions, selectedReports, queryJSON?.type, getTransactionsByReportID(currentSearchResults?.data ?? {}), {
-                    currentSearchResults: currentSearchResults?.data,
-                    currentUserAccountID: accountID,
-                    rules,
-                    personalDetails,
-                    cardList,
-                    allReportActions,
-                });
+                canDeleteAnyLoadedItem(selectedTransactions, selectedReports, queryJSON?.type, getTransactionsByReportID(currentSearchResults?.data ?? {}), deleteOptionData);
             if (shouldShowDeleteOptionForAllMatchingItems) {
                 allMatchingOptions.push(deleteOption);
             }
@@ -3620,17 +3626,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         const firstTransactionKey = selectedTransactionsKeys.at(0);
         const firstTransactionMeta = firstTransactionKey ? selectedTransactions[firstTransactionKey] : undefined;
-        const canShowDeleteAction = shouldShowDeleteOption(
-            selectedTransactions,
-            currentSearchResults?.data,
-            accountID,
-            rules,
-            personalDetails,
-            cardList,
-            allReportActions,
-            selectedReports,
-            queryJSON?.type,
-        );
+        const canShowDeleteAction = shouldShowDeleteOption(selectedTransactions, deleteOptionData, selectedReports, queryJSON?.type);
 
         const isSplittable = !!firstTransactionMeta?.canSplit;
         const isAlreadySplit = !!firstTransactionMeta?.hasBeenSplit;
@@ -3732,6 +3728,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         showOfflineModal,
         showDownloadErrorModal,
         cardList,
+        nonPersonalAndWorkspaceCards,
         hash,
         selectedTransactions,
         excludedTransactions,

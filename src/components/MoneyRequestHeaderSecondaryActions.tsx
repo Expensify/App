@@ -12,6 +12,7 @@ import useHoldRejectEducationalModal from '@hooks/useHoldRejectEducationalModal'
 import type {RejectModalAction} from '@hooks/useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from '@hooks/useHoldSubmitterEducationalModal';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
+import useIsTransactionCardAdmin from '@hooks/useIsTransactionCardAdmin';
 import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -178,6 +179,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
+    const isCardAdmin = useIsTransactionCardAdmin(isSelfDM(parentReport) || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? transaction : undefined);
 
     // NVP subscriptions
     const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
@@ -412,6 +414,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             hasWorkspaceToSubmitTo,
             isRestrictedToPreferredPolicy,
             rules,
+            isCardAdmin,
             cardList,
         });
     })();

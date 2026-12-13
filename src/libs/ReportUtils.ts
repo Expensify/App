@@ -107,7 +107,7 @@ import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './Attach
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
 import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
-import {isCardWithPotentialFraud} from './CardUtils';
+import {isCardWithPotentialFraud, isExpensifyCard, isPersonalCard} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
 import {convertToDisplayStringEnLocale} from './CurrencyUtils';
 import DateUtils from './DateUtils';
@@ -4069,6 +4069,21 @@ function canDeleteCardTransaction(transaction: OnyxEntry<Transaction>, policy: O
     return isTransactionOwner(transaction, cardList) && transaction?.comment?.liabilityType === CONST.TRANSACTION.LIABILITY_TYPE.ALLOW;
 }
 
+/** A workspace card can belong to another member. Its fundID identifies the workspace that administers the feed. */
+function isTransactionCardAdmin(transaction: OnyxEntry<Transaction>, nonPersonalAndWorkspaceCards: OnyxEntry<CardList>, policiesByAccountID: ReadonlyMap<number, Policy>): boolean {
+    if (!transaction?.cardID || !isManagedCardTransaction(transaction) || isExpensifyCardTransaction(transaction)) {
+        return false;
+    }
+
+    const card = nonPersonalAndWorkspaceCards?.[transaction.cardID];
+    if (!card?.fundID || isPersonalCard(card) || isExpensifyCard(card)) {
+        return false;
+    }
+
+    const cardPolicy = policiesByAccountID.get(Number(card.fundID));
+    return isPolicyAdmin(cardPolicy) && !isArchivedOrPendingDeletePolicy(cardPolicy);
+}
+
 type CanDeleteMoneyRequestReportParams = {
     report: OnyxEntry<Report>;
     reportTransactions: Transaction[];
@@ -4078,6 +4093,7 @@ type CanDeleteMoneyRequestReportParams = {
     reportOwnerLogin: string | undefined;
     reportManagerLogin: string | undefined;
     policy: OnyxEntry<Policy>;
+    isCardAdmin?: boolean;
     cardList: OnyxEntry<CardList>;
     isReportLevelDelete?: boolean;
     isReportArchived?: boolean;
@@ -4097,6 +4113,7 @@ function canDeleteMoneyRequestReport({
     reportOwnerLogin,
     reportManagerLogin,
     policy,
+    isCardAdmin = false,
     cardList,
     isReportLevelDelete = false,
     isReportArchived = false,
@@ -4135,12 +4152,15 @@ function canDeleteMoneyRequestReport({
     }
 
     const isUnreported = isSelfDM(report) || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
-    const canCardTransactionBeDeleted = canDeleteCardTransaction(transaction, policy, cardList);
-
     if (isUnreported) {
+        // Unreported expenses have no workspace report. Only the feed's workspace can grant admin access to the expense.
+        if (!isReportLevelDelete && isSingleTransaction && isCardAdmin && isManagedCardTransaction(transaction)) {
+            return !hasExpensifyCardTransaction;
+        }
+
         // A legacy unreported expense can have no IOU action, so its owner is decided from the transaction and the user's own cards
         const isUnreportedOwner = iouAction ? isOwner : !!transaction && isUnreportedTransactionOwnedByCurrentUser(transaction, isTransactionOwner(transaction, cardList));
-        return isUnreportedOwner && canCardTransactionBeDeleted;
+        return isUnreportedOwner && canDeleteCardTransaction(transaction, undefined, cardList);
     }
 
     // Admins can delete a draft report even when they are not its submitter, but not its individual expenses.
@@ -4166,7 +4186,7 @@ function canDeleteMoneyRequestReport({
 
         const isSubmitterOrAdmin = isCurrentUserSubmitter(report, currentUserAccountID) || isPolicyAdmin(policy);
         if (isSubmitterOrAdmin && isSingleTransaction && isManagedCardTransaction(transaction)) {
-            return canCardTransactionBeDeleted;
+            return canDeleteCardTransaction(transaction, policy, cardList);
         }
 
         return isCurrentUserSubmitter(report, currentUserAccountID);
@@ -17010,6 +17030,7 @@ export {
     getRootParentReport,
     getRouteFromLink,
     canDeleteCardTransaction,
+    isTransactionCardAdmin,
     isTeachersUniteReport,
     getTaskAssigneeChatOnyxData,
     getTransactionCommentObject,
