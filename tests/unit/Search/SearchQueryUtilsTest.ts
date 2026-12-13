@@ -5050,6 +5050,18 @@ describe('SearchQueryUtils', () => {
             expect(result).toContain('view:line');
         });
 
+        test('keeps a column named with a comma as one value when rebuilding the query', () => {
+            // Given a report search showing and sorted by a report field whose name has a comma, quoted the way the column picker saves it
+            const queryJSON = buildSearchQueryJSON('type:expense-report columns:"reportField-cost,-center",total sortBy:"reportField-cost,-center"');
+
+            // When the query is rebuilt, as sorting does, and parsed again
+            const rebuiltQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
+
+            // Then the comma stays inside the column and sort values instead of splitting them into two
+            expect(rebuiltQueryJSON?.columns).toEqual(['reportField-cost,-center', 'total']);
+            expect(rebuiltQueryJSON?.sortBy).toBe('reportField-cost,-center');
+        });
+
         test('includes view when differs from default even without rawFilterList', () => {
             const queryJSON = buildSearchQueryJSON('type:expense view:pie');
 

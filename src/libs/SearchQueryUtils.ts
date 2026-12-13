@@ -1519,11 +1519,12 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
         const existingFieldValue = queryJSON?.[key];
         const queryFieldValue = existingFieldValue ?? defaultQueryJSON?.[key];
 
+        // Report field columns are named after their fields, so a column or sort value can hold a comma or a space
         if (queryFieldValue) {
             if (Array.isArray(queryFieldValue)) {
-                queryParts.push(`${key}:${queryFieldValue.join(',')}`);
+                queryParts.push(`${key}:${queryFieldValue.map((value) => sanitizeSearchValue(String(value))).join(',')}`);
             } else {
-                queryParts.push(`${key}:${queryFieldValue}`);
+                queryParts.push(`${key}:${sanitizeSearchValue(String(queryFieldValue))}`);
             }
         }
     }
