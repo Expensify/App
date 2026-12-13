@@ -10234,7 +10234,7 @@ function updateReportPreview(
 function buildOptimisticTaskReportAction(
     taskReportID: string,
     actionName: typeof CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED | typeof CONST.REPORT.ACTIONS.TYPE.TASK_REOPENED | typeof CONST.REPORT.ACTIONS.TYPE.TASK_CANCELLED,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     message = '',
     actorAccountID = deprecatedCurrentUserAccountID,
     createdOffset = 0,
@@ -10246,9 +10246,9 @@ function buildOptimisticTaskReportAction(
         html: message,
         whisperedTo: [],
     };
-    // Falls back to module-level delegateEmail (from Onyx.connect) for callers not yet migrated; will be removed in https://github.com/Expensify/App/issues/66425
-    const effectiveDelegateEmail = delegateEmailParam ?? delegateEmail;
-    const delegateAccountDetails = effectiveDelegateEmail ? getPersonalDetailByEmail(effectiveDelegateEmail) : undefined;
+    // Onboarding callers that pass undefined still get the copilot from the module-level delegateEmail.
+    // Part 19 of https://github.com/Expensify/App/issues/66425 threads the value to them and removes this fallback.
+    const effectiveDelegateAccountID = delegateAccountID ?? (delegateEmail ? getPersonalDetailByEmail(delegateEmail)?.accountID : undefined);
 
     // Derive the avatar/person from the actor rather than the current user: onboarding tasks are completed as a
     // side effect by Concierge (or the assigned guide), so `actorAccountID` is not always the current user.
@@ -10280,7 +10280,7 @@ function buildOptimisticTaskReportAction(
         created: getDBTimeWithSkew(Date.now() + createdOffset),
         isFirstItem: false,
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID: effectiveDelegateAccountID,
     };
 }
 
@@ -10713,7 +10713,7 @@ function buildOptimisticReopenedReportAction(created = DateUtils.getDBTime()): O
     };
 }
 
-function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, delegateEmailParam: string | undefined): OptimisticEditedTaskReportAction {
+function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, delegateAccountID: number | undefined): OptimisticEditedTaskReportAction {
     // We do not modify title & description in one request, so we need to create a different optimistic action for each field modification
     let field = '';
     let value = '';
@@ -10731,7 +10731,6 @@ function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, 
     } else if (field) {
         changelog = `removed the ${field}`;
     }
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
 
     return {
         reportActionID: rand64(),
@@ -10756,7 +10755,7 @@ function buildOptimisticEditedTaskFieldReportAction({title, description}: Task, 
         avatar: getCurrentUserAvatar(),
         created: DateUtils.getDBTime(),
         shouldShow: false,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 
@@ -10784,11 +10783,9 @@ function buildOptimisticCardAssignedReportAction(assigneeAccountID: number, curr
 function buildOptimisticChangedTaskAssigneeReportAction(
     assigneeAccountID: number,
     currentUserAccountID: number,
-    delegateEmailParam: string | undefined,
+    delegateAccountID: number | undefined,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
 ): OptimisticEditedTaskReportAction {
-    const delegateAccountDetails = delegateEmailParam ? getPersonalDetailByEmail(delegateEmailParam) : undefined;
-
     return {
         reportActionID: rand64(),
         actionName: CONST.REPORT.ACTIONS.TYPE.TASK_EDITED,
@@ -10812,7 +10809,7 @@ function buildOptimisticChangedTaskAssigneeReportAction(
         avatar: getCurrentUserAvatar(),
         created: DateUtils.getDBTime(),
         shouldShow: false,
-        delegateAccountID: delegateAccountDetails?.accountID,
+        delegateAccountID,
     };
 }
 

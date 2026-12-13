@@ -5,6 +5,7 @@ import SafeAreaConsumer from '@components/SafeAreaConsumer';
 import {shouldOpenRHPVariant} from '@components/SidePanel/RHPVariantTest';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useIsPaidPolicyAdmin from '@hooks/useIsPaidPolicyAdmin';
 import useOnboardingMessages from '@hooks/useOnboardingMessages';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
@@ -26,7 +27,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useEffect, useRef, useState} from 'react';
 
@@ -42,7 +42,7 @@ function TestDriveDemo() {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [hasConciergeReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeReportID}`, {selector: Boolean});
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const {
         taskReport: viewTourTaskReport,
         taskParentReport: viewTourTaskParentReport,
@@ -89,7 +89,7 @@ function TestDriveDemo() {
             currentUserPersonalDetails.accountID,
             hasOutstandingChildTask,
             parentReportAction,
-            delegateEmail,
+            delegateAccountID,
             false,
         );
     }, [
@@ -102,7 +102,7 @@ function TestDriveDemo() {
         currentUserPersonalDetails.accountID,
         hasOutstandingChildTask,
         parentReportAction,
-        delegateEmail,
+        delegateAccountID,
         conciergeReportID,
         conciergeChat,
         introSelected,

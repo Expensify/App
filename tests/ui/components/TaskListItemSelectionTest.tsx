@@ -72,6 +72,7 @@ function renderTaskItem() {
             item={TASK_ITEM}
             showTooltip={false}
             onSelectRow={jest.fn()}
+            delegateAccountID={undefined}
         />,
     );
 }

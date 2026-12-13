@@ -40,6 +40,7 @@ function TaskListItem<TItem extends ListItem>({
     shouldSyncFocus,
     allReports,
     isLastItem,
+    delegateAccountID,
 }: TaskListItemProps<TItem>) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
     const taskItem = item as unknown as TaskListItemType;
@@ -105,6 +106,7 @@ function TaskListItem<TItem extends ListItem>({
                 <TaskListItemRow
                     item={liveTaskItem}
                     showTooltip={showTooltip}
+                    delegateAccountID={delegateAccountID}
                 />
             </View>
         </ListItemComposed>

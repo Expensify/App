@@ -402,6 +402,9 @@ type TaskListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
     onLongPressRow?: (item: TItem, itemTransactions?: TransactionListItemType[]) => void;
 
     allReports?: OnyxCollection<Report>;
+
+    /** The copilot's accountID, read once by the list so each row doesn't subscribe to it */
+    delegateAccountID: number | undefined;
 };
 
 type TaskListItemType = ListItem &

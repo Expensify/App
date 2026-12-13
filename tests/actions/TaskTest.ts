@@ -371,16 +371,12 @@ describe('actions/Task', () => {
     });
 
     describe('getFinishOnboardingTaskOnyxData', () => {
-        const DELEGATE_EMAIL = 'delegate@example.com';
         const DELEGATE_ACCOUNT_ID = 999;
         const parentReport: Report = getFakeReport();
         const taskReport: Report = {...getFakeReport(), type: CONST.REPORT.TYPE.TASK, ownerAccountID: 1, managerID: 2, parentReportID: parentReport.reportID};
         beforeEach(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.SESSION, {email: 'user1@gmail.com', accountID: 2});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                [DELEGATE_ACCOUNT_ID]: {accountID: DELEGATE_ACCOUNT_ID, login: DELEGATE_EMAIL},
-            });
             await waitForBatchedUpdates();
         });
         it('Return not empty object', () => {
@@ -389,13 +385,13 @@ describe('actions/Task', () => {
         it('Return empty object', () => {
             expect(Object.values(getFinishOnboardingTaskOnyxData(taskReport, parentReport, true, 2, false, undefined, undefined)).length).toBe(0);
         });
-        it('forwards delegateAccountID when delegateEmail is provided', () => {
-            const onyxData = getFinishOnboardingTaskOnyxData(taskReport, parentReport, false, 2, false, undefined, DELEGATE_EMAIL);
+        it('forwards delegateAccountID when delegateAccountID is provided', () => {
+            const onyxData = getFinishOnboardingTaskOnyxData(taskReport, parentReport, false, 2, false, undefined, DELEGATE_ACCOUNT_ID);
             const reportActionsUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${taskReport.reportID}`);
             const completedAction = getRequiredReportAction(reportActionsUpdate, CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED);
             expect(completedAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
-        it('does not set delegateAccountID when delegateEmail is undefined', () => {
+        it('does not set delegateAccountID when delegateAccountID is undefined', () => {
             const onyxData = getFinishOnboardingTaskOnyxData(taskReport, parentReport, false, 2, false, undefined, undefined);
             const reportActionsUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${taskReport.reportID}`);
             const completedAction = getRequiredReportAction(reportActionsUpdate, CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED);
@@ -1243,7 +1239,6 @@ describe('actions/Task', () => {
         const mockTaskReportID = 'task_report_456';
         const mockParentReportID = 'parent_report_789';
         const mockParentReportActionID = 'parent_action_123';
-        const DELEGATE_EMAIL = 'delegate@example.com';
         const DELEGATE_ACCOUNT_ID = 999;
         const CURRENT_USER_ACCOUNT_ID = 123;
 
@@ -1258,13 +1253,6 @@ describe('actions/Task', () => {
                 await Onyx.set(ONYXKEYS.SESSION, {
                     email: 'user@example.com',
                     accountID: CURRENT_USER_ACCOUNT_ID,
-                });
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [DELEGATE_ACCOUNT_ID]: {
-                        accountID: DELEGATE_ACCOUNT_ID,
-                        login: DELEGATE_EMAIL,
-                        displayName: 'Delegate User',
-                    },
                 });
             });
             await waitForBatchedUpdatesWithAct();
@@ -1402,7 +1390,7 @@ describe('actions/Task', () => {
             expect(parentReportActionUpdate).toBeUndefined();
         });
 
-        it('should include delegateAccountID in optimistic report action when delegateEmail is provided', () => {
+        it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', () => {
             const reportID = 'task_report_complete_delegate_1';
             const taskReport = {
                 reportID,
@@ -1412,7 +1400,7 @@ describe('actions/Task', () => {
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             };
 
-            completeTask(taskReport, false, false, undefined, DELEGATE_EMAIL);
+            completeTask(taskReport, false, false, undefined, DELEGATE_ACCOUNT_ID);
 
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
@@ -1424,7 +1412,7 @@ describe('actions/Task', () => {
             expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('should set delegateAccountID to undefined when delegateEmail is undefined', () => {
+        it('should set delegateAccountID to undefined when delegateAccountID is undefined', () => {
             const reportID = 'task_report_complete_delegate_2';
             const taskReport = {
                 reportID,
@@ -1505,7 +1493,6 @@ describe('actions/Task', () => {
     });
 
     describe('editTask', () => {
-        const DELEGATE_EMAIL = 'delegate@example.com';
         const DELEGATE_ACCOUNT_ID = 999;
         const CURRENT_USER_ACCOUNT_ID = 123;
 
@@ -1521,18 +1508,11 @@ describe('actions/Task', () => {
                     email: 'user@example.com',
                     accountID: CURRENT_USER_ACCOUNT_ID,
                 });
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [DELEGATE_ACCOUNT_ID]: {
-                        accountID: DELEGATE_ACCOUNT_ID,
-                        login: DELEGATE_EMAIL,
-                        displayName: 'Delegate User',
-                    },
-                });
             });
             await waitForBatchedUpdatesWithAct();
         });
 
-        it('should include delegateAccountID in optimistic report action when delegateEmail is provided', () => {
+        it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', () => {
             const reportID = 'task_report_edit_1';
             const taskReport = {
                 reportID,
@@ -1540,7 +1520,7 @@ describe('actions/Task', () => {
                 reportName: 'Original Task Title',
             };
 
-            editTask(taskReport, {title: 'Updated Title'}, DELEGATE_EMAIL);
+            editTask(taskReport, {title: 'Updated Title'}, DELEGATE_ACCOUNT_ID);
 
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
@@ -1552,7 +1532,7 @@ describe('actions/Task', () => {
             expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('should set delegateAccountID to undefined when delegateEmail is undefined', () => {
+        it('should set delegateAccountID to undefined when delegateAccountID is undefined', () => {
             const reportID = 'task_report_edit_2';
             const taskReport = {
                 reportID,
@@ -1574,7 +1554,6 @@ describe('actions/Task', () => {
     });
 
     describe('editTaskAssignee', () => {
-        const DELEGATE_EMAIL = 'delegate@example.com';
         const DELEGATE_ACCOUNT_ID = 999;
         const CURRENT_USER_ACCOUNT_ID = 123;
         const ASSIGNEE_ACCOUNT_ID = 456;
@@ -1592,11 +1571,6 @@ describe('actions/Task', () => {
                     accountID: CURRENT_USER_ACCOUNT_ID,
                 });
                 await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [DELEGATE_ACCOUNT_ID]: {
-                        accountID: DELEGATE_ACCOUNT_ID,
-                        login: DELEGATE_EMAIL,
-                        displayName: 'Delegate User',
-                    },
                     [ASSIGNEE_ACCOUNT_ID]: {
                         accountID: ASSIGNEE_ACCOUNT_ID,
                         login: 'assignee@example.com',
@@ -1607,7 +1581,7 @@ describe('actions/Task', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        it('should include delegateAccountID in optimistic report action when delegateEmail is provided', () => {
+        it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', () => {
             const reportID = 'task_report_assignee_1';
             const taskReport = {
                 reportID,
@@ -1623,8 +1597,7 @@ describe('actions/Task', () => {
                 currentUserEmail: 'user@example.com',
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 hasOutstandingChildTask: false,
-                delegateEmail: DELEGATE_EMAIL,
-                delegateAccountID: undefined,
+                delegateAccountID: DELEGATE_ACCOUNT_ID,
                 assigneeAccountID: ASSIGNEE_ACCOUNT_ID,
                 formatPhoneNumber,
             });
@@ -1639,7 +1612,7 @@ describe('actions/Task', () => {
             expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('should set delegateAccountID to undefined when delegateEmail is undefined', () => {
+        it('should set delegateAccountID to undefined when delegateAccountID is undefined', () => {
             const reportID = 'task_report_assignee_2';
             const taskReport = {
                 reportID,
@@ -1655,7 +1628,6 @@ describe('actions/Task', () => {
                 currentUserEmail: 'user@example.com',
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 hasOutstandingChildTask: false,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 assigneeAccountID: ASSIGNEE_ACCOUNT_ID,
                 formatPhoneNumber,
@@ -1675,7 +1647,6 @@ describe('actions/Task', () => {
     describe('deleteTask', () => {
         let getMostRecentReportIDSpy: jest.SpyInstance;
         const mockCurrentUserAccountID = 123;
-        const DELEGATE_EMAIL = 'delegate@example.com';
         const DELEGATE_ACCOUNT_ID = 999;
 
         beforeEach(async () => {
@@ -1691,13 +1662,6 @@ describe('actions/Task', () => {
                 await Onyx.set(ONYXKEYS.SESSION, {
                     email: 'user@example.com',
                     accountID: mockCurrentUserAccountID,
-                });
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [DELEGATE_ACCOUNT_ID]: {
-                        accountID: DELEGATE_ACCOUNT_ID,
-                        login: DELEGATE_EMAIL,
-                        displayName: 'Delegate User',
-                    },
                 });
             });
             await waitForBatchedUpdatesWithAct();
@@ -1921,7 +1885,7 @@ describe('actions/Task', () => {
             expect(Navigation.goBack).not.toHaveBeenCalled();
         });
 
-        it('should include delegateAccountID in optimistic report action when delegateEmail is provided', async () => {
+        it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', async () => {
             const reportID = 'task_report_delete_delegate_1';
             const taskReport = {
                 reportID,
@@ -1937,7 +1901,7 @@ describe('actions/Task', () => {
             });
             await waitForBatchedUpdatesWithAct();
 
-            deleteTask(taskReport, undefined, false, mockCurrentUserAccountID, false, undefined, undefined, DELEGATE_EMAIL, undefined);
+            deleteTask(taskReport, undefined, false, mockCurrentUserAccountID, false, undefined, undefined, DELEGATE_ACCOUNT_ID, undefined);
 
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
@@ -1949,7 +1913,7 @@ describe('actions/Task', () => {
             expect(cancelAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('should set delegateAccountID to undefined when delegateEmail is undefined', async () => {
+        it('should set delegateAccountID to undefined when delegateAccountID is undefined', async () => {
             const reportID = 'task_report_delete_delegate_2';
             const taskReport = {
                 reportID,

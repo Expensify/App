@@ -8,6 +8,7 @@ import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalD
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -40,7 +41,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
@@ -116,7 +116,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
     const parentReport = useParentReport(taskContextReport?.reportID);
     const isParentReportArchived = useReportIsArchived(parentReport?.reportID);
     const hasOutstandingChildTask = useHasOutstandingChildTask(taskContextReport);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const isTaskActionable = canActionTask(taskContextReport, parentReportAction, currentUserPersonalDetails.accountID, parentReport, isParentReportArchived);
     const hasAssignee = taskAssigneeAccountID > 0;
     const avatarSize = CONST.AVATAR_SIZE.SMALL;
@@ -182,9 +182,16 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                             onPress={callIfAuthenticated(() => {
                                 updateTaskCheckboxStateForAccessibility(isTaskCompleted);
                                 if (isTaskCompleted) {
-                                    reopenTask(taskContextReport, parentReport, currentUserPersonalDetails.accountID, delegateEmail, taskReportID);
+                                    reopenTask(taskContextReport, parentReport, currentUserPersonalDetails.accountID, delegateAccountID, taskReportID);
                                 } else {
-                                    completeTask(taskContextReport, parentReport?.hasOutstandingChildTask ?? false, hasOutstandingChildTask, parentReportAction, delegateEmail, taskReportID);
+                                    completeTask(
+                                        taskContextReport,
+                                        parentReport?.hasOutstandingChildTask ?? false,
+                                        hasOutstandingChildTask,
+                                        parentReportAction,
+                                        delegateAccountID,
+                                        taskReportID,
+                                    );
                                 }
                             }, session)}
                             accessibilityLabel={taskCheckboxAccessibilityLabel}

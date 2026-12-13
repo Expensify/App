@@ -375,11 +375,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         }
         const taskWorkEmail = workEmail ?? '';
         if (validateEmailTaskReport) {
-            editTask(
-                validateEmailTaskReport,
-                {description: getValidateEmailTaskDescription(taskWorkEmail, validateEmailTaskReport.parentReportID, true)},
-                account?.delegatedAccess?.delegate,
-            );
+            editTask(validateEmailTaskReport, {description: getValidateEmailTaskDescription(taskWorkEmail, validateEmailTaskReport.parentReportID, true)}, delegateAccountID);
         }
         const validateEmailTaskReportID =
             validateEmailTaskReport?.reportID ??

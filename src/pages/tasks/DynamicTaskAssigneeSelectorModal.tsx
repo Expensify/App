@@ -36,7 +36,6 @@ import type {Report} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
-import {delegateEmailSelector} from '@selectors/Account';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
@@ -57,9 +56,6 @@ function DynamicTaskAssigneeSelectorModal() {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {
-        selector: delegateEmailSelector,
-    });
 
     const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
@@ -181,7 +177,6 @@ function DynamicTaskAssigneeSelectorModal() {
                     currentUserEmail,
                     currentUserAccountID: currentUserPersonalDetails.accountID,
                     hasOutstandingChildTask,
-                    delegateEmail,
                     delegateAccountID,
                     assigneeAccountID: option?.accountID,
                     assigneeChatReport,
