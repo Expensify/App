@@ -439,6 +439,7 @@ function BaseReportActionContextMenu({
                                 reportID,
                                 originalReportID,
                                 report,
+                                oneTransactionThreadReport: lhnOneTransactionThreadReport,
                                 reportParentAction,
                                 selection,
                                 close: () => setShouldKeepOpen(false),

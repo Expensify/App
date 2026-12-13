@@ -3561,10 +3561,24 @@ function readNewestAction(reportID: string | undefined, isReportActionsLoaded: b
     }
 }
 
+type MarkCommentAsUnreadParams = {
+    reportID: string | undefined;
+
+    /** The report to mark unread. Its last visible action sets the new read time, and its current read state is restored if the request fails */
+    report: OnyxEntry<Report>;
+
+    /** The report's one-transaction thread, if it has one, whose last visible action and read state count as the report's */
+    oneTransactionThreadReport: OnyxEntry<Report>;
+
+    reportActions: OnyxEntry<ReportActions>;
+    reportAction: ReportAction;
+    currentUserAccountID: number;
+};
+
 /**
  * Sets the last read time on a report
  */
-function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEntry<ReportActions>, reportAction: ReportAction, currentUserAccountID: number, isOffline: boolean) {
+function markCommentAsUnread({reportID, report, oneTransactionThreadReport: transactionThreadReport, reportActions, reportAction, currentUserAccountID}: MarkCommentAsUnreadParams) {
     if (!reportID) {
         Log.warn('7339cd6c-3263-4f89-98e5-730f0be15784 Invalid report passed to MarkCommentAsUnread. Not calling the API because it wil fail.');
         return;
@@ -3584,10 +3598,7 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
     const unreadCandidates = eligibleReportActions.length > 0 ? eligibleReportActions : reportActionsFromOtherUsers;
     const latestReportActionFromOtherUsers = unreadCandidates.reduce((latest: ReportAction | null, current) => (!latest || current.created > latest.created ? current : latest), null);
 
-    const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
-    const transactionThreadReportID = ReportActionsUtils.getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline);
-    const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`];
+    const transactionThreadReportID = transactionThreadReport?.reportID;
 
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(report, transactionThreadReport);
     const otherUserActionTime = latestReportActionFromOtherUsers?.created;
