@@ -8,6 +8,7 @@ import Badge from '@components/Badge';
 import {useIsCompactMenu} from '@components/CompactMenuContext';
 import CopyTextToClipboard from '@components/CopyTextToClipboard';
 import FormHelpMessage from '@components/FormHelpMessage';
+import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import type HoverableProps from '@components/Hoverable/types';
 import Icon from '@components/Icon';
@@ -19,12 +20,12 @@ import RenderHTML from '@components/RenderHTML';
 import Text from '@components/Text';
 import EducationalTooltip from '@components/Tooltip/EducationalTooltip';
 import getContextMenuAccessibilityHint from '@components/utils/getContextMenuAccessibilityHint';
-import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
 import useCopyableTextRowPress from '@hooks/useCopyableTextRowPress';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useRecordableRowAccessibility from '@hooks/useRecordableRowAccessibility';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -274,6 +275,12 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
 
+        /** Called as soon as a touch lands on the item, before it is known whether the touch becomes a press */
+        onPressIn?: () => void;
+
+        /** Called when a press on the item ends, whether or not it became a press */
+        onPressOut?: () => void;
+
         /** Added to the title's style while the item is hovered. Applies to plain text titles, not HTML ones. */
         hoveredTitleStyle?: StyleProp<TextStyle>;
 
@@ -473,6 +480,8 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
+    onPressIn,
+    onPressOut,
     hoveredTitleStyle,
     shouldUseDefaultCursorWhenDisabled = false,
     shouldShowLoadingSpinnerIcon = false,
@@ -559,22 +568,14 @@ function MenuItem({
     }
     const defaultAccessibilityLabel = (shouldShowDescriptionOnTop ? [description, title] : [title, description]).filter(Boolean).join(', ');
     const isNewWindowIcon = iconRight === icons.NewWindow;
-    let enhancedAccessibilityLabel = accessibilityLabel ?? defaultAccessibilityLabel;
-    if (isNewWindowIcon) {
-        enhancedAccessibilityLabel = `${enhancedAccessibilityLabel}. ${translate('common.opensInNewTab')}`;
-    }
-
-    const combinedAccessibilityLabel = [
-        enhancedAccessibilityLabel,
-        brickRoadIndicator ? translate('common.yourReviewIsRequired') : '',
-        shouldReadErrorWithLabel && typeof errorText === 'string' ? errorText : '',
-    ]
-        .filter(Boolean)
-        .join('. ');
-    const contextMenuHint = shouldShowContextMenuHint ? getContextMenuAccessibilityHint({translate}) : undefined;
-    const {accessibilityLabel: accessibilityLabelWithContextMenuHint, accessibilityHint} = getContextMenuAccessibilityProps({
-        accessibilityLabel: combinedAccessibilityLabel,
-        contextMenuHint,
+    // The label repeats the title, so a masked title also masks the row that carries the label
+    const pressableFSClass = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : undefined;
+    const rowAccessibility = useRecordableRowAccessibility({
+        label: accessibilityLabel ?? defaultAccessibilityLabel,
+        announcements: [isNewWindowIcon ? translate('common.opensInNewTab') : '', brickRoadIndicator ? translate('common.yourReviewIsRequired') : ''],
+        shownAnnouncements: shouldReadErrorWithLabel && typeof errorText === 'string' ? [errorText] : [],
+        contextMenuHint: shouldShowContextMenuHint ? getContextMenuAccessibilityHint({translate}) : undefined,
+        fsClass: pressableFSClass,
     });
     const shouldDimIconRight = iconRight === icons.ArrowRight || !iconRight;
 
@@ -757,13 +758,17 @@ function MenuItem({
                                 }}
                                 shouldAllowTextSelection={isTitleSelectable}
                                 preventDefaultContextMenu={(event) => deviceHasHoverSupport || !isTitleSelectable || !isPressStartOnCopyableText(event)}
-                                onPressIn={() =>
+                                onPressIn={() => {
                                     handleCopyableTextRowPressIn({
                                         shouldEnableTextSelection,
                                         shouldBlockSelection: shouldBlockSelection && shouldUseNarrowLayout && canUseTouchScreen(),
-                                    })
-                                }
-                                onPressOut={ControlSelection.unblock}
+                                    });
+                                    onPressIn?.();
+                                }}
+                                onPressOut={() => {
+                                    ControlSelection.unblock();
+                                    onPressOut?.();
+                                }}
                                 // Keep the native selection menu available through press-out; reset on the next pointer start.
                                 onSecondaryInteraction={shouldEnableTextSelection && didTouchStartOnCopyableText ? undefined : secondaryInteractionHandler}
                                 wrapperStyle={outerWrapperStyle}
@@ -782,7 +787,7 @@ function MenuItem({
                                                 getButtonState({isActive: focused || isHovered, isPressed: pressed, isComplete: success, isDisabled: disabled, isInteractive: interactive}),
                                                 true,
                                             ),
-                                        ...(Array.isArray(wrapperStyle) ? wrapperStyle : [wrapperStyle]),
+                                        ...[wrapperStyle].flat(),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
                                         isHovered &&
                                             interactive &&
@@ -798,10 +803,10 @@ function MenuItem({
                                 ref={mergeRefs(ref, popoverAnchor, pressableRef)}
                                 role={interactive ? rowRole : undefined}
                                 linkRoute={rowLinkRoute}
-                                accessibilityLabel={accessibilityLabelWithContextMenuHint}
-                                accessibilityHint={accessibilityHint}
-                                // The label repeats the title, so a masked title also masks the row that carries the label
-                                forwardedFSClass={forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : undefined}
+                                accessibilityLabel={rowAccessibility.accessibilityLabel}
+                                accessibilityHint={rowAccessibility.accessibilityHint}
+                                aria-describedby={rowAccessibility.accessibilityDescribedBy}
+                                forwardedFSClass={pressableFSClass}
                                 accessible={shouldBeAccessible}
                                 accessibilityState={accessibilityState ?? (role === CONST.ROLE.TAB ? {selected: focused} : undefined)}
                                 tabIndex={interactive ? tabIndex : -1}
@@ -1115,6 +1120,10 @@ function MenuItem({
                                                 shouldRenderMessageAsHTML={shouldRenderHintAsHTML}
                                             />
                                         )}
+                                        <HiddenAccessibilityDescription
+                                            description={rowAccessibility.description}
+                                            nativeID={rowAccessibility.descriptionID}
+                                        />
                                     </View>
                                 )}
                             </PressableWithSecondaryInteraction>

@@ -74,7 +74,7 @@ jest.mock('@libs/actions/Link', () => {
                 Url.hasSameExpensifyOrigin(href, CONSTreal.STAGING_NEW_EXPENSIFY_URL) ||
                 Url.hasSameExpensifyOrigin(href, CONSTreal.QA_NEW_EXPENSIFY_URL) ||
                 href.startsWith(CONSTreal.DEV_NEW_EXPENSIFY_URL)) &&
-                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.find((p) => attrPath.startsWith(p))
+                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.some((p) => attrPath.startsWith(p))
                 ? attrPath
                 : '';
         },
@@ -4330,6 +4330,53 @@ describe('ReportActionItem', () => {
     });
 
     describe('ChatMessageContent moderation and actionable buttons', () => {
+        function createModeratedComment(decision?: DecisionName, reportActionID = '12345') {
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
+            action.reportActionID = reportActionID;
+            action.message = [
+                {
+                    type: 'COMMENT',
+                    html: 'flagged receipt',
+                    text: 'flagged receipt',
+                    ...(decision ? {moderationDecision: {decision}} : {}),
+                },
+            ];
+            return action;
+        }
+
+        // The reaction response replaces the action object while leaving the moderation decision alone.
+        function replaceActionLikeReactionResponse(action: ReportAction): ReportAction {
+            return {
+                ...action,
+                created: '2026-11-23 12:00:00.000',
+                message: Array.isArray(action.message) ? [...action.message] : action.message,
+            };
+        }
+
+        function ModeratedReportActionItem({action}: {action: ReportAction}) {
+            return (
+                <ComposeProviders
+                    components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider, HTMLEngineProvider, PlaybackContextProvider]}
+                >
+                    <ScreenWrapper testID="test">
+                        <PortalProvider>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={undefined}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                            />
+                        </PortalProvider>
+                    </ScreenWrapper>
+                </ComposeProviders>
+            );
+        }
+
         it('flagged message shows "Reveal message" button when moderation decision is hidden', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
             action.message = [{type: 'COMMENT', html: 'bad message', text: 'bad message', moderationDecision: {decision: CONST.MODERATION.MODERATOR_DECISION_HIDDEN}}];
@@ -4350,6 +4397,85 @@ describe('ReportActionItem', () => {
 
             expect(screen.getByText('Hide message')).toBeOnTheScreen();
         });
+
+        it('keeps a revealed flagged attachment visible when a reaction replaces the action object', async () => {
+            // Given a bullying flag hides the attachment until the receiver chooses to reveal it
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+
+            // When the receiver reveals it and the reaction response merges a new action object with the same decision
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+            rerender(<ModeratedReportActionItem action={replaceActionLikeReactionResponse(action)} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the reveal sticks, because the moderation decision did not change
+            expect(screen.getByText('flagged receipt')).toBeOnTheScreen();
+            expect(screen.getByText('Hide message')).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal('moderation.flaggedContent'))).not.toBeOnTheScreen();
+        });
+
+        it('requires a fresh reveal when the moderation decision changes, including a return to the revealed decision', async () => {
+            // Given the receiver has revealed a pending-hide attachment
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+
+            // When a moderator hides it, then the decision returns to pending hide
+            const hiddenAction = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_HIDDEN);
+            rerender(<ModeratedReportActionItem action={hiddenAction} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new decision hides the attachment again
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+
+            const pendingHideAgain = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            rerender(<ModeratedReportActionItem action={pendingHideAgain} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then returning to the previously revealed decision still requires a fresh reveal
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.getByText('Reveal message')).toBeOnTheScreen();
+        });
+
+        it('hides a different flagged action rendered by the same row', async () => {
+            // Given the receiver revealed one flagged attachment
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE, 'action-a');
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row is reused for another attachment with the same decision
+            rerender(<ModeratedReportActionItem action={createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE, 'action-b')} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then that attachment starts hidden, so a reveal does not leak across actions
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+        });
+
+        it.each([CONST.MODERATION.MODERATOR_DECISION_APPROVED, CONST.MODERATION.MODERATOR_DECISION_PENDING, CONST.MODERATION.MODERATOR_DECISION_PENDING_REMOVE, undefined])(
+            'keeps a comment visible when the moderation decision is %s',
+            async (decision) => {
+                // Given approved, pending, pending-remove, and an absent decision are not hide decisions
+                const action = createModeratedComment(decision);
+
+                // When the row mounts, because these decisions must stay visible from the first render
+                render(<ModeratedReportActionItem action={action} />);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the comment stays visible and offers no reveal control
+                expect(screen.getByText('flagged receipt')).toBeOnTheScreen();
+                expect(screen.queryByText('Reveal message')).not.toBeOnTheScreen();
+            },
+        );
 
         it('actionable track expense whisper renders track expense buttons', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER, {

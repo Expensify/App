@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -37,6 +38,7 @@ type PolicyDistanceRateDateEditPageProps = PlatformStackScreenProps<
 function PolicyDistanceRateDateEditPage({route}: PolicyDistanceRateDateEditPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const policyID = route.params.policyID;
     const rateID = route.params.rateID;
     const policy = usePolicy(policyID);
@@ -80,6 +82,7 @@ function PolicyDistanceRateDateEditPage({route}: PolicyDistanceRateDateEditPageP
                 [fieldName]: newValue,
             },
             fieldName,
+            getReviewWorkspaceSettingsTaskCompletion(),
         );
         Navigation.goBack();
     };

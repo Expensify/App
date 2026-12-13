@@ -339,6 +339,8 @@ key "key"
       / exporter
       / expenseType
       / receiptType
+      / travelType
+      / travelPlatform
       / violationName
       / transactionStatus
       / withdrawalType
@@ -366,6 +368,7 @@ key "key"
       / createdBy
       / reimbursable
       / billable
+      / declinedUnresolved
       / declined
       / held
       / action

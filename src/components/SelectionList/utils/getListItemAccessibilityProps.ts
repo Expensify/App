@@ -38,12 +38,19 @@ function getListItemAccessibilityProps({
     // For multi-select (checkbox/radio), keep existing role and state. Navigational lists (shouldUseOptionRole === false)
     // opt out so the row keeps its button role instead of becoming an option with no listbox container.
     const isSelectableOption = shouldUseOptionRole !== false && !canSelectMultiple && role !== CONST.ROLE.CHECKBOX && role !== CONST.ROLE.RADIO;
-    // A navigational row that does nothing on press gets no role, the same way MenuItem treats a non-interactive item
+    // A navigational row that does nothing on press gets no role and no tab stop, the same way MenuItem treats a non-interactive item
     const isInertNavigationalRow = shouldUseOptionRole === false && item.isInteractive === false;
     const effectiveRole = isInertNavigationalRow ? undefined : getItemRole(role, isSelectableOption);
 
+    // Multi-select rows are choices even when their list does not use the option role, like Search report rows
+    const isChoice = shouldUseOptionRole !== false || !!canSelectMultiple;
+
     const isCheckableRole = effectiveRole === CONST.ROLE.CHECKBOX || effectiveRole === CONST.ROLE.RADIO;
-    const accessibilityState = isCheckableRole ? {checked: !!isSelected, selected: !!isFocused} : getSelectableState(!!isSelected);
+    let accessibilityState: PressableWithFeedbackProps['accessibilityState'] = isCheckableRole ? {checked: !!isSelected, selected: !!isFocused} : getSelectableState(!!isSelected);
+    // Web allows aria-selected only on an option, so a row that isn't a choice drops only the unselected state. A selected one keeps selected: true so iOS keeps the selected trait
+    if (!isCheckableRole && !isChoice && !isSelected) {
+        accessibilityState = undefined;
+    }
     const ariaCurrent = !isCheckableRole && isSelected && getBrowser() === CONST.BROWSER.CHROME && !isMobile() ? true : undefined;
 
     if (accessible === false) {
@@ -58,7 +65,7 @@ function getListItemAccessibilityProps({
 
     return {
         role: effectiveRole,
-        tabIndex,
+        tabIndex: isInertNavigationalRow ? -1 : tabIndex,
         accessibilityState,
         accessibleAndAccessibilityLabel: {accessible: undefined, accessibilityLabel: accessibilityLabel ?? getAccessibilityLabel(item)},
         ariaCurrent,

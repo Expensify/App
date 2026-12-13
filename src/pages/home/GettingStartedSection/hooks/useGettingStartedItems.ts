@@ -16,7 +16,7 @@ import {
     hasAccountingFeatureConnection,
     hasConfiguredRules,
     hasCustomApprovalWorkflow,
-    hasCustomCategories,
+    hasSetUpCategories,
     isConnectPageConnectionName,
     isPaidGroupPolicy,
     isPendingDeletePolicy,
@@ -196,7 +196,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeExpenseCategories',
                 label: translate('homePage.gettingStartedSection.customizeExpenseCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeExpenseCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
             });
         }
@@ -232,7 +232,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeSpendCategories',
                 label: translate('homePage.gettingStartedSection.customizeSpendCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeSpendCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
                 isFeatureEnabled: true,
             });
@@ -257,7 +257,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeCategories',
                 label: translate('homePage.gettingStartedSection.customizeCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
             });
         }
@@ -335,7 +335,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
             key: 'customizeCategories',
             label: translate('homePage.gettingStartedSection.customizeCategories'),
             subText: translate('homePage.gettingStartedSection.customizeCategoriesSubText'),
-            isComplete: hasCustomCategories(policyCategories),
+            isComplete: hasSetUpCategories(policyCategories),
             route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
         });
     }
