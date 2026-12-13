@@ -1,3 +1,4 @@
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import type {ReceiptOptions} from '@components/MoneyRequestConfirmationListFooter/fieldGroupTypes';
 
 import type {OptionData} from '@libs/ReportUtils';
@@ -112,6 +113,9 @@ type MoneyRequestConfirmationListProps = {
 
     /** Called when the user confirms a valid expense, right before `onConfirm` or `onSendMoney` runs */
     onSubmitWillStart?: () => void;
+
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
 
     /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
     isDiscardModalVisible: boolean;

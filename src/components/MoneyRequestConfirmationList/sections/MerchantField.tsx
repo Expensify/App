@@ -3,6 +3,7 @@ import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -17,7 +18,7 @@ import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
@@ -36,8 +37,9 @@ type MerchantFieldProps = {
 };
 
 function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}: MerchantFieldProps) {
-    const {transactionID, isReadOnly, didConfirm, isDiscardModalVisible, isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs} = useConfirmationFields();
+    const {transactionID, isReadOnly, didConfirm, isDiscardModalVisible, isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, onActiveFieldChange} = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
+    const merchantInputRef = useRef<BaseTextInputRef | null>(null);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
@@ -127,11 +129,13 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
                 style={[styles.mh4, styles.mv2]}
             >
                 <TextInput
+                    ref={merchantInputRef}
                     value={merchantInput}
                     readOnly={didConfirm || isDiscardModalVisible}
                     onChangeText={handleMerchantInputChange}
                     onFocus={() => {
                         setIsMerchantInputFocused(true);
+                        onActiveFieldChange?.(() => merchantInputRef.current);
                     }}
                     onBlur={() => {
                         setIsMerchantInputFocused(false);

@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import type AmountCurrencyPickerButton from '@components/AmountActionButtons/AmountCurrencyPickerButton';
+import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import AmountField from '@components/MoneyRequestConfirmationList/sections/AmountField';
 import ExpenseFormLayoutContext from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
@@ -68,15 +69,32 @@ jest.mock('@components/AmountFormField', () => {
             </>
         ),
         {
-            Input: ({ref, readOnly, children}: {ref?: React.Ref<{focus: () => void}>; readOnly?: boolean; children?: React.ReactNode}) => {
+            Input: ({ref, readOnly, onFocus, children}: {ref?: React.Ref<{focus: () => void}>; readOnly?: boolean; onFocus?: () => void; children?: React.ReactNode}) => {
                 useImperativeHandle(ref, () => ({focus: mockFocusAmountInput}));
                 mockIsAmountInputReadOnly = readOnly;
-                return children;
+                return (
+                    <>
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={onFocus}
+                        >
+                            <Text>Focus amount</Text>
+                        </Pressable>
+                        {children}
+                    </>
+                );
             },
             SignFlipButton: () => <Text>Flip sign</Text>,
-            CurrencyPickerButton: ({ref}: {ref?: AmountCurrencyPickerButtonProps['ref']}) => {
+            CurrencyPickerButton: ({ref, onPress}: {ref?: AmountCurrencyPickerButtonProps['ref']; onPress?: () => void}) => {
                 mockCurrencyButtonRef = ref;
-                return <Text>Pick currency</Text>;
+                return (
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={onPress}
+                    >
+                        <Text>Pick currency</Text>
+                    </Pressable>
+                );
             },
         },
     );
@@ -750,5 +768,53 @@ describe('AmountField while the discard prompt shows', () => {
 
         // Then the prompt keeps the input from taking the focus iOS restores after a cancelled back swipe
         expect(mockIsAmountInputReadOnly).toBe(isDiscardModalVisible);
+    });
+});
+
+describe('AmountField active field', () => {
+    const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+
+    beforeEach(() => {
+        onActiveFieldChange.mockClear();
+        mockOnyxValues = {};
+        mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL};
+    });
+
+    function renderManualAmountField() {
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+                onActiveFieldChange={onActiveFieldChange}
+            >
+                <AmountField {...amountFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+    }
+
+    it('reports the amount input when the user focuses it, so cancelling the discard prompt can put the cursor back there', () => {
+        // Given a new manual expense with its amount input
+        renderManualAmountField();
+
+        // When the user focuses the amount
+        fireEvent.press(screen.getByText('Focus amount'));
+
+        // Then the screen gets a getter that resolves to the amount input
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
+        expect(onActiveFieldChange.mock.lastCall?.at(0)?.()).toEqual(expect.objectContaining({focus: mockFocusAmountInput}));
+    });
+
+    it('reports that the user left the amount when they open the currency picker', () => {
+        // Given a new manual expense where the user was typing an amount
+        renderManualAmountField();
+        fireEvent.press(screen.getByText('Focus amount'));
+
+        // When the user opens the currency picker
+        fireEvent.press(screen.getByText('Pick currency'));
+
+        // Then the screen hears the user moved on, so cancelling the discard prompt after the picker doesn't open the keyboard again
+        expect(onActiveFieldChange).toHaveBeenLastCalledWith();
     });
 });

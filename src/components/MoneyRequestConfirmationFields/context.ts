@@ -1,10 +1,17 @@
 import type {ConfirmationFieldViewRefs} from '@components/MoneyRequestConfirmationList/hooks/useScrollToFlaggedField';
 import type {MeasurableInput} from '@components/SelectionList/SelectionListWithSections/types';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {IOUAction, IOUType} from '@src/CONST';
 import type CONST from '@src/CONST';
 
 import {createContext, useContext} from 'react';
+
+/** Resolves an inline field's input when it's needed, or null once the input has unmounted */
+type GetInlineInput = () => BaseTextInputRef | null;
+
+/** Tells the screen which field the user is on. An inline input passes a getter for itself; a field that opens a list or a picker passes nothing. */
+type OnActiveFieldChange = (getInput?: GetInlineInput) => void;
 
 /**
  * Cross-cutting state for the money-request confirmation surface. Anything that
@@ -54,6 +61,9 @@ type ConfirmationFieldsContextValue = {
 
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked (new manual expense flow). */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
+
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it (new manual expense flow) */
+    onActiveFieldChange?: OnActiveFieldChange;
 };
 
 const ConfirmationFieldsContext = createContext<ConfirmationFieldsContextValue | null>(null);
@@ -68,3 +78,4 @@ function useConfirmationFields(): ConfirmationFieldsContextValue {
 
 export default ConfirmationFieldsContext;
 export {useConfirmationFields};
+export type {GetInlineInput, OnActiveFieldChange};

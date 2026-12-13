@@ -1,9 +1,11 @@
 import {fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import MenuItem from '@components/MenuItem';
+import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
 import MerchantField from '@components/MoneyRequestConfirmationList/sections/MerchantField';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -154,5 +156,34 @@ describe('MerchantField read-only state', () => {
 
         // Then the prompt keeps it from taking the focus iOS restores after a cancelled back swipe, a confirmed expense can't change, and normal entry stays editable
         expect(merchantInput).toHaveProp('readOnly', isReadOnly);
+    });
+});
+
+describe('MerchantField active field', () => {
+    it('reports the merchant input when the user focuses it, so cancelling the discard prompt can put the cursor back there', () => {
+        // Given the editable merchant input of a new expense
+        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+                onActiveFieldChange={onActiveFieldChange}
+            >
+                <MerchantField
+                    isMerchantRequired
+                    shouldDisplayFieldError={false}
+                    fieldError={undefined}
+                />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // When the user focuses it
+        fireEvent(screen.getByLabelText('common.merchant'), 'focus');
+
+        // Then the screen gets a getter that resolves to the mounted input
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
+        expect(isTextInputRef(onActiveFieldChange.mock.lastCall?.at(0)?.() ?? null)).toBe(true);
     });
 });

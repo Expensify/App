@@ -1,6 +1,7 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import type {DropdownFieldHandle} from '@components/DropdownField';
+import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import CategoryField from '@components/MoneyRequestConfirmationList/sections/CategoryField';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
@@ -49,11 +50,25 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 
 const mockOpenDropdown = jest.fn();
 let mockShouldOpenInDropdown: boolean | undefined;
+let mockOnDropdownOpen: (() => void) | undefined;
 jest.mock('@components/DropdownField', () => {
     const {useImperativeHandle} = jest.requireActual<typeof React>('react');
     const {Pressable, Text} = jest.requireActual<Record<'Pressable' | 'Text', React.ComponentType<{children?: React.ReactNode; onPress?: () => void; role?: string}>>>('react-native');
-    return ({name, onPress, shouldOpenInDropdown, ref}: {name: string; onPress: () => void; shouldOpenInDropdown: boolean; ref?: React.Ref<DropdownFieldHandle>}) => {
+    return ({
+        name,
+        onPress,
+        onOpen,
+        shouldOpenInDropdown,
+        ref,
+    }: {
+        name: string;
+        onPress: () => void;
+        onOpen?: () => void;
+        shouldOpenInDropdown: boolean;
+        ref?: React.Ref<DropdownFieldHandle>;
+    }) => {
         mockShouldOpenInDropdown = shouldOpenInDropdown;
+        mockOnDropdownOpen = onOpen;
         useImperativeHandle(ref, () => ({open: mockOpenDropdown}));
         return (
             <Pressable
@@ -108,6 +123,7 @@ describe('CategoryField', () => {
     beforeEach(async () => {
         // `jest.clearAllMocks()` does not touch this, so a value left by an earlier render could satisfy a later assertion.
         mockShouldOpenInDropdown = undefined;
+        mockOnDropdownOpen = undefined;
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -516,5 +532,46 @@ describe('CategoryField', () => {
             expect(screen.getByText('common.required')).toBeOnTheScreen();
         });
         expect(screen.queryByText('common.automatic')).toBeNull();
+    });
+
+    it('reports that the user left the inline inputs when they open the category list', async () => {
+        // Given a manual expense whose screen tracks the field the user is on
+        await givenManualExpense();
+        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        render(
+            <ConfirmationFieldsProvider
+                transactionID={TRANSACTION_ID}
+                reportID={REPORT_ID}
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+                onActiveFieldChange={onActiveFieldChange}
+            >
+                <ExpenseFormLayoutContext.Provider value={dropdownRowsExpenseFormLayout}>
+                    <CategoryField
+                        isCategoryRequired={false}
+                        didConfirm={false}
+                        isReadOnly={false}
+                        transactionID={TRANSACTION_ID}
+                        action={CONST.IOU.ACTION.CREATE}
+                        iouType={CONST.IOU.TYPE.SUBMIT}
+                        reportID={REPORT_ID}
+                        reportActionID={undefined}
+                        policy={enabledPolicy}
+                        formError=""
+                        shouldNavigateToUpgradePath={false}
+                        shouldSelectPolicy={false}
+                    />
+                </ExpenseFormLayoutContext.Provider>
+            </ConfirmationFieldsProvider>,
+        );
+        await waitFor(() => {
+            expect(mockOnDropdownOpen).toBeDefined();
+        });
+
+        // When the row opens its list
+        act(() => mockOnDropdownOpen?.());
+
+        // Then the screen hears the user moved on, so cancelling the discard prompt afterwards doesn't open the keyboard again
+        expect(onActiveFieldChange).toHaveBeenCalledWith();
     });
 });

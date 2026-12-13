@@ -1,6 +1,8 @@
 import MoneyRequestAmountInput from '@components/MoneyRequestAmountInput';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import {PressableWithFeedback} from '@components/Pressable';
 import Text from '@components/Text';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -18,7 +20,7 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React from 'react';
+import React, {useRef} from 'react';
 import {Keyboard, View} from 'react-native';
 
 type UseSplitParticipantsParams = {
@@ -30,6 +32,9 @@ type UseSplitParticipantsParams = {
 
     /** Whether the discard prompt covers the form, which keeps the editable split amounts read-only */
     isDiscardModalVisible: boolean;
+
+    /** Reports the split amount the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
 
     /** The payee participant (current user) for the split */
     payeePersonalDetails: OnyxEntry<OnyxTypes.PersonalDetails> | CurrentUserPersonalDetails;
@@ -50,6 +55,65 @@ type UseSplitParticipantsParams = {
     currentUserAccountID: number;
 };
 
+type SplitShareAmountInputProps = {
+    /** The participant's share as the draft holds it */
+    amount: number | undefined;
+
+    /** Currency the IOU is being created in */
+    currency: string | undefined;
+
+    /** Symbol shown before the share */
+    currencySymbol: string | undefined;
+
+    /** The total without its currency, whose length caps the share's length and width */
+    formattedTotalAmount: string;
+
+    /** Writes the typed share to the draft */
+    onAmountChange: (value: string) => void;
+
+    /** Whether the discard prompt covers the form, which keeps the share read-only */
+    readOnly: boolean;
+
+    /** Reports that the user moved to this share, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
+};
+
+/** A participant's editable share. It holds its own input ref, because a ref read in the rows the hook builds stops React Compiler from caching them. */
+function SplitShareAmountInput({amount, currency, currencySymbol, formattedTotalAmount, onAmountChange, readOnly, onActiveFieldChange}: SplitShareAmountInputProps) {
+    const styles = useThemeStyles();
+    const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
+    const inputRef = useRef<BaseTextInputRef | null>(null);
+
+    return (
+        <MoneyRequestAmountInput
+            ref={inputRef}
+            autoGrow={false}
+            amount={amount}
+            currency={currency}
+            prefixCharacter={currencySymbol}
+            disableKeyboard={false}
+            isCurrencyPressable={false}
+            hideFocusedState={false}
+            hideCurrencySymbol
+            formatAmountOnBlur
+            prefixContainerStyle={[styles.pv0, styles.h100]}
+            prefixStyle={styles.lineHeightUndefined}
+            inputStyle={[styles.optionRowAmountInput, styles.lineHeightUndefined]}
+            containerStyle={[styles.textInputContainer, styles.pl2, styles.pr1]}
+            touchableInputWrapperStyle={[styles.ml3]}
+            onFormatAmount={convertToDisplayStringWithoutCurrency}
+            onAmountChange={onAmountChange}
+            maxLength={formattedTotalAmount.length + 1}
+            contentWidth={(formattedTotalAmount.length + 1) * CONST.CHARACTER_WIDTH}
+            shouldApplyPaddingToContainer
+            shouldUseDefaultLineHeightForPrefix={false}
+            shouldWrapInputInContainer={false}
+            readOnly={readOnly}
+            onFocus={() => onActiveFieldChange?.(() => inputRef.current)}
+        />
+    );
+}
+
 /**
  * Builds the row data for the split-participants section of the Money Request
  * confirmation flow.
@@ -66,6 +130,7 @@ function useSplitParticipants({
     isTypeSplit,
     shouldShowReadOnlySplits,
     isDiscardModalVisible,
+    onActiveFieldChange,
     payeePersonalDetails,
     selectedParticipants,
     transaction,
@@ -117,39 +182,28 @@ function useSplitParticipants({
         const currencySymbol = getCurrencySymbol(iouCurrencyCode ?? '') ?? iouCurrencyCode;
         const formattedTotalAmount = convertToDisplayStringWithoutCurrency(iouAmount, iouCurrencyCode);
 
-        return [payeeOption, ...selectedParticipants].map((participantOption: Participant) => ({
-            ...participantOption,
-            tabIndex: -1,
-            isSelected: false,
-            isInteractive: false,
-            keyForList: `${participantOption.keyForList ?? participantOption.accountID ?? participantOption.reportID}`,
-            rightElement: (
-                <MoneyRequestAmountInput
-                    autoGrow={false}
-                    amount={transaction?.splitShares?.[participantOption.accountID ?? CONST.DEFAULT_NUMBER_ID]?.amount}
-                    currency={iouCurrencyCode}
-                    prefixCharacter={currencySymbol}
-                    disableKeyboard={false}
-                    isCurrencyPressable={false}
-                    hideFocusedState={false}
-                    hideCurrencySymbol
-                    formatAmountOnBlur
-                    prefixContainerStyle={[styles.pv0, styles.h100]}
-                    prefixStyle={styles.lineHeightUndefined}
-                    inputStyle={[styles.optionRowAmountInput, styles.lineHeightUndefined]}
-                    containerStyle={[styles.textInputContainer, styles.pl2, styles.pr1]}
-                    touchableInputWrapperStyle={[styles.ml3]}
-                    onFormatAmount={convertToDisplayStringWithoutCurrency}
-                    onAmountChange={(value: string) => onSplitShareChange(participantOption.accountID ?? CONST.DEFAULT_NUMBER_ID, Number(value))}
-                    maxLength={formattedTotalAmount.length + 1}
-                    contentWidth={(formattedTotalAmount.length + 1) * CONST.CHARACTER_WIDTH}
-                    shouldApplyPaddingToContainer
-                    shouldUseDefaultLineHeightForPrefix={false}
-                    shouldWrapInputInContainer={false}
-                    readOnly={isDiscardModalVisible}
-                />
-            ),
-        }));
+        return [payeeOption, ...selectedParticipants].map((participantOption: Participant) => {
+            const keyForList = `${participantOption.keyForList ?? participantOption.accountID ?? participantOption.reportID}`;
+            return {
+                ...participantOption,
+                tabIndex: -1,
+                isSelected: false,
+                isInteractive: false,
+                keyForList,
+                rightElement: (
+                    <SplitShareAmountInput
+                        key={keyForList}
+                        amount={transaction?.splitShares?.[participantOption.accountID ?? CONST.DEFAULT_NUMBER_ID]?.amount}
+                        currency={iouCurrencyCode}
+                        currencySymbol={currencySymbol}
+                        formattedTotalAmount={formattedTotalAmount}
+                        onAmountChange={(value: string) => onSplitShareChange(participantOption.accountID ?? CONST.DEFAULT_NUMBER_ID, Number(value))}
+                        readOnly={isDiscardModalVisible}
+                        onActiveFieldChange={onActiveFieldChange}
+                    />
+                ),
+            };
+        });
     };
 
     const splitParticipants = buildSplitParticipants();
