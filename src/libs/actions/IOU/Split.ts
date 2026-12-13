@@ -269,6 +269,12 @@ type StartSplitBilActionParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 };
 
+/** Also saved with a failed scan as its retry params, so the report itself is kept out of `StartSplitBilActionParams` */
+type StartSplitBillWithChatReportParams = StartSplitBilActionParams & {
+    /** The report at `getExistingSplitChatReportID`, as it is in the report collection, never a draft */
+    existingSplitChatOnyxData: OnyxEntry<OnyxTypes.Report>;
+};
+
 type CompleteSplitBillActionParams = {
     chatReportID: string;
     reportAction: OnyxEntry<OnyxTypes.ReportAction>;
@@ -575,6 +581,7 @@ function startSplitBill({
     comment,
     receipt,
     existingSplitChatReportID,
+    existingSplitChatOnyxData,
     billable = false,
     reimbursable = false,
     category = '',
@@ -598,11 +605,11 @@ function startSplitBill({
     delegateAccountID,
     formatPhoneNumber,
     getCurrencyDecimals,
-}: StartSplitBilActionParams) {
+}: StartSplitBillWithChatReportParams) {
     const currentUserEmailForIOUSplit = addSMSDomainIfPhoneNumber(currentUserLogin);
     const participantAccountIDs = participants.map((participant) => Number(participant.accountID));
     const {splitChatReport, existingSplitChatReport} = getOrCreateOptimisticSplitChatReport(
-        existingSplitChatReportID,
+        existingSplitChatOnyxData,
         participants,
         participantAccountIDs,
         currentUserAccountID,
@@ -1498,37 +1505,43 @@ function setIndividualShare(transactionID: string, participantAccountID: number,
     });
 }
 
-function findExistingSplitChatReport(existingSplitChatReportID: string | undefined, participants: Participant[], participantAccountIDs: number[], currentUserAccountID: number) {
-    // The existing chat report could be passed as reportID or exist on the sole "participant" (in this case a report option)
-    const existingChatReportID = existingSplitChatReportID ?? participants.at(0)?.reportID;
+/** The existing chat report could be passed as reportID or exist on the sole "participant" (in this case a report option) */
+function getExistingSplitChatReportID(existingSplitChatReportID: string | undefined, participants: Participant[]): string | undefined {
+    return existingSplitChatReportID ?? participants.at(0)?.reportID;
+}
 
-    // Check if the report is available locally if we do have one
-    const allReports = getAllReports();
-    const existingSplitChatOnyxData = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${existingChatReportID}`];
-    if (existingChatReportID && existingSplitChatOnyxData) {
+/**
+ * @param existingSplitChatOnyxData - the report at `getExistingSplitChatReportID`, as it is in the report collection
+ */
+function findExistingSplitChatReport(existingSplitChatOnyxData: OnyxEntry<OnyxTypes.Report>, participantAccountIDs: number[], currentUserAccountID: number) {
+    if (existingSplitChatOnyxData) {
         return {...existingSplitChatOnyxData};
     }
 
     return getChatByParticipants([...participantAccountIDs, currentUserAccountID], undefined, participantAccountIDs.length > 1);
 }
 
-/** Resolves the chat a split lands in, minting the optimistic ID when none exists yet so the UI can navigate to the report the split writes to. */
-function resolveOptimisticSplitChatReportID(existingSplitChatReportID: string | undefined, participants: Participant[], currentUserAccountID: number) {
+/**
+ * Resolves the chat a split lands in, minting the optimistic ID when none exists yet so the UI can navigate to the report the split writes to.
+ *
+ * @param existingSplitChatOnyxData - the report at `getExistingSplitChatReportID`, as it is in the report collection
+ */
+function resolveOptimisticSplitChatReportID(existingSplitChatOnyxData: OnyxEntry<OnyxTypes.Report>, participants: Participant[], currentUserAccountID: number) {
     const participantAccountIDs = participants.map((participant) => Number(participant.accountID));
-    const existingSplitChatReport = findExistingSplitChatReport(existingSplitChatReportID, participants, participantAccountIDs, currentUserAccountID);
+    const existingSplitChatReport = findExistingSplitChatReport(existingSplitChatOnyxData, participantAccountIDs, currentUserAccountID);
     const optimisticSplitChatReportID = existingSplitChatReport ? undefined : generateReportID();
     return {optimisticSplitChatReportID, chatReportID: existingSplitChatReport ? existingSplitChatReport.reportID : optimisticSplitChatReportID};
 }
 
 function getOrCreateOptimisticSplitChatReport(
-    existingSplitChatReportID: string | undefined,
+    existingSplitChatOnyxData: OnyxEntry<OnyxTypes.Report>,
     participants: Participant[],
     participantAccountIDs: number[],
     currentUserAccountID: number,
     isFirstSplitInBatch: boolean,
     optimisticSplitChatReportID?: string,
 ) {
-    const existingSplitChatReport = findExistingSplitChatReport(existingSplitChatReportID, participants, participantAccountIDs, currentUserAccountID);
+    const existingSplitChatReport = findExistingSplitChatReport(existingSplitChatOnyxData, participantAccountIDs, currentUserAccountID);
 
     // We found an existing chat report, so we're done.
     if (existingSplitChatReport) {
@@ -1618,9 +1631,10 @@ function createSplitsAndOnyxData({
 }: CreateSplitsAndOnyxDataParams): SplitsAndOnyxData {
     const currentUserEmailForIOUSplit = addSMSDomainIfPhoneNumber(currentUserLogin);
     const participantAccountIDs = participants.map((participant) => Number(participant.accountID));
+    const allReports = getAllReports();
 
     const {splitChatReport, existingSplitChatReport} = getOrCreateOptimisticSplitChatReport(
-        existingSplitChatReportID,
+        allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${getExistingSplitChatReportID(existingSplitChatReportID, participants)}`],
         participants,
         participantAccountIDs,
         currentUserAccountID,
@@ -1838,7 +1852,6 @@ function createSplitsAndOnyxData({
         {email: currentUserEmailForIOUSplit, accountID: currentUserAccountID, ...(!isPendingDistanceSplitBill && {amount: currentUserAmount, taxAmount: currentUserTaxAmount})},
     ];
 
-    const allReports = getAllReports();
     const hasMultipleParticipants = participants.length > 1;
     // Built on first use so a split with many participants doesn't scan every report for each of them
     let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
@@ -2544,6 +2557,7 @@ export {
     completeSplitBill,
     createSplitsAndOnyxData,
     planDistanceRequest,
+    getExistingSplitChatReportID,
     resolveOptimisticSplitChatReportID,
     splitBill,
     splitBillAndOpenReport,

@@ -7,6 +7,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useReportTransactions from '@hooks/useReportTransactions';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import cleanupAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAfterExpenseCreate';
 import dismissModalAndOpenReportInInboxTab from '@libs/Navigation/helpers/dismissModalAndOpenReportInInboxTab';
@@ -15,7 +16,7 @@ import {markPendingSearchWrite} from '@libs/pendingSearchWrite';
 import markSubmitExpenseEnd from '@libs/telemetry/markSubmitExpenseEnd';
 import {hasAllManuallyEnteredScanFields, isScanRequest as isScanRequestTransactionUtils} from '@libs/TransactionUtils';
 
-import {resolveOptimisticSplitChatReportID, splitBill, splitBillAndOpenReport, startSplitBill} from '@userActions/IOU/Split';
+import {getExistingSplitChatReportID, resolveOptimisticSplitChatReportID, splitBill, splitBillAndOpenReport, startSplitBill} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -92,6 +93,9 @@ function useSplitSubmission({
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policyID);
     const splitParticipants = getSelectedParticipantsForSubmission({transaction, iouType, selectedParticipants});
+    // Subscribed to the report collection itself, not drafts, because a split only reuses a chat that already exists
+    const [scanSplitChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(getExistingSplitChatReportID(report?.reportID, selectedParticipants))}`);
+    const [globalCreateSplitChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(getExistingSplitChatReportID(undefined, splitParticipants))}`);
 
     function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         const trimmedComment = transaction?.comment?.comment?.trim() ?? '';
@@ -116,7 +120,7 @@ function useSplitSubmission({
             const currentUserLogin = currentUserPersonalDetails.login;
             if (currentUserLogin) {
                 // Re-resolving inside the loop would mint a different chat per scan, so resolve once up front.
-                const {optimisticSplitChatReportID, chatReportID} = resolveOptimisticSplitChatReportID(report?.reportID, selectedParticipants, currentUserPersonalDetails.accountID);
+                const {optimisticSplitChatReportID, chatReportID} = resolveOptimisticSplitChatReportID(scanSplitChatReport, selectedParticipants, currentUserPersonalDetails.accountID);
 
                 for (const [index, item] of scannedItems.entries()) {
                     const transactionReceiptFile = receiptFiles[item.transactionID];
@@ -133,6 +137,7 @@ function useSplitSubmission({
                         comment: itemTrimmedComment,
                         receipt: transactionReceiptFile,
                         existingSplitChatReportID: report?.reportID,
+                        existingSplitChatOnyxData: scanSplitChatReport,
                         billable: item.billable,
                         reimbursable: item.reimbursable,
                         category: item.category,
@@ -229,7 +234,7 @@ function useSplitSubmission({
 
         // If the split expense is created from the global create menu, we also navigate the user to the group report
         if (currentUserPersonalDetails.login && !!transaction) {
-            const {optimisticSplitChatReportID, chatReportID} = resolveOptimisticSplitChatReportID(undefined, splitParticipants, currentUserPersonalDetails.accountID);
+            const {optimisticSplitChatReportID, chatReportID} = resolveOptimisticSplitChatReportID(globalCreateSplitChatReport, splitParticipants, currentUserPersonalDetails.accountID);
             splitBillAndOpenReport({
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,

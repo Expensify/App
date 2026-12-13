@@ -30,6 +30,7 @@ import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplit
 import {
     commitDistanceRequest,
     completeSplitBill,
+    getExistingSplitChatReportID,
     planDistanceRequest,
     resolveOptimisticSplitChatReportID,
     setDraftSplitTransaction,
@@ -37,7 +38,7 @@ import {
     splitBillAndOpenReport,
     startSplitBill,
 } from '@userActions/IOU/Split';
-import type {CreateDistanceRequestInformation} from '@userActions/IOU/Split';
+import type {CreateDistanceRequestInformation, StartSplitBilActionParams} from '@userActions/IOU/Split';
 import {
     addSplitExpenseField,
     evenlyDistributeSplitExpenseAmounts,
@@ -167,6 +168,14 @@ jest.mock('@src/libs/SearchQueryUtils', () => {
         buildCannedSearchQuery: jest.fn(),
     };
 });
+
+type StartSplitBillParams = Parameters<typeof startSplitBill>[0];
+
+/** Reads the existing split chat from Onyx at the same ID `useSplitSubmission` subscribes to */
+async function getStartSplitBillParamsWithChatFromOnyx(params: StartSplitBilActionParams): Promise<StartSplitBillParams> {
+    const existingSplitChatOnyxData = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${getExistingSplitChatReportID(params.existingSplitChatReportID, params.participants)}`);
+    return {...params, existingSplitChatOnyxData};
+}
 
 // Test user constants
 const CARLOS_EMAIL = 'cmartins@expensifail.com';
@@ -1280,27 +1289,29 @@ describe('split expense', () => {
         const participantsPolicyTags = await getParticipantsPolicyTags(participants);
 
         // Start a scan split bill
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
-            currentUserLogin: RORY_EMAIL,
-            currentUserAccountID: RORY_ACCOUNT_ID,
-            comment: '# test',
-            currency: CONST.CURRENCY.USD,
-            existingSplitChatReportID: reportID,
-            receipt: {},
-            category: undefined,
-            tag: undefined,
-            taxCode: '',
-            taxAmount: 0,
-            quickAction: undefined,
-            policyRecentlyUsedCurrencies: [],
-            policyRecentlyUsedTags: undefined,
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                comment: '# test',
+                currency: CONST.CURRENCY.USD,
+                existingSplitChatReportID: reportID,
+                receipt: {},
+                category: undefined,
+                tag: undefined,
+                taxCode: '',
+                taxAmount: 0,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                policyRecentlyUsedTags: undefined,
+                participantsPolicyTags,
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
 
         await waitForBatchedUpdates();
 
@@ -1368,27 +1379,29 @@ describe('split expense', () => {
 
         mockFetch?.pause?.();
 
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: RORY_EMAIL,
-            currentUserAccountID: RORY_ACCOUNT_ID,
-            comment: '',
-            currency: CONST.CURRENCY.USD,
-            existingSplitChatReportID: reportID,
-            receipt: {source: 'file://receipt.jpg', filename: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
-            category: undefined,
-            tag: undefined,
-            taxCode: '',
-            taxAmount: 0,
-            quickAction: undefined,
-            policyRecentlyUsedCurrencies: [],
-            policyRecentlyUsedTags: undefined,
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                comment: '',
+                currency: CONST.CURRENCY.USD,
+                existingSplitChatReportID: reportID,
+                receipt: {source: 'file://receipt.jpg', filename: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+                category: undefined,
+                tag: undefined,
+                taxCode: '',
+                taxAmount: 0,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                policyRecentlyUsedTags: undefined,
+                participantsPolicyTags,
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
 
         await waitForBatchedUpdates();
 
@@ -1772,30 +1785,32 @@ describe('split expense', () => {
         const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
         const participantsPolicyTags = await getParticipantsPolicyTags(participants);
 
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: RORY_EMAIL,
-            currentUserAccountID: RORY_ACCOUNT_ID,
-            comment: 'completeSplitBill personalDetails test',
-            receipt: {source: 'abc', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
-            existingSplitChatReportID: reportID,
-            billable: false,
-            reimbursable: true,
-            category: '',
-            tag: '',
-            currency: CONST.CURRENCY.USD,
-            taxCode: '',
-            taxAmount: 0,
-            policyRecentlyUsedCategories: undefined,
-            policyRecentlyUsedTags: undefined,
-            quickAction: undefined,
-            policyRecentlyUsedCurrencies: [],
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                comment: 'completeSplitBill personalDetails test',
+                receipt: {source: 'abc', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+                existingSplitChatReportID: reportID,
+                billable: false,
+                reimbursable: true,
+                category: '',
+                tag: '',
+                currency: CONST.CURRENCY.USD,
+                taxCode: '',
+                taxAmount: 0,
+                policyRecentlyUsedCategories: undefined,
+                policyRecentlyUsedTags: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                participantsPolicyTags,
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
 
         await waitForBatchedUpdates();
 
@@ -1886,27 +1901,29 @@ describe('startSplitBill', () => {
         const participants: IOUParticipant[] = [{accountID: brandNewParticipantAccountID, login: 'brand-new-scan@test.com'}];
         const optimisticSplitChatReportID = 'optimistic-scan-split-chat';
 
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            comment: '',
-            receipt: {},
-            category: undefined,
-            tag: undefined,
-            currency: CONST.CURRENCY.USD,
-            taxCode: '',
-            taxAmount: 0,
-            optimisticSplitChatReportID,
-            policyRecentlyUsedTags: undefined,
-            quickAction: {},
-            policyRecentlyUsedCurrencies: [],
-            participantsPolicyTags: {},
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: currentUserPersonalDetails.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                comment: '',
+                receipt: {},
+                category: undefined,
+                tag: undefined,
+                currency: CONST.CURRENCY.USD,
+                taxCode: '',
+                taxAmount: 0,
+                optimisticSplitChatReportID,
+                policyRecentlyUsedTags: undefined,
+                quickAction: {},
+                policyRecentlyUsedCurrencies: [],
+                participantsPolicyTags: {},
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
         await waitForBatchedUpdates();
 
         const splitChatReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticSplitChatReportID}`);
@@ -1920,30 +1937,32 @@ describe('startSplitBill', () => {
         const writeWhenReadySpy = jest.spyOn(APIlib, 'writeWhenReady');
 
         // When the split is started with those values
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            comment: '',
-            receipt: {source: 'file://receipt.jpg'},
-            category: undefined,
-            tag: undefined,
-            currency: CONST.CURRENCY.EUR,
-            amount: 3000,
-            merchant: 'Bakery',
-            created: '2026-09-01',
-            taxCode: '',
-            taxAmount: 0,
-            optimisticSplitChatReportID,
-            policyRecentlyUsedTags: undefined,
-            quickAction: {},
-            policyRecentlyUsedCurrencies: [],
-            participantsPolicyTags: {},
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: currentUserPersonalDetails.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                comment: '',
+                receipt: {source: 'file://receipt.jpg'},
+                category: undefined,
+                tag: undefined,
+                currency: CONST.CURRENCY.EUR,
+                amount: 3000,
+                merchant: 'Bakery',
+                created: '2026-09-01',
+                taxCode: '',
+                taxAmount: 0,
+                optimisticSplitChatReportID,
+                policyRecentlyUsedTags: undefined,
+                quickAction: {},
+                policyRecentlyUsedCurrencies: [],
+                participantsPolicyTags: {},
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
         await waitForBatchedUpdates();
 
         // Then the values go out with StartSplitBill itself rather than through a CompleteSplitBill afterwards
@@ -1970,27 +1989,29 @@ describe('startSplitBill', () => {
         ];
         const optimisticSplitChatReportID = 'optimistic-scan-group-chat';
 
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            comment: '',
-            receipt: {},
-            category: undefined,
-            tag: undefined,
-            currency: CONST.CURRENCY.USD,
-            taxCode: '',
-            taxAmount: 0,
-            optimisticSplitChatReportID,
-            policyRecentlyUsedTags: undefined,
-            quickAction: {},
-            policyRecentlyUsedCurrencies: [],
-            participantsPolicyTags: {},
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: currentUserPersonalDetails.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                comment: '',
+                receipt: {},
+                category: undefined,
+                tag: undefined,
+                currency: CONST.CURRENCY.USD,
+                taxCode: '',
+                taxAmount: 0,
+                optimisticSplitChatReportID,
+                policyRecentlyUsedTags: undefined,
+                quickAction: {},
+                policyRecentlyUsedCurrencies: [],
+                participantsPolicyTags: {},
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
         await waitForBatchedUpdates();
 
         const splitChatReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticSplitChatReportID}`);
@@ -2025,8 +2046,8 @@ describe('startSplitBill', () => {
         };
 
         // Fire back-to-back like the scan loop, before the first write lands. Awaiting between would mask the overwrite.
-        startSplitBill({...baseParams, comment: 'first scan', isFirstSplitInBatch: true});
-        startSplitBill({...baseParams, comment: 'second scan', isFirstSplitInBatch: false});
+        startSplitBill(await getStartSplitBillParamsWithChatFromOnyx({...baseParams, comment: 'first scan', isFirstSplitInBatch: true}));
+        startSplitBill(await getStartSplitBillParamsWithChatFromOnyx({...baseParams, comment: 'second scan', isFirstSplitInBatch: false}));
         await waitForBatchedUpdates();
 
         const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${optimisticSplitChatReportID}`);
@@ -2045,26 +2066,28 @@ describe('startSplitBill', () => {
         ];
 
         // isFirstSplitInBatch:false says "the chat already exists", but with no ID there is no such chat, so this split has to create its own.
-        startSplitBill({
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            comment: 'orphan guard',
-            receipt: {},
-            category: undefined,
-            tag: undefined,
-            currency: CONST.CURRENCY.USD,
-            taxCode: '',
-            taxAmount: 0,
-            policyRecentlyUsedTags: undefined,
-            quickAction: {},
-            policyRecentlyUsedCurrencies: [],
-            participantsPolicyTags: {},
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-            isFirstSplitInBatch: false,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: currentUserPersonalDetails.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                comment: 'orphan guard',
+                receipt: {},
+                category: undefined,
+                tag: undefined,
+                currency: CONST.CURRENCY.USD,
+                taxCode: '',
+                taxAmount: 0,
+                policyRecentlyUsedTags: undefined,
+                quickAction: {},
+                policyRecentlyUsedCurrencies: [],
+                participantsPolicyTags: {},
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+                isFirstSplitInBatch: false,
+            }),
+        );
         await waitForBatchedUpdates();
 
         const allReportActions = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
@@ -2094,26 +2117,28 @@ describe('startSplitBill', () => {
         const participantsPolicyTags = await getParticipantsPolicyTags(participants);
 
         // When doing a split bill with a receipt
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            comment: '',
-            receipt: {},
-            category: undefined,
-            tag: transactionTag,
-            currency: CONST.CURRENCY.USD,
-            taxCode: '',
-            taxAmount: 0,
-            policyRecentlyUsedTags,
-            quickAction: {},
-            policyRecentlyUsedCurrencies: [],
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: currentUserPersonalDetails.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                comment: '',
+                receipt: {},
+                category: undefined,
+                tag: transactionTag,
+                currency: CONST.CURRENCY.USD,
+                taxCode: '',
+                taxAmount: 0,
+                policyRecentlyUsedTags,
+                quickAction: {},
+                policyRecentlyUsedCurrencies: [],
+                participantsPolicyTags,
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
 
         waitForBatchedUpdates();
 
@@ -2142,26 +2167,28 @@ describe('startSplitBill', () => {
         const participantsPolicyTags = await getParticipantsPolicyTags(participants);
 
         // When starting a split bill
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            comment: testComment,
-            receipt: {},
-            category: testCategory,
-            tag: '',
-            currency: testCurrency,
-            taxCode: '',
-            taxAmount: 0,
-            quickAction: undefined,
-            policyRecentlyUsedCurrencies: [],
-            policyRecentlyUsedTags: undefined,
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: currentUserPersonalDetails.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                comment: testComment,
+                receipt: {},
+                category: testCategory,
+                tag: '',
+                currency: testCurrency,
+                taxCode: '',
+                taxAmount: 0,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                policyRecentlyUsedTags: undefined,
+                participantsPolicyTags,
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
 
         await waitForBatchedUpdates();
 
@@ -2190,26 +2217,28 @@ describe('startSplitBill', () => {
         const participantsPolicyTags = await getParticipantsPolicyTags(participants);
 
         // When starting a split bill
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            comment: '',
-            receipt: {},
-            category: '',
-            tag: '',
-            currency: CONST.CURRENCY.USD,
-            taxCode: '',
-            taxAmount: 0,
-            quickAction: existingQuickAction,
-            policyRecentlyUsedCurrencies: [],
-            policyRecentlyUsedTags: undefined,
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: currentUserPersonalDetails.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                comment: '',
+                receipt: {},
+                category: '',
+                tag: '',
+                currency: CONST.CURRENCY.USD,
+                taxCode: '',
+                taxAmount: 0,
+                quickAction: existingQuickAction,
+                policyRecentlyUsedCurrencies: [],
+                policyRecentlyUsedTags: undefined,
+                participantsPolicyTags,
+                delegateAccountID: undefined,
+                formatPhoneNumber,
+            }),
+        );
 
         await waitForBatchedUpdates();
 
@@ -13922,27 +13951,29 @@ describe('startSplitBill delegateAccountID forwarding', () => {
         const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
         const participantsPolicyTags = await getParticipantsPolicyTags(participants);
 
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: RORY_EMAIL,
-            currentUserAccountID: RORY_ACCOUNT_ID,
-            comment: 'test',
-            currency: CONST.CURRENCY.USD,
-            existingSplitChatReportID: reportID,
-            receipt: {},
-            category: undefined,
-            tag: undefined,
-            taxCode: '',
-            taxAmount: 0,
-            quickAction: undefined,
-            policyRecentlyUsedCurrencies: [],
-            policyRecentlyUsedTags: undefined,
-            participantsPolicyTags,
-            delegateAccountID: DELEGATE_ACCOUNT_ID,
-            formatPhoneNumber,
-        });
+        startSplitBill(
+            await getStartSplitBillParamsWithChatFromOnyx({
+                isFirstSplitInBatch: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participants,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                comment: 'test',
+                currency: CONST.CURRENCY.USD,
+                existingSplitChatReportID: reportID,
+                receipt: {},
+                category: undefined,
+                tag: undefined,
+                taxCode: '',
+                taxAmount: 0,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                policyRecentlyUsedTags: undefined,
+                participantsPolicyTags,
+                delegateAccountID: DELEGATE_ACCOUNT_ID,
+                formatPhoneNumber,
+            }),
+        );
 
         await waitForBatchedUpdates();
 
@@ -14193,7 +14224,11 @@ describe('resolveOptimisticSplitChatReportID', () => {
         });
         await waitForBatchedUpdates();
 
-        const {optimisticSplitChatReportID, chatReportID} = resolveOptimisticSplitChatReportID(reportID, [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}], RORY_ACCOUNT_ID);
+        const {optimisticSplitChatReportID, chatReportID} = resolveOptimisticSplitChatReportID(
+            await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`),
+            [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
+            RORY_ACCOUNT_ID,
+        );
 
         expect(optimisticSplitChatReportID).toBeUndefined();
         expect(chatReportID).toBe(reportID);
