@@ -12,6 +12,7 @@ import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from './Account
 import {getTagNamesFromTagsLists} from './PolicyUtils';
 import {parse} from './SearchParser/autocompleteParser';
 import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName, sanitizeSearchValue} from './SearchQueryUtils';
+import {isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 
 const exportedToKeyPattern = [CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO].map(StringUtils.escapeRegExp).join('|');
@@ -194,7 +195,7 @@ function getAutocompleteRecentCategories(allRecentCategories: OnyxCollection<Rec
 function getAutocompleteTaxList(taxRates: Record<string, string[]>) {
     return Object.keys(taxRates).map((taxName) => ({
         taxRateName: taxName,
-        taxRateIds: taxRates[taxName].map((id) => taxRates[id] ?? id).flat(),
+        taxRateIds: taxRates[taxName].flatMap((id) => taxRates[id] ?? id),
     }));
 }
 
@@ -330,6 +331,10 @@ function filterOutRangesWithCorrectValue(
             return substitutionMap[`${range.key}:${range.value}`] !== undefined || violationNameList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS:
             return transactionStatusList.includes(range.value);
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE:
+            return substitutionMap[`${range.key}:${range.value}`] !== undefined || isTravelTypeValue(normalizeTravelTypeValue(range.value));
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM:
+            return substitutionMap[`${range.key}:${range.value}`] !== undefined || isTravelPlatformValue(normalizeTravelPlatformValue(range.value));
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_TYPE:
             return withdrawalTypeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS:

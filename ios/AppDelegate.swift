@@ -124,6 +124,14 @@ class AppDelegate: ExpoAppDelegate, UNUserNotificationCenterDelegate {
 }
 
 class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
+  override func createRootViewController() -> UIViewController {
+    // The default controller must reflect the status bar appearance set from JS.
+    return ExpoAppDelegateSubscriberRepository.reactDelegateHandlers.lazy
+      .compactMap { $0.createRootViewController() }
+      // first(where:) invokes each lazy controller factory at most once.
+      .first(where: { _ in true }) ?? RCTDefaultReactNativeFactoryDelegate().createRootViewController()
+  }
+
   override func sourceURL(for bridge: RCTBridge) -> URL? {
     return self.bundleURL()
   }

@@ -97,6 +97,7 @@ import {
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
 import {hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
+import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -134,7 +135,7 @@ import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion'
 import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
 import type Nullable from '@src/types/utils/Nullable';
 
-import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import {SafeString} from 'expensify-common';
@@ -147,12 +148,13 @@ import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 import {buildBulkActionOnyxData} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
 import {payMoneyRequest} from './IOU/PayMoneyRequest';
-import {prepareRejectMoneyRequestData, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
+import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
 import {saveLastSearchParams} from './ReportNavigation';
 import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
+import {setNameValuePair} from './User';
 
 type OnyxSearchResponse = {
     data: SearchResults['data'];
@@ -303,7 +305,7 @@ type HandleActionButtonPressParams = {
     personalPolicyID: string | undefined;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
-    onUndelete?: () => void;
+    onUndelete?: () => void | Promise<void>;
     onPendingCardTransactionsBlock?: () => void;
     onAllHeldExpensesBlock?: () => void;
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
@@ -656,6 +658,41 @@ function getSearchPayOnyxData(hash: number, reportID: string, currentSearchKey?:
 
 function getSearchApproveOnyxData(hash: number, reportID: string, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
     return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]);
+}
+
+// An unapproved report goes back to submitted, so it no longer belongs in the lists of reports waiting to be paid or exported.
+// Search rows render from the snapshot, so a report shown there is moved to submitted too, which keeps the row and its actions current while the request is queued offline.
+function getSearchUnapproveOnyxData(hash: number, reportID: string, snapshotReport: OnyxEntry<Report>, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
+    const searchActionOnyxData = getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT]);
+    if (!snapshotReport) {
+        return searchActionOnyxData;
+    }
+
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
+    optimisticSnapshotData[reportKey] = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+    const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
+    failureSnapshotData[reportKey] = {stateNum: snapshotReport.stateNum ?? null, statusNum: snapshotReport.statusNum ?? null};
+
+    return {
+        optimisticData: [
+            ...(searchActionOnyxData.optimisticData ?? []),
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`,
+                value: {data: optimisticSnapshotData},
+            },
+        ],
+        successData: searchActionOnyxData.successData,
+        failureData: [
+            ...(searchActionOnyxData.failureData ?? []),
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`,
+                value: {data: failureSnapshotData},
+            },
+        ],
+    };
 }
 
 type GetPayActionCallbackParams = {
@@ -1011,20 +1048,52 @@ function saveSearch({id, queryJSON, newName}: {id: string; queryJSON: Readonly<S
     write(WRITE_COMMANDS.SAVE_SEARCH, {jsonQuery, savedSearchID: id, newName: saveSearchName}, {optimisticData, failureData, successData});
 }
 
+/** The query of the saved search that is seeded as "My expenses" */
+function getMyExpensesSeedQuery(currentUserAccountID: number) {
+    return `type:expense from:${currentUserAccountID}`;
+}
+
+/** The ID the seeded "My expenses" saved search is stored under, which is the hash of its query */
+function getMyExpensesSeedSavedSearchID(currentUserAccountID: number) {
+    const queryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(currentUserAccountID));
+    return queryJSON ? String(queryJSON.hash) : undefined;
+}
+
+function markMyExpensesSearchAsSeeded() {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
+            value: true,
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
+            value: false,
+        },
+    ];
+
+    // SaveSearch only persists this flag for the English name. The backend NVP name has no nvp_ prefix.
+    write(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, {name: 'hasSeededMyExpensesSearch', value: true}, {optimisticData, failureData});
+}
+
 function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, savedSearches: OnyxEntry<SaveSearch>) {
-    const queryString = `type:expense from:${currentUserAccountID}`;
-    const queryJSON = buildSearchQueryJSON(queryString);
+    const queryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(currentUserAccountID));
     if (!queryJSON) {
         return;
     }
 
     if (savedSearches?.[queryJSON.hash]) {
+        markMyExpensesSearchAsSeeded();
         return;
     }
 
     const jsonQuery = JSON.stringify(queryJSON);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SAVED_SEARCHES | typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.SAVED_SEARCHES>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.SAVED_SEARCHES,
@@ -1035,11 +1104,6 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
                     query: queryJSON.inputQuery,
                 },
             },
-        },
-        {
-            onyxMethod: Onyx.METHOD.SET,
-            key: ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
-            value: true,
         },
     ];
 
@@ -1071,6 +1135,7 @@ function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, 
     ];
 
     write(WRITE_COMMANDS.SAVE_SEARCH, {jsonQuery, savedSearchID: queryJSON.hash.toString(), newName: searchName}, {optimisticData, failureData, successData});
+    markMyExpensesSearchAsSeeded();
 }
 
 /** Stores the query a Spend tab or Insights dashboard reopens with, for changes that make no request that would save it. */
@@ -1084,6 +1149,16 @@ function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsEx
     ];
 
     write(WRITE_COMMANDS.SAVE_SEARCH_FILTERS, {jsonQuery: JSON.stringify({searchKey, inputQuery: query})}, {optimisticData});
+}
+
+/** Persists visibility after the first rejected expense, including across sessions. */
+function setHasSeenRejectedSuggestedSearch() {
+    setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH, true, false);
+}
+
+/** Persists visibility after the first held expense, including across sessions. */
+function setHasSeenHeldSuggestedSearch() {
+    setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH, true, false);
 }
 
 function deleteSavedSearch(savedSearchID: string) {
@@ -1147,8 +1222,27 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         includeLockedBankAccounts: params?.includeLockedBankAccounts ?? true,
     };
 
+    // Only a successful read marks the data fresh, so a failed one is requested again.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: true,
+        },
+    ];
+
+    // A refresh after reconnecting can fail after an earlier success, so the failure clears the flag the success set.
+    // It's cleared to null, not set to false, so a failed first request changes nothing and focus doesn't request again at once.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: null,
+        },
+    ];
+
     if (hashWithStaleError === undefined) {
-        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams);
+        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {successData, failureData});
         return;
     }
 
@@ -1164,7 +1258,7 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         },
     ];
 
-    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData});
+    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData, successData, failureData});
 }
 
 function openSearchCardFiltersPage() {
@@ -1369,6 +1463,8 @@ type InFlightSearchRequest = {
     jsonQuery: string;
     /** False while the request waits for writes. */
     isSent: boolean;
+    /** Sends a request still waiting for writes right away, for a caller that must not wait behind them */
+    sendNow?: () => void;
     /** Whether the response lost its snapshot and needs a refetch after writes finish. */
     wasSnapshotDropped?: boolean;
 };
@@ -1597,6 +1693,11 @@ function search({
     const isTripRoomsSearch = shouldReturnTripRooms && queryJSON.type === CONST.SEARCH.DATA_TYPES.TRIP;
     const {footerTotal} = getFooterSelectionFromQuery(queryJSON);
     if (inFlightRequest) {
+        // A caller that skips the write queue must not end up waiting behind an earlier request that does not
+        if (skipWaitForWrites && !inFlightRequest.isSent) {
+            inFlightRequest.sendNow?.();
+        }
+
         // Not just EXPENSE: any type can now need totals (e.g. EXPENSE_REPORT's reportCount). Gating this
         // to one type let a totals request for another type collide with an in-flight request and get
         // silently dropped, so the total never arrived and the bulk-actions button spun forever.
@@ -1839,11 +1940,21 @@ function search({
         },
     });
 
-    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
-        .then(() => {
+    let sentRequest: ReturnType<typeof startRequest> | undefined;
+    const startRequestOnce = () => {
+        if (!sentRequest) {
             endSpan(queueSpanId);
-            return startRequest();
-        })
+            sentRequest = startRequest();
+        }
+        return sentRequest;
+    };
+
+    // The chain below still settles after the writes and logs a failure, so an early send only keeps the rejection from floating
+    inFlightRequestState.sendNow = () => {
+        startRequestOnce().catch(() => undefined);
+    };
+    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
+        .then(startRequestOnce)
         .catch((error: unknown) => {
             // No-op once the wait resolved and the span already ended. This only covers a rejection before that.
             cancelSpan(queueSpanId);
@@ -1868,6 +1979,7 @@ function getFooterConvertedAmounts({
     transactionIDList,
     reportIDList,
     sources,
+    shouldTrackQueryTotal = false,
 }: {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
@@ -1876,6 +1988,11 @@ function getFooterConvertedAmounts({
     reportIDList?: string;
     /** Default-currency source figures to stamp the requested conversions against (for stale detection on edit). */
     sources?: SearchFooterConversion['sources'];
+    /**
+     * Whether the request asks for the query's own total, read under the query's hash. That total is cleared while the request is in flight, so an
+     * earlier answer never stands in for this one, and a failure is recorded under the hash, where only asking that query again clears it.
+     */
+    shouldTrackQueryTotal?: boolean;
 }) {
     if (!targetCurrency) {
         return;
@@ -1890,6 +2007,12 @@ function getFooterConvertedAmounts({
         filters: backendQueryJSON.filters ?? null,
     });
 
+    const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
+    // Each transaction's own failure, which only asking for that transaction again clears
+    const transactionIDs = transactionIDList ? transactionIDList.split(',') : [];
+    const getTransactionFailures = (hasFailed: true | null) =>
+        transactionIDs.length > 0 ? {failedTransactions: Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, {[targetCurrency]: hasFailed}]))} : {};
+
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
         {
@@ -1902,10 +2025,31 @@ function getFooterConvertedAmounts({
             // Stamp the source figures this request converts (and clear any prior failure for this currency) so a later
             // edit that moves them is detected as stale and the footer can retry. The command merges its converted
             // figures into the same key, so the stamp and the converted value live side by side.
-            optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {...(sources && {sources}), failedCurrencies: {[targetCurrency]: null}}}],
+            optimisticData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {
+                        ...(sources && {sources}),
+                        ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
+                        ...getTransactionFailures(null),
+                        failedCurrencies: {[targetCurrency]: null},
+                    },
+                },
+            ],
             // A failed read leaves no converted value, so record the failure; the footer then falls back to the default
             // total instead of the stale converted value (or a skeleton that would stay until the next edit/reconnect).
-            failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {failedCurrencies: {[targetCurrency]: true}}}],
+            failureData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {
+                        failedCurrencies: {[targetCurrency]: true},
+                        ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}}),
+                        ...getTransactionFailures(true),
+                    },
+                },
+            ],
         },
     );
 }
@@ -2206,6 +2350,7 @@ function rejectMoneyRequestInBulk(
     rules: OnyxCollection<Rule>,
     reportTransactionsCollection: Record<string, Transaction>,
     isChatReportArchived: boolean,
+    allReports: OnyxCollection<Report>,
     hash?: number,
 ) {
     const optimisticData: Array<RejectMoneyRequestData['optimisticData'][number] | OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
@@ -2239,6 +2384,7 @@ function rejectMoneyRequestInBulk(
             shouldUseBulkAction: true,
             reportTransactionsCollection,
             isChatReportArchived,
+            allReports,
         });
         if (data) {
             optimisticData.push(...data.optimisticData);
@@ -2345,6 +2491,7 @@ function rejectMoneyRequestsOnSearch({
                 rules,
                 reportTransactionsCollection,
                 isChatReportArchived,
+                allReports,
                 hash,
             );
         } else {
@@ -2373,6 +2520,7 @@ function rejectMoneyRequestsOnSearch({
                     },
                     reportTransactionsCollection,
                     isChatReportArchived,
+                    allReports,
                 });
             }
         }
@@ -2402,6 +2550,70 @@ function rejectMoneyRequestsOnSearch({
         }
     }
     return urlToNavigateBack;
+}
+
+type RejectExpenseReportsOnSearchParams = {
+    hash: number;
+
+    /** Rejected reports leave the snapshot only on the Approve to-do, since they no longer wait on the current user there */
+    currentSearchKey: SearchKey | undefined;
+
+    reportIDs: string[];
+
+    /** The one reason the user entered, posted on every rejected report */
+    comment: string;
+
+    /** The search results, which hold the reports the user selected but hasn't opened */
+    searchData: SearchResultDataType | undefined;
+
+    allReports: OnyxCollection<Report>;
+    currentUserAccountID: number;
+    currentUserDisplayName: string | undefined;
+    currentUserAvatarSource: AvatarSource | undefined;
+    isTrackIntentUser: boolean | undefined;
+    delegateAccountID: number | undefined;
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Rejects each selected report back to its submitter, with one RejectExpenseReport call per report. Each call carries its own
+ * failure data, so a report the server can't reject rolls back and shows its error while the other reports stay rejected.
+ */
+function rejectExpenseReportsOnSearch({
+    hash,
+    currentSearchKey,
+    reportIDs,
+    comment,
+    searchData,
+    allReports,
+    currentUserAccountID,
+    currentUserDisplayName,
+    currentUserAvatarSource,
+    isTrackIntentUser,
+    delegateAccountID,
+    rules,
+}: RejectExpenseReportsOnSearchParams) {
+    for (const reportID of reportIDs) {
+        // The live report comes first because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
+        const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        if (!report?.ownerAccountID) {
+            Log.info('[BulkRejectReports] Skipping report: report or its submitter not found in Onyx or the search snapshot', false, {reportID});
+            continue;
+        }
+
+        rejectExpenseReport(
+            report,
+            report.ownerAccountID,
+            comment,
+            currentUserAccountID,
+            currentUserDisplayName,
+            currentUserAvatarSource,
+            isTrackIntentUser,
+            delegateAccountID,
+            rules,
+            getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE]),
+        );
+    }
 }
 
 type Params = Record<string, ExportSearchItemsToCSVParams>;
@@ -2648,6 +2860,15 @@ function queueBulkChangeReportPolicy(jsonQuery: string, policyID: string) {
 function queueBulkApproveReports(jsonQuery: string) {
     const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.APPROVE);
     write(WRITE_COMMANDS.QUEUE_BULK_APPROVE_REPORTS, {jsonQuery, bulkActionID}, onyxData);
+}
+
+/**
+ * Queues a bulk unapprove for every report matching the given search query. The backend pages through all matches itself,
+ * so this covers reports beyond the currently loaded page(s) when "Select all" is checked in Search.
+ */
+function queueBulkUnapproveReports(jsonQuery: string) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.UNAPPROVE);
+    write(WRITE_COMMANDS.QUEUE_BULK_UNAPPROVE_REPORT, {jsonQuery, bulkActionID}, onyxData);
 }
 
 /**
@@ -3125,16 +3346,22 @@ export {
     parseExpenseFilters,
     saveSearch,
     seedMyExpensesSearch,
+    getMyExpensesSeedQuery,
+    getMyExpensesSeedSavedSearchID,
+    setHasSeenRejectedSuggestedSearch,
+    setHasSeenHeldSuggestedSearch,
     search,
     markInFlightSearchRequestsStale,
     getFooterConvertedAmounts,
     clearFooterConversion,
     rejectMoneyRequestsOnSearch,
+    rejectExpenseReportsOnSearch,
     exportSearchItemsToCSV,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
     queueBulkPayReports,
     queueBulkApproveReports,
+    queueBulkUnapproveReports,
     queueBulkSubmitReports,
     queueBulkChangeReportPolicy,
     queueBulkDeleteReports,
@@ -3147,6 +3374,7 @@ export {
     getSearchPayOnyxData,
     getChatReportWithFallback,
     getSearchApproveOnyxData,
+    getSearchUnapproveOnyxData,
     handleActionButtonPress,
     doesSearchActionUsePressTimeInputs,
     submitMoneyRequestOnSearch,

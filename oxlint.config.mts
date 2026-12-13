@@ -67,6 +67,7 @@ const restrictedImportPaths = [
     {name: 'lodash/isEqual', message: "Please use 'deepEqual' from 'fast-equals' instead."},
     {name: 'lodash', importNames: ['isEqual'], message: "Please use 'deepEqual' from 'fast-equals' instead."},
     {name: 'react-native-onyx', importNames: ['useOnyx'], message: "Please use '@hooks/useOnyx' instead."},
+    {name: 'react-native-onyx', importNames: ['useOnyxState'], message: "Please use '@hooks/useOnyxState' instead."},
     {name: '@src/utils/findNodeHandle', message: "Do not use 'findNodeHandle' as it is no longer supported on web."},
 ];
 
@@ -238,6 +239,7 @@ export default await buildOxlintConfig({
                 'rulesdir/no-onyx-loading-status': 'error',
                 'rulesdir/no-opaque-namespace-usage': 'error',
                 'rulesdir/no-raw-typography': 'error',
+                'rulesdir/no-role-as-accessibility-label': 'error',
                 'rulesdir/no-unsafe-onyx-read': 'error',
                 'rulesdir/prefer-type-fest': 'error',
                 'rulesdir/require-a11y-disable-justification': 'error',

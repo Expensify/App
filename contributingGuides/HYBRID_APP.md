@@ -1,5 +1,5 @@
 # What is HybridApp?
-Every React Native mobile application needs native codebase with an entry point, known as `ReactRootView`. Depending on the platform the implementation differs. Nevertheless as a rule of thumb we can say that React Native just needs a **native** screen where JavaScript runtime can manipulate components and views. 
+Every React Native mobile application needs a native codebase with an entry point, known as `ReactRootView`. Depending on the platform the implementation differs. Nevertheless as a rule of thumb we can say that React Native just needs a **native** screen where JavaScript runtime can manipulate components and views.
 
 It means that whenever we create a React Native application from scratch we instantiate it on a (very basic, bare) native codebase. However, we can always use a different, already existing codebase to run React Native. This is how we've built HybridApp - we've created a new `ReactRootView`, and taken all JavaScript code to run it within the existing mobile application (OldDot).
 
@@ -153,12 +153,6 @@ In case you use VSCode and are having problems during `npm install` caused by pa
 
 The reason is that some Java extensions are constantly creating files inside `node_modules` libraries and thus messing up with `patch-package` logic, so it’s advisable to keep them disabled in order to avoid such problems.
 ## Android
-### Error: `Could not find method autolinkLibrariesFromCommandForPath()`
-
-This is an error that indicates, that patches from `./Mobile-Expensify/patches` were not applied. In this case:
-1. open a new terminal
-2. run `rm -rf node_modules && npm i`
-3. run `npm run android`
 ### Error: `A problem occurred starting process 'command 'node''`
 
 Android Studio for some reason sometimes is unable to find `node`, even though its terminal has correct access to all environment variables. According to StackOverflow's threads the problem started appearing in 2021. In some cases linking node worked (`sudo ln -s "$(which node)" /usr/local/bin/node`), but the easiest way is to open Android Studio directly from terminal:

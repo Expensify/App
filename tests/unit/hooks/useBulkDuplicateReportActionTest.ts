@@ -14,6 +14,7 @@ import type {Policy, Report, Rule} from '@src/types/onyx';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/IOU/Duplicate', () => ({
     bulkDuplicateReports: jest.fn(() => Promise.resolve()),
@@ -423,5 +424,31 @@ describe('useBulkDuplicateReportAction', () => {
         });
 
         expect(bulkDuplicateReports).toHaveBeenCalledWith(expect.objectContaining({allReports: {}}));
+    });
+
+    it('should pass a getActiveSessionAccountID that resolves to the account of the current session', async () => {
+        // Given a selected report and a session that later switches to another account
+        const policyID = 'policy1';
+        mockDefaultExpensePolicy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.TEAM, name: 'Test WS'});
+        const selectedReports = [makeSelectedReport({reportID: 'rpt1', policyID})];
+
+        const {result} = renderHook(() => useBulkDuplicateReportAction({selectedReports, allReports: {}, allTransactions: {}, searchData: undefined}));
+
+        await waitFor(() => {
+            expect(result.current).toBeInstanceOf(Function);
+        });
+
+        // When the duplicate action runs
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the getter resolves to the session account at the time it is called
+        const {getActiveSessionAccountID} = jest.mocked(bulkDuplicateReports).mock.calls.at(0)?.[0] ?? {};
+        await expect(getActiveSessionAccountID?.()).resolves.toBe(CURRENT_USER_ACCOUNT_ID);
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID + 1});
+        await waitForBatchedUpdates();
+        await expect(getActiveSessionAccountID?.()).resolves.toBe(CURRENT_USER_ACCOUNT_ID + 1);
     });
 });

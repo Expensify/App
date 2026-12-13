@@ -56,7 +56,7 @@ afterEach(() => {
 /** Flips the network and notifies the listeners `waitForIdle()` subscribes to, the way NetworkState would. */
 function setOffline(isOffline: boolean) {
     offlineSpy.mockReturnValue(isOffline);
-    for (const listener of [...networkStateListeners]) {
+    for (const listener of Array.from(networkStateListeners)) {
         listener();
     }
 }

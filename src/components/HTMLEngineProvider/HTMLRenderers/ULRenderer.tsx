@@ -1,10 +1,10 @@
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {CustomRendererProps, TBlock} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock} from '@native-html/render';
 
+import {TNodeRenderer} from '@native-html/render';
 import React from 'react';
 import {View} from 'react-native';
-import {TNodeRenderer} from 'react-native-render-html';
 
 import BulletItemRenderer from './BulletItemRenderer';
 

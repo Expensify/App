@@ -231,7 +231,8 @@ function IOURequestStepOdometerImage({
                         />
                         <View style={[styles.flashButtonContainer, styles.primaryMediumIcon, isFlashLightOn && styles.bgGreenSuccess, !isTorchAvailable && styles.opacity0]}>
                             <PressableWithFeedback
-                                role={CONST.ROLE.BUTTON}
+                                role={CONST.ROLE.SWITCH}
+                                aria-checked={isFlashLightOn}
                                 accessibilityLabel={translate('receipt.flash')}
                                 disabled={!isTorchAvailable}
                                 onPress={toggleFlashlight}

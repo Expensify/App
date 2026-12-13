@@ -3,9 +3,9 @@ import TestToolRow from '@components/TestToolRow';
 
 import useLocalize from '@hooks/useLocalize';
 
-import CONST from '@src/CONST';
+import NativeModules from '@libs/NativeModules';
 
-import {NativeModules} from 'react-native';
+import CONST from '@src/CONST';
 
 export default function SoftKillTestToolRow() {
     const {translate} = useLocalize();

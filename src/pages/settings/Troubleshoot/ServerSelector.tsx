@@ -1,7 +1,7 @@
 /**
  * Lets a tester point the app at a different API server, and disables the choice on builds where the environment pins one.
  */
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
@@ -18,9 +18,11 @@ import Navigation from '@libs/Navigation/Navigation';
 import {setActiveServer} from '@userActions/User';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 type ServerListItem = ListItem & {keyForList: Server};
 
@@ -53,8 +55,10 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
-    const saveAndGoBack = () => {
-        setActiveServer(selectedServer);
+    const saveAndGoBack = async () => {
+        // The session and credentials are only needed on Save, so read them once here instead of subscribing to every update
+        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+        setActiveServer(selectedServer, activeServer, session, credentials);
         goBack();
     };
 
@@ -67,7 +71,7 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     return (
         <>
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('initialSettingsPage.troubleshoot.server')}
                 onBackButtonPress={goBack}
             />
