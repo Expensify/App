@@ -145,6 +145,7 @@ import {
     getOriginalReportID,
     getOutstandingChildRequest,
     getOutstandingReportsForUser,
+    getOwnerReportsManagerIDs,
     getParentNavigationSubtitle,
     getParentReport,
     getParsedComment,
@@ -7299,6 +7300,7 @@ describe('ReportUtils', () => {
             const chatReport: Report = {reportID: '1'};
             const reportPreviewReportActionID = '8';
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReport.reportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -11637,6 +11639,7 @@ describe('ReportUtils', () => {
 
         it('should return true when the report has outstanding violations', async () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '212',
                 policyID: '123',
@@ -12039,6 +12042,7 @@ describe('ReportUtils', () => {
 
         it('should return false when the report is the single transaction thread', async () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '212',
                 policyID: '123',
@@ -12938,6 +12942,7 @@ describe('ReportUtils', () => {
         it('should not return HAS_IOU_VIOLATIONS for a settled (reimbursed) expense request with violations', async () => {
             const expenseReport: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: '212',
                     policyID: '123',
@@ -15752,7 +15757,7 @@ describe('ReportUtils', () => {
                     login: currentUserEmail,
                 },
             });
-            expect(isReportOutstanding(report, policy.id, undefined, {})).toBe(true);
+            expect(isReportOutstanding(report, policy.id, undefined, currentUserEmail, {})).toBe(true);
         });
         it('should return false for submitted reports if we specify it', () => {
             const report: Report = {
@@ -15762,7 +15767,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             };
-            expect(isReportOutstanding(report, policy.id, undefined, {}, false)).toBe(false);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, {}, false)).toBe(false);
         });
         it('should return true for submitted reports if top most report ID is processing', async () => {
             const report: Report = {
@@ -15791,7 +15796,7 @@ describe('ReportUtils', () => {
                 },
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${activeReport.reportID}`, activeReport);
-            expect(isReportOutstanding(report, policy.id, undefined, {})).toBe(true);
+            expect(isReportOutstanding(report, policy.id, undefined, currentUserEmail, {})).toBe(true);
         });
         it('should return false for archived report', async () => {
             const report: Report = {
@@ -15803,7 +15808,7 @@ describe('ReportUtils', () => {
             };
 
             const reportNameValuePair = {private_isArchived: '2024-01-01 00:00:00.000'};
-            expect(isReportOutstanding(report, policy.id, undefined, reportNameValuePair)).toBe(false);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, reportNameValuePair)).toBe(false);
         });
 
         it('should keep returning false for an open bill once bills count as expense reports', () => {
@@ -15820,8 +15825,8 @@ describe('ReportUtils', () => {
 
             // When it's checked if each report is outstanding
             // Then only the expense report is offered as a report to add expenses to, because a bill's expenses come only from the vendor's invoice
-            expect(isReportOutstanding(expenseReport, policy.id, undefined, {})).toBe(true);
-            expect(isReportOutstanding(bill, policy.id, undefined, {})).toBe(false);
+            expect(isReportOutstanding(expenseReport, policy.id, undefined, undefined, {})).toBe(true);
+            expect(isReportOutstanding(bill, policy.id, undefined, undefined, {})).toBe(false);
         });
     });
 
@@ -15852,7 +15857,7 @@ describe('ReportUtils', () => {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReport.reportID}`]: {private_isArchived: '2024-01-01 00:00:00.000'},
             };
 
-            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, reportNameValuePairs, reports);
+            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, undefined, reportNameValuePairs, reports);
             expect(result).toEqual([activeReport]);
         });
 
@@ -15871,11 +15876,38 @@ describe('ReportUtils', () => {
             getCurrentRouteSpy.mockClear();
 
             // When the current user's outstanding reports are listed
-            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, {}, reports);
+            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, undefined, {}, reports);
 
             // Then the report is left out before the outstanding check reads the current route, which it does for an open report like this one
             expect(result).toEqual([]);
             expect(getCurrentRouteSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getOwnerReportsManagerIDs', () => {
+        it("should return the managerIDs of the owner's reports only", () => {
+            // Given a workspace with a report the current user owns and a report another member owns, each with a different manager
+            const ownReport: Report = {...createRandomReport(1, undefined), ownerAccountID: currentUserAccountID, managerID: 10};
+            const otherMemberReport: Report = {...createRandomReport(2, undefined), ownerAccountID: currentUserAccountID + 1, managerID: 20};
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${ownReport.reportID}`]: ownReport,
+                [`${ONYXKEYS.COLLECTION.REPORT}${otherMemberReport.reportID}`]: otherMemberReport,
+            };
+
+            // When the managerIDs of the current user's reports are collected
+            const result = getOwnerReportsManagerIDs(reports, currentUserAccountID);
+
+            // Then only the manager of the current user's report is returned, because only the owner's reports can be a destination for their expense
+            expect(result).toEqual([10]);
+        });
+
+        it('should return an empty list when there are no reports', () => {
+            // Given the outstanding reports of a workspace are not loaded yet
+            // When the managerIDs of the current user's reports are collected
+            const result = getOwnerReportsManagerIDs(undefined, currentUserAccountID);
+
+            // Then no managerIDs are returned instead of throwing on the missing collection
+            expect(result).toEqual([]);
         });
     });
 
@@ -23479,6 +23511,7 @@ describe('ReportUtils', () => {
             const total = 100;
             const currency = CONST.CURRENCY.USD;
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID: undefined,
@@ -23499,6 +23532,7 @@ describe('ReportUtils', () => {
             // When the report is built while Spanish is the loaded locale
             await IntlStore.load(CONST.LOCALES.ES).then(waitForBatchedUpdates);
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID: undefined,
@@ -23538,6 +23572,7 @@ describe('ReportUtils', () => {
             const total = 100;
             const currency = CONST.CURRENCY.USD;
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID,
@@ -23576,6 +23611,7 @@ describe('ReportUtils', () => {
             const total = 100;
             const currency = CONST.CURRENCY.USD;
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID,
@@ -23588,6 +23624,37 @@ describe('ReportUtils', () => {
 
             // Then the report name should be the default expense report name
             expect(expenseReport.reportName).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        it('should set the manager from the passed personal details by login', async () => {
+            // Given a workspace whose approver is not in the personal details store
+            const policyID = '202';
+            const approverLogin = 'approver@test.com';
+            const approverAccountID = 555;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: approverLogin,
+            });
+            await waitForBatchedUpdates();
+
+            // When the expense report is built with the personal details by login
+            const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {[approverLogin]: {accountID: approverAccountID, login: approverLogin}},
+                rules: undefined,
+                chatReportID: '3',
+                policyID,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then its manager is the approver's account, found in the passed personal details rather than the store
+            expect(expenseReport.managerID).toBe(approverAccountID);
         });
     });
 
@@ -23658,7 +23725,7 @@ describe('ReportUtils', () => {
             (action) => {
                 // Given a cleared chat link and reports from different owners and workflow states
                 // When the action uses the builder's automatic fallback
-                const candidate = getMoneyRequestReportCandidate(undefined, action, olderReport.policyID, currentUserAccountID, undefined, undefined, reports);
+                const candidate = getMoneyRequestReportCandidate(undefined, action, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
 
                 // Then only the current member's newest open report is selected
                 expect(candidate).toBe(newerReport);
@@ -23679,7 +23746,7 @@ describe('ReportUtils', () => {
         it('preserves a linked candidate rather than replacing it with the newest report', () => {
             // Given a chat linked to an older report despite a newer report being available
             // When resolving the automatic candidate
-            const candidate = getMoneyRequestReportCandidate(olderReport, CONST.IOU.ACTION.CREATE, olderReport.policyID, currentUserAccountID, undefined, undefined, reports);
+            const candidate = getMoneyRequestReportCandidate(olderReport, CONST.IOU.ACTION.CREATE, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
 
             // Then the linked report takes precedence, matching the builder
             expect(candidate).toBe(olderReport);
@@ -23690,7 +23757,7 @@ describe('ReportUtils', () => {
             const candidate = {...olderReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
 
             // When resolving an absent chat candidate and the explicitly chosen default
-            const absentCandidate = getMoneyRequestReportCandidate(undefined, CONST.IOU.ACTION.EDIT, olderReport.policyID, currentUserAccountID, undefined, undefined, reports);
+            const absentCandidate = getMoneyRequestReportCandidate(undefined, CONST.IOU.ACTION.EDIT, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
             const defaultReport = getDefaultMoneyRequestReport(candidate, undefined, false, false, undefined, CONST.IOU.ACTION.EDIT);
 
             // Then editing neither automatically selects a fallback nor runs the builder's checks
@@ -33321,6 +33388,7 @@ describe('ReportUtils', () => {
 
         const buildExpenseReport = () =>
             buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33394,6 +33462,7 @@ describe('ReportUtils', () => {
         it('forwards currentUserAccountID to the optimistic transaction thread participants', () => {
             const chatReport: Report = {reportID: '8001'};
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReport.reportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33432,6 +33501,7 @@ describe('ReportUtils', () => {
         it('skips creating a transaction thread when shouldGenerateTransactionThreadReport is false', () => {
             const chatReport: Report = {reportID: '8002'};
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReport.reportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33854,6 +33924,7 @@ describe('ReportUtils', () => {
 
         const buildExpenseReportForAutoReimbursement = () =>
             buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '1',
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33890,6 +33961,7 @@ describe('ReportUtils', () => {
     describe('isGroupPolicyExpenseReport', () => {
         it('returns true when report is an expense report and policy type is a group type', () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '1',
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33906,6 +33978,7 @@ describe('ReportUtils', () => {
 
         it('returns false when report is an expense report but policy type is not a group type', () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '1',
                 getCurrencyDecimals: getCurrencyDecimalsLocal,

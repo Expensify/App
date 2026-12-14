@@ -16,6 +16,9 @@ import type {QualityPrioritization, Size} from 'react-native-vision-camera';
 import {useState} from 'react';
 import {usePhotoOutput} from 'react-native-vision-camera';
 
+import useIsDisplayRotatedFromCamera from './useIsDisplayRotatedFromCamera';
+import useWindowDimensions from './useWindowDimensions';
+
 const PHOTO_TARGET_RESOLUTION = {width: CONST.RECEIPT_CAMERA.PHOTO_WIDTH, height: CONST.RECEIPT_CAMERA.PHOTO_HEIGHT};
 
 // Receipt enhancement draws the outline from the detection frames over the preview. With the ~5 MP format the preview
@@ -23,7 +26,13 @@ const PHOTO_TARGET_RESOLUTION = {width: CONST.RECEIPT_CAMERA.PHOTO_WIDTH, height
 // the receipt. The full-sensor format gives both the same view.
 const FULL_SENSOR_PHOTO_TARGET_RESOLUTION = {width: 4032, height: 3024};
 
-function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isInLandscapeMode: boolean, shouldUseFullSensorResolution = false) {
+function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, shouldUseLandscapeLayout: boolean, shouldUseFullSensorResolution = false) {
+    const {windowWidth, windowHeight} = useWindowDimensions();
+    // On a display mounted a quarter turn from the camera (the unfolded iPhone Duo), the photo is wide in a portrait window
+    // and tall in a landscape one, so the viewfinder takes that shape.
+    const isDisplayRotated = useIsDisplayRotatedFromCamera();
+    // Elsewhere the photo is wide whenever the camera screen uses its landscape layout (see useShouldUseCameraLandscapeLayout).
+    const isPhotoLandscape = isDisplayRotated ? windowWidth <= windowHeight : shouldUseLandscapeLayout;
     const targetResolution = shouldUseFullSensorResolution ? FULL_SENSOR_PHOTO_TARGET_RESOLUTION : PHOTO_TARGET_RESOLUTION;
     // v5's default 'native' container is HEIC on iOS.
     const photoOutput = usePhotoOutput({targetResolution, containerFormat: 'jpeg', qualityPrioritization});
@@ -38,7 +47,7 @@ function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isI
         setPhotoResolution((previous) => (previous?.width === resolution.width && previous?.height === resolution.height ? previous : {width: resolution.width, height: resolution.height}));
     };
 
-    return {photoOutput, cameraAspectRatio: getCameraAspectRatio(photoResolution ?? targetResolution, isInLandscapeMode), updatePhotoResolution};
+    return {photoOutput, cameraAspectRatio: getCameraAspectRatio(photoResolution ?? targetResolution, isPhotoLandscape), updatePhotoResolution};
 }
 
 export default useReceiptPhotoOutput;
