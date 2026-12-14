@@ -10,7 +10,6 @@ import Text from '@components/Text';
 
 import useActiveServer from '@hooks/useActiveServer';
 import useConfirmModal from '@hooks/useConfirmModal';
-import useIsAuthenticated from '@hooks/useIsAuthenticated';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -39,7 +38,6 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
-    const isAuthenticated = useIsAuthenticated();
     const {activeServer, isPinnedByEnvironment, isStagingIgnored, isQASelectable} = useActiveServer();
 
     // The resolved server arrives a tick after mount, so it cannot seed this state
@@ -62,9 +60,12 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
     const saveAndGoBack = async () => {
+        // The session and credentials are only needed on Save, so read them once here instead of subscribing to every update
+        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+
         // A switch that signs the user out also drops any changes still queued offline, so it needs their go-ahead.
         // On the sign-in screen there is no session to lose.
-        if (isAuthenticated && !doServersShareDatabase(activeServer, selectedServer)) {
+        if (!!session?.authToken && !doServersShareDatabase(activeServer, selectedServer)) {
             const result = await showConfirmModal({
                 settleOnSessionChange: true,
                 title: translate('common.areYouSure'),
@@ -80,8 +81,6 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
             }
         }
 
-        // The session and credentials are only needed on Save, so read them once here instead of subscribing to every update
-        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
         setActiveServer(selectedServer, activeServer, session, credentials);
         goBack();
     };

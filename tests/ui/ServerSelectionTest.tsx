@@ -37,7 +37,6 @@ let mockActiveServer: ValueOf<typeof CONST.SERVER> = CONST.SERVER.PRODUCTION;
 let mockIsPinnedByEnvironment = false;
 let mockIsStagingIgnored = false;
 let mockIsQASelectable = true;
-let mockIsAuthenticated = false;
 const mockShowConfirmModal = jest.fn();
 
 jest.mock('@hooks/useActiveServer', () => ({
@@ -54,11 +53,6 @@ jest.mock('@libs/ApiUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/ApiUtils'),
     isQAServerActive: () => mockActiveServer === mockQAServer,
     getCommandURL: () => 'https://test-api.expensify.com/api/Ping?',
-}));
-
-jest.mock('@hooks/useIsAuthenticated', () => ({
-    __esModule: true,
-    default: () => mockIsAuthenticated,
 }));
 
 jest.mock('@hooks/useConfirmModal', () => ({
@@ -177,7 +171,6 @@ describe('Server selection', () => {
         mockIsPinnedByEnvironment = false;
         mockIsStagingIgnored = false;
         mockIsQASelectable = true;
-        mockIsAuthenticated = false;
         jest.clearAllMocks();
         jest.mocked(isQAAuthConfigured).mockReturnValue(false);
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
@@ -306,10 +299,9 @@ describe('Server selection', () => {
         });
     });
 
-    describe('crossing the QA boundary', () => {
+    describe('confirming a switch that signs out', () => {
         beforeEach(() => {
             jest.mocked(isQAAuthConfigured).mockReturnValue(true);
-            mockIsAuthenticated = true;
         });
 
         it('asks before a switch that signs the user out, and keeps the active server when they cancel', async () => {
@@ -322,8 +314,14 @@ describe('Server selection', () => {
             pressSave();
             await waitForBatchedUpdatesWithAct();
 
-            // Then nothing is switched, the page stays open, and the list goes back to the active server so Save is disabled again
-            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            // Then nothing is switched and the selection goes back to the active server
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    settleOnSessionChange: true,
+                    prompt: 'initialSettingsPage.troubleshoot.confirmServerChangeDescription',
+                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                }),
+            );
             expect(setActiveServer).not.toHaveBeenCalled();
             expect(Navigation.goBack).not.toHaveBeenCalled();
             expect(getSelectionListProps().data.find((item) => item.isSelected)?.keyForList).toBe(CONST.SERVER.PRODUCTION);
@@ -361,7 +359,7 @@ describe('Server selection', () => {
 
         it('does not ask on the sign-in screen, where there is no session to lose', async () => {
             // Given a signed-out user who picks QA
-            mockIsAuthenticated = false;
+            Onyx.set(ONYXKEYS.SESSION, null);
             render(<ServerSelector />);
             act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
 
@@ -371,7 +369,7 @@ describe('Server selection', () => {
 
             // Then the switch happens without a warning
             expect(mockShowConfirmModal).not.toHaveBeenCalled();
-            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, mockSession, mockCredentials);
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, undefined, mockCredentials);
         });
 
         it('does not ask when both servers share a database, since the session carries over', async () => {
