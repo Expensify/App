@@ -810,21 +810,26 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
         return;
     }
 
-    const employeeListOptimisticUpdate: Record<string, Pick<PolicyEmployee, 'hasOfficeWorkArrangement' | 'pendingAction'>> = {};
-    const employeeListSuccessUpdate: Record<string, Pick<PolicyEmployee, 'pendingAction'>> = {};
+    const employeeListOptimisticUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
+    const employeeListSuccessUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     const employeeListFailureUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     for (const update of updates) {
         employeeListOptimisticUpdate[update.email] = {
             hasOfficeWorkArrangement: isOffice,
             pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {hasOfficeWorkArrangement: null},
         };
-        if (!update.previousPendingAction) {
-            employeeListSuccessUpdate[update.email] = {pendingAction: null};
-        }
+        employeeListSuccessUpdate[update.email] = {
+            ...(!update.previousPendingAction && {pendingAction: null}),
+            pendingFields: {hasOfficeWorkArrangement: null},
+        };
         employeeListFailureUpdate[update.email] = {
             hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null,
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
             errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
+            pendingFields: {hasOfficeWorkArrangement: null},
+            errorFields: {hasOfficeWorkArrangement: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')},
         };
     }
 
@@ -858,6 +863,12 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
     };
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {optimisticData, successData, failureData};
     API.write(WRITE_COMMANDS.SET_EMPLOYEE_WORK_ARRANGEMENT, parameters, onyxData);
+}
+
+function clearEmployeeWorkArrangementError(policyID: string, memberLogin: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {[memberLogin]: {errorFields: {hasOfficeWorkArrangement: null}}},
+    });
 }
 
 type OfficeLocationMemberUpdate = {
@@ -904,18 +915,26 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
         return;
     }
 
-    const employeeListOptimisticUpdate: Record<string, Pick<PolicyEmployee, 'officeID' | 'pendingAction'>> = {};
-    const employeeListSuccessUpdate: Record<string, Pick<PolicyEmployee, 'pendingAction'>> = {};
+    const employeeListOptimisticUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
+    const employeeListSuccessUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     const employeeListFailureUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     for (const update of updates) {
-        employeeListOptimisticUpdate[update.email] = {officeID, pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-        if (!update.previousPendingAction) {
-            employeeListSuccessUpdate[update.email] = {pendingAction: null};
-        }
+        employeeListOptimisticUpdate[update.email] = {
+            officeID,
+            pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {officeID: null},
+        };
+        employeeListSuccessUpdate[update.email] = {
+            ...(!update.previousPendingAction && {pendingAction: null}),
+            pendingFields: {officeID: null},
+        };
         employeeListFailureUpdate[update.email] = {
             officeID: update.previousOfficeID ?? null,
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
             errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
+            pendingFields: {officeID: null},
+            errorFields: {officeID: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')},
         };
     }
 
@@ -948,6 +967,12 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
     };
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {optimisticData, successData, failureData};
     API.write(WRITE_COMMANDS.UPDATE_EMPLOYEE_OFFICE_LOCATION, parameters, onyxData);
+}
+
+function clearEmployeeOfficeLocationError(policyID: string, memberLogin: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {[memberLogin]: {errorFields: {officeID: null}}},
+    });
 }
 
 /**
@@ -1289,7 +1314,9 @@ export {
     disablePolicyCommuterExclusions,
     clearPolicyCommuterExclusionsErrors,
     setEmployeeWorkArrangement,
+    clearEmployeeWorkArrangementError,
     updateEmployeeOfficeLocation,
+    clearEmployeeOfficeLocationError,
     addOfficeLocation,
     updateOfficeLocation,
     deleteOfficeLocation,

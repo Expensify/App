@@ -673,12 +673,21 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             continue;
         }
         const {email, role} = memberRole;
-        optimisticEmployeeList[email] = {role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-        successEmployeeList[email] = {role, pendingAction: null};
+        optimisticEmployeeList[email] = {
+            role,
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {role: null},
+        };
+        successEmployeeList[email] = {role, pendingAction: null, pendingFields: {role: null}};
         failureEmployeeList[email] = {
             ...(previousEmployeeList[email] ?? {}),
             pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
-            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
+            pendingFields: {role: null},
+            ...(canCreateExpenses && {
+                errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
+                errorFields: {role: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')},
+            }),
         };
     }
 
@@ -781,6 +790,12 @@ function updateWorkspaceMembersRole(policy: OnyxEntry<Policy>, selectedMemberEma
     };
 
     API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_MEMBERS_ROLE, params, {optimisticData, successData, failureData});
+}
+
+function clearMemberRoleError(policyID: string, memberLogin: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {[memberLogin]: {errorFields: {role: null}}},
+    });
 }
 
 function requestWorkspaceOwnerChange(policy: OnyxEntry<Policy>, currentUserAccountID: number, currentUserAccountLogin: string) {
@@ -1859,6 +1874,7 @@ export {
     removeMembers,
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
+    clearMemberRoleError,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
     queueBulkTransferPolicyBillingOwner,

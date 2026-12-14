@@ -93,7 +93,8 @@ import variables from '@styles/variables';
 
 import {openPublicProfilePage} from '@userActions/PersonalDetails';
 import {clearPolicyMemberCategoryVisibilityError} from '@userActions/Policy/Category';
-import {clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
+import {clearEmployeeOfficeLocationError, clearEmployeeWorkArrangementError} from '@userActions/Policy/DistanceRate';
+import {clearMemberRoleError, clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -705,26 +706,44 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                     <MemberDetailsSections>
                         <MemberDetailsSection title={translate('workspace.people.memberDetailsPage.memberDetails')}>
                             <MemberDetailsFieldList>
-                                <MemberRoleField
-                                    policy={policy}
-                                    memberLogin={memberLogin}
-                                    accountID={accountID}
-                                />
-                                {shouldShowWorkArrangement && (
-                                    <MemberWorkArrangementField
+                                <OfflineWithFeedback
+                                    pendingAction={member?.pendingFields?.role}
+                                    errors={member?.errorFields?.role}
+                                    onClose={() => clearMemberRoleError(policyID, memberLogin)}
+                                >
+                                    <MemberRoleField
                                         policy={policy}
                                         memberLogin={memberLogin}
                                         accountID={accountID}
-                                        canEdit={canWriteMembers}
                                     />
+                                </OfflineWithFeedback>
+                                {shouldShowWorkArrangement && (
+                                    <OfflineWithFeedback
+                                        pendingAction={member?.pendingFields?.hasOfficeWorkArrangement}
+                                        errors={member?.errorFields?.hasOfficeWorkArrangement}
+                                        onClose={() => clearEmployeeWorkArrangementError(policyID, memberLogin)}
+                                    >
+                                        <MemberWorkArrangementField
+                                            policy={policy}
+                                            memberLogin={memberLogin}
+                                            accountID={accountID}
+                                            canEdit={canWriteMembers}
+                                        />
+                                    </OfflineWithFeedback>
                                 )}
                                 {shouldShowOfficeLocation && (
-                                    <MemberOfficeLocationField
-                                        policy={policy}
-                                        memberLogin={memberLogin}
-                                        accountID={accountID}
-                                        canEdit={canChangeOfficeLocation}
-                                    />
+                                    <OfflineWithFeedback
+                                        pendingAction={member?.pendingFields?.officeID}
+                                        errors={member?.errorFields?.officeID}
+                                        onClose={() => clearEmployeeOfficeLocationError(policyID, memberLogin)}
+                                    >
+                                        <MemberOfficeLocationField
+                                            policy={policy}
+                                            memberLogin={memberLogin}
+                                            accountID={accountID}
+                                            canEdit={canChangeOfficeLocation}
+                                        />
+                                    </OfflineWithFeedback>
                                 )}
                                 {shouldShowTravelSettings && (
                                     <OfflineWithFeedback pendingAction={member?.pendingFields?.canUseTravel}>

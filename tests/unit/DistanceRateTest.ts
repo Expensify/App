@@ -966,7 +966,13 @@ describe('DistanceRate', () => {
 
             // Then only the changed member is updated
             const onyxPolicy = await getPolicyFromOnyx(policy.id);
-            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({email: member1Email, hasOfficeWorkArrangement: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({
+                email: member1Email,
+                hasOfficeWorkArrangement: true,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errorFields: {},
+            });
             // Member2 already matches, so it is skipped without any optimistic footprint
             expect(onyxPolicy.employeeList?.[member2Email]).toEqual({email: member2Email, hasOfficeWorkArrangement: true});
 
@@ -1054,7 +1060,7 @@ describe('DistanceRate', () => {
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {pendingAction: null}}},
+                    value: {employeeList: {[member1Email]: {pendingAction: null, pendingFields: {hasOfficeWorkArrangement: null}}}},
                 },
             ]);
         });
@@ -1082,6 +1088,8 @@ describe('DistanceRate', () => {
                         [member1Email]: {
                             hasOfficeWorkArrangement: null,
                             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            pendingFields: {hasOfficeWorkArrangement: null},
+                            errorFields: {hasOfficeWorkArrangement: TestHelper.anyObject},
                         },
                     },
                 },
@@ -1245,7 +1253,13 @@ describe('DistanceRate', () => {
 
             // Then only the member who changed is updated
             const onyxPolicy = await getPolicyFromOnyx(policy.id);
-            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({email: member1Email, officeID: 'OFFICE2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({
+                email: member1Email,
+                officeID: 'OFFICE2',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errorFields: {},
+            });
             expect(onyxPolicy.employeeList?.[member2Email]).toEqual({email: member2Email, officeID: 'OFFICE2'});
 
             // And the admins room gets no optimistic change log, since the server can thread the real one
@@ -1322,7 +1336,7 @@ describe('DistanceRate', () => {
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {pendingAction: null}}},
+                    value: {employeeList: {[member1Email]: {pendingAction: null, pendingFields: {officeID: null}}}},
                 },
             ]);
         });
@@ -1349,8 +1363,18 @@ describe('DistanceRate', () => {
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
                 value: {
                     employeeList: {
-                        [member1Email]: {officeID: 'OFFICE2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                        [member2Email]: {officeID: null, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                        [member1Email]: {
+                            officeID: 'OFFICE2',
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            pendingFields: {officeID: null},
+                            errorFields: {officeID: TestHelper.anyObject},
+                        },
+                        [member2Email]: {
+                            officeID: null,
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            pendingFields: {officeID: null},
+                            errorFields: {officeID: TestHelper.anyObject},
+                        },
                     },
                 },
             });

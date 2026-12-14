@@ -1733,6 +1733,34 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('shows a rejected role change under the role field, and dismissing it clears only that error', async () => {
+        // Given a role change the server rejected for the member
+        const errorMessage = 'Role could not be saved';
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[invitedEmail]: {errorFields: {role: {roleError: errorMessage}}}},
+            });
+        });
+
+        // When the admin opens the member's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error shows with the role field
+        expect(await screen.findByText(errorMessage)).toBeOnTheScreen();
+
+        // When the admin dismisses it
+        fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.dismiss')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the role error is cleared and the member keeps their role
+        const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+        expect(updatedPolicy?.employeeList?.[invitedEmail]?.errorFields?.role).toBeUndefined();
+        expect(updatedPolicy?.employeeList?.[invitedEmail]?.role).toBeDefined();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('hides the Workflow and Expense details groups when none of their rows apply', async () => {
         // Given a Collect workspace with approvals turned off, so neither the approver nor the Control only fields show
         await act(async () => {

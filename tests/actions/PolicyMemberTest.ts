@@ -246,7 +246,12 @@ describe('actions/PolicyMember', () => {
             await waitForBatchedUpdates();
 
             const optimisticPolicy = await getOnyxValue(policyKey);
-            const pendingAdmin = {role: CONST.POLICY.ROLE.ADMIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+            const pendingAdmin = {
+                role: CONST.POLICY.ROLE.ADMIN,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errorFields: {},
+            };
             expect(optimisticPolicy?.employeeList).toEqual({
                 [editorEmail]: pendingAdmin,
                 [guestEmail]: pendingAdmin,
@@ -256,16 +261,18 @@ describe('actions/PolicyMember', () => {
             mockFetch.fail();
             await mockFetch.resume();
 
-            // Then each selected member gets their own role back and an inline error, while the unselected member stays unchanged
+            // Then each selected member gets their own role back and an inline error, also kept on the role field for the member profile,
+            // while the unselected member stays unchanged
             const updatedPolicy = await getOnyxValue(policyKey);
             const failureMessage = TestHelper.translateLocal('workspace.editor.genericFailureMessage');
+            const failedMember = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, pendingFields: {}, errors: TestHelper.anyObject, errorFields: {role: TestHelper.anyObject}};
             expect(updatedPolicy?.employeeList).toEqual({
-                [editorEmail]: {...employeeList[editorEmail], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: TestHelper.anyObject},
-                [guestEmail]: {...employeeList[guestEmail], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: TestHelper.anyObject},
+                [editorEmail]: {...employeeList[editorEmail], ...failedMember},
+                [guestEmail]: {...employeeList[guestEmail], ...failedMember},
                 [otherEmail]: employeeList[otherEmail],
             });
             expect(Object.values(updatedPolicy?.employeeList?.[editorEmail]?.errors ?? {})).toEqual([failureMessage]);
-            expect(Object.values(updatedPolicy?.employeeList?.[guestEmail]?.errors ?? {})).toEqual([failureMessage]);
+            expect(Object.values(updatedPolicy?.employeeList?.[guestEmail]?.errorFields?.role ?? {})).toEqual([failureMessage]);
         });
 
         it('still includes members after an empty slot in the role update data', () => {
@@ -318,11 +325,13 @@ describe('actions/PolicyMember', () => {
                                     email: member1,
                                     role: CONST.POLICY.ROLE.USER,
                                     pendingAction: null,
+                                    pendingFields: {role: null},
                                 },
                                 [member2]: {
                                     email: member2,
                                     role: CONST.POLICY.ROLE.USER,
                                     pendingAction: null,
+                                    pendingFields: {role: null},
                                 },
                             },
                         }),
