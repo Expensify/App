@@ -10,6 +10,7 @@ import type {InsightsFilterControlsProps} from './insightsControls';
 import InsightsCaptureControlsView from './InsightsCaptureControlsView';
 import InsightsExportButton from './InsightsExportButton';
 import InsightsFilterControlsRow from './InsightsFilterControlsRow';
+import InsightsFiltersButton from './InsightsFiltersButton';
 
 type InsightsFlatNavControlsProps = InsightsFilterControlsProps & {
     onExport: () => Promise<void>;
@@ -35,6 +36,12 @@ function InsightsFlatNavControls({filters, defaultFilters, onChange, isPolicyAva
                 onChange={onChange}
                 isPolicyAvailable={isPolicyAvailable}
             >
+                <InsightsFiltersButton
+                    filters={filters}
+                    defaultFilters={defaultFilters}
+                    onChange={onChange}
+                    isPolicyAvailable={isPolicyAvailable}
+                />
                 <InsightsExportButton
                     onExport={onExport}
                     isExportDisabled={isExportDisabled}

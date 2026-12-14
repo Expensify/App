@@ -3,7 +3,7 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 import type {ButtonComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import MockText from '@components/Text';
 
-import InsightsFiltersButton from '@pages/Insights/controls/InsightsFiltersButton';
+import InsightsFiltersIconButton from '@pages/Insights/controls/InsightsFiltersIconButton';
 import InsightsMobileControls from '@pages/Insights/controls/InsightsMobileControls';
 import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
 
@@ -33,7 +33,7 @@ const DASHBOARD_ID = CONST.INSIGHTS.DASHBOARD.SPEND;
 const FILTERS = {...DEFAULT_INSIGHTS_FILTERS[DASHBOARD_ID], groupCurrency: CONST.CURRENCY.USD};
 const CONTROL_PROPS = {filters: FILTERS, defaultFilters: FILTERS, onChange: jest.fn()};
 
-describe('InsightsFiltersButton as an icon', () => {
+describe('InsightsFiltersIconButton', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockIsExpanded = false;
@@ -42,12 +42,7 @@ describe('InsightsFiltersButton as an icon', () => {
     it('is named Filters for screen readers although it shows no text', () => {
         // Given the icon-only Filters button of the mobile controls
         // When it renders
-        render(
-            <InsightsFiltersButton
-                {...CONTROL_PROPS}
-                isIconOnly
-            />,
-        );
+        render(<InsightsFiltersIconButton {...CONTROL_PROPS} />);
 
         // Then it carries the Filters name that the wide button shows as text, since an icon alone names nothing
         expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'search.filtersHeader'})).toBeOnTheScreen();
@@ -56,12 +51,7 @@ describe('InsightsFiltersButton as an icon', () => {
 
     it('opens the filters popup when pressed', () => {
         // Given the icon-only Filters button, which must open the same popup as the labeled one
-        render(
-            <InsightsFiltersButton
-                {...CONTROL_PROPS}
-                isIconOnly
-            />,
-        );
+        render(<InsightsFiltersIconButton {...CONTROL_PROPS} />);
 
         // When it is pressed
         fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'search.filtersHeader'}));
@@ -75,12 +65,7 @@ describe('InsightsFiltersButton as an icon', () => {
         mockIsExpanded = true;
 
         // When it renders
-        render(
-            <InsightsFiltersButton
-                {...CONTROL_PROPS}
-                isIconOnly
-            />,
-        );
+        render(<InsightsFiltersIconButton {...CONTROL_PROPS} />);
 
         // Then it is announced as expanded
         expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'search.filtersHeader'}).props.accessibilityState).toEqual(expect.objectContaining({expanded: true}));

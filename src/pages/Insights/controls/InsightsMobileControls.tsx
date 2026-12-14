@@ -8,6 +8,7 @@ import {View} from 'react-native';
 import type {InsightsFilterControlsProps} from './insightsControls';
 
 import InsightsFilterControlsRow from './InsightsFilterControlsRow';
+import InsightsFiltersIconButton from './InsightsFiltersIconButton';
 
 type InsightsMobileControlsProps = InsightsFilterControlsProps;
 
@@ -16,6 +17,7 @@ function InsightsMobileControls({filters, defaultFilters, onChange, isPolicyAvai
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
 
+    // The Filters icon is 40px tall and a chip 28px, so the chips drop by half the difference to center their first row on the icon.
     return (
         <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsStart, styles.gap2, styles.pb5, pageGutter]}>
             <InsightsFilterControlsRow
@@ -23,8 +25,15 @@ function InsightsMobileControls({filters, defaultFilters, onChange, isPolicyAvai
                 defaultFilters={defaultFilters}
                 onChange={onChange}
                 isPolicyAvailable={isPolicyAvailable}
-                isIconOnly
-            />
+                chipsStyle={styles.pt1half}
+            >
+                <InsightsFiltersIconButton
+                    filters={filters}
+                    defaultFilters={defaultFilters}
+                    onChange={onChange}
+                    isPolicyAvailable={isPolicyAvailable}
+                />
+            </InsightsFilterControlsRow>
         </View>
     );
 }
