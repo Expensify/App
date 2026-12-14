@@ -11,6 +11,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
 import shouldEnableAttachmentModalKeyboardAvoidance from '@libs/shouldEnableAttachmentModalKeyboardAvoidance';
 import {getRelativeUrl, isTravelLink} from '@libs/TravelUtils';
@@ -196,7 +197,7 @@ function PDFView({
                         enableDoubleTapZoom
                         trustAllCerts={false}
                         renderActivityIndicator={() => <LoadingIndicator style={loadingIndicatorStyles} />}
-                        source={{uri: sourceURL, cache: true, expiration: 864000}}
+                        source={{uri: sourceURL, cache: true, expiration: 864000, headers: getAPIAuthorizationHeader(sourceURL)}}
                         style={pdfStyles}
                         onError={handleFailureToLoadPDF}
                         password={password}

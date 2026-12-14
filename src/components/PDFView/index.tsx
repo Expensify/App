@@ -1,6 +1,7 @@
 import {useAttachmentCarouselPagerActions, useAttachmentCarouselPagerState} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
 import LoadingIndicator from '@components/LoadingIndicator';
 import MultiGestureCanvas from '@components/MultiGestureCanvas';
+import {PDF_DOCUMENT_OPTIONS} from '@components/PDFThumbnail';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
@@ -14,6 +15,7 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {isMobile} from '@libs/Browser';
 import isHTMLElement from '@libs/isHTMLElement';
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
 import variables from '@styles/variables';
 
@@ -169,6 +171,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
+    const httpHeaders = getAPIAuthorizationHeader(sourceURL);
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.
@@ -254,6 +257,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                 <PDFPreviewer
                     contentContainerStyle={contentContainerStyle}
                     file={sourceURL}
+                    options={httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS}
                     pageMaxWidth={variables.pdfPageMaxWidth}
                     isSmallScreen={shouldUseNarrowLayout}
                     maxCanvasWidth={maxCanvasWidth}

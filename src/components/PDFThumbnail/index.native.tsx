@@ -2,6 +2,8 @@ import LoadingIndicator from '@components/LoadingIndicator';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+
 import React, {useState} from 'react';
 import {View} from 'react-native';
 import Pdf from 'react-native-pdf';
@@ -24,7 +26,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
                         trustAllCerts={false}
                         renderActivityIndicator={() => <LoadingIndicator />}
                         singlePage
-                        source={{uri: previewSourceURL}}
+                        source={{uri: previewSourceURL, headers: getAPIAuthorizationHeader(previewSourceURL)}}
                         style={sizeStyles}
                         onError={(error) => {
                             if ('message' in error && typeof error.message === 'string' && error.message.match(/password/i) && onPassword) {

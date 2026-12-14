@@ -4,6 +4,7 @@ import type {KeyboardAvoidingViewProps} from '@components/KeyboardAvoidingView/t
 import PDFView from '@components/PDFView/index.native';
 
 import {openTravelDotLink} from '@libs/openTravelDotLink';
+import {getRulesDocumentSourceURL} from '@libs/PolicyUtils';
 import shouldEnableAttachmentModalKeyboardAvoidance from '@libs/shouldEnableAttachmentModalKeyboardAvoidance';
 
 import type ReactNative from 'react-native';
@@ -12,10 +13,12 @@ import type {PdfProps} from 'react-native-pdf';
 import React from 'react';
 import {Linking} from 'react-native';
 
+const MOCK_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
+
 jest.mock('react-native-pdf', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
-    return function MockPDF({onPressLink, enableDoubleTapZoom, onError}: PdfProps) {
-        return ReactModule.createElement('PDF', {testID: 'pdf', onPressLink, enableDoubleTapZoom, onError});
+    return function MockPDF({source, onPressLink, enableDoubleTapZoom, onError}: PdfProps) {
+        return ReactModule.createElement('PDF', {testID: 'pdf', source, onPressLink, enableDoubleTapZoom, onError});
     };
 });
 
@@ -37,6 +40,10 @@ jest.mock('@hooks/useSafeAreaPaddings', () => ({__esModule: true, default: () =>
 jest.mock('@hooks/useStyleUtils', () => ({__esModule: true, default: () => ({getPDFViewStyle: () => ({})})}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useWindowDimensions', () => ({__esModule: true, default: () => ({windowWidth: 400, windowHeight: 800})}));
+jest.mock('@libs/Network/NetworkStore', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/Network/NetworkStore'),
+    getAuthToken: () => MOCK_JWT_AUTH_TOKEN,
+}));
 jest.mock('@libs/openTravelDotLink', () => ({openTravelDotLink: jest.fn()}));
 jest.mock('@libs/shouldEnableAttachmentModalKeyboardAvoidance', () => ({__esModule: true, default: jest.fn(() => true)}));
 
@@ -150,5 +157,35 @@ describe('native PDF password keyboard avoidance', () => {
         const passwordKeyboardAvoidingView = screen.getByTestId('password-keyboard-avoiding-view');
         expect(passwordKeyboardAvoidingView.props.behavior).toBe(expectedBehavior);
         expect(passwordKeyboardAvoidingView.props.automaticOffset).toBe(expectedAutomaticOffset);
+    });
+});
+
+describe('native PDF authorization', () => {
+    it('sends a JWT authToken in the Authorization header for the rules document', () => {
+        // Given a session whose authToken is a JWT
+        // When the workspace rules document, which comes from the API, is opened
+        render(
+            <PDFView
+                sourceURL={getRulesDocumentSourceURL('https://s3.amazonaws.com/policy-documents/rules.pdf', '1', 'encryptedAuthToken')}
+                onLoadComplete={jest.fn()}
+            />,
+        );
+
+        // Then the PDF request carries the JWT in the header, so Cloudflare can validate it at the edge
+        expect(screen.getByTestId('pdf')).toHaveProp('source', expect.objectContaining({headers: {Authorization: `Bearer ${MOCK_JWT_AUTH_TOKEN}`}}));
+    });
+
+    it('sends no Authorization header for a PDF outside the API', () => {
+        // Given a session whose authToken is a JWT
+        // When a PDF attachment from another host is opened
+        render(
+            <PDFView
+                sourceURL="https://example.com/receipt.pdf"
+                onLoadComplete={jest.fn()}
+            />,
+        );
+
+        // Then the request has no header, so the token only goes to the API
+        expect(screen.getByTestId('pdf')).toHaveProp('source', expect.objectContaining({headers: undefined}));
     });
 });

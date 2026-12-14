@@ -2,6 +2,8 @@ import LoadingIndicator from '@components/LoadingIndicator';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+
 import type {PDFDocumentProxy} from 'pdfjs-dist';
 
 // eslint-disable-next-line import/extensions
@@ -26,12 +28,13 @@ const PDF_DOCUMENT_OPTIONS = {
 function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useState(false);
+    const httpHeaders = getAPIAuthorizationHeader(previewSourceURL);
 
     const thumbnail = (
         <Document
             loading={<LoadingIndicator />}
             file={previewSourceURL}
-            options={PDF_DOCUMENT_OPTIONS}
+            options={httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS}
             externalLinkTarget="_blank"
             onPassword={onPassword}
             onLoad={() => {
