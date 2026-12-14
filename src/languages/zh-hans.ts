@@ -1336,6 +1336,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: '远高于',
             farBelow: '远低于',
             average: '平均值',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} 笔被标记的报销`,
+                other: (count: number) => `${formattedCount ?? count} 笔被标记的报销`,
+            }),
+            violationRate: (percentage: string) => `违规率：${percentage}`,
         },
         generatingAIInsights: '正在生成 AI 洞察…',
         generatingAIInsightsSubtitle: '这不会花费超过一分钟',
@@ -5462,6 +5467,11 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             hotelBlockCard:
                 '你知道吗？你可以直接在 Expensify 中预订和管理像这样的团队行程。下次就不用再费心了，试试我们的 <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> 工具吧。',
         },
+        memberAccessDisabledModal: {
+            title: '差旅功能已为你关闭',
+            message: '您的工作区管理员已为您关闭 Expensify Travel。请联系管理员以获取访问权限。',
+            adminMessage: '此工作区已为你关闭 Expensify Travel。你可以前往“成员”>“差旅权限”中将其开启。',
+        },
         defaultWorkspaceTravelDisabled: {
             title: '你目前还不能预订行程',
             message: '您是已启用差旅功能的工作区成员，但该工作区不是您的默认工作区。要预订，请在您的默认工作区启用差旅功能，或将默认工作区切换为已启用差旅功能的工作区。',
@@ -7211,6 +7221,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             csvColumnLimit: '限额',
             noCardFeedsAvailable: '没有可用的卡片流水',
             noCardFeedsAvailableDescription: '此工作区暂无可用的卡片流水。',
+            addCardFeed: '添加卡片流水',
+            shareCardFeedPrompt: '确认要将此卡片流水和交易共享给此工作区的管理员。',
         },
         categories: {
             deleteCategories: '删除类别',
@@ -7297,6 +7309,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 title: '整理',
                 subtitle: '分组并分析支出，记录每一笔已缴税款。',
             },
+            configureSection: {
+                title: '配置',
+            },
             distanceRates: {
                 title: '距离费率',
                 subtitle: '添加、更新并执行费率。',
@@ -7328,6 +7343,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                     autoAddTripName: {title: '将行程名称添加到报销单', subtitle: '为在 Expensify 中预订的行程，自动将行程名称添加到报销事由描述中。'},
                     codingSync: {title: '将编码同步到 Expensify Travel', subtitle: '将此工作区的类别、标签和报表字段推送到 Expensify Travel，以便出行人能在预订时填写。'},
                 },
+                members: {offDescription: '无法预订差旅', onDescription: '可以预订差旅', travelAccess: '差旅访问权限'},
                 travelBilling: {
                     travelBookingSection: {
                         title: '差旅预订',
@@ -11008,6 +11024,8 @@ ${reportName}`,
                 : `已更改 ${member} 的审批流程，停止转发超过 ${previousLimit} 的报销报告`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `已将 ${member} 的审批流程更改为：转交超过 ${limit} 的报销单（之前为 ${previousLimit}）`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `已为 ${displayName} 启用差旅预订` : `已为 ${displayName} 关闭差旅预订`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `已将 ${displayName} 的工作安排更改为 ${newArrangement}（之前为 ${oldArrangement}）`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
