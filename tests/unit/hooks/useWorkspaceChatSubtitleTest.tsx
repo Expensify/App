@@ -116,7 +116,7 @@ describe('useWorkspaceChatSubtitle', () => {
             ],
             isDefault: false,
         });
-        await Onyx.multiSet(Object.fromEntries(rules.map((rule, index) => [`${ONYXKEYS.COLLECTION.RULE}rule${index}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID}])));
+        await Promise.all(rules.map((rule, index) => Onyx.set(`${ONYXKEYS.COLLECTION.RULE}rule${index}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID})));
 
         // When the subtitle is worked out for a $50 expense
         const {result, rerender} = await renderSubtitle(REPORT_ID, 5000);

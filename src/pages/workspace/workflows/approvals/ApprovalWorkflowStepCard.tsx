@@ -151,6 +151,8 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                                     avatar={approver.avatar}
                                     displayName={approver.displayName}
                                     email={approver.email}
+                                    avatarSize={CONST.AVATAR_SIZE.X_SMALL}
+                                    avatarGapStyle={styles.gap2}
                                     style={[styles.borderNone, styles.p0]}
                                 />
                             </PressableWithFeedback>
