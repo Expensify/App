@@ -57,9 +57,7 @@ function useActiveFieldRefocus(): UseActiveFieldRefocusResult {
     };
 
     const refocusActiveField = () => {
-        // The delay waits for the prompt to close and the inputs to become editable again. Checking focus once it's over keeps the
-        // keyboard from opening under a page the user went to in the meantime. On iOS the read-only input can still count as focused
-        // after the keyboard went away, so the keyboard is asked for again.
+        // Forces the keyboard because iOS can still report the read-only input as focused
         focusComposerWithDelay(getActiveTextInput, CONST.COMPOSER_FOCUS_DELAY, () => navigation.isFocused())(true, undefined, shouldForceKeyboardIfAlreadyFocused());
     };
 

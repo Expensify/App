@@ -216,7 +216,7 @@ function useSplitParticipants({
             {!shouldShowReadOnlySplits && !!isSplitModified && (
                 <PressableWithFeedback
                     onPress={() => {
-                        // Dismiss the keyboard so that MoneyRequestAmountInput's useEffect syncs the new amount, since it skips the update while the input is focused (see formatAmountOnBlur guard)
+                        // The amount input skips new amounts while focused, so the keyboard goes first
                         Keyboard.dismiss();
                         // On native the press doesn't take focus, so the form can't see that the user left the amount they were typing in
                         onActiveFieldChange?.();
