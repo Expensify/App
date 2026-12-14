@@ -32,7 +32,7 @@ import useIsReportOutOfSight from './useIsReportOutOfSight';
 import useMarkReadAfterReveal from './useMarkReadAfterReveal';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-import {useDerivedIsEmptyReport} from './useReportAttributes';
+import {useDerivedIsEmptyReport} from './useReportDetails';
 import useReportIsArchived from './useReportIsArchived';
 
 // useRef gets reset when the reportID changes (the list reuses the same instance per report),

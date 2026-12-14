@@ -11,8 +11,8 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportName from '@hooks/useReportName';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
@@ -59,7 +59,7 @@ jest.mock('@hooks/useIsReportReadyToDisplay', () => jest.fn());
 jest.mock('@hooks/useParentReportAction', () => jest.fn());
 jest.mock('@hooks/usePermissions', () => jest.fn());
 jest.mock('@components/WideRHPContextProvider/useRHPWidth', () => jest.fn());
-jest.mock('@hooks/useReportAttributes', () => ({useDerivedReportNameByReportID: jest.fn()}));
+jest.mock('@hooks/useReportName', () => jest.fn());
 jest.mock('@hooks/useDocumentTitle', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 // useThemeStyles is consumed directly in the JSX (e.g. styles.mtAuto), so it needs to return
@@ -102,7 +102,7 @@ const mockUseReportIsArchived = useReportIsArchived as jest.MockedFunction<typeo
 const mockUseIsReportReadyToDisplay = useIsReportReadyToDisplay as jest.MockedFunction<typeof useIsReportReadyToDisplay>;
 const mockUseParentReportAction = useParentReportAction as jest.MockedFunction<typeof useParentReportAction>;
 const mockUsePermissions = usePermissions as jest.MockedFunction<typeof usePermissions>;
-const mockUseDerivedReportNameByReportID = useDerivedReportNameByReportID as jest.MockedFunction<typeof useDerivedReportNameByReportID>;
+const mockUseReportName = jest.mocked(useReportName);
 const mockUseResponsiveLayout = useResponsiveLayout as jest.MockedFunction<typeof useResponsiveLayout>;
 const mockUseClearReportActionDraftsOnReportChange = useClearReportActionDraftsOnReportChange as jest.MockedFunction<typeof useClearReportActionDraftsOnReportChange>;
 const mockUseTransactionsAndViolationsForReport = useTransactionsAndViolationsForReport as jest.MockedFunction<typeof useTransactionsAndViolationsForReport>;
@@ -242,7 +242,7 @@ function setUpDefaultMocks() {
     mockUseIsReportReadyToDisplay.mockReturnValue({isEditingDisabled: false, isCurrentReportLoadedFromOnyx: true});
     mockUseParentReportAction.mockReturnValue(undefined);
     mockUsePermissions.mockReturnValue({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false});
-    mockUseDerivedReportNameByReportID.mockReturnValue(undefined);
+    mockUseReportName.mockReturnValue(undefined);
     mockUseResponsiveLayout.mockReturnValue({
         shouldUseNarrowLayout: false,
         isSmallScreenWidth: false,

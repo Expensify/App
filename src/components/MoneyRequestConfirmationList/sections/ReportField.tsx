@@ -7,7 +7,7 @@ import useOnyx from '@hooks/useOnyx';
 import useOutstandingReports from '@hooks/useOutstandingReports';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import useReportName from '@hooks/useReportName';
 
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -147,7 +147,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         return [reportIDToUse, reportToUse ?? undefined] as const;
     })();
 
-    const derivedReportName = useDerivedReportNameByReportID(selectedReportID);
+    const derivedReportName = useReportName(selectedReportID);
 
     const reportName = (() => {
         const name = getReportName(selectedReport, derivedReportName);

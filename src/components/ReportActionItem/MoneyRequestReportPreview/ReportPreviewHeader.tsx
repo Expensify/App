@@ -6,7 +6,7 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import useReportName from '@hooks/useReportName';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -40,7 +40,7 @@ function ReportPreviewHeader() {
     const {goToPrevious, goToNext} = useReportPreviewActions();
     const numberOfRequests = transactions.length;
 
-    const derivedReportName = useDerivedReportNameByReportID(iouReportID);
+    const derivedReportName = useReportName(iouReportID);
     const reportName = derivedReportName ?? iouReport?.reportName ?? '';
     const formattedReportName = Parser.htmlToText(reportName || (action.childReportName ?? ''));
 

@@ -4,7 +4,7 @@ import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import useReportName from '@hooks/useReportName';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -32,7 +32,7 @@ function WisePaymentSummaryHeader({reportID, report: reportFromProps}: WisePayme
     const {translate} = useLocalize();
     const [onyxReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
     const report = reportFromProps ?? onyxReport;
-    const derivedReportName = useDerivedReportNameByReportID(reportID);
+    const derivedReportName = useReportName(reportID);
 
     const statusParams = {stateNum: report?.stateNum, statusNum: report?.statusNum, translate};
     const reportStatus = getReportStatusTranslation(statusParams);

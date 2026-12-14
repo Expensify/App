@@ -1,11 +1,8 @@
 import {getReportAttributes} from '@libs/ReportAttributesCache';
-import {selectIsEmptyReport, selectReportDetails, selectReportName, selectReportStatus} from '@libs/selectReportAttributeValues';
 
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
-import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import useOnyxValue from './useOnyxValue';
-import {useReportRelationships, useReportTransactionsIndex} from './useReportRelationshipIndexes';
 
 const isSameReference = <T>(a: T, b: T) => a === b;
 
@@ -32,77 +29,5 @@ function useReportAttributesByID(reportID: string | undefined) {
     return useOnyxValue((state) => (reportID ? getReportAttributes(state).reports[reportID] : undefined));
 }
 
-/** Returns the action badge and RBR/GBR status of one report, re-rendering only when one of them changes. */
-function useReportStatus(reportID: string | undefined) {
-    return useReportRelationships((getIndex, state) => {
-        const status = selectReportStatus(state, reportID, getIndex);
-        if (!status) {
-            return undefined;
-        }
-        return {
-            actionBadge: status.actionBadge,
-            actionTargetReportActionID: status.actionTargetReportActionID,
-            brickRoadStatus: status.brickRoadStatus,
-        };
-    });
-}
-
-/** Returns one report's name. The component re-renders only when that name changes. */
-function useReportName(reportID: string | undefined) {
-    return useReportTransactionsIndex((getIndex, state) => selectReportName(state, reportID, getIndex)?.reportName);
-}
-
-function useReportDetails(reportID: string | undefined) {
-    return useOnyxValue((state) => selectReportDetails(state, reportID));
-}
-
-/** Returns a `{reportID: reportName}` map for the given reportIDs, re-rendering only when one of those names changes. */
-function useDerivedReportNamesByReportIDs(reportIDs: Array<string | undefined>) {
-    return useReportTransactionsIndex((getIndex, state) => {
-        const reportNames: Record<string, string | undefined> = {};
-        for (const reportID of reportIDs) {
-            if (reportID) {
-                reportNames[reportID] = selectReportName(state, reportID, getIndex)?.reportName;
-            }
-        }
-        return reportNames;
-    });
-}
-
-/**
- * Returns `{reportID: {reportName, rawReportName}}` for the given reportIDs, the shape the LHN option builders take,
- * re-rendering only when one of those names changes.
- */
-function useReportNameEntries(reportIDs: Array<string | undefined>) {
-    return useReportTransactionsIndex((getIndex, state) => {
-        const entries: ReportNamesDerivedValue = {};
-        for (const reportID of reportIDs) {
-            if (!reportID) {
-                continue;
-            }
-            const name = selectReportName(state, reportID, getIndex);
-            if (name) {
-                entries[reportID] = name;
-            }
-        }
-        return entries;
-    });
-}
-
-/** Returns one report's `isEmpty` flag. The component re-renders only when it changes. */
-function useDerivedIsEmptyReport(reportID: string | undefined): boolean | undefined {
-    return useOnyxValue((state) => selectIsEmptyReport(state, reportID));
-}
-
 export default useReportAttributes;
-export {
-    useReportAttributesSelector,
-    useReportAttributesByID,
-    useReportStatus,
-    useReportName as useDerivedReportNameByReportID,
-    useReportName,
-    useDerivedReportNamesByReportIDs,
-    useReportNameEntries,
-    useDerivedIsEmptyReport,
-    useReportDetails,
-};
+export {useReportAttributesSelector, useReportAttributesByID};

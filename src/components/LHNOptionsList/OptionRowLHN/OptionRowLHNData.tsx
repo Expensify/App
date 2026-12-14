@@ -10,7 +10,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
-import {useReportAttributesByID, useReportNameEntries} from '@hooks/useReportAttributes';
+import {useReportAttributesByID} from '@hooks/useReportAttributes';
+import {useReportNameEntries} from '@hooks/useReportName';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';

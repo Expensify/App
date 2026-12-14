@@ -21,7 +21,7 @@ import useOnyx from './useOnyx';
 import useParentReportAction from './useParentReportAction';
 import useReportActionsPagination from './useReportActionsPagination';
 import useReportActionsVisibility from './useReportActionsVisibility';
-import {useDerivedIsEmptyReport} from './useReportAttributes';
+import {useDerivedIsEmptyReport} from './useReportDetails';
 import useReportIsArchived from './useReportIsArchived';
 
 /**

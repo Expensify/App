@@ -4,8 +4,11 @@ import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
-import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID, useDerivedReportNamesByReportIDs, useReportDetails, useReportStatus} from '@hooks/useReportAttributes';
+import useReportAttributes from '@hooks/useReportAttributes';
+import useReportDetails, {useDerivedIsEmptyReport} from '@hooks/useReportDetails';
+import useReportName, {useDerivedReportNamesByReportIDs} from '@hooks/useReportName';
 import {useReportRelationships, useReportTransactionsIndex} from '@hooks/useReportRelationshipIndexes';
+import useReportStatus from '@hooks/useReportStatus';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -183,7 +186,7 @@ describe('useReportAttributes', () => {
             </SearchScopeProvider>
         );
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[`${ONYXKEYS.COLLECTION.REPORT}${DM_ID}` as const]: {...dm, reportName: 'Snapshot name'}}});
-        const {result} = renderHook(() => useDerivedReportNameByReportID(DM_ID), {wrapper});
+        const {result} = renderHook(() => useReportName(DM_ID), {wrapper});
         await waitForBatchedUpdatesWithAct();
 
         // When the live report changes
@@ -199,7 +202,7 @@ describe('useReportAttributes', () => {
         let renderCount = 0;
         const {result} = renderHook(() => {
             renderCount++;
-            return useDerivedReportNameByReportID(DM_ID);
+            return useReportName(DM_ID);
         });
         await waitForBatchedUpdatesWithAct();
         const rendersAfterMount = renderCount;

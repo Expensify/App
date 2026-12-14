@@ -24,7 +24,7 @@ import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, localeCompare: (a: string, b: string) => a.localeCompare(b)}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), navigationRef: {getCurrentRoute: jest.fn(() => undefined)}}));
-jest.mock('@hooks/useReportAttributes', () => ({useDerivedReportNameByReportID: () => undefined}));
+jest.mock('@hooks/useReportName', () => () => undefined);
 
 // The reports the user could move the expense to. The row only offers a choice when there is one.
 let mockOutstandingReports: Report[] = [];
