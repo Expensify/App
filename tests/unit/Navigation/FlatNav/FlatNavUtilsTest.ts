@@ -17,6 +17,7 @@ import {
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
+    isSavedSearchOpenable,
     shouldShowFlatNavSectionSubnav,
 } from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
@@ -1147,6 +1148,19 @@ describe('FlatNavUtils', () => {
 
             // Then the click would not reveal the preloaded screen as-is, so it must stay frozen
             expect(result).toBe(false);
+        });
+    });
+    describe('isSavedSearchOpenable', () => {
+        it('should treat only a saved search that exists and is not pending delete as openable', () => {
+            // Given a missing saved search, one waiting to be deleted and an ordinary one
+            const pendingDelete = {name: 'Old', query: 'type:expense', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+            const ordinary = {name: 'Mine', query: 'type:expense'};
+
+            // When each is checked
+            // Then only the ordinary one counts, since the Saved row, the empty state and the delete redirect must agree on it
+            expect(isSavedSearchOpenable(undefined)).toBe(false);
+            expect(isSavedSearchOpenable(pendingDelete)).toBe(false);
+            expect(isSavedSearchOpenable(ordinary)).toBe(true);
         });
     });
 });

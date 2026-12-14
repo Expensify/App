@@ -19,6 +19,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearch} from '@src/types/onyx';
+import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -256,6 +257,11 @@ function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | un
     return section.rowItem ?? section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
 }
 
+/** Whether a saved search can be opened: one waiting to be deleted is shown greyed out, but leads nowhere. */
+function isSavedSearchOpenable(savedSearch: SaveSearchItem | undefined): boolean {
+    return !!savedSearch && savedSearch.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+}
+
 /**
  * Sorted by title, like the Spend menu. Titles and icons are optional because resolving them reads a wide slice of Onyx.
  */
@@ -272,7 +278,7 @@ function buildFlatNavSavedSearchItems({savedSearches, localeCompare, titlesByQue
                 query: item.query,
                 iconName: iconNamesByQuery?.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME,
                 pendingAction: item.pendingAction,
-                isDisabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                isDisabled: !isSavedSearchOpenable(item),
             };
         })
         .sort((a, b) => localeCompare(a.title, b.title));
@@ -438,6 +444,7 @@ export {
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
+    isSavedSearchOpenable,
     shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};

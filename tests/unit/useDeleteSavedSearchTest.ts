@@ -16,6 +16,9 @@ import {getSuggestedSearches} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {SaveSearch} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -79,7 +82,7 @@ describe('useDeleteSavedSearch', () => {
 
         // Then it is deleted and the user lands on the Expenses query they last used
         expect(deleteSavedSearch).toHaveBeenCalledWith(OPEN_SAVED_SEARCH_ID);
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), {forceReplace: true});
     });
 
     it('falls back to the default Expenses query when none was used before', async () => {
@@ -93,7 +96,7 @@ describe('useDeleteSavedSearch', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the user lands on the default Expenses query
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), {forceReplace: true});
     });
 
     it('opens the Saved empty state after deleting the last saved search while it is open', async () => {
@@ -107,7 +110,7 @@ describe('useDeleteSavedSearch', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then Saved shows its empty state, because there is no saved search left to open
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED, {forceReplace: true});
     });
 
     it('opens the Saved empty state when every other saved search waits to be deleted', async () => {
@@ -124,7 +127,39 @@ describe('useDeleteSavedSearch', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then Saved shows its empty state rather than Expenses
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED, {forceReplace: true});
+    });
+
+    it('opens the Saved empty state only once the saved search is marked pending delete', async () => {
+        // Given the open saved search is the only one, and deleting it applies its optimistic data without waiting, as API.write does
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {[OPEN_SAVED_SEARCH_ID]: {name: 'Open', query: 'type:expense'}});
+        jest.mocked(deleteSavedSearch).mockImplementation((savedSearchID: string) => {
+            Onyx.merge(ONYXKEYS.SAVED_SEARCHES, {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+        });
+        // A subscriber that is already connected, like the Saved empty state, holds what it was last told when the navigation happens
+        let subscribedSavedSearches: OnyxEntry<SaveSearch>;
+        const connection = Onyx.connectWithoutView({
+            key: ONYXKEYS.SAVED_SEARCHES,
+            callback: (savedSearches) => {
+                subscribedSavedSearches = savedSearches;
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+        let pendingActionWhenNavigating: string | undefined;
+        jest.mocked(Navigation.navigate).mockImplementation(() => {
+            pendingActionWhenNavigating = subscribedSavedSearches?.[OPEN_SAVED_SEARCH_ID]?.pendingAction ?? undefined;
+        });
+        mockOpenSearch(OPEN_SAVED_SEARCH_ID);
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
+
+        // When the deletion is confirmed
+        result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Saved opens only after the search is pending delete, otherwise its empty state would reopen the search being deleted
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED, {forceReplace: true});
+        expect(pendingActionWhenNavigating).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        connection.unsubscribe();
     });
 
     it('opens the last Expenses query after deleting the last saved search without flat nav', async () => {
@@ -140,8 +175,8 @@ describe('useDeleteSavedSearch', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the user lands on Expenses as before, since the Saved empty state has no entry outside flat nav
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
-        expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.SEARCH_SAVED);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), {forceReplace: true});
+        expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.SEARCH_SAVED, expect.anything());
     });
 
     it('does not navigate when deleting a saved search that is not open', async () => {
@@ -200,7 +235,7 @@ describe('useDeleteSavedSearch', () => {
         const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
         result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
         await waitForBatchedUpdatesWithAct();
-        expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+        expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), {forceReplace: true});
 
         // When a newer Expenses query is written after mounting, and another open saved search is deleted
         const newerQuery = 'type:expense merchant:Starbucks status:approved';
@@ -211,6 +246,6 @@ describe('useDeleteSavedSearch', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the newer query is used, because it is read when the deletion is confirmed
-        expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: newerQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+        expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: newerQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), {forceReplace: true});
     });
 });
