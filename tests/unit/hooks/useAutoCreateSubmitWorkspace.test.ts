@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnboardingMessages from '@hooks/useOnboardingMessages';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 
+import Log from '@libs/Log';
 import * as navigateAfterOnboarding from '@libs/navigateAfterOnboarding';
 
 import * as Policy from '@userActions/Policy/Policy';
@@ -186,6 +187,23 @@ describe('useAutoCreateSubmitWorkspace', () => {
         // where the Submit welcome is posted, as the landing
         expect(navigateSpy).toHaveBeenCalledTimes(1);
         expect(navigateSpy).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID);
+    });
+
+    it('still lands on Concierge when completing onboarding fails', async () => {
+        // Given completing onboarding fails, for example because of a network error
+        const error = new Error('Network error');
+        completeOnboardingSpy.mockRejectedValueOnce(error);
+        const logWarnSpy = jest.spyOn(Log, 'warn').mockImplementation(jest.fn());
+
+        // When autoCreateSubmitWorkspace runs during onboarding
+        const {result} = renderHook(() => useAutoCreateSubmitWorkspace());
+        await result.current('John', 'Doe');
+
+        // Then the failure is logged and the user still lands on the Concierge DM, because the
+        // optimistic workspace data is already applied and a failed request must not strand them
+        expect(logWarnSpy).toHaveBeenCalledWith('[useAutoCreateSubmitWorkspace] Error completing onboarding', {error});
+        expect(navigateSpy).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID);
+        logWarnSpy.mockRestore();
     });
 
     it('reuses the existing onboarding workspace instead of creating a new one', async () => {
