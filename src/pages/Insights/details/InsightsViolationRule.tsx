@@ -12,8 +12,9 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {isPolicyAdmin} from '@libs/PolicyUtils';
+import {isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils/policyType';
 
-import {getPoliciesInScope, getReportedPolicies} from '@pages/Insights/dashboardSpecs';
+import {getEligiblePolicyIDs, getPoliciesInScope} from '@pages/Insights/dashboardSpecs';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -43,9 +44,9 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
     const [rule] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
             // A setting belongs to one workspace, so it can only be named when the dashboard reports on exactly one
-            const reportedPolicies = getReportedPolicies(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, getPoliciesInScope(policies, policyIDs), login);
-            const policy = reportedPolicies.length === 1 ? reportedPolicies.at(0) : undefined;
-            return isPolicyAdmin(policy) ? getInsightsViolationRule(violation, policy) : undefined;
+            const eligiblePolicyIDs = getEligiblePolicyIDs(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, getPoliciesInScope(policies, policyIDs), login);
+            const policy = eligiblePolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${eligiblePolicyIDs.at(0)}`] : undefined;
+            return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy) ? getInsightsViolationRule(violation, policy) : undefined;
         },
     });
     const requiredFieldsList = useRequiredFieldsList(rule?.setting === INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS ? rule.policyID : undefined);
