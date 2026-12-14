@@ -32,7 +32,7 @@ describe('cropOrRotateImage (web)', () => {
         jest.clearAllMocks();
         Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createObjectURL});
         Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: revokeObjectURL});
-        global.fetch = jest.fn(() => Promise.resolve({blob: () => Promise.resolve(new Blob(['jpeg']))})) as unknown as typeof fetch;
+        global.fetch = jest.fn().mockResolvedValue({blob: () => Promise.resolve(new Blob(['jpeg']))});
     });
 
     afterAll(() => {
@@ -60,7 +60,7 @@ describe('cropOrRotateImage (web)', () => {
         // Given the saved image cannot be read back
         const imageRef: MockImageRef = {saveAsync: jest.fn(() => Promise.resolve({uri: 'blob:saved-jpeg', width: 10, height: 10})), release: jest.fn()};
         const context = setUpManipulator(imageRef);
-        global.fetch = jest.fn(() => Promise.reject(new Error('Failed to fetch'))) as unknown as typeof fetch;
+        global.fetch = jest.fn().mockRejectedValue(new Error('Failed to fetch'));
 
         // When the receipt is cropped
         const edit = cropOrRotateImage('blob:receipt', [{crop: {originX: 0, originY: 0, width: 5, height: 5}}], {compress: 1, name: 'receipt.jpg', type: 'image/jpeg'});
