@@ -3884,7 +3884,7 @@ function getIOUReportActionWithBadge({
     for (const action of Object.values(chatReportActions ?? {})) {
         // A trip preview asks the approver to Approve while a booking in its trip room waits on them
         if (isTravelApprovalEnabled && isTripPreview(action) && !isDeletedAction(action)) {
-            const tripData = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${action.childReportID}`]?.tripData;
+            const tripData = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getOriginalMessage(action)?.linkedReportID}`]?.tripData;
             if (canApproveAnyBooking(tripData, currentUserAccountID) && (!earliestAction || isOlderReportAction(action, earliestAction))) {
                 earliestAction = action;
                 actionBadge = CONST.REPORT.ACTION_BADGE.APPROVE;
@@ -5689,7 +5689,8 @@ function getReasonAndReportActionThatRequiresAttention({
     // Fall back to the chat's outstanding child so the pending-only check still runs when no badge action was found.
     const iouReportID = isBillReport(optionOrReport)
         ? optionOrReport.reportID
-        : (getIOUReportIDFromReportActionPreview(dotCandidateAction) ?? (isTripPreview(dotCandidateAction) ? dotCandidateAction.childReportID : optionOrReport.iouReportID));
+        : (getIOUReportIDFromReportActionPreview(dotCandidateAction) ??
+          (isTripPreview(dotCandidateAction) ? getOriginalMessage(dotCandidateAction)?.linkedReportID : optionOrReport.iouReportID));
     const transactions = getReportTransactions(iouReportID, reportsTransactions);
 
     // The bill's approver gets the green dot on the bill itself.

@@ -16511,7 +16511,6 @@ describe('ReportUtils', () => {
             const tripPreview: ReportAction = {
                 reportActionID: '60001',
                 actionName: CONST.REPORT.ACTIONS.TYPE.TRIP_PREVIEW,
-                childReportID: tripRoom.reportID,
                 created: '2026-12-01 00:00:00.000',
                 originalMessage: {linkedReportID: tripRoom.reportID},
                 message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Oslo React Meetup', text: 'Oslo React Meetup'}],
