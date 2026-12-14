@@ -36,12 +36,14 @@ const mockQueryJSON: SearchQueryJSON = {
     filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'expense-report'},
 };
 const SUBMITTER_ACCOUNT_ID = 1;
+const WORKSPACE_OWNER_ACCOUNT_ID = 2;
+const PAST_GRACE_PERIOD_END = Math.floor(new Date('2020-01-01').getTime() / 1000);
 const SUBMITTER_EMAIL = 'submitter@example.com';
 const mockClearSelectedTransactions = jest.fn();
 let mockAreAllMatchingItemsSelected = false;
 let mockSelectedReports: Array<{reportID: string; policyID?: string}> = [{reportID: 'report1'}, {reportID: 'report2'}];
 let mockSelectRow: ((option: {policyID: string}) => void) | undefined;
-let mockConfirm: (() => void) | undefined;
+let mockConfirm: (() => void | Promise<void>) | undefined;
 let mockListData: Array<{policyID?: string; isSelected?: boolean}> = [];
 let mockIsSaveDisabled: boolean | undefined;
 let mockIsAppLoadPending = false;
@@ -66,7 +68,7 @@ jest.mock('@components/SelectionList', () => {
     }: {
         data: Array<{policyID?: string; isSelected?: boolean}>;
         onSelectRow: (option: {policyID: string}) => void;
-        confirmButtonOptions: {onConfirm: () => void; isDisabled?: boolean};
+        confirmButtonOptions: {onConfirm: () => void | Promise<void>; isDisabled?: boolean};
     }) {
         mockListData = data;
         mockIsSaveDisabled = confirmButtonOptions.isDisabled;
@@ -122,13 +124,17 @@ async function changeWorkspace(areAllMatchingItemsSelected: boolean) {
     mockAreAllMatchingItemsSelected = areAllMatchingItemsSelected;
     render(
         <OnyxListItemProvider>
-            <SearchChangeWorkspacePage />
+            <CurrentUserPersonalDetailsProvider>
+                <SearchChangeWorkspacePage />
+            </CurrentUserPersonalDetailsProvider>
         </OnyxListItemProvider>,
     );
     await waitForBatchedUpdatesWithAct();
     act(() => mockSelectRow?.({policyID: 'policy2'}));
     await waitForBatchedUpdatesWithAct();
-    mockConfirm?.();
+    await act(async () => {
+        await mockConfirm?.();
+    });
 }
 
 function getQueuedQuery(): string {
@@ -481,6 +487,33 @@ describe('SearchChangeWorkspacePage', () => {
         expect(queuedQuery).toContain('report2');
         expect(queuedQuery).not.toContain('report3');
     });
+    it('sends a member to the restricted page when the workspace owner is past their grace period', async () => {
+        // Given Workspace 2 belongs to an owner whose billing grace period ended
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {ownerAccountID: WORKSPACE_OWNER_ACCOUNT_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${WORKSPACE_OWNER_ACCOUNT_ID}`, {value: PAST_GRACE_PERIOD_END});
+
+        // When the user picks Workspace 2 and saves
+        await changeWorkspace(false);
+
+        // Then the restricted action page opens and nothing moves
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute('policy2'));
+        expect(queueBulkChangeReportPolicy).not.toHaveBeenCalled();
+    });
+
+    it('sends the workspace owner to the restricted page when they owe money past their grace period', async () => {
+        // Given the user owns Workspace 2, owes money and is past their grace period end
+        await Onyx.merge(ONYXKEYS.SESSION, {email: SUBMITTER_EMAIL, accountID: WORKSPACE_OWNER_ACCOUNT_ID});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {ownerAccountID: WORKSPACE_OWNER_ACCOUNT_ID});
+        await Onyx.multiSet({[ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: PAST_GRACE_PERIOD_END, [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 1000});
+
+        // When the user picks Workspace 2 and saves
+        await changeWorkspace(false);
+
+        // Then the restricted action page opens and nothing moves
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute('policy2'));
+        expect(queueBulkChangeReportPolicy).not.toHaveBeenCalled();
+    });
+
     it('closes when it opens with no reports selected', async () => {
         // Given the page opens from a refresh or a direct link, so Search has nothing selected
         mockSelectedReports = [];
