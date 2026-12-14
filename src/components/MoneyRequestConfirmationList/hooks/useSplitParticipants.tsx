@@ -109,7 +109,7 @@ function SplitShareAmountInput({amount, currency, currencySymbol, formattedTotal
             shouldUseDefaultLineHeightForPrefix={false}
             shouldWrapInputInContainer={false}
             readOnly={readOnly}
-            onFocus={() => onActiveFieldChange?.(() => inputRef.current)}
+            onFocus={() => onActiveFieldChange?.(inputRef)}
         />
     );
 }

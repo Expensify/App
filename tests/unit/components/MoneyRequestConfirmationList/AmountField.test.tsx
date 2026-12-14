@@ -1,7 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import type AmountCurrencyPickerButton from '@components/AmountActionButtons/AmountCurrencyPickerButton';
-import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import AmountField from '@components/MoneyRequestConfirmationList/sections/AmountField';
 import ExpenseFormLayoutContext from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
@@ -772,7 +772,7 @@ describe('AmountField while the discard prompt shows', () => {
 });
 
 describe('AmountField active field', () => {
-    const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+    const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
 
     beforeEach(() => {
         onActiveFieldChange.mockClear();
@@ -801,9 +801,9 @@ describe('AmountField active field', () => {
         // When the user focuses the amount
         fireEvent.press(screen.getByText('Focus amount'));
 
-        // Then the screen gets a getter that resolves to the amount input
+        // Then the screen gets the ref of the amount input
         expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
-        expect(onActiveFieldChange.mock.lastCall?.at(0)?.()).toEqual(expect.objectContaining({focus: mockFocusAmountInput}));
+        expect(onActiveFieldChange.mock.lastCall?.at(0)?.current).toEqual(expect.objectContaining({focus: mockFocusAmountInput}));
     });
 
     it('reports that the user left the amount when they open the currency picker', () => {

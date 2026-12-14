@@ -1,7 +1,7 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import type {DropdownFieldHandle} from '@components/DropdownField';
-import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import CategoryField from '@components/MoneyRequestConfirmationList/sections/CategoryField';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
@@ -537,7 +537,7 @@ describe('CategoryField', () => {
     it('reports that the user left the inline inputs when they open the category list', async () => {
         // Given a manual expense whose screen tracks the field the user is on
         await givenManualExpense();
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         render(
             <ConfirmationFieldsProvider
                 transactionID={TRANSACTION_ID}

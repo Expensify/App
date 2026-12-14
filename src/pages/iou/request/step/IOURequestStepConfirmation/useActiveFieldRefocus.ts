@@ -4,19 +4,22 @@
  * and nothing tells that blur apart from a tap that only hides the keyboard. The user leaves a field by moving to another field
  * or control, by opening a field's list, or by leaving the screen.
  */
-import type {GetInlineInput, OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
 
 import CONST from '@src/CONST';
 
+import type {RefObject} from 'react';
+
 import {useNavigation} from '@react-navigation/native';
 import {useEffect, useRef} from 'react';
 
 type UseActiveFieldRefocusResult = {
-    /** Takes the field the user moved to, with a getter for its input when it has one */
+    /** Takes the field the user moved to, with its input's ref when it has one */
     setActiveField: OnActiveFieldChange;
 
     /** Forgets the active field when focus lands on another part of the form, like a row, a toggle or the confirm button */
@@ -28,23 +31,23 @@ type UseActiveFieldRefocusResult = {
 
 function useActiveFieldRefocus(): UseActiveFieldRefocusResult {
     const navigation = useNavigation();
-    const getActiveInputRef = useRef<GetInlineInput | undefined>(undefined);
+    const activeInputRef = useRef<RefObject<BaseTextInputRef | null> | undefined>(undefined);
 
     // A page opened on top of the form, or another tab, means the user left the form, so a later Cancel has no field to return to
     useEffect(
         () =>
             navigation.addListener('blur', () => {
-                getActiveInputRef.current = undefined;
+                activeInputRef.current = undefined;
             }),
         [navigation],
     );
 
-    const setActiveField = (getInput?: GetInlineInput) => {
-        getActiveInputRef.current = getInput;
+    const setActiveField: OnActiveFieldChange = (inputRef) => {
+        activeInputRef.current = inputRef;
     };
 
     const getActiveTextInput = () => {
-        const input = getActiveInputRef.current?.() ?? null;
+        const input = activeInputRef.current?.current ?? null;
         return isTextInputRef(input) ? input : null;
     };
 
@@ -53,7 +56,7 @@ function useActiveFieldRefocus(): UseActiveFieldRefocusResult {
         if (getActiveTextInput()?.isFocused()) {
             return;
         }
-        getActiveInputRef.current = undefined;
+        activeInputRef.current = undefined;
     };
 
     const refocusActiveField = () => {

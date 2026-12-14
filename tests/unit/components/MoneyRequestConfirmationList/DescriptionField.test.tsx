@@ -1,7 +1,7 @@
 import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
-import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import DescriptionField from '@components/MoneyRequestConfirmationList/sections/DescriptionField';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
@@ -146,7 +146,7 @@ describe('DescriptionField', () => {
 describe('DescriptionField active field', () => {
     it('reports the description input when the user focuses it, so cancelling the discard prompt can put the cursor back there', () => {
         // Given the editable description input of a new expense
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         render(
             <HTMLEngineProvider>
                 <ConfirmationFieldsProvider
@@ -167,8 +167,8 @@ describe('DescriptionField active field', () => {
         // When the user focuses it
         fireEvent(screen.getByLabelText('common.description'), 'focus');
 
-        // Then the screen gets a getter that resolves to the mounted input
+        // Then the screen gets the ref of the mounted input
         expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
-        expect(isTextInputRef(onActiveFieldChange.mock.lastCall?.at(0)?.() ?? null)).toBe(true);
+        expect(isTextInputRef(onActiveFieldChange.mock.lastCall?.at(0)?.current ?? null)).toBe(true);
     });
 });

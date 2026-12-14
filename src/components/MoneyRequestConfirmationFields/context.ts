@@ -5,13 +5,12 @@ import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import type {IOUAction, IOUType} from '@src/CONST';
 import type CONST from '@src/CONST';
 
+import type {RefObject} from 'react';
+
 import {createContext, useContext} from 'react';
 
-/** Resolves an inline field's input when it's needed, or null once the input has unmounted */
-type GetInlineInput = () => BaseTextInputRef | null;
-
-/** Tells the screen which field the user is on. An inline input passes a getter for itself; a field that opens a list or a picker passes nothing. */
-type OnActiveFieldChange = (getInput?: GetInlineInput) => void;
+/** Tells the screen which field the user is on. An inline input passes its ref, and a field that opens a list or a picker passes nothing. */
+type OnActiveFieldChange = (inputRef?: RefObject<BaseTextInputRef | null>) => void;
 
 /**
  * Cross-cutting state for the money-request confirmation surface. Anything that
@@ -78,4 +77,4 @@ function useConfirmationFields(): ConfirmationFieldsContextValue {
 
 export default ConfirmationFieldsContext;
 export {useConfirmationFields};
-export type {GetInlineInput, OnActiveFieldChange};
+export type {OnActiveFieldChange};

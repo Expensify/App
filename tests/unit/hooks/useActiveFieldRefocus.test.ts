@@ -60,7 +60,7 @@ describe('useActiveFieldRefocus', () => {
         // Given the user was typing in the merchant input when the discard prompt opened
         const merchantInput = createTextInput(false);
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => merchantInput));
+        act(() => result.current.setActiveField({current: merchantInput}));
 
         // When they cancel the prompt
         const {target, delay} = cancelPrompt(result.current.refocusActiveField);
@@ -77,8 +77,8 @@ describe('useActiveFieldRefocus', () => {
         const amountInput = createTextInput(false);
         const descriptionInput = createTextInput(false);
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => amountInput));
-        act(() => result.current.setActiveField(() => descriptionInput));
+        act(() => result.current.setActiveField({current: amountInput}));
+        act(() => result.current.setActiveField({current: descriptionInput}));
 
         // When they cancel the prompt
         const {target} = cancelPrompt(result.current.refocusActiveField);
@@ -91,7 +91,7 @@ describe('useActiveFieldRefocus', () => {
         // Given the user typed a merchant, then opened the category list
         const merchantInput = createTextInput(false);
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => merchantInput));
+        act(() => result.current.setActiveField({current: merchantInput}));
         act(() => result.current.setActiveField());
 
         // When they cancel the prompt
@@ -105,7 +105,7 @@ describe('useActiveFieldRefocus', () => {
         // Given the user typed a merchant, then tabbed to the date or a category row, so focus reached the form without landing on the merchant input
         const merchantInput = createTextInput(false);
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => merchantInput));
+        act(() => result.current.setActiveField({current: merchantInput}));
         act(() => result.current.clearActiveFieldUnlessFocused());
 
         // When they cancel the prompt
@@ -119,7 +119,7 @@ describe('useActiveFieldRefocus', () => {
         // Given the user focused the merchant input, whose focus event reaches the form after the input reported itself
         const merchantInput = createTextInput(true);
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => merchantInput));
+        act(() => result.current.setActiveField({current: merchantInput}));
         act(() => result.current.clearActiveFieldUnlessFocused());
 
         // When they cancel the prompt
@@ -133,7 +133,7 @@ describe('useActiveFieldRefocus', () => {
         // Given the user typed a merchant, then went to another page or tab, which blurs the form screen
         const merchantInput = createTextInput(false);
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => merchantInput));
+        act(() => result.current.setActiveField({current: merchantInput}));
         act(() => {
             for (const listener of mockBlurListeners) {
                 listener();
@@ -148,9 +148,9 @@ describe('useActiveFieldRefocus', () => {
     });
 
     it('focuses nothing when the field input has unmounted', () => {
-        // Given the user was typing in an input that has since unmounted, so its getter resolves to null
+        // Given the user was typing in an input that has since unmounted, so React set its ref to null
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => null));
+        act(() => result.current.setActiveField({current: null}));
 
         // When they cancel the prompt
         const {target} = cancelPrompt(result.current.refocusActiveField);
@@ -163,7 +163,7 @@ describe('useActiveFieldRefocus', () => {
         // Given the field's ref holds a form element, which the input ref type also allows but which can't take the cursor
         const formElement: BaseTextInputRef = createMock<HTMLFormElement>({});
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => formElement));
+        act(() => result.current.setActiveField({current: formElement}));
 
         // When they cancel the prompt
         const {target} = cancelPrompt(result.current.refocusActiveField);
@@ -175,7 +175,7 @@ describe('useActiveFieldRefocus', () => {
     it('skips the focus when the form screen lost focus before the delay ended', () => {
         // Given the user was typing in the merchant input and cancelled the prompt
         const {result} = renderHook(() => useActiveFieldRefocus());
-        act(() => result.current.setActiveField(() => createTextInput(false)));
+        act(() => result.current.setActiveField({current: createTextInput(false)}));
         const {canFocusAfterDelay} = cancelPrompt(result.current.refocusActiveField);
 
         // When another page covers the form before the delay is up

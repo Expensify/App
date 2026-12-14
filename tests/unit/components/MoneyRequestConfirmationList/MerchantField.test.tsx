@@ -1,7 +1,7 @@
 import {fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import MenuItem from '@components/MenuItem';
-import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
 import MerchantField from '@components/MoneyRequestConfirmationList/sections/MerchantField';
@@ -162,7 +162,7 @@ describe('MerchantField read-only state', () => {
 describe('MerchantField active field', () => {
     it('reports the merchant input when the user focuses it, so cancelling the discard prompt can put the cursor back there', () => {
         // Given the editable merchant input of a new expense
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         render(
             <ConfirmationFieldsProvider
                 transactionID="1"
@@ -182,8 +182,8 @@ describe('MerchantField active field', () => {
         // When the user focuses it
         fireEvent(screen.getByLabelText('common.merchant'), 'focus');
 
-        // Then the screen gets a getter that resolves to the mounted input
+        // Then the screen gets the ref of the mounted input
         expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
-        expect(isTextInputRef(onActiveFieldChange.mock.lastCall?.at(0)?.() ?? null)).toBe(true);
+        expect(isTextInputRef(onActiveFieldChange.mock.lastCall?.at(0)?.current ?? null)).toBe(true);
     });
 });

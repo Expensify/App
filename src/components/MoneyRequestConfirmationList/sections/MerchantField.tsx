@@ -135,7 +135,7 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
                     onChangeText={handleMerchantInputChange}
                     onFocus={() => {
                         setIsMerchantInputFocused(true);
-                        onActiveFieldChange?.(() => merchantInputRef.current);
+                        onActiveFieldChange?.(merchantInputRef);
                     }}
                     onBlur={() => {
                         setIsMerchantInputFocused(false);

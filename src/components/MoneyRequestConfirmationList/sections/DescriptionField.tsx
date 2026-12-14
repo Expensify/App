@@ -179,7 +179,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
                                     onChangeText={handleDescriptionInputChange}
                                     onFocus={() => {
                                         scrollFocusedInputIntoView?.(fieldContainerRef.current);
-                                        onActiveFieldChange?.(() => descriptionInputRef.current);
+                                        onActiveFieldChange?.(descriptionInputRef);
                                     }}
                                     submitBehavior={canUseHardwareKeyboard ? 'blurAndSubmit' : 'newline'}
                                     onSubmitEditing={canUseHardwareKeyboard ? onSubmitForm : undefined}

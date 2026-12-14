@@ -1,7 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import type {DateInputWithPickerProps} from '@components/DatePicker/types';
-import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import DateField from '@components/MoneyRequestConfirmationList/sections/DateField';
 
@@ -118,7 +118,7 @@ describe('DateField active field', () => {
     it('reports that the user left the inline inputs when they open the calendar, and not when it closes', () => {
         // Given a new expense whose screen tracks the field the user is on
         mockActiveTransaction = {...createRandomTransaction(1), transactionID: '1', created: '2024-01-01'};
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         render(
             <ConfirmationFieldsProvider
                 transactionID="1"

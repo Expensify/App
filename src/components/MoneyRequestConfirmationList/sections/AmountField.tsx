@@ -398,7 +398,7 @@ function AmountField({
                                 readOnly={isDiscardModalVisible}
                                 onFocus={() => {
                                     setIsAmountInputFocused(true);
-                                    onActiveFieldChange?.(() => amountInputRef.current);
+                                    onActiveFieldChange?.(amountInputRef);
                                 }}
                                 onBlur={() => {
                                     setIsAmountInputFocused(false);

@@ -263,7 +263,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                             disabled={didConfirm}
                             // The input reads `readOnly` over `disabled`, so the confirmed lock has to be repeated here.
                             readOnly={didConfirm || isDiscardModalVisible}
-                            onFocus={() => onActiveFieldChange?.(() => taxAmountInputRef.current)}
+                            onFocus={() => onActiveFieldChange?.(taxAmountInputRef)}
                         />
                     </AmountFormField>
                 </View>

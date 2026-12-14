@@ -1,7 +1,7 @@
 import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
-import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import useSplitParticipants from '@components/MoneyRequestConfirmationList/hooks/useSplitParticipants';
 
 import CONST from '@src/CONST';
@@ -228,39 +228,39 @@ describe('useSplitParticipants', () => {
 
     it('reports the split amount the user focuses, so cancelling the discard prompt can put the cursor back there', () => {
         // Given a split whose amounts the user can edit, on a screen that tracks the field the user is on
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         const {result} = renderHook(() => useSplitParticipants(makeBase({isTypeSplit: true, onActiveFieldChange})), {wrapper: Wrapper});
         const shareInput = renderShareInput(result.current.splitParticipants.at(1));
 
         // When the user focuses that participant's amount
         act(() => shareInput?.onFocus?.());
 
-        // Then the screen gets a getter that resolves to that amount input
+        // Then the screen gets the ref of that amount input
         expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
-        expect(onActiveFieldChange.mock.lastCall?.at(0)?.()).toBe(mockSplitShareInputHandle);
+        expect(onActiveFieldChange.mock.lastCall?.at(0)?.current).toBe(mockSplitShareInputHandle);
     });
 
-    it('stops resolving a focused split amount once the list reuses its row for another participant', () => {
+    it('empties the ref of a focused split amount once the list reuses its row for another participant', () => {
         // Given the user focused the payee's amount
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         const {result} = renderHook(() => useSplitParticipants(makeBase({isTypeSplit: true, onActiveFieldChange})), {wrapper: Wrapper});
         const [payeeRow, otherRow] = result.current.splitParticipants;
         mockRecordShareInputProps.mockClear();
         const {rerender} = render(payeeRow?.rightElement ?? <View />);
         act(() => mockRecordShareInputProps.mock.lastCall?.at(0)?.onFocus?.());
-        const getFocusedInput = onActiveFieldChange.mock.lastCall?.at(0);
-        expect(getFocusedInput?.()).toBe(mockSplitShareInputHandle);
+        const focusedInputRef = onActiveFieldChange.mock.lastCall?.at(0);
+        expect(focusedInputRef?.current).toBe(mockSplitShareInputHandle);
 
         // When the list scrolls and renders the other participant in that row
         rerender(otherRow?.rightElement ?? <View />);
 
-        // Then the getter resolves to nothing, so cancelling the discard prompt can't put the cursor in the other participant's amount
-        expect(getFocusedInput?.()).toBeNull();
+        // Then the ref holds nothing, so cancelling the discard prompt can't put the cursor in the other participant's amount
+        expect(focusedInputRef?.current).toBeNull();
     });
 
     it('forgets the split amount the user was typing in once they reset the split', () => {
         // Given the user changed a participant's amount, which shows the Reset link
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         const transaction = createMock<OnyxTypes.Transaction>({
             transactionID: 'txn1',
             amount: 1000,

@@ -1,7 +1,7 @@
 import {act, render, waitFor} from '@testing-library/react-native';
 
 import type {DropdownFieldRenderProps} from '@components/DropdownField';
-import type {GetInlineInput, OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
 import TaxFields from '@components/MoneyRequestConfirmationList/sections/TaxFields';
@@ -306,7 +306,7 @@ describe('TaxFields', () => {
 
     it('reports the tax amount input when the user focuses it, so cancelling the discard prompt can put the cursor back there', async () => {
         // Given a workspace with a tax rate, on a form where the tax can be changed
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         renderTaxRateRow({onActiveFieldChange});
         await waitFor(() => {
             expect(mockTaxAmountInputProps?.onFocus).toBeDefined();
@@ -315,14 +315,14 @@ describe('TaxFields', () => {
         // When the user focuses the tax amount
         act(() => mockTaxAmountInputProps?.onFocus?.());
 
-        // Then the screen gets a getter that resolves to the tax amount input
+        // Then the screen gets the ref of the tax amount input
         expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
-        expect(onActiveFieldChange.mock.lastCall?.at(0)?.()).toBe(mockTaxAmountInputHandle);
+        expect(onActiveFieldChange.mock.lastCall?.at(0)?.current).toBe(mockTaxAmountInputHandle);
     });
 
     it('reports that the user left the inline inputs when they open the tax rate list', async () => {
         // Given a workspace with a tax rate, on a form where the tax can be changed
-        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
         renderTaxRateRow({onActiveFieldChange});
         await waitFor(() => {
             expect(mockOpenTaxRateList).toBeDefined();
