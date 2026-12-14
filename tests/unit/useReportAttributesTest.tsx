@@ -293,7 +293,7 @@ describe('useReportAttributes', () => {
         let renders = 0;
         const {result} = renderHook(() => {
             renders++;
-            return useReportDetails(DM_ID, (details) => details);
+            return useReportDetails(DM_ID);
         });
         await waitForBatchedUpdatesWithAct();
         const initialRenders = renders;

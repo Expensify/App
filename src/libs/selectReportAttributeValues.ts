@@ -305,4 +305,3 @@ function selectReportStatus(state: OnyxStateView, reportID: string | undefined, 
 }
 
 export {selectIsEmptyReport, selectReportDetails, selectReportName, selectReportStatus};
-export type {ReportDetails, ReportName};

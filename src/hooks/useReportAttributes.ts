@@ -1,5 +1,4 @@
 import {getReportAttributes} from '@libs/ReportAttributesCache';
-import type {ReportDetails} from '@libs/selectReportAttributeValues';
 import {selectIsEmptyReport, selectReportDetails, selectReportName, selectReportStatus} from '@libs/selectReportAttributeValues';
 
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
@@ -53,8 +52,8 @@ function useReportName(reportID: string | undefined) {
     return useReportTransactionsIndex((getIndex, state) => selectReportName(state, reportID, getIndex)?.reportName);
 }
 
-function useReportDetails<TValue>(reportID: string | undefined, selector: (details: ReportDetails | undefined) => TValue): TValue {
-    return useOnyxValue((state) => selector(selectReportDetails(state, reportID)));
+function useReportDetails(reportID: string | undefined) {
+    return useOnyxValue((state) => selectReportDetails(state, reportID));
 }
 
 /** Returns a `{reportID: reportName}` map for the given reportIDs, re-rendering only when one of those names changes. */
