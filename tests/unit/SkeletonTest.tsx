@@ -61,6 +61,9 @@ function Shapes() {
 
 describe('Skeleton', () => {
     beforeEach(() => jest.mocked(Accessibility.useReducedMotion).mockReturnValue(false));
+    afterEach(() => {
+        mockWindowHeight = DEFAULT_WINDOW_HEIGHT;
+    });
 
     it('pauses a hidden foreground and resumes the same layer when visible', () => {
         // Given an initially hidden screen with an eligible animation.
@@ -262,7 +265,6 @@ describe('Skeleton', () => {
 
         // Then the count stays the same, because the borders are part of the row height
         expect(screen.getAllByTestId('bar', {includeHiddenElements: true})).toHaveLength(rowCount);
-        mockWindowHeight = DEFAULT_WINDOW_HEIGHT;
     });
 
     it('never renders more rows than fit in the window', () => {
@@ -281,7 +283,6 @@ describe('Skeleton', () => {
 
         // Then it renders only the rows that fit in the window
         expect(screen.getAllByTestId('bar', {includeHiddenElements: true})).toHaveLength(8);
-        mockWindowHeight = DEFAULT_WINDOW_HEIGHT;
     });
 
     it.each([undefined, '100%'] as const)('lays out percentage shapes without measurement with canvas width %s', (width) => {
