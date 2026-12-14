@@ -1,6 +1,7 @@
 import AddressSearch from '@components/AddressSearch';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import DatePicker from '@components/DatePicker';
+import FormFields from '@components/Form/FormFields';
 import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormProviderProps} from '@components/Form/FormProvider';
@@ -240,52 +241,56 @@ function SharedSpacingTemplate({shouldShowAccountNumber, ...props}: SharedSpacin
                 <FormHeader.Title>Add your bank account</FormHeader.Title>
                 <FormHeader.Description>We use these details to send you money.</FormHeader.Description>
             </FormHeader>
-            <FormSection
-                title="Account"
-                shouldShowDivider={false}
-            >
-                <InputWrapper
-                    InputComponent={TextInput}
-                    role={CONST.ROLE.PRESENTATION}
-                    label="Routing number"
-                    accessibilityLabel="Routing number"
-                    inputID="routingNumber"
-                    hint="9 digits, printed on your checks"
-                    shouldSaveDraft
-                />
-                {shouldShowAccountNumber && (
+            <FormSection>
+                <FormSection.Title>Account</FormSection.Title>
+                <FormFields>
                     <InputWrapper
                         InputComponent={TextInput}
                         role={CONST.ROLE.PRESENTATION}
-                        label="Account number"
-                        accessibilityLabel="Account number"
-                        inputID="accountNumber"
-                    />
-                )}
-                <InputWrapper
-                    InputComponent={DatePicker}
-                    inputID="dob"
-                    label="Date of birth"
-                    wrapperStyle={defaultStyles.mv0}
-                />
-            </FormSection>
-            <FormSection title="Home address">
-                {/* AddressSearch renders several sibling views, so it needs one wrapper or FormFields would put its gap between them */}
-                <View>
-                    <InputWrapper
-                        InputComponent={AddressSearch}
-                        label="Street"
-                        inputID="street"
-                    />
-                </View>
-                <View style={[defaultStyles.mhn5, formSpacingStyles.pushRow]}>
-                    <InputWrapper
-                        InputComponent={StateSelector}
-                        inputID="state"
+                        label="Routing number"
+                        accessibilityLabel="Routing number"
+                        inputID="routingNumber"
+                        hint="9 digits, printed on your checks"
                         shouldSaveDraft
                     />
-                </View>
-                <HelpLinks />
+                    {shouldShowAccountNumber && (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            role={CONST.ROLE.PRESENTATION}
+                            label="Account number"
+                            accessibilityLabel="Account number"
+                            inputID="accountNumber"
+                        />
+                    )}
+                    <InputWrapper
+                        InputComponent={DatePicker}
+                        inputID="dob"
+                        label="Date of birth"
+                        wrapperStyle={defaultStyles.mv0}
+                    />
+                </FormFields>
+            </FormSection>
+            <FormSection>
+                <FormSection.Divider />
+                <FormSection.Title>Home address</FormSection.Title>
+                <FormFields>
+                    {/* AddressSearch renders several sibling views, so it needs one wrapper or FormFields would put its gap between them */}
+                    <View>
+                        <InputWrapper
+                            InputComponent={AddressSearch}
+                            label="Street"
+                            inputID="street"
+                        />
+                    </View>
+                    <View style={[defaultStyles.mhn5, formSpacingStyles.pushRow]}>
+                        <InputWrapper
+                            InputComponent={StateSelector}
+                            inputID="state"
+                            shouldSaveDraft
+                        />
+                    </View>
+                    <HelpLinks />
+                </FormFields>
             </FormSection>
         </FormProvider>
     );

@@ -419,20 +419,20 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 
 - `FormHeader` lays out a title and an optional description and leaves the gap before the first field.
 - `FormFields` puts the field gap between its children.
-- `FormSection` is a titled group of fields with a divider line above the title. Pass `shouldShowDivider={false}` for the first section, which has nothing above it to separate.
+- `FormSection` is a titled group of fields: `FormSection.Divider`, `FormSection.Title` and the fields in `FormFields`. Leave `FormSection.Divider` out of the first section, which has nothing above it to separate.
 - Use the `hint` prop of `TextInput` for a hint under a field. The field places the hint, so the form doesn't set any spacing for it.
-- `DatePicker` ships with its own vertical margin, so pass `wrapperStyle={styles.mv0}` to a `DatePicker` inside `FormFields` or `FormSection`.
+- `DatePicker` ships with its own vertical margin, so pass `wrapperStyle={styles.mv0}` to a `DatePicker` inside `FormFields`.
 - Pass `formSpacingStyles.submitButton` to `FormProvider`'s `submitButtonStyles` for the gap above the submit button.
 
 ### Migrating a form
 
 - Move the title and description into `FormHeader` and drop their `mb3`/`mb5`/`mb6`. `FormHeader` draws the big title that step-by-step flows use, so only move a title that already has that style (`textHeadlineLineHeightXXL`). A form with a smaller title or only an intro sentence keeps it as it is, because design doesn't want existing title styles changed.
-- Move the fields into `FormFields` or `FormSection` and drop `mb4`/`mt4`/`mt5`/`mv2` on the fields and their wrapper views. Give each `DatePicker` `wrapperStyle={styles.mv0}`.
+- Move the fields into `FormFields`, inside a `FormSection` when the form has sections, and drop `mb4`/`mt4`/`mt5`/`mv2` on the fields and their wrapper views. Give each `DatePicker` `wrapperStyle={styles.mv0}`.
 - Give each field at most one wrapper view (`FSClassView`, an `mhn5` row). Give a push row's wrapper `formSpacingStyles.pushRow` too, so the row's own padding doesn't add to the field gap. Never wrap several fields in one view, because `FormFields` only spaces its direct children. An input that renders several sibling views, like `AddressSearch`, needs its own wrapper.
 - A component that renders several fields, like `AddressFormFields`, uses `FormFields` as its root and sets no margins on its parts. Inside another `FormFields` it counts as one child, so the gap stays the same inside and around it.
 - `{condition && <Field />}` is fine, but a child component that renders an empty view adds a gap.
 - Keep FullStory masking on sensitive fields: `FSClassView`, `forwardedFSClass` or a sensitive `autoComplete`.
-- Put a help link under the fields as the last child of `FormFields` or `FormSection` and drop its `mt4`/`mt6`, so it sits 16px under the last field like another field would.
+- Put a help link under the fields as the last child of `FormFields` and drop its `mt4`/`mt6`, so it sits 16px under the last field like another field would.
 
 ```tsx
 <FormProvider
@@ -453,11 +453,18 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 A form with sections:
 
 ```tsx
-<FormSection title={translate('privatePersonalDetails.basicDetails')} shouldShowDivider={false}>
-    <InputWrapper ... />
+<FormSection>
+    <FormSection.Title>{translate('privatePersonalDetails.basicDetails')}</FormSection.Title>
+    <FormFields>
+        <InputWrapper ... />
+    </FormFields>
 </FormSection>
-<FormSection title={translate('privatePersonalDetails.address')}>
-    <InputWrapper ... />
+<FormSection>
+    <FormSection.Divider />
+    <FormSection.Title>{translate('privatePersonalDetails.address')}</FormSection.Title>
+    <FormFields>
+        <InputWrapper ... />
+    </FormFields>
 </FormSection>
 ```
 

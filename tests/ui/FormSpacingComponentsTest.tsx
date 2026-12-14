@@ -41,10 +41,14 @@ describe('FormFields', () => {
 describe('FormSection', () => {
     it('shows the divider line above a section that follows other fields', () => {
         // Given a section after other fields, which design separates from them with a divider line
-        // When the section renders with the default props
+        // When the section renders with its divider
         render(
-            <FormSection title="Home address">
-                <Text>Address line 1</Text>
+            <FormSection>
+                <FormSection.Divider />
+                <FormSection.Title>Home address</FormSection.Title>
+                <FormFields>
+                    <Text>Address line 1</Text>
+                </FormFields>
             </FormSection>,
         );
 
@@ -56,13 +60,13 @@ describe('FormSection', () => {
 
     it('leaves the divider out for the first section of a form', () => {
         // Given the first section of a form, which has nothing above it to separate from, so design wants no line there
-        // When it renders with shouldShowDivider off
+        // When it renders without a divider
         render(
-            <FormSection
-                title="Basic details"
-                shouldShowDivider={false}
-            >
-                <Text>Legal first name</Text>
+            <FormSection>
+                <FormSection.Title>Basic details</FormSection.Title>
+                <FormFields>
+                    <Text>Legal first name</Text>
+                </FormFields>
             </FormSection>,
         );
 
