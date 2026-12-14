@@ -1,4 +1,6 @@
 import * as ApiUtils from '@libs/ApiUtils';
+import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
 import openExternalLink from '@libs/openExternalLink';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
@@ -47,6 +49,8 @@ const fetchFileDownload: FileDownload = (
         method: requestType,
         body: formData,
         credentials: 'same-origin',
+        // Only POST downloads call the API. GETs fetch attachments, where a header would force a CORS preflight.
+        headers: requestType === CONST.NETWORK.METHOD.POST ? getJWTAuthorizationHeader(url, getAuthToken()) : undefined,
     };
 
     return fetch(url, fetchOptions)

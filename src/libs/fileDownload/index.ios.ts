@@ -1,5 +1,8 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
+
 import CONST from '@src/CONST';
 
 import type {PhotoIdentifier} from '@react-native-camera-roll/camera-roll';
@@ -56,6 +59,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
+        headers: getJWTAuthorizationHeader(url, getAuthToken()),
     };
 
     return fetch(url, fetchOptions)
