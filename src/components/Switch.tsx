@@ -122,10 +122,13 @@ function Switch({
         transform: [{translateX: offsetX.get()}],
     }));
 
-    // While hovered, the track uses one shade stronger (textSupporting instead of icon when off, successHover instead of success when on), unless the switch can't be toggled.
-    const isInteractive = !disabled && !pending;
+    // A switch is locked when it is disabled or shows the lock icon (e.g. a pressable switch that routes to an upgrade)
+    const isLocked = !!disabled || !!showLockIcon;
+
+    // While hovered, the track uses one shade stronger (textSupporting instead of icon when off, successHover instead of success when on), unless the switch is locked or pending.
+    const canShowHover = !isLocked && !pending;
     const animatedSwitchTrackStyle = useAnimatedStyle(() => {
-        const shouldShowHover = isInteractive && isHovered.get();
+        const shouldShowHover = canShowHover && isHovered.get();
         const offColor = shouldShowHover ? theme.textSupporting : theme.icon;
         const onColor = shouldShowHover ? theme.successHover : theme.success;
         return {
@@ -133,8 +136,7 @@ function Switch({
         };
     });
 
-    // Announce the locked state whenever the switch is disabled or shows the lock icon (e.g. a pressable switch that routes to an upgrade)
-    const isLocked = !!disabled || !!showLockIcon;
+    // Announce the locked state to screen readers
     const enhancedAccessibilityLabel = isLocked ? `${accessibilityLabel}, ${translate('common.locked')}` : accessibilityLabel;
 
     return (
