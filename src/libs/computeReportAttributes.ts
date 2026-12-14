@@ -515,12 +515,13 @@ function computeReportAttributes(
 
     const isFirstCompute = previousFraudAlertReportIDs === undefined;
     if (isFirstCompute || previousCardList !== cardList) {
-        const fraudAlertReportIDs = new Set(
-            Object.values(cardList ?? {}).flatMap((card) => {
-                const id = card?.nameValuePairs?.possibleFraud?.fraudAlertReportID;
-                return id ? [String(id)] : [];
-            }),
-        );
+        const fraudAlertReportIDs = new Set<string>();
+        for (const card of Object.values(cardList ?? {})) {
+            const reportID = card?.nameValuePairs?.possibleFraud?.fraudAlertReportID;
+            if (reportID) {
+                fraudAlertReportIDs.add(String(reportID));
+            }
+        }
         for (const reportID of new Set([...(previousFraudAlertReportIDs ?? []), ...fraudAlertReportIDs])) {
             cardChangedReportKeys.push(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
         }
@@ -562,15 +563,16 @@ function computeReportAttributes(
         }
 
         if (!!transactionsUpdates || !!transactionViolationsUpdates) {
-            let transactionReportIDs: string[] = [];
+            const transactionReportKeys = new Set<string>();
             if (transactionsUpdates) {
-                for (const transaction of Object.values(transactionsUpdates)) {
+                const updatedTransactionIDs = new Set<string>();
+                for (const [key, transaction] of Object.entries(transactionsUpdates)) {
+                    updatedTransactionIDs.add(key.replace(ONYXKEYS.COLLECTION.TRANSACTION, ''));
                     if (transaction?.reportID) {
-                        transactionReportIDs.push(`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`);
+                        transactionReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`);
                     }
                 }
 
-                const updatedTransactionIDs = new Set(Object.keys(transactionsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.TRANSACTION, '')));
                 if (updatedTransactionIDs.size > 0) {
                     for (const report of Object.values(reports)) {
                         if (!report?.reportID || !report.parentReportID || !report.parentReportActionID) {
@@ -580,39 +582,47 @@ function computeReportAttributes(
                         const parentReportAction = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID];
                         const linkedTransactionID = getLinkedTransactionID(parentReportAction);
                         if (linkedTransactionID && updatedTransactionIDs.has(linkedTransactionID)) {
-                            transactionReportIDs.push(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
+                            transactionReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
                         }
                     }
                 }
             }
-            // Also handle transaction violations updates by extracting transaction IDs and finding their reports
             if (transactionViolationsUpdates) {
-                const violationTransactionIDs = Object.keys(transactionViolationsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, ''));
-                const violationReportIDs = violationTransactionIDs
-                    .map((transactionID) => transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID)
-                    .filter(Boolean)
-                    .map((reportID) => `${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                const violationParentChatKeys = new Set<string>();
+                for (const key of Object.keys(transactionViolationsUpdates)) {
+                    const transactionID = key.replace(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, '');
+                    const reportID = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID;
+                    if (!reportID) {
+                        continue;
+                    }
 
-                // Also include chat reports for expense reports that have violations
-                const chatReportIDs = violationReportIDs
-                    .map((reportKey) => reports?.[reportKey]?.chatReportID)
-                    .filter(Boolean)
-                    .map((chatReportID) => `${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
-
-                transactionReportIDs = [...transactionReportIDs, ...violationReportIDs, ...chatReportIDs];
+                    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}`;
+                    transactionReportKeys.add(reportKey);
+                    const chatReportID = reports[reportKey]?.chatReportID;
+                    if (chatReportID) {
+                        violationParentChatKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
+                    }
+                }
+                // A violation affects the report's parent chat, whose own parent may also need refreshing below.
+                for (const reportKey of violationParentChatKeys) {
+                    transactionReportKeys.add(reportKey);
+                }
             }
 
             // A transaction change (e.g. a card expense going from pending to posted) can flip whether its
             // expense report requires attention, but the to-do/GBR render on the parent workspace chat.
             // Enqueue those parent chats too so their attributes don't stay stale after the transaction updates.
-            const transactionParentChatReportIDs = transactionReportIDs
-                .map((reportKey) => reports?.[reportKey]?.chatReportID)
-                .filter(Boolean)
-                .map((chatReportID) => `${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
-
-            // Transactions feed thread/expense report names, so these keys must not skip the name recompute.
-            for (const key of [...transactionReportIDs, ...transactionParentChatReportIDs]) {
-                reportKeysToRecompute.set(key, true);
+            const transactionParentChatKeys = new Set<string>();
+            for (const reportKey of transactionReportKeys) {
+                // Transactions can also change thread and expense report names.
+                reportKeysToRecompute.set(reportKey, true);
+                const chatReportID = reports[reportKey]?.chatReportID;
+                if (chatReportID) {
+                    transactionParentChatKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
+                }
+            }
+            for (const reportKey of transactionParentChatKeys) {
+                reportKeysToRecompute.set(reportKey, true);
             }
         }
         if (policyTagsUpdates) {
