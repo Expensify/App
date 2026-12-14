@@ -1,4 +1,6 @@
 /** Finds the workspace setting behind a violation type, for the Edit rule row of a Top violations item. */
+import {isControlPolicy} from '@libs/PolicyUtils';
+
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
@@ -58,15 +60,19 @@ function isReceiptRuleOverriddenByCategory(violation: string, categories: OnyxEn
     );
 }
 
-/** Returns the workspace setting that raises the violation, or undefined when the violation doesn't come from a single setting. */
+/** Returns the workspace setting that raises the violation, or undefined when the violation doesn't come from a single setting or the workspace's plan can't open its page. */
 function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>): InsightsViolationRule | undefined {
     if (!policy?.id) {
         return undefined;
     }
+    const isControl = isControlPolicy(policy);
 
     switch (violation) {
         case CONST.VIOLATIONS.RECEIPT_REQUIRED:
         case CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED:
+            if (!isControl) {
+                return undefined;
+            }
             return {
                 setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_RECEIPTS,
                 regularAmount: getEnabledLimit(policy.maxExpenseAmountNoReceipt),
@@ -75,6 +81,9 @@ function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>):
                 route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_RECEIPTS.getRoute(policy.id),
             };
         case CONST.VIOLATIONS.OVER_LIMIT:
+            if (!isControl) {
+                return undefined;
+            }
             return {
                 setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AMOUNT,
                 amount: getEnabledLimit(policy.maxExpenseAmount),
@@ -82,12 +91,18 @@ function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>):
                 route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.getRoute(policy.id),
             };
         case CONST.VIOLATIONS.MAX_AGE:
+            if (!isControl) {
+                return undefined;
+            }
             return {
                 setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AGE,
                 days: getEnabledLimit(policy.maxExpenseAge),
                 route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.getRoute(policy.id),
             };
         case CONST.VIOLATIONS.PROHIBITED_EXPENSE:
+            if (!isControl) {
+                return undefined;
+            }
             return {
                 setting: INSIGHTS_VIOLATION_RULE_SETTING.PROHIBITED_EXPENSES,
                 prohibitedExpenses: Object.values(CONST.POLICY.PROHIBITED_EXPENSES).filter((prohibitedExpense) => policy.prohibitedExpenses?.[prohibitedExpense]),

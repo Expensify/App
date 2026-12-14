@@ -98,6 +98,24 @@ describe('getInsightsViolationRule', () => {
         expect(rule).toMatchObject(expectedValue);
     });
 
+    it.each([
+        [CONST.VIOLATIONS.RECEIPT_REQUIRED, undefined],
+        [CONST.VIOLATIONS.OVER_LIMIT, undefined],
+        [CONST.VIOLATIONS.MAX_AGE, undefined],
+        [CONST.VIOLATIONS.PROHIBITED_EXPENSE, undefined],
+        [CONST.VIOLATIONS.MISSING_CATEGORY, INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS],
+        [CONST.VIOLATIONS.COMPANY_CARD_REQUIRED, INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD],
+    ])('on a Collect workspace, names the setting behind %s only when its page opens on Collect', (violation, expectedSetting) => {
+        // Given a Collect workspace, where some setting pages are Control-only
+        const policy = {...POLICY, type: CONST.POLICY.TYPE.TEAM};
+
+        // When the setting behind the violation is looked up
+        const rule = getInsightsViolationRule(violation, policy);
+
+        // Then only settings whose page opens on Collect are named, so Edit rule never leads to Not Found
+        expect(rule?.setting).toBe(expectedSetting);
+    });
+
     it.each([CONST.VIOLATIONS.DUPLICATED_TRANSACTION, CONST.VIOLATIONS.OVER_CATEGORY_LIMIT, CONST.VIOLATIONS.SMARTSCAN_FAILED])(
         'returns nothing for %s, which no single workspace setting raises',
         (violation) => {
