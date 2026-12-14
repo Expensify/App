@@ -79,7 +79,6 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const quickActionReportPolicyID = getNonEmptyStringOnyxID(quickActionReport?.policyID);
     const policyChatForActivePolicyPolicyID = getNonEmptyStringOnyxID(policyChatForActivePolicy?.policyID);
 
-    const [quickActionReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${quickActionReportPolicyID ?? CONST.POLICY.ID_FAKE}`);
     const [policyChatForActivePolicyPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyChatForActivePolicyPolicyID ?? CONST.POLICY.ID_FAKE}`);
 
     const [quickActionReportPendingDeleteMemberAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(quickActionReport?.reportID)}`, {
@@ -137,6 +136,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const selectOption = (
         onSelected: () => void,
         shouldRestrictAction: boolean,
+        quickActionReportPolicy: OnyxEntry<OnyxTypes.Policy>,
         ownerBillingGracePeriodEnd: OnyxEntry<number>,
         userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>,
         amountOwed: OnyxEntry<number>,
@@ -176,14 +176,17 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                 description={quickActionSubtitle}
                 rightIconReportID={quickActionReport?.reportID}
                 onPress={async (menuHidden) => {
-                    const [session, lastDistanceExpenseType, draftTransactions, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
-                        ONYXKEYS.SESSION,
-                        ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
-                        ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
-                        ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-                        ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
-                        ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
-                    ]);
+                    const [session, lastDistanceExpenseType, draftTransactions, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, quickActionReportPolicy] =
+                        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx POLICY read that never used the Search snapshot, since the FAB menu mounts outside SearchScopeProvider
+                        await Onyx.multiGet([
+                            ONYXKEYS.SESSION,
+                            ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
+                            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+                            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                            `${ONYXKEYS.COLLECTION.POLICY}${quickActionReportPolicyID ?? CONST.POLICY.ID_FAKE}`,
+                        ]);
                     const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
                     await menuHidden;
                     interceptAnonymousUser(() => {
@@ -200,7 +203,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                             isValidReport,
                             quickAction,
                             selectOption: (onSelected, shouldRestrictAction) =>
-                                selectOption(onSelected, shouldRestrictAction, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed),
+                                selectOption(onSelected, shouldRestrictAction, quickActionReportPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed),
                             lastDistanceExpenseType,
                             targetAccountPersonalDetails,
                             currentUserAccountID: currentUserPersonalDetails.accountID,

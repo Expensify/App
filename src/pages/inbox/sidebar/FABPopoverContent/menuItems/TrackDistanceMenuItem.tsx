@@ -2,12 +2,12 @@ import useBlockDistanceRequest from '@hooks/useBlockDistanceRequest';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {startDistanceRequest} from '@libs/actions/IOU/MoneyRequest';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import {getDistanceExpenseTypeForPolicy} from '@libs/PolicyDistanceRatesUtils';
+import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
 
@@ -29,7 +29,6 @@ function TrackDistanceMenuItem({reportID}: TrackDistanceMenuItemProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Location']);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const policy = usePolicy(report?.policyID);
 
     const blockDistanceRequestIfNeeded = useBlockDistanceRequest({
         policyID: report?.policyID,
@@ -37,7 +36,13 @@ function TrackDistanceMenuItem({reportID}: TrackDistanceMenuItemProps) {
     });
 
     const trackDistance = async (menuHidden?: Promise<void>) => {
-        const [session, lastDistanceExpenseType, draftTransactions] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a usePolicy read that never used the Search snapshot, since the FAB menu mounts outside SearchScopeProvider
+        const [session, lastDistanceExpenseType, draftTransactions, policy] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            `${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(report?.policyID)}`,
+        ]);
         const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
         const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
         await menuHidden;

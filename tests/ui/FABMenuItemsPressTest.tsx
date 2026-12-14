@@ -110,6 +110,7 @@ const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIV
 const USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
 const ACTIVE_POLICY_ID = '1234';
 const POLICY_CHAT_REPORT_ID = '1235';
+const WORKSPACE_NAME = 'Workspace at press';
 
 const draftKey = (id: string) => `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${id}` as const;
 
@@ -135,6 +136,7 @@ const seedWorkspace = async () => {
         await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, ACTIVE_POLICY_ID);
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}`, {
             ...createRandomPolicy(Number(ACTIVE_POLICY_ID), CONST.POLICY.TYPE.TEAM),
+            name: WORKSPACE_NAME,
             role: CONST.POLICY.ROLE.ADMIN,
             areInvoicesEnabled: true,
             pendingAction: null,
@@ -278,6 +280,28 @@ describe('FAB menu items pressed in the menu on a narrow layout', () => {
         expect(startDistanceRequest).not.toHaveBeenCalled();
     });
 
+    it("Track distance takes the distance type from the report's workspace as stored at the press", async () => {
+        // Given a report in a workspace that requires a mapped route, so the stored odometer type becomes a map request
+        await seedWorkspace();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}`, {requireMapOrGPS: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, policyID: ACTIVE_POLICY_ID});
+        });
+        await seed(PRESS_TIME);
+        await renderInMenu(<TrackDistanceMenuItem reportID={REPORT_ID} />);
+
+        // When the user presses the item, and the workspace stops requiring the map while the menu is still hiding
+        await press(CONST.SENTRY_LABEL.FAB_MENU.TRACK_DISTANCE);
+        await seed(CHANGED);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}`, {requireMapOrGPS: false});
+        });
+        await finishHidingMenu();
+
+        // Then the request starts as a map request, because the workspace required the map at the press
+        expect(startDistanceRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, REPORT_ID, [DRAFT_ID], CONST.IOU.REQUEST_TYPE.DISTANCE_MAP, undefined, undefined, true);
+    });
+
     it("Create report runs useCreateReport's handler at the press and passes it menuHidden", async () => {
         // Given the handler useCreateReport returns
         const createReport = jest.fn<Promise<void>, [Promise<void>?]>(() => Promise.resolve());
@@ -294,7 +318,7 @@ describe('FAB menu items pressed in the menu on a narrow layout', () => {
     describe('Quick action', () => {
         const expectPressTimeBillingCheck = () =>
             expect(shouldRestrictUserBillableActions).toHaveBeenCalledWith(
-                expect.objectContaining({id: ACTIVE_POLICY_ID}),
+                expect.objectContaining({id: ACTIVE_POLICY_ID, name: WORKSPACE_NAME}),
                 OWNER_BILLING_GRACE_PERIOD_END,
                 {[USER_BILLING_GRACE_PERIOD_END_KEY]: USER_BILLING_GRACE_PERIOD_END},
                 AMOUNT_OWED,
@@ -333,9 +357,12 @@ describe('FAB menu items pressed in the menu on a narrow layout', () => {
             await seed(PRESS_TIME);
             await renderInMenu(<QuickActionMenuItem reportID={REPORT_ID} />);
 
-            // When the user presses the item, and Onyx changes while the menu is still hiding
+            // When the user presses the item, and Onyx changes while the menu is still hiding, the workspace included
             await press(CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION);
             await seed(CHANGED);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}`, {name: 'Workspace later'});
+            });
 
             // Then nothing opens under the closing menu
             expect(navigateToQuickAction).not.toHaveBeenCalled();
@@ -352,7 +379,7 @@ describe('FAB menu items pressed in the menu on a narrow layout', () => {
             // When the quick action calls selectOption with the billing check on
             params?.selectOption(jest.fn(), true);
 
-            // Then the billing check gets the values stored at the press
+            // Then the billing check gets the workspace and the values stored at the press
             expectPressTimeBillingCheck();
         });
     });
