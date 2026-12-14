@@ -1,6 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import {ModalActions} from '@components/Modal/Global/ModalContext';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
@@ -29,6 +30,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 jest.mock('@components/Search/SearchContext', () => ({useSearchQueryContext: jest.fn()}));
 
 const OPEN_SAVED_SEARCH_ID = '12345';
+const OTHER_SAVED_SEARCH_ID = '67890';
 const LAST_EXPENSES_QUERY = 'type:expense merchant:Starbucks status:all';
 
 const searchContext: SearchQueryContextValue = {
@@ -53,7 +55,12 @@ describe('useDeleteSavedSearch', () => {
 
     beforeEach(async () => {
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.FLAT_NAV]);
         await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {query: LAST_EXPENSES_QUERY, timestamp: '2026-01-01 00:00:00'}});
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
+            [OPEN_SAVED_SEARCH_ID]: {name: 'Open', query: 'type:expense'},
+            [OTHER_SAVED_SEARCH_ID]: {name: 'Other', query: 'type:report'},
+        });
     });
 
     afterEach(async () => {
@@ -64,7 +71,7 @@ describe('useDeleteSavedSearch', () => {
     it('opens the last Expenses query after deleting the saved search that is open', async () => {
         // Given the saved search being deleted is the one currently open
         mockOpenSearch(OPEN_SAVED_SEARCH_ID);
-        const {result} = renderHook(() => useDeleteSavedSearch());
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
 
         // When the deletion is confirmed
         result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
@@ -79,7 +86,7 @@ describe('useDeleteSavedSearch', () => {
         // Given no last-used Expenses query exists and the saved search being deleted is open
         await Onyx.set(ONYXKEYS.SEARCH_FILTERS, null);
         mockOpenSearch(OPEN_SAVED_SEARCH_ID);
-        const {result} = renderHook(() => useDeleteSavedSearch());
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
 
         // When the deletion is confirmed
         result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
@@ -89,10 +96,58 @@ describe('useDeleteSavedSearch', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
     });
 
+    it('opens the Saved empty state after deleting the last saved search while it is open', async () => {
+        // Given the open saved search is the only one left
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {[OPEN_SAVED_SEARCH_ID]: {name: 'Open', query: 'type:expense'}});
+        mockOpenSearch(OPEN_SAVED_SEARCH_ID);
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
+
+        // When the deletion is confirmed
+        result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Saved shows its empty state, because there is no saved search left to open
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED);
+    });
+
+    it('opens the Saved empty state when every other saved search waits to be deleted', async () => {
+        // Given the only other saved search is already pending delete, so it cannot be opened
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
+            [OPEN_SAVED_SEARCH_ID]: {name: 'Open', query: 'type:expense'},
+            [OTHER_SAVED_SEARCH_ID]: {name: 'Other', query: 'type:report', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+        });
+        mockOpenSearch(OPEN_SAVED_SEARCH_ID);
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
+
+        // When the open saved search is deleted
+        result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Saved shows its empty state rather than Expenses
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED);
+    });
+
+    it('opens the last Expenses query after deleting the last saved search without flat nav', async () => {
+        // Given flat nav is off, so the Spend menu hides Saved once it is empty, and the open saved search is the only one
+        await Onyx.set(ONYXKEYS.BETAS, []);
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {[OPEN_SAVED_SEARCH_ID]: {name: 'Open', query: 'type:expense'}});
+        mockOpenSearch(OPEN_SAVED_SEARCH_ID);
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the deletion is confirmed
+        result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user lands on Expenses as before, since the Saved empty state has no entry outside flat nav
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+        expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.SEARCH_SAVED);
+    });
+
     it('does not navigate when deleting a saved search that is not open', async () => {
         // Given another search is open
         mockOpenSearch(undefined);
-        const {result} = renderHook(() => useDeleteSavedSearch());
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
 
         // When the deletion is confirmed
         result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
@@ -107,7 +162,7 @@ describe('useDeleteSavedSearch', () => {
         // Given the user cancels the confirmation
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
         mockOpenSearch(OPEN_SAVED_SEARCH_ID);
-        const {result} = renderHook(() => useDeleteSavedSearch());
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
 
         // When the modal is dismissed
         result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
@@ -142,7 +197,7 @@ describe('useDeleteSavedSearch', () => {
     it('uses the last Expenses query written after the hook mounted', async () => {
         // Given the hook is mounted and a first deletion of the open saved search lands on the existing last-used query
         mockOpenSearch(OPEN_SAVED_SEARCH_ID);
-        const {result} = renderHook(() => useDeleteSavedSearch());
+        const {result} = renderHook(() => useDeleteSavedSearch(), {wrapper: OnyxListItemProvider});
         result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
         await waitForBatchedUpdatesWithAct();
         expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));

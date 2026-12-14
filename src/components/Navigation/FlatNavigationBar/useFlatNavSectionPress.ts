@@ -24,13 +24,15 @@ function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectio
     const {navigateToSection, getSectionRoute} = useFlatNavNavigation();
 
     return (section: FlatNavSection) => {
-        const defaultItem = getFlatNavSectionDefaultItem(section);
-        if (!defaultItem) {
+        const sectionRoute = getSectionRoute(section);
+        if (!sectionRoute) {
             return;
         }
 
-        // The user is already looking at what the row opens.
-        if (isSearchSelected && activeItem?.itemKey === defaultItem.key) {
+        // The user is already looking at what the row opens. Without a default item that is the section's empty state.
+        const defaultItem = getFlatNavSectionDefaultItem(section);
+        const isAlreadyOpen = defaultItem ? activeItem?.itemKey === defaultItem.key : activeItem?.sectionID === section.id;
+        if (isSearchSelected && isAlreadyOpen) {
             return;
         }
 
@@ -38,7 +40,7 @@ function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectio
         interceptAnonymousUser(() => {
             // Only coming from another tab is a tab switch worth timing. Moving between sections is a navigation inside Search.
             if (!isSearchSelected) {
-                startNavigateToReportsTabSpans({opensPreloadedSearch: doesRouteOpenPreloadedSearch(getSectionRoute(section), getIdlePreloadedSearchQuery())});
+                startNavigateToReportsTabSpans({opensPreloadedSearch: doesRouteOpenPreloadedSearch(sectionRoute, getIdlePreloadedSearchQuery())});
             }
             navigateToSection(section);
         }, session);

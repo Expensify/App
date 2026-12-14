@@ -4,7 +4,7 @@ import useNetwork from '@hooks/useNetwork';
 import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import {getFlatNavTabHostRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
+import {getFlatNavTabHostRouteName, getSearchTabEmptyStateSectionID, getSearchTabSearchKey} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import useNativeFlatNavSearchSection from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeFlatNavSearchSection';
 import useNativeTabNavigator from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabNavigator';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
@@ -17,7 +17,6 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {SaveSearch} from '@src/types/onyx';
 
 import type {NavigationAction, Router, TabNavigationState} from '@react-navigation/native';
 
@@ -31,8 +30,6 @@ const mockInboxDotColor = '#00ff00';
 const mockWorkspacesDotColor = '#ff0000';
 const SAVED_SEARCH_ID = '123';
 const SAVED_SEARCH_KEY: SearchKey = `${CONST.SEARCH.SAVED_SEARCH_PREFIX}${SAVED_SEARCH_ID}`;
-const SAVED_SEARCHES: SaveSearch = {[SAVED_SEARCH_ID]: {name: 'Mine', query: 'type:expense'}};
-const SAVED_SEARCHES_PENDING_DELETE: SaveSearch = {[SAVED_SEARCH_ID]: {name: 'Mine', query: 'type:expense', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}};
 
 jest.mock('@react-navigation/native', () => {
     const actual = jest.requireActual<Record<string, unknown>>('@react-navigation/native');
@@ -158,8 +155,6 @@ describe('useNativeFlatNavSearchSection', () => {
         searchKey: SearchKey | undefined;
         isSearchFocused: boolean;
         storedSearchKey?: typeof CONST.SEARCH.SEARCH_KEYS.REPORTS;
-        savedSearches?: SaveSearch;
-        isOffline?: boolean;
         expectedSection: FlatNavSectionID | undefined;
     };
 
@@ -170,22 +165,6 @@ describe('useNativeFlatNavSearchSection', () => {
             description: 'takes Saved for a saved search',
             searchKey: SAVED_SEARCH_KEY,
             isSearchFocused: true,
-            savedSearches: SAVED_SEARCHES,
-            expectedSection: FLAT_NAV.SECTION.SAVED,
-        },
-        {
-            description: 'takes no section for a saved search while the Saved section is hidden online',
-            searchKey: SAVED_SEARCH_KEY,
-            isSearchFocused: true,
-            savedSearches: SAVED_SEARCHES_PENDING_DELETE,
-            expectedSection: undefined,
-        },
-        {
-            description: 'takes Saved for a saved search waiting to be deleted offline',
-            searchKey: SAVED_SEARCH_KEY,
-            isSearchFocused: true,
-            savedSearches: SAVED_SEARCHES_PENDING_DELETE,
-            isOffline: true,
             expectedSection: FLAT_NAV.SECTION.SAVED,
         },
         {
@@ -211,18 +190,14 @@ describe('useNativeFlatNavSearchSection', () => {
         },
     ];
 
-    it.each(searchSectionCases)('$description', async ({searchKey, isSearchFocused, storedSearchKey, savedSearches, isOffline = false, expectedSection}) => {
-        // Given the stored search Search opens on first, the saved searches and the network
+    it.each(searchSectionCases)('$description', async ({searchKey, isSearchFocused, storedSearchKey, expectedSection}) => {
+        // Given the stored search Search opens on first
         if (storedSearchKey) {
             await Onyx.set(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {
                 queryJSON: buildSearchQueryJSON(buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT})),
                 searchKey: storedSearchKey,
             });
         }
-        if (savedSearches) {
-            await Onyx.set(ONYXKEYS.SAVED_SEARCHES, savedSearches);
-        }
-        jest.mocked(useNetwork).mockReturnValue({isOffline});
 
         // When the section of the search the Search tab route has is resolved
         const {result} = renderHook(() => useNativeFlatNavSearchSection({isSearchFocused}));
@@ -230,9 +205,43 @@ describe('useNativeFlatNavSearchSection', () => {
 
         // Then it is the section the bar highlights: the stored search only while Search has no search key and was not
         // shown, so Search does not move to another item when it mounts, a search key the route already has even before
-        // Search shows as shown, so the bar does not select the previous item, and Saved only while the Spend menu shows
-        // saved searches
+        // Search shows as shown, so the bar does not select the previous item, and Saved for any saved search, since
+        // the Saved section is always listed
         expect(result.current(searchKey)).toBe(expectedSection);
+    });
+});
+
+describe('Search tab route with the Saved empty state', () => {
+    const searchRootRoute = {key: 'root', name: SCREENS.SEARCH.ROOT, params: {q: 'type:expense', searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}};
+    const savedEmptyRoute = {key: 'saved-empty', name: SCREENS.SEARCH.SAVED_EMPTY};
+
+    it('reports no search key while the empty state covers a search', () => {
+        // Given the Saved empty state opened over the Expenses search
+        const searchTabRoute = {state: {index: 1, routes: [searchRootRoute, savedEmptyRoute]}};
+
+        // When the search key and the page on top are read
+        // Then the Expenses search under it is not reported, so a press on Expenses still opens Expenses
+        expect(getSearchTabEmptyStateSectionID(searchTabRoute)).toBe(FLAT_NAV.SECTION.SAVED);
+        expect(getSearchTabSearchKey(searchTabRoute)).toBeUndefined();
+    });
+
+    it('reports the search key once the user goes back to the search', () => {
+        // Given the Expenses search on top of the stack
+        const searchTabRoute = {state: {index: 0, routes: [searchRootRoute, savedEmptyRoute]}};
+
+        // When the search key and the page on top are read
+        // Then the Expenses search is reported again
+        expect(getSearchTabEmptyStateSectionID(searchTabRoute)).toBeUndefined();
+        expect(getSearchTabSearchKey(searchTabRoute)).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+    });
+
+    it('reads a cold start state without an index', () => {
+        // Given a deep link to the Saved empty state, whose partial state has no index
+        const searchTabRoute = {state: {routes: [savedEmptyRoute]}};
+
+        // When the page on top is read
+        // Then it is the Saved empty state, the last route of the partial state
+        expect(getSearchTabEmptyStateSectionID(searchTabRoute)).toBe(FLAT_NAV.SECTION.SAVED);
     });
 });
 

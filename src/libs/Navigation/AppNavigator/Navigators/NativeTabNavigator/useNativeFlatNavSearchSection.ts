@@ -1,10 +1,9 @@
 /**
  * The flat nav section of the search the Search tab shows, read from its search key so the tab navigator does not build
- * the sections. Saved and Invoices are checked against their visibility, Accounting is taken from the key alone, see
+ * the sections. Invoices is checked against its visibility, Saved and Accounting are taken from the key alone, see
  * FlatNavTabBarFocus.
  */
 import useCanSendInvoice from '@hooks/useCanSendInvoice';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
@@ -15,7 +14,6 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {storedSearchTabSearchKeySelector} from '@selectors/ReportNavigation';
-import {savedSearchesPresenceSelector, shouldShowSavedSearchesSection} from '@selectors/SavedSearches';
 import {useState} from 'react';
 
 type NativeFlatNavSearchSectionParams = {
@@ -29,14 +27,11 @@ type NativeFlatNavSearchSectionParams = {
  */
 function useNativeFlatNavSearchSection({isSearchFocused}: NativeFlatNavSearchSectionParams): (searchKey: SearchKey | undefined) => FlatNavSectionID | undefined {
     const [storedSearchKey] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {selector: storedSearchTabSearchKeySelector});
-    const [savedSearchesPresence] = useOnyx(ONYXKEYS.SAVED_SEARCHES, {selector: savedSearchesPresenceSelector});
-    const {isOffline} = useNetwork();
     const [hasSearchBeenShown, setHasSearchBeenShown] = useState(isSearchFocused);
     if (isSearchFocused && !hasSearchBeenShown) {
         setHasSearchBeenShown(true);
     }
 
-    const isSavedSectionVisible = shouldShowSavedSearchesSection(savedSearchesPresence, isOffline);
     const isInvoicesSectionVisible = useCanSendInvoice();
 
     return (searchKey) => {
@@ -45,7 +40,7 @@ function useNativeFlatNavSearchSection({isSearchFocused}: NativeFlatNavSearchSec
         const sectionID = getFlatNavSectionIDForSearchKey(searchKey ?? (hasSearchBeenShown ? undefined : storedSearchKey));
         // A hidden section is not listed by the More menu, so the bar falls back to Expenses instead of highlighting More
         // with no entry marked, e.g. for an Invoices key that arrives through a link before Search drops it.
-        if ((sectionID === FLAT_NAV.SECTION.SAVED && !isSavedSectionVisible) || (sectionID === FLAT_NAV.SECTION.INVOICES && !isInvoicesSectionVisible)) {
+        if (sectionID === FLAT_NAV.SECTION.INVOICES && !isInvoicesSectionVisible) {
             return undefined;
         }
         return sectionID;

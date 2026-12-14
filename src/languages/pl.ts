@@ -11740,6 +11740,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         deleteSavedSearchConfirm: 'Na pewno chcesz usunąć to wyszukiwanie?',
         searchName: 'Wyszukaj nazwę',
         savedSearchesMenuItemTitle: 'Zapisano',
+        savedSearchesEmptyState: {
+            title: 'Brak zapisanych widoków',
+            subtitle:
+                'Zapisane trzyma najczęściej używane wyszukiwania i widoki na jedno kliknięcie. Przefiltruj wydatki lub raporty, a następnie kliknij Zapisz, aby dodać ten widok tutaj.',
+            goToExpenses: 'Przejdź do wydatków',
+        },
         mySavedSearch: 'Moje wydatki',
         urlCopied: 'URL skopiowany',
         groupedExpenses: 'zgrupowane wydatki',

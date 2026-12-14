@@ -11663,6 +11663,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         deleteSavedSearchConfirm: 'Tem certeza de que deseja excluir esta pesquisa?',
         searchName: 'Pesquisar nome',
         savedSearchesMenuItemTitle: 'Salvo',
+        savedSearchesEmptyState: {
+            title: 'Nenhuma visualização salva',
+            subtitle:
+                'Salvos mantém as pesquisas e visualizações que você mais usa a um clique de distância. Filtre suas despesas ou relatórios e clique em Salvar para adicionar essa visualização aqui.',
+            goToExpenses: 'Ir para despesas',
+        },
         mySavedSearch: 'Minhas despesas',
         urlCopied: 'URL copiado',
         groupedExpenses: 'despesas agrupadas',

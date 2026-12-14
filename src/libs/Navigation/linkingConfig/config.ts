@@ -2545,6 +2545,10 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.SEARCH.ROOT]: {
                             path: ROUTES.SEARCH_ROOT.route,
                         },
+                        [SCREENS.SEARCH.SAVED_EMPTY]: {
+                            path: ROUTES.SEARCH_SAVED,
+                            exact: true,
+                        },
                     },
                 },
                 [SCREENS.INSIGHTS]: {

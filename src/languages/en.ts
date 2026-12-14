@@ -12181,6 +12181,11 @@ const translations = {
         deleteSavedSearchConfirm: 'Are you sure you want to delete this search?',
         searchName: 'Search name',
         savedSearchesMenuItemTitle: 'Saved',
+        savedSearchesEmptyState: {
+            title: 'No saved views',
+            subtitle: 'Saved keeps the searches & views you use most one click away. Filter your expenses or reports, then click Save to add that view here.',
+            goToExpenses: 'Go to expenses',
+        },
         mySavedSearch: 'My expenses',
         urlCopied: 'URL copied',
         spendOverTime: 'Spend over time',

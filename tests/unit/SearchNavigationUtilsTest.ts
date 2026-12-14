@@ -278,6 +278,24 @@ describe('SearchNavigationUtils', () => {
             expect(Navigation.navigate).not.toHaveBeenCalled();
             expect(clearSelectedTransactions).not.toHaveBeenCalled();
         });
+
+        it('should open the Saved empty state when the user has no saved searches', () => {
+            // Given a Saved section with no saved search to list, which opens its empty state
+            const section: FlatNavSection = {
+                id: FLAT_NAV.SECTION.SAVED,
+                translationPath: 'search.savedSearchesMenuItemTitle',
+                iconName: 'Bookmark',
+                items: [],
+                emptyStateRoute: ROUTES.SEARCH_SAVED,
+            };
+
+            // When we navigate to it
+            navigateToFlatNavSection(section, undefined, clearSelectedTransactions);
+
+            // Then the empty state opens on a clean Search state, so Saved explains how to save a search instead of doing nothing
+            expect(clearSelectedTransactions).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED);
+        });
     });
 
     describe('getFlatNavSectionRoute', () => {

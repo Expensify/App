@@ -55,6 +55,7 @@ const SCREENS = {
     },
     SEARCH: {
         ROOT: 'Search_Root',
+        SAVED_EMPTY: 'Search_Saved_Empty',
         MONEY_REQUEST_REPORT: 'Search_Money_Request_Report',
         DYNAMIC_MONEY_REQUEST_REPORT_HOLD_TRANSACTIONS: 'Dynamic_Search_Money_Request_Report_Hold_Transactions',
         MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS: 'Search_Money_Request_Report_Reject_Transactions',

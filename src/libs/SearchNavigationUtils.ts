@@ -96,26 +96,37 @@ function getFlatNavItemRoute(item: FlatNavItem, searchFilters: OnyxEntry<SearchF
     });
 }
 
-/** Lets a section row be opened in a new browser tab. Undefined when the section has no item that can be opened. */
+/**
+ * Lets a section row be opened in a new browser tab. A section with no item that can be opened opens its empty state.
+ * Undefined when it has neither.
+ */
 function getFlatNavSectionRoute(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>): Route | undefined {
     const defaultItem = getFlatNavSectionDefaultItem(section);
-    return defaultItem ? getFlatNavItemRoute(defaultItem, searchFilters) : undefined;
+    if (defaultItem) {
+        return getFlatNavItemRoute(defaultItem, searchFilters);
+    }
+    return section.emptyStateRoute;
+}
+
+/** Opens a flat nav route on a clean Search state, so no selection or search context carries over from the last page. */
+function navigateToFlatNavRoute(route: Route, clearSelectedTransactions: () => void) {
+    clearSelectedTransactions();
+    setSearchContext(false);
+    Navigation.navigate(route);
 }
 
 /** Opens a flat nav item on the query the user last left it with. */
 function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
-    clearSelectedTransactions();
-    setSearchContext(false);
-    Navigation.navigate(getFlatNavItemRoute(item, searchFilters));
+    navigateToFlatNavRoute(getFlatNavItemRoute(item, searchFilters), clearSelectedTransactions);
 }
 
-/** Opens the item a section lands on. Does nothing when the section has no item that can be opened. */
+/** Opens the page a section lands on, if it has one. */
 function navigateToFlatNavSection(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
-    const defaultItem = getFlatNavSectionDefaultItem(section);
-    if (!defaultItem) {
+    const route = getFlatNavSectionRoute(section, searchFilters);
+    if (!route) {
         return;
     }
-    navigateToFlatNavItem(defaultItem, searchFilters, clearSelectedTransactions);
+    navigateToFlatNavRoute(route, clearSelectedTransactions);
 }
 
 export default navigateToCannedSpendSearch;
@@ -123,6 +134,7 @@ export {
     getCannedSpendSearchRoute,
     getFlatNavItemRoute,
     getFlatNavSectionRoute,
+    getSpendTabSearchQuery,
     navigateToFlatNavItem,
     navigateToFlatNavSection,
     navigateToSearch,

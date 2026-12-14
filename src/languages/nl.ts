@@ -11657,6 +11657,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         deleteSavedSearchConfirm: 'Weet je zeker dat je deze zoekopdracht wilt verwijderen?',
         searchName: 'Zoeknaam',
         savedSearchesMenuItemTitle: 'Opgeslagen',
+        savedSearchesEmptyState: {
+            title: 'Geen opgeslagen weergaven',
+            subtitle:
+                'Opgeslagen houdt de zoekopdrachten en weergaven die je het meest gebruikt op één klik afstand. Filter je uitgaven of rapporten en klik daarna op Opslaan om die weergave hier toe te voegen.',
+            goToExpenses: 'Ga naar uitgaven',
+        },
         mySavedSearch: 'Mijn uitgaven',
         urlCopied: 'URL gekopieerd',
         groupedExpenses: 'gegroepeerde uitgaven',

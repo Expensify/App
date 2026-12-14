@@ -2499,6 +2499,7 @@ const ROUTES = {
         },
     },
     SEARCH_SAVE: 'search/save',
+    SEARCH_SAVED: 'search/saved',
     SEARCH_SAVED_SEARCH_RENAME: {
         route: 'search/saved-search/rename/:id',
         getRoute: (id: string) => `search/saved-search/rename/${id}` as const,

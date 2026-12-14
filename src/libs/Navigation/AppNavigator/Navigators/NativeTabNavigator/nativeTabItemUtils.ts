@@ -3,6 +3,7 @@
  * bar, but no screen is behind them: the Search, Insights and Workspaces routes are hidden from the bar and shown
  * under the placeholder of their slot, which the bar then shows as selected.
  */
+import {getFlatNavSectionIDForEmptyStateScreen} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import type {FlatNavTabBarSlot} from '@libs/Navigation/FlatNavTabBar/FLAT_NAV_TAB_BAR_SLOT';
 import FLAT_NAV_TAB_BAR_SLOT from '@libs/Navigation/FlatNavTabBar/FLAT_NAV_TAB_BAR_SLOT';
@@ -51,12 +52,28 @@ function isNavigationToNativeTabItem(action: NavigationAction) {
 }
 
 /** The Search tab route in the tab navigator state */
-function findSearchTabRoute(tabState: NavigationState | undefined) {
+function findSearchTabRoute(tabState: NavigationState | PartialState<NavigationState> | undefined) {
     return tabState?.routes.find((tabRoute) => tabRoute.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
 }
 
-/** The `searchKey` param of the search the Search tab route shows. Reads a partial cold start state too. */
-function getSearchTabSearchKey(searchTabRoute: {state?: NavigationState | PartialState<NavigationState>} | undefined): SearchKey | undefined {
+type SearchTabRoute = {state?: NavigationState | PartialState<NavigationState>};
+
+/**
+ * The section whose empty state the Search tab route shows. Reads a partial cold start state, which has no index, too.
+ */
+function getSearchTabEmptyStateSectionID(searchTabRoute: SearchTabRoute | undefined): FlatNavSectionID | undefined {
+    const searchTabState = searchTabRoute?.state;
+    return getFlatNavSectionIDForEmptyStateScreen(searchTabState?.routes.at(searchTabState.index ?? -1)?.name);
+}
+
+/**
+ * The `searchKey` param of the search the Search tab route shows. Reads a partial cold start state too. An empty state
+ * page shows no search, so no key is reported for it.
+ */
+function getSearchTabSearchKey(searchTabRoute: SearchTabRoute | undefined): SearchKey | undefined {
+    if (getSearchTabEmptyStateSectionID(searchTabRoute)) {
+        return undefined;
+    }
     const params = searchTabRoute?.state?.routes.findLast((searchRoute) => searchRoute.name === SCREENS.SEARCH.ROOT)?.params;
     return isSearchRootParams(params) ? params.searchKey : undefined;
 }
@@ -79,5 +96,14 @@ function getFlatNavTabHiddenRouteName(routeName: string): typeof NAVIGATORS.SEAR
     return routeName === SCREENS.NATIVE_TAB_ITEM.EXPENSES || routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR : undefined;
 }
 
-export {findSearchTabRoute, getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getNativeTabGlyphName, getSearchTabSearchKey, isNativeTabItemName, isNavigationToNativeTabItem};
+export {
+    findSearchTabRoute,
+    getFlatNavTabHiddenRouteName,
+    getFlatNavTabHostRouteName,
+    getNativeTabGlyphName,
+    getSearchTabEmptyStateSectionID,
+    getSearchTabSearchKey,
+    isNativeTabItemName,
+    isNavigationToNativeTabItem,
+};
 export type {NativeTabRouteName};

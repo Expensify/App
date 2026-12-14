@@ -525,6 +525,7 @@ const SENTRY_LABEL = {
         SAVED_SEARCH_TAB_MENU_RENAME: 'Search-SavedSearchTabMenuRename',
         SAVED_SEARCH_TAB_MENU_SHARE: 'Search-SavedSearchTabMenuShare',
         SAVED_SEARCH_TAB_MENU_DELETE: 'Search-SavedSearchTabMenuDelete',
+        SAVED_SEARCHES_EMPTY_STATE_GO_TO_EXPENSES: 'Search-SavedSearchesEmptyStateGoToExpenses',
         TYPE_MENU_TAB: {
             EXPENSES: 'Search-TypeMenuTab-Expenses',
             MY_EXPENSES: 'Search-TypeMenuTab-MyExpenses',
