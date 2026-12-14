@@ -33,6 +33,7 @@ import {
     isIndividualInvoiceRoom,
     isInvoiceReport as isInvoiceReportReportUtils,
     isIOUReport,
+    isReportManuallyReimbursed,
     updateReportPreview,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -739,8 +740,7 @@ function cancelPayment(
     // Auth treats only an Approved and Paid report as paid elsewhere. For any other report it cancels the ACH payment,
     // which leaves the report Submitted and Closed on a policy with optional approval. A bill goes back to Submitted and
     // Closed in both cases.
-    const isSettledElsewhere =
-        !expenseReport.isWaitingOnBankAccount && expenseReport.stateNum === CONST.REPORT.STATE_NUM.APPROVED && expenseReport.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
+    const isSettledElsewhere = !expenseReport.isWaitingOnBankAccount && isReportManuallyReimbursed(expenseReport);
     let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> =
         isOptionalApprovalMode && (isBillReport(expenseReport) || !isSettledElsewhere) ? CONST.REPORT.STATE_NUM.SUBMITTED : CONST.REPORT.STATE_NUM.APPROVED;
     let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = isOptionalApprovalMode ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
