@@ -1,12 +1,15 @@
 import {getReportAttributes} from '@libs/ReportAttributesCache';
 
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
+import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 
 import {reportIsEmptySelector, reportNamesByIDsSelector, reportNameSelector} from '@selectors/ReportAttributes';
 
-import useOnyxState from './useOnyxState';
+import useOnyxValue from './useOnyxValue';
 
 const isSameReference = <T>(a: T, b: T) => a === b;
+
+type ReportDetails = Pick<ReportAttributes, 'isEmpty' | 'reportErrors' | 'oneTransactionThreadReportID'>;
 
 /**
  * Returns the attributes of every report, computed from the live Onyx state. The map keeps its reference until a
@@ -15,10 +18,7 @@ const isSameReference = <T>(a: T, b: T) => a === b;
  * Pass `enabled: false` to read nothing: the component then doesn't re-render on report changes.
  */
 function useReportAttributes(enabled = true): ReportAttributesDerivedValue['reports'] | undefined {
-    return useOnyxState((state) => (enabled ? getReportAttributes(state).reports : undefined), {
-        selectorEquality: isSameReference,
-        shouldUseLiveData: true,
-    });
+    return useOnyxValue((state) => (enabled ? getReportAttributes(state).reports : undefined), isSameReference);
 }
 
 /**
@@ -26,7 +26,7 @@ function useReportAttributes(enabled = true): ReportAttributesDerivedValue['repo
  * component re-renders only when it changes.
  */
 function useReportAttributesSelector<TOutput>(selector: (attributes: ReportAttributesDerivedValue) => TOutput): TOutput {
-    return useOnyxState((state) => selector(getReportAttributes(state)), {shouldUseLiveData: true});
+    return useOnyxValue((state) => selector(getReportAttributes(state)));
 }
 
 /** Returns one report's attributes. The component re-renders only when that report's attributes change. */
@@ -50,8 +50,19 @@ function useReportStatus(reportID: string | undefined) {
 }
 
 /** Returns one report's name. The component re-renders only when that name changes. */
-function useDerivedReportNameByReportID(reportID: string | undefined) {
+function useReportName(reportID: string | undefined) {
     return useReportAttributesSelector((attributes) => reportNameSelector(attributes, reportID));
+}
+
+function useReportDetails<TValue>(reportID: string | undefined, selector: (details: ReportDetails | undefined) => TValue): TValue {
+    return useOnyxValue((state) => {
+        if (!reportID) {
+            return selector(undefined);
+        }
+        const report = getReportAttributes(state).reports[reportID];
+        const details = report && {isEmpty: report.isEmpty, reportErrors: report.reportErrors, oneTransactionThreadReportID: report.oneTransactionThreadReportID};
+        return selector(details);
+    });
 }
 
 /** Returns a `{reportID: reportName}` map for the given reportIDs, re-rendering only when one of those names changes. */
@@ -76,7 +87,7 @@ function useReportNameEntries(reportIDs: Array<string | undefined>) {
 }
 
 /** Returns one report's `isEmpty` flag. The component re-renders only when it changes. */
-function useDerivedIsEmptyReport(reportID: string | undefined) {
+function useDerivedIsEmptyReport(reportID: string | undefined): boolean | undefined {
     return useReportAttributesSelector((attributes) => reportIsEmptySelector(attributes, reportID));
 }
 
@@ -85,8 +96,10 @@ export {
     useReportAttributesSelector,
     useReportAttributesByID,
     useReportStatus,
-    useDerivedReportNameByReportID,
+    useReportName as useDerivedReportNameByReportID,
+    useReportName,
     useDerivedReportNamesByReportIDs,
     useReportNameEntries,
     useDerivedIsEmptyReport,
+    useReportDetails,
 };
