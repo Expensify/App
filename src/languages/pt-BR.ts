@@ -1736,6 +1736,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'moveu esta despesa para outro relatório',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `moveu esta despesa de <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'moveu esta despesa de outro relatório',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `mesclou ${reportNames} neste relatório`,
+            other: (count: number) => `mesclou ${count} relatórios neste relatório: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `moveu esta despesa para o seu <a href="${reportUrl}">espaço pessoal</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -7859,6 +7863,9 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 title: 'Hora',
                 subtitle: 'Defina uma taxa horária faturável para o controle de tempo.',
                 defaultHourlyRate: 'Taxa horária padrão',
+            },
+            hr: {
+                subtitle: 'Conecte ferramentas de RH e mantenha as aprovações de funcionários sincronizadas.',
             },
             vendors: {
                 title: 'Fornecedores',

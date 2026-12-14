@@ -1734,6 +1734,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'heeft deze uitgave naar een ander rapport verplaatst',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `heeft deze uitgave verplaatst van <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'heeft deze uitgave van een ander rapport verplaatst',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `heeft ${reportNames} samengevoegd met dit rapport`,
+            other: (count: number) => `heeft ${count} rapporten samengevoegd met dit rapport: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `heeft deze uitgave verplaatst naar je <a href="${reportUrl}">persoonlijke ruimte</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -7849,6 +7853,9 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 title: 'Tijd',
                 subtitle: 'Stel een factureerbaar uurtarief in voor tijdregistratie.',
                 defaultHourlyRate: 'Standaard uurtarief',
+            },
+            hr: {
+                subtitle: 'Verbind HR-tools en houd goedkeuringen van werknemers gesynchroniseerd.',
             },
             vendors: {
                 title: 'Leveranciers',
