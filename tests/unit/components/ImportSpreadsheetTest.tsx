@@ -104,6 +104,7 @@ describe('ImportSpreadsheet file parsing', () => {
             false,
             undefined,
             undefined,
+            false,
         );
     });
 
@@ -129,6 +130,26 @@ describe('ImportSpreadsheet file parsing', () => {
             false,
             undefined,
             undefined,
+            false,
         );
+    });
+
+    it.each([false, true])('passes the requested column width behavior to upload preparation (%s)', async (shouldExpandToFitData) => {
+        // Given the same file uploaded by a regular importer or an importer that needs unnamed transaction columns.
+        mockPickedFile = {name: 'spreadsheet.csv', uri: 'file://spreadsheet.csv', size: 1};
+        jest.spyOn(globalThis, 'fetch').mockImplementation(jest.fn().mockResolvedValue({text: () => Promise.resolve('Date,Merchant\n2026-12-09,Cafe,0')}));
+
+        // When the user selects the file through the normal picker.
+        render(
+            <ImportSpreadsheet
+                goTo={ROUTES.HOME}
+                shouldExpandToFitData={shouldExpandToFitData}
+            />,
+        );
+        fireEvent.press(screen.getByLabelText('common.chooseFile'));
+        await waitFor(() => expect(Navigation.navigate).toHaveBeenCalled());
+
+        // Then preparation receives the caller's explicit choice rather than inferring it from possibly stale transaction settings.
+        expect(jest.mocked(setSpreadsheetData).mock.calls.at(0)?.at(-1)).toBe(shouldExpandToFitData);
     });
 });
