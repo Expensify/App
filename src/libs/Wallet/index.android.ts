@@ -34,6 +34,14 @@ function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletDa
             if (signal?.aborted) {
                 throw new Error('Wallet attempt canceled');
             }
+
+            // A partial pair can mix IDs from different devices.
+            if (!walletProvisioningToken && !!walletId !== !!stableHardwareId) {
+                throw new Error('Google Wallet returned incomplete device IDs');
+            }
+
+            // Without target IDs, reuse the first pair. UK/EU tokens are bound to that pair.
+            const targetDeviceIDs = !walletProvisioningToken && walletId && stableHardwareId ? {walletAccountID: walletId, deviceID: stableHardwareId} : walletData;
             const isTokenRequestorIDSupported = !!tokenRequestorId && TOKEN_REQUESTOR_ID_REGEX.test(tokenRequestorId);
 
             // The backend tracks token requestor IDs it can't accept through this log, the ID itself is left out
@@ -44,10 +52,8 @@ function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletDa
                 cardID: card.cardID,
                 serverSessionID: serverSessionId,
                 ...(isTokenRequestorIDSupported ? {tokenRequestorID: tokenRequestorId} : {}),
-                ...walletData,
-
-                // Google can target a different device. A UK/EU token is bound to both IDs from the first call.
-                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId || walletData.walletAccountID, deviceID: stableHardwareId || walletData.deviceID}),
+                ...targetDeviceIDs,
+                ...(walletProvisioningToken ? {walletProvisioningToken} : {}),
             });
             if (signal?.aborted) {
                 throw new Error('Wallet attempt canceled');

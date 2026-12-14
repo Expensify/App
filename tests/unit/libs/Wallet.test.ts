@@ -378,7 +378,7 @@ describe('Android Unified Push Provisioning', () => {
         // When the credentials handler runs with Google's callback data.
         const result = await handler(credentialsRequest);
 
-        // Then the second call uses the watch IDs, and App returns both credentials to Google.
+        // Then App uses the watch IDs so Google gets credentials for the selected device.
         expect(mockRequest).toHaveBeenCalledTimes(2);
         expect(mockRequest).toHaveBeenLastCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, {
             platform: 'android',
@@ -400,8 +400,23 @@ describe('Android Unified Push Provisioning', () => {
         // When Google asks for credentials without a wallet or hardware ID.
         await handler({...credentialsRequest, walletId: '', stableHardwareId: null});
 
-        // Then the second call uses the phone's wallet and hardware IDs.
+        // Then App reuses the phone IDs so phone provisioning can continue.
         expect(mockRequest.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({deviceID: 'device', walletAccountID: 'wallet'}));
+    });
+
+    it.each([
+        ['hardware ID', {stableHardwareId: null}],
+        ['wallet ID', {walletId: ''}],
+    ])('stops US provisioning when Google omits only the %s', async (_missingID, overrides) => {
+        // Given a US card with provisioning in progress.
+        const handler = await startProvisioning(usCard);
+
+        // When Google supplies only one target ID.
+        const pending = handler({...credentialsRequest, ...overrides});
+
+        // Then App stops to avoid mixing the phone and watch IDs.
+        await expect(pending).rejects.toThrow('Google Wallet returned incomplete device IDs');
+        expect(mockRequest).toHaveBeenCalledTimes(1);
     });
 
     it.each([
