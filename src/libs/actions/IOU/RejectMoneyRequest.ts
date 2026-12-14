@@ -1,3 +1,5 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import * as API from '@libs/API';
@@ -125,6 +127,7 @@ type PrepareRejectMoneyRequestDataParams = {
     delegateAccountID: number | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     options?: RejectMoneyRequestOptions;
     shouldUseBulkAction?: boolean;
     reportTransactionsCollection: Record<string, OnyxTypes.Transaction>;
@@ -145,6 +148,7 @@ function prepareRejectMoneyRequestData({
     delegateAccountID,
     getCurrencyDecimals,
     rules,
+    personalDetailsByLogins,
     options,
     shouldUseBulkAction,
     reportTransactionsCollection,
@@ -521,6 +525,7 @@ function prepareRejectMoneyRequestData({
                 isASAPSubmitBetaEnabled,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
             });
             const [, createdActionForExpenseReport, iouAction] = buildOptimisticMoneyRequestEntities({
                 getCurrencyDecimals,

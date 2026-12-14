@@ -152,6 +152,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             const result = rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 reportID: iouReport.reportID,
                 comment,
@@ -182,6 +183,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 reportID: iouReport.reportID,
                 comment,
@@ -252,6 +254,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 reportID: iouReport.reportID,
                 comment,
@@ -321,6 +324,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 reportID: iouReport.reportID,
                 comment,
@@ -368,6 +372,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             }
 
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 reportID: iouReport.reportID,
                 comment,
@@ -389,6 +394,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             });
 
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: secondTransaction.transactionID,
                 reportID: iouReport.reportID,
                 comment,
@@ -468,6 +474,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
                 // When: Rejecting it from the report it is no longer on
                 const result = rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     reportID: iouReport.reportID,
                     comment,
@@ -501,6 +508,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: The server rejects the request
                 mockFetch?.fail?.();
                 rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     reportID: iouReport.reportID,
                     comment,
@@ -534,6 +542,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: The expense is rejected while offline
                 mockFetch?.pause?.();
                 rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     reportID: iouReport.reportID,
                     comment,
@@ -583,6 +592,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: The expense is rejected while offline and the queued request fails on reconnection
                 mockFetch?.pause?.();
                 rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     reportID: iouReport.reportID,
                     comment,
@@ -628,6 +638,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
                 // When: Rejecting it again
                 rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     reportID: iouReport.reportID,
                     comment,
@@ -698,6 +709,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 reportID: iouReport.reportID,
                 comment,

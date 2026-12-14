@@ -141,6 +141,7 @@ type PayMoneyRequestFunctionParams = {
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
     isChatIOUReportArchived: boolean;
+    personalDetailsByLogins: PersonalDetailsByLogin;
 
     /** The Wise quote the admin confirmed */
     wiseQuoteID?: string;
@@ -193,6 +194,7 @@ function getPayMoneyRequestParams({
     rules,
     isWisePayment = false,
     isChatIOUReportArchived,
+    personalDetailsByLogins,
 }: {
     initialChatReport: OnyxTypes.Report;
     iouReport: OnyxEntry<OnyxTypes.Report>;
@@ -223,6 +225,7 @@ function getPayMoneyRequestParams({
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
     isChatIOUReportArchived: boolean;
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined;
 
     /** Whether the backend pays the report through Wise, which keeps the paid report waiting until the transfer completes */
     isWisePayment?: boolean;
@@ -577,6 +580,7 @@ function getPayMoneyRequestParams({
             shouldMoveHeldTransactions: !full,
             shouldMoveScanFailedTransactions,
             rules,
+            personalDetailsByLogins,
         });
 
         onyxData.optimisticData?.push(...holdReportOnyxData.optimisticData);
@@ -1071,6 +1075,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         isChatIOUReportArchived,
         wiseQuoteID,
         isPaidFromWiseQuote,
+        personalDetailsByLogins,
     } = params;
     const policyForBillingRestriction = chatReportPolicy ?? (policy?.id === chatReport.policyID ? policy : undefined);
     if (
@@ -1121,6 +1126,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         rules,
         isWisePayment: !!wiseQuoteID || shouldGetWiseQuote(paymentAccountParams),
         isChatIOUReportArchived,
+        personalDetailsByLogins,
     });
 
     // For now, we need to call the PayMoneyRequestWithWallet API since PayMoneyRequest was not updated to work with
@@ -1519,6 +1525,8 @@ function payInvoice({
         getCurrencyDecimals,
         rules,
         isChatIOUReportArchived,
+        // An invoice is always paid in full, so no report is created for held expenses and personalDetailsByLogins isn't needed.
+        personalDetailsByLogins: undefined,
     });
 
     const paymentSelected = paymentMethodType === CONST.IOU.PAYMENT_TYPE.VBBA ? CONST.IOU.PAYMENT_SELECTED.BBA : CONST.IOU.PAYMENT_SELECTED.PBA;

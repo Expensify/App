@@ -469,6 +469,7 @@ describe('SearchActions', () => {
 
         function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined) {
             return rejectMoneyRequestsOnSearch({
+                personalDetailsByLogins: {},
                 hash: 123,
                 selectedTransactions: {tx1: {reportID}},
                 comment: 'rejecting',

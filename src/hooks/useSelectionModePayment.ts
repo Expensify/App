@@ -278,6 +278,7 @@ function useSelectionModePayment({
                 conciergeChat,
                 rules,
                 isChatIOUReportArchived: isChatReportArchived,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
 
