@@ -10,7 +10,6 @@ import {decodeURIComponentSafely} from '@libs/Url';
 import CONST from '@src/CONST';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
 
-import type {ReactNativeBlobUtilReadStream} from 'react-native-blob-util';
 import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
@@ -502,101 +501,25 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
 const MAGIC_BYTES_NEEDED = 16;
 
 /**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of the file at `path` as base64.
- *
- * On iOS the header is sliced into a tiny temp file and that file is read. `readFile` has no length
- * limit, so reading the source directly would pull the whole file into memory as base64, which for a
- * 25-75 MB ProRAW DNG is a 100 MB string per picked photo. `readStream` is avoided on iOS because it
- * crashed there (commit fd00aef11d4, "fix: crash on ios"). Read errors reject so callers can surface them.
+ * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string. `fs.read` reads only that range on
+ * both platforms, unlike a read stream, which keeps reading the whole file after the header arrives.
+ * Resolves to an empty string for an empty file or no URI, and rejects when the read fails.
  */
-function readFileHeaderBase64IOS(path: string): Promise<string> {
-    const headerPath = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/file-header-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`;
-    return ReactNativeBlobUtil.fs
-        .slice(path, headerPath, 0, MAGIC_BYTES_NEEDED)
-        .then(() => ReactNativeBlobUtil.fs.readFile(headerPath, 'base64'))
-        .then((data: unknown) => (typeof data === 'string' ? data : ''))
-        .finally(() => ReactNativeBlobUtil.fs.unlink(headerPath).catch(() => {}));
-}
-
-/**
- * Android counterpart of `readFileHeaderBase64IOS`, streaming the file and stopping at the first chunk.
- * Read errors reject, as on iOS, instead of being mistaken for "no signature found", so callers can decide what to do.
- */
-function readFileHeaderBase64Android(path: string): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-        let base64Data = '';
-        let isDone = false;
-
-        const finish = (data: string) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            resolve(data);
-        };
-
-        const fail = (error: unknown) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            reject(error instanceof Error ? error : new Error(String(error)));
-        };
-
-        ReactNativeBlobUtil.fs
-            .readStream(path, 'base64', 64, 0)
-            .then((stream: ReactNativeBlobUtilReadStream) => {
-                stream.onData((chunk: string | number[]) => {
-                    if (isDone) {
-                        return;
-                    }
-
-                    try {
-                        base64Data += Array.isArray(chunk) ? chunk.map((code) => String.fromCharCode(code)).join('') : chunk;
-
-                        const decodedByteCount = Math.floor((base64Data.length * 3) / 4);
-                        if (decodedByteCount >= MAGIC_BYTES_NEEDED) {
-                            finish(base64Data);
-                        }
-                    } catch (e) {
-                        fail(e);
-                    }
-                });
-
-                stream.onError(fail);
-                stream.onEnd(() => finish(base64Data));
-
-                stream.open();
-            })
-            .catch(fail);
-    });
-}
-
-/**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string, so a caller checking several
- * formats reads the file once and matches each signature with `matchesFileSignature`.
- *
- * Resolves to an empty string when there is nothing to read (empty file or no URI). A failed read rejects on both platforms.
- */
-function readFileHeaderHex(fileUri: string): Promise<string> {
+async function readFileHeaderHex(fileUri: string): Promise<string> {
     if (!fileUri) {
-        return Promise.resolve('');
+        return '';
     }
 
-    const cleanUri = fileURIToPath(fileUri);
-    const headerPromise = Platform.OS === 'ios' ? readFileHeaderBase64IOS(cleanUri) : readFileHeaderBase64Android(cleanUri);
+    const base64Data = await ReactNativeBlobUtil.fs.read(fileURIToPath(fileUri), {position: 0, length: MAGIC_BYTES_NEEDED, encoding: 'base64'});
+    if (!base64Data) {
+        return '';
+    }
 
-    return headerPromise.then((base64Data) => {
-        if (!base64Data) {
-            return '';
-        }
-
-        try {
-            return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-        } catch (e) {
-            return '';
-        }
-    });
+    try {
+        return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    } catch (e) {
+        return '';
+    }
 }
 
 /** Whether a file header read by `readFileHeaderHex` carries one of `formatSignatures` at byte `signatureOffset`. */

@@ -92,7 +92,7 @@ const RETURNING_EXPORTS_BY_MODULE = {
         | 'getTrackExpenseInformation'
         | 'hasManualDistanceOverride'
         | 'planRequestMoney'
-        | 'trackExpense'
+        | 'planTrackExpense'
     >,
 };
 
@@ -101,11 +101,10 @@ const MIGRATED_ACTION_FILES = Object.keys(RETURNING_EXPORTS_BY_MODULE).map((modu
 
 /**
  * Write-performing actions under `actions/IOU` that still hand a payload back. The list is kept by hand, so it covers only the actions named here. Each entry fails once its action returns
- * nothing, and the fix is to delete the entry. The first two give back the optimistic IOU report that the duplicate batch merges the next expense into, and createExpenseByType and
+ * nothing, and the fix is to delete the entry. The first gives back the optimistic IOU report that the duplicate batch merges the next expense into, and createExpenseByType and
  * duplicateExpenseTransaction pass it on. initMoneyRequest returns the draft transaction it created. The rest hand the caller a route or report ID to navigate with.
  */
 const PAYLOAD_RETURNING_ACTIONS = {
-    trackExpense: true satisfies HasPayload<(typeof TrackExpenseActions)['trackExpense']>,
     submitPerDiemExpense: true satisfies HasPayload<(typeof PerDiemActions)['submitPerDiemExpense']>,
     deleteMoneyRequest: true satisfies HasPayload<typeof deleteMoneyRequest>,
     deleteTrackExpense: true satisfies HasPayload<(typeof TrackExpenseActions)['deleteTrackExpense']>,

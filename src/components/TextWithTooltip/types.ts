@@ -22,6 +22,9 @@ type TextWithTooltipProps = ForwardedFSClassProps &
         /** Rich content, like rendered HTML, to show in place of `text`. `text` then only fills the tooltip, so pass the content's plain text. */
         children?: ReactNode;
 
+        /** Lets another element point at the text, for example to be described by it */
+        nativeID?: string;
+
         /** Whether this value should be directly selectable inside pressable rows */
         isSelectable?: boolean;
     };
