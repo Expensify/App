@@ -116,7 +116,7 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
 
     it("fetches the link for the bank account on Continue and redirects to Wise's form once it arrives", async () => {
         // Given the page opened for a bank account Wise needs more info about, and a server that answers with a link
-        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL);
+        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL, BANK_ACCOUNT_ID);
         mockFetch.pause();
         await renderPage();
 
@@ -165,7 +165,7 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
     it("sends Wise and the form's screen the full status path when the page opened without the intro underneath", async () => {
         // Given the page opened straight from the Wallet, so the intro is not on the stack and the path rebuilt from the stack has no bank account
         jest.mocked(useDynamicBackPath).mockReturnValue(ROUTES.SETTINGS_WALLET);
-        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL);
+        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL, BANK_ACCOUNT_ID);
         mockFetch.pause();
 
         try {
@@ -193,7 +193,7 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
 
     it("doesn't open the form again when the focused path changes after the form opened", async () => {
         // Given the link arrived and Wise's form opened over the status page
-        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL);
+        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL, BANK_ACCOUNT_ID);
         await renderPage();
         await pressContinue();
         expect(openWiseEmbeddedFlow).toHaveBeenCalledTimes(1);
@@ -254,7 +254,7 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
 
     it("keeps the link of an open form when the connection comes back, so the form doesn't lose it", async () => {
         // Given the link arrived and Wise's form is open on top of the page
-        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL);
+        mockKYCReviewLinkResponse(mockFetch, KYC_REVIEW_URL, BANK_ACCOUNT_ID);
         await renderPage();
         await pressContinue();
         act(() => {

@@ -26,7 +26,7 @@ type DirectDebitRequiredContentProps = {
 };
 
 function DirectDebitRequiredContent({bankAccountID, statusPath}: DirectDebitRequiredContentProps) {
-    const {embeddedLink, isOffline, openEmbeddedFlow} = useWiseEmbeddedFlow(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, statusPath, (redirectURL) =>
+    const {embeddedLink, isOffline, openEmbeddedFlow} = useWiseEmbeddedFlow(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, bankAccountID, statusPath, (redirectURL) =>
         getWisePaymentInstrumentEmbeddedLink(bankAccountID, redirectURL),
     );
     const [unsavedPaymentInstrument] = useOnyx(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {selector: (unsavedPaymentInstruments) => unsavedPaymentInstruments?.[bankAccountID]});

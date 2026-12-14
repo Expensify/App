@@ -29,6 +29,9 @@ type WiseEmbeddedLink = {
     /** When the link expires */
     expiresAt?: string;
 
+    /** The bank account the link was fetched for */
+    bankAccountID?: number;
+
     /** Whether the link is being fetched */
     isLoading?: boolean;
 

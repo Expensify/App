@@ -37,10 +37,12 @@ function getRedirectParams(url: string, environmentURL: string): {status: string
 /** Shows Wise's hosted KYC form or direct-debit page in a WebView, as Wise's mobile guides describe, and closes it when the page ends */
 function WiseKYCReviewPage({route}: WiseKYCReviewPageProps) {
     const bankAccountID = Number(route.params.bankAccountID);
-    // The status underneath picks the content that opened this screen, so it also picks the link, since a KYC link fetched before the status changed can still arrive
+    // The status underneath picks the content that opened this screen, so it also picks the link, since a KYC link fetched before the status changed can still arrive. A link
+    // fetched for another bank account can arrive late too, so only this account's opens
     const currentLinkURL = useOnyxState((state) => {
         const isDirectDebitRequired = state[ONYXKEYS.BANK_ACCOUNT_LIST]?.[bankAccountID]?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
-        return (isDirectDebitRequired ? state[ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK] : state[ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK])?.url;
+        const link = isDirectDebitRequired ? state[ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK] : state[ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK];
+        return link?.bankAccountID === bankAccountID ? link.url : undefined;
     });
 
     // A status change while the page is open swaps the content underneath, which clears its link, so the page keeps the link it opened with until Wise redirects

@@ -24,7 +24,7 @@ type MoreInfoNeededContentProps = {
 };
 
 function MoreInfoNeededContent({bankAccountID, statusPath}: MoreInfoNeededContentProps) {
-    const {embeddedLink, isOffline, openEmbeddedFlow} = useWiseEmbeddedFlow(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, statusPath, (redirectURL) =>
+    const {embeddedLink, isOffline, openEmbeddedFlow} = useWiseEmbeddedFlow(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, bankAccountID, statusPath, (redirectURL) =>
         getWiseKYCReviewEmbeddedLink(bankAccountID, redirectURL),
     );
     const {translate} = useLocalize();

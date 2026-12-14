@@ -6,10 +6,10 @@ import Onyx from 'react-native-onyx';
 
 import type {MockFetch} from './TestHelper';
 
-/** Makes the mocked server answer the KYC review link request with the link, the way the backend fills `wiseKYCReviewEmbeddedLink` */
-function mockKYCReviewLinkResponse(mockFetch: MockFetch, url: string) {
+/** Makes the mocked server answer the KYC review link request with the bank account's link, the way the backend fills `wiseKYCReviewEmbeddedLink` */
+function mockKYCReviewLinkResponse(mockFetch: MockFetch, url: string, bankAccountID: number) {
     mockFetch.mockAPICommand(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, () => ({
-        onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, value: {url}}],
+        onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, value: {url, bankAccountID}}],
     }));
 }
 

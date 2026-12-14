@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -51,13 +51,13 @@ jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet/glob
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
-/** Opens the screen over a status page waiting on Wise's KYC form, or on its direct-debit page, whose link the status page fetched */
-async function renderPage(isDirectDebitRequired = false) {
+/** Opens the screen over a status page waiting on Wise's KYC form, or on its direct-debit page, whose link the status page fetched, for this bank account unless another is named */
+async function renderPage(isDirectDebitRequired = false, linkBankAccountID = BANK_ACCOUNT_ID) {
     const onboardingStatus = isDirectDebitRequired ? CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED : CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED;
     await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID, additionalData: {wise: {status: onboardingStatus}}}}});
-    await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, {url: KYC_REVIEW_URL, isLoading: false});
+    await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, {url: KYC_REVIEW_URL, bankAccountID: linkBankAccountID, isLoading: false});
     if (isDirectDebitRequired) {
-        await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {url: PAYMENT_INSTRUMENT_URL, isLoading: false});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {url: PAYMENT_INSTRUMENT_URL, bankAccountID: linkBankAccountID, isLoading: false});
     }
     render(
         <OnyxListItemProvider>
@@ -117,6 +117,28 @@ describe('WiseKYCReviewPage', () => {
         // Then the status page underneath gets the instrument too, since Wise names it only in this redirect and the server needs it to approve the account
         expect(shouldLoad).toBe(false);
         expect(goBackSpy).toHaveBeenCalledWith(`${BACK_PATH}?status=success&paymentInstrumentId=${PAYMENT_INSTRUMENT_ID}`, {compareParams: false});
+    });
+
+    it('waits for the link fetched for its bank account when a link fetched for another bank account arrived late', async () => {
+        // Given the direct-debit page opens while the link in memory belongs to another bank account, whose fetch an earlier visit started
+        const otherAccountURL = `${PAYMENT_INSTRUMENT_URL}&account=other`;
+        await renderPage(true, BANK_ACCOUNT_ID + 1);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {url: otherAccountURL});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the screen shows no page, since the other link would authorize the other bank account
+        expect(screen.queryByTestId(WEB_VIEW_TEST_ID)).not.toBeOnTheScreen();
+
+        // When this account's link arrives
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {url: PAYMENT_INSTRUMENT_URL, bankAccountID: BANK_ACCOUNT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the screen shows its page
+        expect(screen.getByTestId(WEB_VIEW_TEST_ID).props.source).toEqual({uri: PAYMENT_INSTRUMENT_URL});
     });
 
     it('keeps the direct-debit page open when the status changes while the admin is on it', async () => {

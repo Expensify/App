@@ -16,10 +16,11 @@ import useOnyx from './useOnyx';
 
 /**
  * @param linkKey - the RAM-only key the server puts the page's link in
+ * @param bankAccountID - the bank account the page is for
  * @param statusPath - the status page's own path, where Wise sends the admin when its page ends and which the page's mobile screen opens over
  * @param fetchLink - asks the server for the page's link, with the URL Wise redirects to
  */
-function useWiseEmbeddedFlow(linkKey: WiseEmbeddedLinkKey, statusPath: string, fetchLink: (redirectURL: string) => void) {
+function useWiseEmbeddedFlow(linkKey: WiseEmbeddedLinkKey, bankAccountID: number, statusPath: string, fetchLink: (redirectURL: string) => void) {
     const [embeddedLink] = useOnyx(linkKey);
     const {environmentURL} = useEnvironment();
 
@@ -36,9 +37,9 @@ function useWiseEmbeddedFlow(linkKey: WiseEmbeddedLinkKey, statusPath: string, f
     // Wise gets no query, because the entry screen's query (for example a Search query) can hold personal data and the entry screen falls back to its defaults without it, and the page's mobile screen opens over the same path
     const [statusPathWithoutQuery = statusPath] = splitPathAndQuery(statusPath.replaceAll(/^\/+/g, ''));
 
-    // Only a link asked for on this visit opens, so a fetch that returns after an earlier visit closed does not
+    // Only a link asked for on this visit opens, so a fetch that returns after an earlier visit closed does not, nor one an earlier visit made for another bank account
     const [hasRequestedLink, setHasRequestedLink] = useState(false);
-    const embeddedLinkURL = embeddedLink?.url;
+    const embeddedLinkURL = embeddedLink?.bankAccountID === bankAccountID ? embeddedLink.url : undefined;
     useEffect(() => {
         if (!hasRequestedLink || !embeddedLinkURL) {
             return;

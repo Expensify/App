@@ -28,6 +28,7 @@ import * as TestHelper from '../../../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../../../utils/waitForBatchedUpdatesWithAct';
 
 const BANK_ACCOUNT_ID = 9053192;
+const OTHER_BANK_ACCOUNT_ID = 9053193;
 const CONTINUE_BUTTON_TEST_ID = 'confirmation-primary-button';
 const PAYMENT_INSTRUMENT_URL = 'https://sandbox.transferwise.tech/embedded-flows/payment-instrument?token=abc';
 const PAYMENT_INSTRUMENT_ID = '895b1fe1-cf15-4666-ab41-6fa09c0221ca';
@@ -65,11 +66,12 @@ async function renderPage(
     onboardingStatus: OnboardingStatus,
     redirectParams?: SettingsNavigatorParamList[typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS],
     screenComponent: React.ComponentType<WiseOnboardingStatusPageProps> = WiseOnboardingStatusPage,
+    bankAccountID = BANK_ACCOUNT_ID,
 ) {
     await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
     await Onyx.set(ONYXKEYS.IS_LOADING_PAYMENT_METHODS, false);
     await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        [BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID, additionalData: {wise: {status: onboardingStatus}}}},
+        [bankAccountID]: {accountData: {bankAccountID, additionalData: {wise: {status: onboardingStatus}}}},
     });
     render(
         <OnyxListItemProvider>
@@ -78,7 +80,7 @@ async function renderPage(
                     <Stack.Screen
                         name={SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS}
                         component={screenComponent}
-                        initialParams={{bankAccountID: String(BANK_ACCOUNT_ID), ...redirectParams}}
+                        initialParams={{bankAccountID: String(bankAccountID), ...redirectParams}}
                     />
                 </Stack.Navigator>
             </NavigationContainer>
@@ -129,7 +131,7 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
     it("fetches the authorization link for the bank account on Continue and opens Wise's page once it arrives", async () => {
         // Given the page opened for a bank account Wise waits to be authorized on, and a server that answers with a link
         mockFetch.mockAPICommand(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, () => ({
-            onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, value: {url: PAYMENT_INSTRUMENT_URL}}],
+            onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, value: {url: PAYMENT_INSTRUMENT_URL, bankAccountID: BANK_ACCOUNT_ID}}],
         }));
         await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
         expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
@@ -143,6 +145,50 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
             bankAccountID: BANK_ACCOUNT_ID,
             redirectURL: 'https://new.expensify.com/settings/wallet/global-reimbursements/9053192/status',
         });
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status');
+    });
+
+    it('opens only the link fetched for the bank account on the page when a link fetched for another bank account arrives late', async () => {
+        // Given a slow server whose first answer, for another bank account, carries that account's link, while its answer for this one is still on its way. The mock
+        // doesn't pass a paused request's params on, so it answers by order
+        const otherAccountURL = `${PAYMENT_INSTRUMENT_URL}&account=${OTHER_BANK_ACCOUNT_ID}`;
+        let linkRequestCount = 0;
+        mockFetch.mockAPICommand(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, () => {
+            linkRequestCount++;
+            const otherAccountLinkUpdate = {
+                onyxMethod: Onyx.METHOD.SET,
+                key: ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK,
+                value: {url: otherAccountURL, bankAccountID: OTHER_BANK_ACCOUNT_ID},
+            };
+            return {onyxData: linkRequestCount === 1 ? [otherAccountLinkUpdate] : []};
+        });
+        mockFetch.pause();
+
+        // And an admin who pressed Continue for the other bank account, then left its page before the link arrived
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, undefined, WiseOnboardingStatusPage, OTHER_BANK_ACCOUNT_ID);
+        fireEvent.press(screen.getByTestId(CONTINUE_BUTTON_TEST_ID));
+        await waitForBatchedUpdatesWithAct();
+        screen.unmount();
+
+        // When the admin presses Continue for this bank account, and the other account's link arrives first
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+        fireEvent.press(screen.getByTestId(CONTINUE_BUTTON_TEST_ID));
+        await waitForBatchedUpdatesWithAct();
+        await resumeFetch();
+
+        // Then Wise's page doesn't open, since that link would authorize the other bank account
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 2);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK)).toEqual(expect.objectContaining({url: otherAccountURL}));
+        expect(openWiseEmbeddedFlow).not.toHaveBeenCalled();
+
+        // When this account's link arrives
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {url: PAYMENT_INSTRUMENT_URL, bankAccountID: BANK_ACCOUNT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Wise's page opens for it
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledTimes(1);
         expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(PAYMENT_INSTRUMENT_URL, 'settings/wallet/global-reimbursements/9053192/status');
     });
 
