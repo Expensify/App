@@ -48,9 +48,10 @@ import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
-import type {InsightsHandledByStage, InsightsHandledByStages, InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
+import type {InsightsHandledByStage, InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsChartQuery} from './insightsQueries';
 import type {InsightsTagLevelOption} from './insightsTagLevels';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
@@ -65,10 +66,8 @@ import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
 import INSIGHTS_DASHBOARD_SPECS, {
-    applyHandledByStage,
     applyViolationStage,
     getControlPlanCoverage,
-    getHandledByStage,
     getPoliciesInScope,
     getScopeEligibility,
     getViolationStage,
@@ -77,6 +76,7 @@ import INSIGHTS_DASHBOARD_SPECS, {
 } from './dashboardSpecs';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
+import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';

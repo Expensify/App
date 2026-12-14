@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
-import type {InsightsHandledByStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';

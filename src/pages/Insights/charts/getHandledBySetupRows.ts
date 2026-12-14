@@ -2,7 +2,7 @@
 import {getCorrectedAutoReportingFrequency, isArchivedOrPendingDeletePolicy, isAutoApproveCompliantReportsEnabled, isPolicyAdmin} from '@libs/PolicyUtils';
 import {isAgentEmail} from '@libs/SessionUtils';
 
-import type {InsightsHandledByStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';

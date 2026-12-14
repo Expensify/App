@@ -1,5 +1,6 @@
-import type {InsightsHandledByStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import type {InsightsExclusions, InsightsExplanationContext, InsightsSearchKey} from './InsightsDashboard';
 

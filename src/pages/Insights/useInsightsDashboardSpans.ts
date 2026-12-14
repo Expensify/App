@@ -16,8 +16,9 @@ import type {RefObject} from 'react';
 
 import {useEffect, useRef} from 'react';
 
-import type {InsightsHandledByStages, InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
+import type {InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
 import {INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';

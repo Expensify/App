@@ -5,7 +5,7 @@ import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/Fil
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {InsightsHandledByStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import variables from '@styles/variables';
 

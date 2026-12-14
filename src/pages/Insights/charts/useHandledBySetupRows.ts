@@ -4,7 +4,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 
-import type {InsightsHandledByStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import getEmptyArray from '@src/types/utils/getEmptyArray';

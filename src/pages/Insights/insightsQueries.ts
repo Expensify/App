@@ -12,16 +12,18 @@ import type {Duration} from 'date-fns';
 
 import {addDays, format, min, parseISO, sub, subMonths} from 'date-fns';
 
-import type {InsightsChartSpec, InsightsDateFilterKey, InsightsHandledByStages, InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsChartSpec, InsightsDateFilterKey, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsTimeGroupBy} from './insightsGroupByUtils';
+import type {InsightsHandledByStages} from './insightsHandledByStage';
 
-import INSIGHTS_DASHBOARD_SPECS, {applyHandledByStage, applyViolationStage, getViolationStage, VIOLATION_HAS_VALUES} from './dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {applyViolationStage, getViolationStage, VIOLATION_HAS_VALUES} from './dashboardSpecs';
 import {RECENT_HISTORY_PERIOD_COUNT} from './details/buildRecentHistoryRows';
 import getCalendarPeriod from './details/getCalendarPeriod';
 import getInsightsDateRange from './getInsightsDateRange';
 import getInsightsLastDay from './getInsightsLastDay';
 import {getQueryGroupBy} from './insightsGroupByUtils';
+import {applyHandledByStage} from './insightsHandledByStage';
 
 /** How many periods before the selected date range the Average mode spans */
 const COMPARE_AVERAGE_PERIOD_COUNT = 1;

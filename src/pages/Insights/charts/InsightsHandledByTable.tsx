@@ -5,7 +5,8 @@ import type {GroupedItem, SearchChartCountDimension} from '@components/Search/ty
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {InsightsHandledByStage, InsightsTableSpec} from '@pages/Insights/dashboardSpecs';
+import type {InsightsTableSpec} from '@pages/Insights/dashboardSpecs';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import CONST from '@src/CONST';
 
