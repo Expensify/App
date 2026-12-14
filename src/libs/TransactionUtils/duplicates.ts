@@ -245,6 +245,18 @@ function wouldDeleteCardExpense(keptTransactionID: string | undefined, transacti
 }
 
 /**
+ * Whether a report still has an expense after a duplicate merge discards the given transactions. Expenses that are
+ * already pending deletion don't count. A report whose transactions aren't all loaded (fewer than its `transactionCount`)
+ * is treated as keeping its expenses, because an expense that hasn't loaded may still stay on it.
+ */
+function doesReportKeepExpensesAfterMerge(reportTransactions: Transaction[], discardedTransactionIDs: Set<string>, reportTransactionCount: number): boolean {
+    if (reportTransactions.length === 0 || reportTransactions.length < reportTransactionCount) {
+        return true;
+    }
+    return reportTransactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !discardedTransactionIDs.has(transaction.transactionID));
+}
+
+/**
  * This function compares fields of duplicate transactions and determines which fields should be kept and which should be changed.
  *
  * @returns An object with two properties: 'keep' and 'change'.
@@ -500,6 +512,7 @@ export {
     canMergeDuplicates,
     hasMultipleCardImports,
     compareDuplicateTransactionFields,
+    doesReportKeepExpensesAfterMerge,
     removeSettledAndApprovedTransactions,
     removeTransactionFromDuplicateTransactionViolation,
     wouldDeleteCardExpense,

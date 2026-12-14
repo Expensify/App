@@ -516,7 +516,7 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
     it('says how many groups are selected once the request has failed', () => {
         // Given both groups checked and the union request failed
         mockShouldUseNarrowLayout = true;
-        mockFooterConversion = {failedCurrencies: {USD: true}, failedSearchTotals: {[getUnionHash()]: {USD: true}}};
+        mockFooterConversion = {failedSearchTotals: {[getUnionHash()]: {USD: true}}};
 
         // When the selection count renders
         renderButton();

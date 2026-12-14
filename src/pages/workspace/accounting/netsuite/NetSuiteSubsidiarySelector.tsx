@@ -5,6 +5,7 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteSubsidiary} from '@libs/actions/connections/NetSuiteCommands';
@@ -44,6 +45,8 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
             value: subsidiary.name,
         })) ?? [];
 
+    const {filteredData, textInputOptions} = useSelectionListSearch(subsidiaryListSections, translate('common.noResultsFound'));
+
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
         if (!keyForList || keyForList === currentSubsidiaryID) {
             return;
@@ -59,6 +62,8 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
                 subsidiary: currentSubsidiaryName,
                 subsidiaryID: currentSubsidiaryID,
             },
+            netsuiteConfig?.guestExportPoolEmployee,
+            netsuiteConfig?.guestExportPoolVendor,
         );
         Navigation.goBack();
     };
@@ -86,7 +91,10 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="NetSuiteSubsidiarySelector"
-            data={subsidiaryListSections}
+            data={filteredData}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={!textInputOptions.value}
+            shouldSingleExecuteRowSelect
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
             onSelectRow={updateSubsidiary}
             initiallyFocusedOptionKey={netsuiteConfig?.subsidiaryID ?? subsidiaryListSections?.at(0)?.keyForList}
