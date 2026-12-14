@@ -234,6 +234,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
                             size={CONST.BUTTON_SIZE.LARGE}
                             innerStyles={[styles.outlinedButton, styles.borderRadiusComponentLarge]}
+                            hoverStyles={styles.outlinedButtonHovered}
                         >
                             <Button.Icon src={icons.Plus} />
                             <Button.Text>{translate('workflowsApprovalPanel.addStep')}</Button.Text>

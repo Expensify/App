@@ -160,6 +160,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADD_APPROVER}
                         style={styles.flex1}
                         innerStyles={styles.outlinedButton}
+                        hoverStyles={styles.outlinedButtonHovered}
                     >
                         <Button.Icon src={icons.Plus} />
                         <Button.Text>{translate('workflowsApprovalPanel.addApprover')}</Button.Text>
@@ -171,6 +172,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADD_CONDITION}
                         style={approver ? undefined : styles.flex1}
                         innerStyles={styles.outlinedButton}
+                        hoverStyles={styles.outlinedButtonHovered}
                     >
                         <Button.Icon src={icons.Filters} />
                         <Button.Text>{translate('workflowsApprovalLimitPage.addCondition')}</Button.Text>

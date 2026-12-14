@@ -1825,6 +1825,12 @@ const staticStyles = (theme: ThemeColors) =>
             borderWidth: 1,
         },
 
+        // Keeps the outline on hover, so the button doesn't shrink by its border and move its content
+        outlinedButtonHovered: {
+            backgroundColor: theme.buttonHoveredBG,
+            borderWidth: 1,
+        },
+
         optionRowAmountInput: {
             textAlign: 'right',
         },
