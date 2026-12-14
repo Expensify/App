@@ -31,11 +31,14 @@ jest.mock('@libs/ReportUtils', () => ({
     hasVisibleReportFieldViolations: jest.fn(() => false),
     isArchivedReport: jest.fn(() => false),
     isChatRoom: jest.fn(() => false),
+    isInvoiceReport: jest.fn((report?: {type?: string}) => report?.type === 'invoice'),
+    isMoneyRequestReport: jest.fn((report?: {type?: string}) => report?.type === 'iou' || report?.type === 'expense' || report?.type === 'bill'),
     isOpenReport: jest.fn(() => false),
     isPolicyAdmin: jest.fn(() => false),
     isPolicyExpenseChat: jest.fn(() => false),
     isProcessingReport: jest.fn(() => false),
     isSupportTicket: jest.fn(() => false),
+    isThread: jest.fn((report?: {parentReportID?: string; parentReportActionID?: string}) => !!(report?.parentReportID && report?.parentReportActionID)),
     isTripRoom: jest.fn((report?: {chatType?: string}) => report?.chatType === 'tripRoom'),
     isValidReport: jest.fn(() => true),
     parseReportRouteParams: jest.fn(() => ({reportID: ''})),
@@ -1125,6 +1128,108 @@ describe('reportAttributes compute — policy change code flow', () => {
             expect(startupValue).toBe(restoredValue);
             expect(startupNameComputes).toBe(0);
             expect(computeReportName).toHaveBeenCalledTimes(2);
+        });
+
+        // Runs a startup flush with stored names for every report, then a personal details write, and returns the
+        // reports whose names that write recomputed.
+        const getReportsRenamedBy = (nextPersonalDetails: PersonalDetailsList, extraReport?: Report): Array<Report | undefined> => {
+            const computeReportName = jest.requireMock<{default: jest.Mock<string, [{report?: Report}]>}>('@libs/computeReportName').default;
+            const allReports: OnyxCollection<Report> = extraReport ? {...namedReports, [`${ONYXKEYS.COLLECTION.REPORT}${extraReport.reportID}`]: extraReport} : namedReports;
+            const storedValue: ReportAttributesDerivedValue = extraReport
+                ? {...restoredValue, reports: {...restoredValue.reports, [extraReport.reportID]: {...restoredValue.reports.alice, reportName: 'Extra'}}}
+                : restoredValue;
+            const buildAllReportsArgs = (details: PersonalDetailsList) => {
+                const args = buildArgs(policies, allReports);
+                args[7] = details;
+                return args;
+            };
+            const startupValue = config.compute(buildAllReportsArgs(personalDetails), {
+                currentValue: storedValue,
+                sourceValues: undefined,
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.CARD_LIST]),
+            });
+            computeReportName.mockClear();
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
+            const sourceValues = {[ONYXKEYS.PERSONAL_DETAILS_LIST]: nextPersonalDetails} as unknown as Parameters<ReportAttributesConfig['compute']>[1]['sourceValues'];
+            config.compute(buildAllReportsArgs(nextPersonalDetails), {currentValue: startupValue, sourceValues, triggeredKeys: new Set<OnyxKey>([ONYXKEYS.PERSONAL_DETAILS_LIST])});
+            return computeReportName.mock.calls.map(([params]) => params.report);
+        };
+        const bobRenamed: PersonalDetailsList = {...personalDetails, [BOB_ACCOUNT_ID]: {accountID: BOB_ACCOUNT_ID, displayName: 'Bob Jones', login: 'bob@example.com'}};
+
+        it('recomputes the reports of an account whose login changed while its display name stayed the same', () => {
+            // Given Alice's and Bob's reports with stored names
+            // When only Alice's login changes, which is what mentions of her in report names resolve to
+            const renamedReports = getReportsRenamedBy({...personalDetails, [ALICE_ACCOUNT_ID]: {accountID: ALICE_ACCOUNT_ID, displayName: 'Alice', login: 'alice.new@example.com'}});
+
+            // Then only Alice's report name is recomputed
+            expect(renamedReports).toEqual([aliceReport]);
+        });
+
+        it.each([
+            ['recomputes a chat thread', undefined, true],
+            ['keeps an expense report', CONST.REPORT.TYPE.EXPENSE, false],
+            ['keeps an IOU report', CONST.REPORT.TYPE.IOU, false],
+            ['keeps an invoice report', CONST.REPORT.TYPE.INVOICE, false],
+        ])('%s with a parent action when an account it does not reference is renamed', (_, type, isRecomputed) => {
+            // Given a report with a parent action that doesn't list Bob. A chat thread can be named after a parent action
+            // that mentions anyone, while a money report's parent action is a report preview its name doesn't come from.
+            const reportWithParent = createMock<Report>({reportID: 'child', policyID: 'policy1', type, parentReportID: 'alice', parentReportActionID: 'action1', participants: {}});
+
+            // When Bob is renamed
+            const renamedReports = getReportsRenamedBy(bobRenamed, reportWithParent);
+
+            // Then Bob's report is recomputed, and the report with a parent action only when it's a chat thread
+            expect(renamedReports).toEqual(isRecomputed ? [bobReport, reportWithParent] : [bobReport]);
+        });
+    });
+
+    describe('accountIDToName', () => {
+        const ALICE_ACCOUNT_ID = 2;
+        const BOB_ACCOUNT_ID = 3;
+        const personalDetails: PersonalDetailsList = {
+            [ALICE_ACCOUNT_ID]: {accountID: ALICE_ACCOUNT_ID, displayName: 'Alice', login: 'alice@example.com'},
+            [BOB_ACCOUNT_ID]: {accountID: BOB_ACCOUNT_ID, displayName: 'Bob'},
+        };
+        // A full compute with no stored names, which returns the map that computeReportName received.
+        const computeAllNames = (details: PersonalDetailsList) => {
+            const computeReportName = jest.requireMock<{default: jest.Mock<string, [{accountIDToName?: Record<string, string>}]>}>('@libs/computeReportName').default;
+            const args = buildArgs();
+            args[7] = details;
+            config.compute(args, {currentValue: undefined, sourceValues: undefined, triggeredKeys: new Set<OnyxKey>([ONYXKEYS.CARD_LIST])});
+            return computeReportName.mock.calls.at(-1)?.[0].accountIDToName;
+        };
+
+        it('passes a map of every account to its login, or its display name when it has no login, to computeReportName', () => {
+            // Given personal details where Alice has a login and Bob only has a display name
+            // When the report names are computed
+            // Then mentions can resolve every account, preferring the login like the rest of the app
+            expect(computeAllNames(personalDetails)).toEqual({[ALICE_ACCOUNT_ID]: 'alice@example.com', [BOB_ACCOUNT_ID]: 'Bob'});
+        });
+
+        it.each([
+            ['reuses the map while the personal details object stays the same', () => computeAllNames(personalDetails), true],
+            [
+                'rebuilds the map when the personal details change',
+                () => computeAllNames({...personalDetails, [BOB_ACCOUNT_ID]: {accountID: BOB_ACCOUNT_ID, login: 'bob@example.com'}}),
+                false,
+            ],
+            [
+                'rebuilds the map after the compute state is reset on Onyx clear',
+                () => {
+                    config.onReset();
+                    return computeAllNames(personalDetails);
+                },
+                false,
+            ],
+        ])('%s', (_, computeAgain, isReused) => {
+            // Given a compute that built the map
+            const firstMap = computeAllNames(personalDetails);
+
+            // When another compute runs
+            const nextMap = computeAgain();
+
+            // Then the map is only rebuilt when the names may differ, since building it walks every account
+            expect(nextMap === firstMap).toBe(isReused);
         });
     });
 
