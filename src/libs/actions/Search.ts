@@ -582,7 +582,7 @@ function getLastPolicyPaymentMethod(
     lastPaymentMethods: OnyxEntry<LastPaymentMethod>,
     reportType: keyof LastPaymentMethodType = 'lastUsed',
     isIOUReport?: boolean,
-): ValueOf<typeof CONST.IOU.PAYMENT_TYPE> | undefined {
+): string | undefined {
     if (!policyID) {
         return undefined;
     }
@@ -590,10 +590,7 @@ function getLastPolicyPaymentMethod(
     const lastPolicyPaymentMethod = lastPaymentMethods?.[policyID] ?? (isIOUReport && personalPolicyID ? lastPaymentMethods?.[personalPolicyID] : undefined);
     const paymentInformation = typeof lastPolicyPaymentMethod === 'string' ? undefined : lastPolicyPaymentMethod?.[reportType];
     const paymentInformationName = typeof paymentInformation === 'string' ? undefined : paymentInformation?.name;
-    const result = typeof lastPolicyPaymentMethod === 'string' ? lastPolicyPaymentMethod : paymentInformationName;
-
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The saved method can also be a workspace policy ID (pay via workspace), which this return type omits. Correcting it changes 7 callers in 4 files (SettlementButton, useSearchBulkActions, BulkPaySkippedReportsUtils and this file), so it is left for a follow-up.
-    return result as ValueOf<typeof CONST.IOU.PAYMENT_TYPE> | undefined;
+    return typeof lastPolicyPaymentMethod === 'string' ? lastPolicyPaymentMethod : paymentInformationName;
 }
 
 function getReportType(report: OnyxInputOrEntry<Report> | SelectedReports) {
@@ -771,7 +768,7 @@ function getPayActionCallback({
     }
     const lastPolicyPaymentMethod = getLastPolicyPaymentMethod(policyID, personalPolicyID, lastPaymentMethod, getReportType(snapshotReport));
 
-    if (!lastPolicyPaymentMethod || !Object.values(CONST.IOU.PAYMENT_TYPE).includes(lastPolicyPaymentMethod)) {
+    if (!lastPolicyPaymentMethod || !isStandardIOUPaymentType(lastPolicyPaymentMethod)) {
         goToItem();
         return;
     }
@@ -3212,7 +3209,7 @@ function handleBulkPayItemSelected(params: {
         triggerKYCFlow({
             event: undefined,
             iouPaymentType: paymentType,
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The bulk pay menu keys also hold IOU payment types and workspace policy IDs, which ContinueActionParams.paymentMethod omits. Correcting it changes KYCWall/types.ts, BaseKYCWall.tsx and their callers, so it is left for a follow-up.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The bulk pay menu keys also hold IOU payment types and workspace policy IDs, which ContinueActionParams.paymentMethod omits. Correcting it changes 3 types in KYCWall/types.ts (paymentMethod, onSelectPaymentMethod, getPersonalBankAccountOnSuccessFallbackRoute), selectPaymentMethod and its 2 calls in BaseKYCWall.tsx, and the callback in WalletPage/index.tsx, so it is left for a follow-up.
             paymentMethod: item.key as PaymentMethod,
             policy: policyFromPaymentMethod ?? policyFromContext,
             personalBankAccountOnSuccessFallbackRoute: paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY || paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? ROUTES.ENABLE_PAYMENTS : undefined,
@@ -3312,10 +3309,6 @@ function setOptimisticDataForTransactionThreadPreview(
             iouReportID: reportID,
             created,
             reportActionID: moneyRequestReportActionID,
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- buildOptimisticIOUReportAction types linkedExpenseReportAction as a full ReportAction but only spreads it, and this call has only the child report ID. Correcting it changes ReportUtils.ts and its 2 callers, so it is left for a follow-up.
-            linkedExpenseReportAction: {
-                childReportID: IOUTransactionID,
-            } as ReportAction,
             delegateAccountIDParam: delegateAccountID,
             getCurrencyDecimals,
         });
@@ -3324,7 +3317,7 @@ function setOptimisticDataForTransactionThreadPreview(
         onyxUpdates.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {[optimisticIOUAction.reportActionID]: optimisticIOUAction},
+            value: {[optimisticIOUAction.reportActionID]: {childReportID: IOUTransactionID, ...optimisticIOUAction}},
         });
     }
 
