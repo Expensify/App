@@ -5,7 +5,7 @@ import {getOldestPreviewActionID, hasPolicyRelevantFieldChanged} from '@userActi
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {CardList, PersonalDetailsList, Policy, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportMetadata, Transaction} from '@src/types/onyx';
+import type {Beta, CardList, PersonalDetailsList, Policy, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportMetadata, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -36,6 +36,7 @@ jest.mock('@libs/ReportUtils', () => ({
     isPolicyExpenseChat: jest.fn(() => false),
     isProcessingReport: jest.fn(() => false),
     isSupportTicket: jest.fn(() => false),
+    isTripRoom: jest.fn((report?: {chatType?: string}) => report?.chatType === 'tripRoom'),
     isValidReport: jest.fn(() => true),
     parseReportRouteParams: jest.fn(() => ({reportID: ''})),
 }));
@@ -324,6 +325,9 @@ describe('reportAttributes compute — policy change code flow', () => {
             undefined, // currencyList
             undefined, // rules
             undefined, // cardList
+            undefined, // betas
+            undefined, // betaConfiguration
+            undefined, // betaOverrides
         ];
         return args;
     };
@@ -368,6 +372,41 @@ describe('reportAttributes compute — policy change code flow', () => {
         expect(result?.reports.r2?.reportName).toBe('Test Report');
         // r3 references a policy that did not load → keeps its existing value (not recomputed).
         expect(result?.reports.r3?.reportName).toBe('Old Name 3');
+    });
+
+    it('re-checks the workspace chat when its trip room changes, with the TravelApproval beta', () => {
+        // Given a trip room whose trip preview sits in the traveler's workspace chat, so it points to the chat as its parent
+        const workspaceChat = createMock<Report>({reportID: 'workspaceChat', policyID: 'policy1', chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, participants: {}});
+        const tripRoom = createMock<Report>({reportID: 'tripRoom', policyID: 'policy1', chatType: CONST.REPORT.CHAT_TYPE.TRIP_ROOM, parentReportID: 'workspaceChat', participants: {}});
+        const tripReports: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}workspaceChat`]: workspaceChat,
+            [`${ONYXKEYS.COLLECTION.REPORT}tripRoom`]: tripRoom,
+        };
+        const tripRoomNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}tripRoom`]: {tripData: {tripID: 'trip'}}};
+        const existingValue: ReportAttributesDerivedValue = {
+            reports: {
+                workspaceChat: {reportName: 'Old Chat', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
+                tripRoom: {reportName: 'Old Trip', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
+            },
+            locale: null,
+        };
+        const computeTripRoomChange = (betas: Beta[] | undefined) => {
+            const args = buildArgs(policies, tripReports);
+            args[5] = tripRoomNameValuePairs;
+            args[17] = betas;
+            return config.compute(args, {
+                currentValue: existingValue,
+                sourceValues: {[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]: tripRoomNameValuePairs},
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]),
+            });
+        };
+
+        // When the trip room's tripData changes, like after a booking decision
+        // Then the workspace chat is re-checked too, since its Approve badge comes from the trip preview
+        expect(computeTripRoomChange([CONST.BETAS.ALL])?.reports.workspaceChat?.reportName).not.toBe('Old Chat');
+
+        // And without the beta the workspace chat is left alone, since trips never give it a badge
+        expect(computeTripRoomChange(undefined)?.reports.workspaceChat?.reportName).toBe('Old Chat');
     });
 
     it('recomputes a child invoice report when only its receiver workspace policy loads', () => {

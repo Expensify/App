@@ -25,6 +25,7 @@ import {
     isPolicyExpenseChat,
     isProcessingReport,
     isSupportTicket,
+    isTripRoom,
     getPendingDeleteMemberAccountIDs,
     isValidReport,
 } from '@libs/ReportUtils';
@@ -607,6 +608,10 @@ export default createOnyxDerivedValueConfig({
                         const report = reports[reportKey];
                         if (report?.chatReportID && report.reportID !== report.chatReportID) {
                             parentChatReportIDsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
+                        }
+                        // A trip room has no chatReportID, its trip preview sits in the workspace chat it points to as its parent
+                        if (isTravelApprovalEnabled && isTripRoom(report) && report?.parentReportID) {
+                            parentChatReportIDsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`);
                         }
                     }
                     if (parentChatReportIDsToUpdate.size > 0) {
