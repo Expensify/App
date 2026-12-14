@@ -13,9 +13,15 @@ import useSearchResults from './useSearchResults';
 /**
  * @param noResultsMessage Shown above the list when a search matches nothing. Omit it to leave the list blank
  * instead, which is only appropriate when the caller renders its own message for that case.
- * @param shouldAlwaysShowSearch Show the search input whenever the list has data, matching on displayed text only.
+ * @param shouldAlwaysShowSearch Show the search input whenever the list has data.
+ * @param shouldMatchDisplayedTextOnly Exclude internal values from matching. Defaults to shouldAlwaysShowSearch to preserve existing callers.
  */
-function useSelectionListSearch<T extends ListItem & {value: string}>(data: T[], noResultsMessage?: string, shouldAlwaysShowSearch = false) {
+function useSelectionListSearch<T extends ListItem & {value: string}>(
+    data: T[],
+    noResultsMessage?: string,
+    shouldAlwaysShowSearch = false,
+    shouldMatchDisplayedTextOnly = shouldAlwaysShowSearch,
+) {
     const {translate} = useLocalize();
     // Snapshot the selected items on the first render that has data (handles async-loaded lists), then keep it frozen
     // so staged selections don't move the pin.
@@ -30,7 +36,7 @@ function useSelectionListSearch<T extends ListItem & {value: string}>(data: T[],
     const orderedData = moveInitialSelectionToTop(data, pinnedValues, minLengthToShowSearch);
     const [searchValue, setSearchValue, filteredData] = useSearchResults(
         orderedData,
-        (item, searchInput) => tokenizedSearch([item], searchInput, () => (shouldAlwaysShowSearch ? [item.text ?? ''] : [item.text ?? '', item.value])).length > 0,
+        (item, searchInput) => tokenizedSearch([item], searchInput, () => (shouldMatchDisplayedTextOnly ? [item.text ?? ''] : [item.text ?? '', item.value])).length > 0,
         undefined,
         undefined,
         minLengthToShowSearch,

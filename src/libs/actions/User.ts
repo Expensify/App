@@ -736,6 +736,13 @@ function isBlockedFromConcierge(blockedFromConciergeNVP: OnyxEntry<BlockedFromCo
     return isBefore(new Date(), new Date(blockedFromConciergeNVP.expiresAt));
 }
 
+/** Reads the report actions a server push update writes under a reportActions_ key. */
+function getReportActionsFromServerUpdate<TKey extends OnyxKey>(update: OnyxServerUpdate<TKey>): Array<ReportAction | null | undefined> {
+    // The server sends push updates untyped, and only the reportActions_ key says that the value is a report actions collection. A deleted action is null.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return Object.values((update.value as OnyxCollection<ReportAction | null>) ?? {});
+}
+
 function triggerNotifications<TKey extends OnyxKey>(
     onyxUpdates: Array<OnyxServerUpdate<TKey>>,
     currentUserAccountID: number,
@@ -750,7 +757,7 @@ function triggerNotifications<TKey extends OnyxKey>(
         }
 
         const reportID = update.key.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, '');
-        const reportActions = Object.values((update.value as OnyxCollection<ReportAction>) ?? {});
+        const reportActions = getReportActionsFromServerUpdate(update);
 
         for (const action of reportActions) {
             if (action) {
@@ -802,17 +809,14 @@ function playSoundForMessageType<TKey extends OnyxKey>(pushJSON: Array<OnyxServe
         }
 
         try {
-            const flatten = reportActionsOnly.flatMap((update) => {
-                const value = update.value as OnyxCollection<ReportAction>;
-
-                if (!value) {
-                    return [];
-                }
-
-                return Object.values(value);
-            }) as ReportAction[];
+            const flatten = reportActionsOnly.flatMap((update) => getReportActionsFromServerUpdate(update));
 
             for (const data of flatten) {
+                // A deleted action (null) has always ended this check without a sound.
+                if (!data) {
+                    return;
+                }
+
                 // Someone completes a task
                 if (data.actionName === CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED) {
                     return playSound(SOUNDS.SUCCESS);

@@ -81,6 +81,7 @@ import {
     isAllowedToApproveExpenseReport,
     isArchivedReport,
     isAwaitingFirstLevelApproval,
+    isBillPayer,
     isClosedReport as isClosedReportUtils,
     isCurrentUserSubmitter,
     isExpenseOrBillReport as isExpenseOrBillReportUtils,
@@ -135,23 +136,38 @@ function isAddExpenseAction(report: Report, reportTransactions: Transaction[], r
     return canAddTransaction(report, rules, isReportArchived);
 }
 
-function isSplitAction(
-    report: OnyxEntry<Report>,
-    reportTransactions: Array<OnyxEntry<Transaction>>,
-    originalTransaction: OnyxEntry<Transaction>,
-    currentUserLogin: string,
-    currentUserAccountID: number,
-    rules: OnyxCollection<Rule>,
-    reportOwnerLogin: string | undefined,
-    policy?: OnyxEntry<Policy>,
-    parentReport?: OnyxEntry<Report>,
+type IsSplitActionParams = {
+    report: OnyxEntry<Report>;
+    reportTransactions: Array<OnyxEntry<Transaction>>;
+    originalTransaction: OnyxEntry<Transaction>;
+    currentUserLogin: string;
+    currentUserAccountID: number;
+    rules: OnyxCollection<Rule>;
+    reportOwnerLogin?: string;
+    reportManagerLogin: string | undefined;
+    policy?: OnyxEntry<Policy>;
+    parentReport?: OnyxEntry<Report>;
     /**
      * Actions of `report`, read to tell whether it was forwarded since its last submit. Optional while Search rows (mapTransactionItemToSelectedEntry)
      * and useFrozenSplitTransactionIDs, which check splits on several reports at once, leave it out and fall back to the module cache,
      * see https://github.com/Expensify/App/issues/66419.
      */
-    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
-): boolean {
+    reportActions?: OnyxEntry<ReportActions> | ReportAction[];
+};
+
+function isSplitAction({
+    report,
+    reportTransactions,
+    originalTransaction,
+    currentUserLogin,
+    currentUserAccountID,
+    rules,
+    reportOwnerLogin,
+    reportManagerLogin,
+    policy,
+    parentReport,
+    reportActions,
+}: IsSplitActionParams): boolean {
     if (Number(reportTransactions?.length) !== 1 || !report) {
         return false;
     }
@@ -217,7 +233,7 @@ function isSplitAction(
 
     // Hide split option for the submitter if the report is forwarded. Admins and managers can always split, so they skip
     // isAwaitingFirstLevelApproval, which scans the approval rules and runs for each selected Search result.
-    return isAdmin || isManager || (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, undefined, reportActions));
+    return isAdmin || isManager || (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin, reportActions));
 }
 
 function isSubmitAction({
@@ -537,22 +553,28 @@ function isCancelPaymentAction(
     bankAccountList: OnyxEntry<BankAccountList>,
     policy?: Policy,
 ): boolean {
-    const isExpenseReport = isExpenseReportUtils(report);
+    const isExpenseOrBillReport = isExpenseOrBillReportUtils(report);
     const isIOUReport = isIOUReportUtils(report);
 
-    if (!isExpenseReport && !isIOUReport) {
+    if (!isExpenseOrBillReport && !isIOUReport) {
         return false;
     }
 
-    if (isExpenseReport && isArchivedOrPendingDeletePolicy(policy)) {
+    if (isExpenseOrBillReport && isArchivedOrPendingDeletePolicy(policy)) {
         return false;
     }
 
-    if (isExpenseReport && canSubmitterUndoPaymentReceived(report, policy, currentAccountID)) {
+    // Auth clears the optimistic Pay action when it queues a bill payment, so use its cancellation flag directly.
+    if (isBillReport(report) && report.isWaitingOnBankAccount) {
+        return !!report.canCancelReimbursement;
+    }
+
+    if (isExpenseReportUtils(report) && canSubmitterUndoPaymentReceived(report, policy, currentAccountID)) {
         return true;
     }
 
-    const isPayer = isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
+    // Bills have their own payers, who aren't always payers of the policy's expense reports.
+    const isPayer = isBillReport(report) ? isBillPayer(policy, currentUserEmail) : isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
 
     // A P2P "send money" payment made with the Expensify wallet that is waiting for the receiver to set up their
     // wallet is held until they onboard. The sender (payer) can cancel it while it is waiting, which returns the
@@ -566,8 +588,10 @@ function isCancelPaymentAction(
         return everyPayActionHasPaymentType(payActions, (paymentType) => paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY);
     }
 
-    const payActions = getReportPayActions(report.reportID);
-    const latestPayAction = getLatestPayAction(payActions);
+    // Only pay actions after the latest payment cancellation describe the current payment. Otherwise a canceled ACH
+    // payment would still hide Cancel payment after someone marks the report as paid in Classic.
+    const currentPayActions = getLivePaymentActions(Object.values(getAllReportActions(report.reportID))).filter((action) => isPayAction(action));
+    const latestPayAction = getLatestPayAction(currentPayActions);
     const latestPaymentType = getPayActionPaymentType(latestPayAction);
 
     // An undetermined payment type (no pay action) is treated as paid elsewhere below so we still surface Cancel.
@@ -582,7 +606,8 @@ function isCancelPaymentAction(
     // Mirror the pay gate for payments marked as paid elsewhere. Submit workspaces have payments turned off, so Auth only lets
     // the submitter undo their own confirmation there, which canSubmitterUndoPaymentReceived already covers. isPayer would
     // otherwise count the report's approver as a payer, because Submit isn't a paid group policy.
-    const canCancelPayment = !isSubmitPolicy(policy) && (isPayer || canAdminPayReport(policy, currentUserEmail));
+    // Auth also rejects canceling a bill marked as paid after its policy turns payments off, so only bills need the extra payments check.
+    const canCancelPayment = !isSubmitPolicy(policy) && (isPayer || canAdminPayReport(policy, currentUserEmail)) && (!isBillReport(report) || arePaymentsEnabledUtils(policy));
 
     if (!canCancelPayment) {
         return false;
@@ -935,7 +960,14 @@ function isReopenAction(report: Report, policy?: Policy): boolean {
 /**
  * Checks whether the supplied report supports merging transactions from it.
  */
-function isMergeAction(parentReport: Report, reportTransactions: Transaction[], rules: OnyxCollection<Rule>, parentReportOwnerLogin: string | undefined, policy?: Policy): boolean {
+function isMergeAction(
+    parentReport: Report,
+    reportTransactions: Transaction[],
+    rules: OnyxCollection<Rule>,
+    parentReportOwnerLogin: string | undefined,
+    parentReportManagerLogin: string | undefined,
+    policy?: Policy,
+): boolean {
     // Do not show merge action if there are more than 2 transactions
     if (reportTransactions.length > 2) {
         return false;
@@ -963,7 +995,7 @@ function isMergeAction(parentReport: Report, reportTransactions: Transaction[], 
 
     const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
 
-    return isMoneyRequestReportEligibleForMerge(parentReport.reportID, isAdmin, rules, parentReportOwnerLogin);
+    return isMoneyRequestReportEligibleForMerge(parentReport.reportID, isAdmin, rules, parentReportOwnerLogin, parentReportManagerLogin);
 }
 
 function isMergeActionForSelectedTransactions(
@@ -1021,7 +1053,13 @@ function isMergeActionForSelectedTransactions(
         if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(report.reportID)) {
             return false;
         }
-        return isMoneyRequestReportEligibleForMerge(report, policy?.role === CONST.POLICY.ROLE.ADMIN, rules, getLoginByAccountID(report.ownerAccountID, personalDetails));
+        return isMoneyRequestReportEligibleForMerge(
+            report,
+            policy?.role === CONST.POLICY.ROLE.ADMIN,
+            rules,
+            getLoginByAccountID(report.ownerAccountID, personalDetails),
+            getLoginByAccountID(report.managerID, personalDetails),
+        );
     });
 
     return allReportsEligible && (transactions.length === 1 || areTransactionsEligibleForMerge(transactions.at(0), transactions.at(1)));
@@ -1186,8 +1224,10 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
-    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check
+    // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.
+    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check.
     if (
+        !isBillReport(report) &&
         (didExportFail || hasOnlyHeldExpenses(reportTransactions)) &&
         isPrimaryPayAction({
             report,
@@ -1283,7 +1323,19 @@ function getSecondaryReportActions({
     }
 
     if (
-        isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, policyApprovalRules, submitterLogin, policy, parentReport, reportActions) &&
+        isSplitAction({
+            report,
+            reportTransactions,
+            originalTransaction,
+            currentUserLogin,
+            currentUserAccountID,
+            rules: policyApprovalRules,
+            reportOwnerLogin: submitterLogin,
+            reportManagerLogin: managerLogin,
+            policy,
+            parentReport,
+            reportActions,
+        }) &&
         !shouldShowEditSplitInDeleteAction(
             report,
             reportTransactions,
@@ -1300,7 +1352,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.SPLIT);
     }
 
-    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, policyApprovalRules, submitterLogin, policy)) {
+    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, policyApprovalRules, submitterLogin, managerLogin, policy)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.MERGE);
     }
 
@@ -1493,18 +1545,19 @@ function getSecondaryTransactionThreadActions({
     const parentReportActionsList = Object.values(parentReportActions ?? {});
 
     if (
-        isSplitAction(
-            parentReport,
-            [reportTransaction],
+        isSplitAction({
+            report: parentReport,
+            reportTransactions: [reportTransaction],
             originalTransaction,
             currentUserLogin,
             currentUserAccountID,
             rules,
-            parentReportOwnerLogin,
+            reportOwnerLogin: parentReportOwnerLogin,
+            reportManagerLogin: parentReportManagerLogin,
             policy,
-            grandParentReport,
-            parentReportActionsList,
-        ) &&
+            parentReport: grandParentReport,
+            reportActions: parentReportActionsList,
+        }) &&
         !shouldShowEditSplitInDeleteAction(
             parentReport,
             [reportTransaction],
@@ -1521,7 +1574,7 @@ function getSecondaryTransactionThreadActions({
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
     }
 
-    if (isMergeAction(parentReport, [reportTransaction], rules, parentReportOwnerLogin, policy)) {
+    if (isMergeAction(parentReport, [reportTransaction], rules, parentReportOwnerLogin, parentReportManagerLogin, policy)) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE);
     }
 
