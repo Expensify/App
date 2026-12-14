@@ -4,6 +4,7 @@ import type {SearchQueryJSON, SelectedTransactionInfo} from '@components/Search/
 
 import {putOnHold, putTransactionsOnHold} from '@libs/actions/IOU/Hold';
 import {queueBulkExpenseAction} from '@libs/actions/Search';
+import Navigation from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import SearchHoldReasonPage from '@pages/Search/SearchHoldReasonPage';
@@ -154,6 +155,8 @@ describe('SearchHoldReasonPage', () => {
         expect(comment).toBe('needs a receipt');
         expect(putOnHold).not.toHaveBeenCalled();
         expect(mockClearSelectedTransactions).toHaveBeenCalled();
+        // And the reason page closes once, since this branch returns before the shared close at the end
+        expect(Navigation.goBack).toHaveBeenCalledTimes(1);
     });
 
     it('holds each selected expense when Select all is not checked', async () => {

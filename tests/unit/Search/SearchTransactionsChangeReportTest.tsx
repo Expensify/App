@@ -267,6 +267,39 @@ describe('SearchTransactionsChangeReport', () => {
         expect(mockHandleCreateReport).not.toHaveBeenCalled();
     });
 
+    it('starts creating the report when the workspace owner is in good standing', async () => {
+        // Given the current user owns the target workspace and has no ended grace period or amount owed
+        mockOnyxValues = {[ONYXKEYS.COLLECTION.POLICY]: {[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: createMock<Policy>({id: POLICY_ID, ownerAccountID: CURRENT_USER_ACCOUNT_ID})}};
+        mockPolicyForMovingExpensesID = POLICY_ID;
+        mockSelectedTransactions = {tx1: makeReportedExpense('tx1', 'report1')};
+        const props = renderAndGetEditReportProps();
+
+        // When the user creates a new report for the expenses
+        await act(async () => {
+            await props?.createReport?.();
+        });
+
+        // Then the report creation starts and the restricted action page stays closed
+        expect(mockHandleCreateReport).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('starts creating the report when no workspace is picked, as for a managed card expense', async () => {
+        // Given no target workspace, which happens for an unreported managed card expense that the backend files to the employee's default workspace
+        mockPolicyForMovingExpensesID = undefined;
+        mockSelectedTransactions = {tx1: makeReportedExpense('tx1', 'report1')};
+        const props = renderAndGetEditReportProps();
+
+        // When the user creates a new report for the expenses
+        await act(async () => {
+            await props?.createReport?.();
+        });
+
+        // Then the report creation starts without a billing check
+        expect(mockHandleCreateReport).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
     it("sends a member to the restricted page when the workspace owner's grace period ended", async () => {
         // Given a workspace owned by someone else whose grace period ended
         mockOnyxValues = {[ONYXKEYS.COLLECTION.POLICY]: {[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: createMock<Policy>({id: POLICY_ID, ownerAccountID: OTHER_OWNER_ACCOUNT_ID})}};
