@@ -97,9 +97,6 @@ function FilterPopupButton({
             safeAreaPaddingBottom,
         }),
     }));
-    // Follows visualViewport scroll as well as resize: iOS Safari can fire the keyboard resize before it scrolls the page to the
-    // focused input, and an offset read only on resize then leaves the bottom-docked sheet one keyboard height too high.
-    const viewportOffsetTop = useViewportOffsetTop();
     const triggerRef = useRef<ComponentRef<typeof View> | null>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
     const [isOverlayVisible, setIsOverlayVisible] = useState(false);
