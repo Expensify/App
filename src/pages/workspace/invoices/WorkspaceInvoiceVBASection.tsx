@@ -91,27 +91,29 @@ function WorkspaceInvoiceVBASection({policyID, canWriteMoreFeatures, showReadOnl
      * Display the delete/default menu, or the add payment method menu
      */
     const paymentMethodPressed = ({accountData, accountType, methodID, icon, description}: PaymentMethodPressHandlerParams) => {
-        // The delete/default menu
-        if (accountType) {
-            let formattedSelectedPaymentMethod: FormattedSelectedPaymentMethod = {
-                title: '',
-            };
-            if (accountType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT) {
-                formattedSelectedPaymentMethod = {
-                    title: accountData?.addressName ?? '',
-                    icon,
-                    description: description ?? getPaymentMethodDescription(accountType, accountData, translate),
-                    type: CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT,
-                };
-            }
-            setPaymentMethod({
-                isSelectedPaymentMethodDefault: invoiceDefaultBankAccountID === methodID,
-                selectedPaymentMethod: accountData ?? {},
-                selectedPaymentMethodType: accountType,
-                formattedSelectedPaymentMethod,
-                methodID: methodID ?? CONST.DEFAULT_NUMBER_ID,
-            });
+        if (!accountType) {
+            return;
         }
+
+        // The delete/default menu
+        let formattedSelectedPaymentMethod: FormattedSelectedPaymentMethod = {
+            title: '',
+        };
+        if (accountType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT) {
+            formattedSelectedPaymentMethod = {
+                title: accountData?.addressName ?? '',
+                icon,
+                description: description ?? getPaymentMethodDescription(accountType, accountData, translate),
+                type: CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT,
+            };
+        }
+        setPaymentMethod({
+            isSelectedPaymentMethodDefault: invoiceDefaultBankAccountID === methodID,
+            selectedPaymentMethod: accountData ?? {},
+            selectedPaymentMethodType: accountType,
+            formattedSelectedPaymentMethod,
+            methodID: methodID ?? CONST.DEFAULT_NUMBER_ID,
+        });
     };
 
     const deletePaymentMethod = () => {
