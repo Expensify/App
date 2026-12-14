@@ -138,8 +138,12 @@ export default function () {
             ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS,
         ],
         // Derived values are recomputed by every tab, a write counter only means something in the tab that owns it,
-        // and a loading flag left behind by a closed tab would never be cleared in the others.
+        // and a loading flag left behind by a closed tab would never be cleared in the others. The modal registry,
+        // the Home to-do review and Search row focus describe what one tab has on screen.
         ramOnlyKeysExcludedFromSync: [
+            ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
+            ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
+            ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS,
             ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS,
             ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID,
             ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES,

@@ -96,25 +96,6 @@ Onyx.connectWithoutView({
     },
 });
 
-// Only the leader tab processes OpenApp and ReconnectApp, and RAM-only keys do not sync across tabs, so every tab sets its own flag when
-// the synced refresh ID changes after it loaded. It never renders, so Onyx.connectWithoutView is appropriate.
-let hasReadInitialAppDataRefreshID = false;
-let initialAppDataRefreshID: string | undefined;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.APP_DATA_REFRESH_ID,
-    callback: (refreshID) => {
-        if (!hasReadInitialAppDataRefreshID) {
-            hasReadInitialAppDataRefreshID = true;
-            initialAppDataRefreshID = refreshID;
-            return;
-        }
-        if (!refreshID || refreshID === initialAppDataRefreshID) {
-            return;
-        }
-        Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
-    },
-});
-
 // allReports and allPolicies are used in the "ForOpenOrReconnect" functions and are not directly associated with the View,
 // so retrieving them using Onyx.connectWithoutView is correct.
 let allReports: OnyxCollection<OnyxTypes.Report>;
