@@ -24,5 +24,5 @@
     ```
   
 - Upstream PR/issue: https://github.com/invertase/react-native-firebase/pull/9426
-- E/App issue: 🛑 TODO
-- PR introducing patch: 🛑 TODO
+- E/App issue: https://github.com/Expensify/App/issues/96908
+- PR introducing patch: https://github.com/Expensify/App/pull/109863

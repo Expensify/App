@@ -22,10 +22,10 @@ index d68edda..a354b07 100644
        "tvosTarget": "13.0"
 diff --git a/node_modules/@react-native-firebase/app/spm/build/index.js b/node_modules/@react-native-firebase/app/spm/build/index.js
 new file mode 100644
-index 0000000..b2cde62
+index 0000000..9dcc1bb
 --- /dev/null
 +++ b/node_modules/@react-native-firebase/app/spm/build/index.js
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,88 @@
 +"use strict";
 +var __importDefault = (this && this.__importDefault) || function (mod) {
 +    return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -94,8 +94,14 @@ index 0000000..b2cde62
 +        throw new Error(`${firebaseJsonPath} is not valid JSON: ${reason}`, { cause: error });
 +    }
 +}
++// Not in the upstream plugin. 22.2.1 declares iOS 13.0 in `sdkVersions`, lower than the React Native
++// packages these targets depend on, and Xcode fails a package target whose minimum is lower than a
++// dependency's. 15.1 is the minimum React Native supports.
++const MIN_IOS_TARGET = '15.1';
 +function readIosSdkVersions(appPackageJson) {
-+    return JSON.parse(fs_1.default.readFileSync(appPackageJson, 'utf8')).sdkVersions.ios;
++    const sdk = JSON.parse(fs_1.default.readFileSync(appPackageJson, 'utf8')).sdkVersions.ios;
++    const isLower = sdk.iosTarget.localeCompare(MIN_IOS_TARGET, undefined, { numeric: true }) < 0;
++    return isLower ? { ...sdk, iosTarget: MIN_IOS_TARGET } : sdk;
 +}
 +function watchPathsFor(pkg) {
 +    const iosDir = path_1.default.join(pkg.root, 'ios');
