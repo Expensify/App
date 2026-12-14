@@ -559,7 +559,11 @@ describe('actions/Policy/PerDiem', () => {
 
             // When a different action starts, stale bulk feedback should clear before its response arrives.
             if (operation === 'delete') {
-                deleteWorkspacePerDiemRates('policy', policy?.customUnits?.[customUnitID], getSelectedSubRates(customUnit).filter((subRate) => subRate.subRateID === 'breakfast'));
+                deleteWorkspacePerDiemRates(
+                    'policy',
+                    policy?.customUnits?.[customUnitID],
+                    getSelectedSubRates(customUnit).filter((subRate) => subRate.subRateID === 'breakfast'),
+                );
             } else {
                 editPerDiemRateAmount('policy', rateID, 'breakfast', policy?.customUnits?.[customUnitID], 2200);
             }
