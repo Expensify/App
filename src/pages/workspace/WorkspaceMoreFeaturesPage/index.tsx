@@ -147,7 +147,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     //
     // Use the active vendor source so a stale GA connection cannot bypass the beta for another
     // integration. When no source is active, keep the connected integration's discovery row.
-    // QBO (R1), Sage Intacct (R2), Xero (R3), Rillet, DualEntry, Campfire, Zoho Books, Digits and Certinia are GA. Business Central requires the vendorMatching beta.
+    // QBO (R1), Sage Intacct (R2), Xero (R3), Rillet, DualEntry, Campfire, Zoho Books, Digits, Certinia and Business Central are GA.
     // Certinia is deliberately not in the discovery list. It reaches the row only through
     // getActiveVendorMatchingIntegration's strict FFA gate, so PSA connections never see it.
     // QBD is also not in the discovery list. It reaches the row only through
@@ -176,7 +176,8 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DIGITS ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA;
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL;
 
     const shouldShowVendorsFeature = isGenerallyAvailableVendorConnection || (!!isVendorMatchingBetaEnabled && !!vendorMatchingConnection);
 

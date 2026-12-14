@@ -7647,12 +7647,13 @@ describe('PolicyUtils', () => {
             });
 
         describe('Business Central vendors', () => {
-            it('requires a configured connection and the matching beta', () => {
+            it('requires a configured connection but not the matching beta', () => {
                 const policy = buildBusinessCentralPolicy();
                 expect(isBusinessCentralVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), true)).toBe(false);
+                expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), false)).toBe(false);
                 expect(isBusinessCentralVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -7684,7 +7685,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Campfire is the source, so the vendor field never shows the beta-gated Business Central list
+                // Then Campfire is the source, so the vendor field uses its list
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE);
                 expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['cf-1']);
@@ -7710,7 +7711,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Zoho Books is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Zoho Books is the source, so the vendor field never shows the Business Central list,
                 // and only active vendor-type records can be picked
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS);
@@ -7752,7 +7753,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Digits is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Digits is the source, so the vendor field never shows the Business Central list,
                 // and every Digits vendor with an ID can be picked, including one without ledger activity yet
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.DIGITS);
@@ -8907,25 +8908,25 @@ describe('PolicyUtils', () => {
             });
 
             it('is true for a Business Central workspace with the beta', () => {
-                // Given a configured Business Central workspace, an integration that still depends on the beta
+                // Given a configured Business Central workspace
                 const policies = {[businessCentralKey]: businessCentralPolicy, [plainKey]: plainPolicy};
 
                 // When the vendor feature is checked across the workspaces with the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, true);
 
-                // Then the feature is available because the beta unlocks Business Central
+                // Then the feature is available
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
-            it('ignores beta-gated integrations while the beta is off', () => {
-                // Given only a Business Central workspace, an integration that still depends on the beta
+            it('is true for a Business Central workspace without the beta', () => {
+                // Given only a configured Business Central workspace
                 const policies = {[businessCentralKey]: businessCentralPolicy};
 
                 // When the vendor feature is checked across the workspaces without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, false);
 
-                // Then the feature is not available on any workspace because Business Central still depends on the beta
-                expect(isVendorFeatureAvailable).toBe(false);
+                // Then the feature is available because Business Central no longer depends on the beta
+                expect(isVendorFeatureAvailable).toBe(true);
             });
 
             it('lists the workspaces that have the vendor feature', () => {
@@ -8936,9 +8937,9 @@ describe('PolicyUtils', () => {
                 const policyIDsWithBeta = getVendorFeaturePolicyIDs(policies, true);
                 const policyIDsWithoutBeta = getVendorFeaturePolicyIDs(policies, false);
 
-                // Then every connected workspace is listed with the beta, and Business Central is dropped without it because it still depends on the beta
+                // Then every configured workspace is listed regardless of beta enrollment
                 expect(policyIDsWithBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
-                expect(policyIDsWithoutBeta.toSorted()).toEqual(['qbo', 'xero']);
+                expect(policyIDsWithoutBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
             });
         });
 

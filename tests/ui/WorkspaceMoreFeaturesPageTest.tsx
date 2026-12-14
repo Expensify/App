@@ -756,16 +756,15 @@ describe('WorkspaceMoreFeaturesPage', () => {
             }
         });
 
-        // Business Central is still beta-gated, so it stays hidden when the beta is off.
-        it('hides the Vendors row for a beta-gated integration (Business Central) when the beta is disabled', async () => {
+        it('shows the Vendors row for Business Central when the beta is disabled', async () => {
             // Given a configured Business Central connection
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {config: {isConfigured: true}}};
 
             // When the More features page renders without the vendorMatching beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is hidden because Business Central still depends on the beta
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row is visible and active because Business Central is generally available
+            expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
         });
 
         // Certinia FFA is GA, so the row shows regardless of the vendorMatching beta while PSA stays hidden.

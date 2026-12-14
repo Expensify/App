@@ -1286,7 +1286,7 @@ describe('MoneyRequestView edit fields', () => {
         }
     });
 
-    it('hides the vendor row on Business Central without the vendorMatching beta because Business Central is still beta-gated', async () => {
+    it('shows the vendor row on Business Central without the vendorMatching beta', async () => {
         // Given a non-reimbursable expense whose vendor is one of the synced Business Central vendors
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1326,9 +1326,9 @@ describe('MoneyRequestView edit fields', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then no vendor row is shown because Business Central still depends on the beta
+        // Then the matched Business Central vendor is visible without the beta
         await waitFor(() => {
-            expect(screen.queryByLabelText(fieldLabel('common.vendor'))).not.toBeOnTheScreen();
+            expect(screen.getByLabelText(fieldLabel('common.vendor'))).toHaveTextContent(/Contoso Supplies/);
         });
     });
 

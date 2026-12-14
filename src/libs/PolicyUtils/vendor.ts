@@ -130,13 +130,13 @@ function isNetSuiteVendorMatchingActive(policy: OnyxEntry<Policy>): boolean {
  * the field.
  *
  * The `vendorMatching` beta only gates the integrations that haven't reached GA yet, so
- * `isVendorMatchingBetaEnabled` is consulted on every branch but QBO, Sage Intacct, Xero, Rillet, DualEntry, Campfire, Zoho Books, Digits and Certinia:
+ * `isVendorMatchingBetaEnabled` is consulted on every branch but QBO, Sage Intacct, Xero, Rillet, DualEntry, Campfire, Zoho Books, Digits, Certinia and Business Central:
  *   - QBO (R1) with non-reimbursable export = Credit Card or Debit Card. GA, so no beta required
  *   - Sage Intacct (R2) with non-reimbursable export = Credit Card Charge. GA, so no beta required
  *   - Xero (R3) has no export destination enum, so a configured connection is enough. GA, so no beta required
  *   - Rillet (R4) configured connection. GA, so no beta required
  *   - DualEntry configured connection. GA, so no beta required
- *   - Business Central configured connection. Beta required
+ *   - Business Central configured connection. GA, so no beta required
  *   - Campfire has no export destination enum, so a configured connection is enough. GA, so no beta required
  *   - Zoho Books has a single company card export type, so a configured connection is enough. GA, so no beta required
  *   - Digits only exports company cards as transactions, so a configured connection is enough. GA, so no beta required
@@ -156,11 +156,12 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
         isCampfireVendorMatchingActive(policy) ||
         isZohoBooksVendorMatchingActive(policy) ||
         isDigitsVendorMatchingActive(policy) ||
-        isCertiniaVendorMatchingActive(policy)
+        isCertiniaVendorMatchingActive(policy) ||
+        isBusinessCentralVendorMatchingActive(policy)
     ) {
         return true;
     }
-    return isVendorMatchingBetaEnabled && (isBusinessCentralVendorMatchingActive(policy) || isQuickbooksDesktopVendorMatchingActive(policy) || isNetSuiteVendorMatchingActive(policy));
+    return isVendorMatchingBetaEnabled && (isQuickbooksDesktopVendorMatchingActive(policy) || isNetSuiteVendorMatchingActive(policy));
 }
 
 /**

@@ -4198,17 +4198,19 @@ describe('getViolationsOnyxData', () => {
 
     // ViolationsUtils takes the resolved beta as a boolean from its caller. These tests go through
     // the real Permissions.isBetaEnabled so the override precedence that produces that boolean stays
-    // covered. Business Central is used because it is still gated behind the beta, unlike QBO which
-    // is generally available.
+    // covered. QuickBooks Desktop still requires the vendor matching beta.
     describe('vendorMatching beta overrides', () => {
-        const policyWithBusinessCentralVendorFeature = () =>
+        const policyWithQBDVendorFeature = () =>
             createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
                 connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
-                        config: {isConfigured: true},
-                        data: {vendors: [{id: 'bcActive', name: 'Contoso Supplies'}]},
+                    [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
+                        config: createMock({
+                            apiProvider: CONST.QUICKBOOKS_DESKTOP_CONFIG.API_PROVIDER.CODAT,
+                            export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
+                        }),
+                        data: {vendors: [{id: 'qbdActive', name: 'Contoso Supplies', currency: 'USD', email: ''}]},
                     },
                 },
             });
@@ -4220,9 +4222,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations,
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -4233,9 +4235,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations: [inactiveVendorViolation],
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
