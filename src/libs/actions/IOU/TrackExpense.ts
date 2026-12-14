@@ -1,6 +1,7 @@
 import ReceiptGeneric from '@assets/images/receipt-generic.png';
 
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
@@ -223,6 +224,7 @@ type GetTrackExpenseInformationParams = {
     isDraftChatReport: boolean;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined;
 };
 
 type DeleteTrackExpenseParams = {
@@ -936,6 +938,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         currentUserLocalCurrency,
         getCurrencyDecimals,
         rules,
+        personalDetailsByLogins,
     } = params;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy} = policyParams;
@@ -1136,6 +1139,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
                 reportTransactions,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 shouldDeferAutoSubmit,
             });
         } else {
@@ -1792,6 +1796,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         rules,
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
+        currentUserPersonalDetails,
     } = requestMoneyInformation;
     const {payeeAccountID} = participantParams;
     const parsedComment = getParsedComment(transactionParams.comment ?? '');
@@ -1925,6 +1930,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         parentChatReportActions: undefined,
         participantChatReportActions: undefined,
         shouldDeferAutoSubmit,
+        currentUserPersonalDetails,
     });
     const activeReportID = isMoneyRequestReport ? report?.reportID : chatReport.reportID;
 
@@ -2149,6 +2155,7 @@ function convertBulkTrackedExpensesToIOU({
     isVendorMatchingBetaEnabled,
     chatReportActions,
     accountIDToName,
+    currentUserPersonalDetails,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactions: OnyxTypes.Transaction[];
@@ -2170,6 +2177,8 @@ function convertBulkTrackedExpensesToIOU({
     rules: OnyxCollection<OnyxTypes.Rule>;
     chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     accountIDToName?: Record<string, string>;
+    /** The current user, shown as the sender of the moved expenses in search results */
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 }) {
     const iouReportID = iouReport?.reportID;
 
@@ -2294,12 +2303,13 @@ function convertBulkTrackedExpensesToIOU({
             formatPhoneNumber,
             getCurrencyDecimals,
             rules,
-            // Only IOU reports are converted here, and they have no next approver to look up
+            // Only IOU reports are converted here, and they have no manager or next approver to look up
             personalDetailsByLogins: undefined,
             parentChatReportActions: chatReportActions,
             // The IOU report is already known here and its report preview action can only live in its own chat report,
             // so a chat found by participants would never contain it.
             participantChatReportActions: undefined,
+            currentUserPersonalDetails,
         });
 
         const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);
@@ -2782,6 +2792,7 @@ function trackExpense(
         currentUserLocalCurrency,
         getCurrencyDecimals,
         rules,
+        personalDetailsByLogins,
     }) ?? {};
     const activeReportID = isMoneyRequestReport ? report?.reportID : chatReport?.reportID;
     const onyxData: TrackedExpenseParams['onyxData'] = trackExpenseInformationOnyxData;
@@ -2878,6 +2889,8 @@ function trackExpense(
                 createdWorkspaceParams,
                 currentUser: {accountID: currentUserAccountIDParam, email: currentUserEmailParam},
                 reportActionsList: reportActionsList ?? {},
+                // Only used by shareTrackedExpense to look up the workspace members' accountIDs
+                personalDetailsByLogins: undefined,
                 shouldDeferAutoSubmit,
             };
 

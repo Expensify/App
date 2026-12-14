@@ -25,7 +25,7 @@ import type {ComponentRef, ReactNode} from 'react';
 import type {TextInput as RNTextInput, StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type TextInputFilterContentProps = WithRequiredSentryLabel & {
@@ -87,6 +87,16 @@ function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated:
     // Only the growing variant submits from its input. A compact content can apply state that lives outside this hook, such as the merchant
     // match type, so it must apply the same value again.
     const lastAppliedRef = useRef<{value: string | undefined; isNegated: boolean} | null>(null);
+
+    // A content that stays mounted can see the applied filter removed elsewhere, such as by a Type change in the Filters popover. When the
+    // filter no longer holds what was last applied, forget it, so confirming the same value applies it again.
+    useEffect(() => {
+        const lastApplied = lastAppliedRef.current;
+        if (!lastApplied || (lastApplied.value === initialValue && lastApplied.isNegated === initialIsNegated)) {
+            return;
+        }
+        lastAppliedRef.current = null;
+    }, [initialValue, initialIsNegated]);
 
     const submit = () => {
         if (error) {

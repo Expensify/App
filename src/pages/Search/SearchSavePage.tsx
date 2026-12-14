@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import useFilterBankAccountValue from '@components/Search/hooks/useFilterBankAccountValue';
@@ -37,6 +37,7 @@ import {
     mapFiltersFormToLabelValueList,
 } from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
+import StringUtils from '@libs/StringUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -232,19 +233,19 @@ function SearchSavePage() {
     );
     const appliedDisplays = getAppliedDisplays(searchAdvancedFiltersForm, currentSearchQueryJSON, translate, shouldReturnTripRooms);
 
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     return (
         <ScreenWrapper
             testID="SearchSavePage"
             includeSafeAreaPaddingBottom
         >
-            <HeaderWithBackButton title={translate('search.saveView')} />
+            <HeaderWithBackButtonAndTitle title={translate('search.saveView')} />
             <FormProvider
                 formID={ONYXKEYS.FORMS.SEARCH_SAVE_FORM}
                 submitButtonText={translate('search.saveView')}
-                onSubmit={onSaveSearch}
-                validate={validate}
+                onSubmit={(values) => onSaveSearch({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
+                validate={(values) => validate({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                 style={[styles.mh5, styles.flex1]}
                 enabledWhenOffline
                 shouldHideFixErrorsAlert
@@ -258,6 +259,8 @@ function SearchSavePage() {
                     placeholder={translate('common.name')}
                     accessibilityLabel={translate('common.name')}
                     role={CONST.ROLE.PRESENTATION}
+                    // The applied filters and display settings are listed under the name, so the name keeps the default growth limit instead of filling the panel.
+                    autoGrowSingleLine
                 />
                 {!!queryError && (
                     <Text

@@ -86,6 +86,7 @@ function FilterPopupButton({
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
     const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
     const {windowHeight} = useWindowDimensions();
+    const viewportOffsetTop = useViewportOffsetTop();
     const modalWindowHeight = Dimensions.get('window').height;
     const keyboardRoomStyle = useAnimatedStyle(() => ({
         paddingBottom: getModalKeyboardPadding({

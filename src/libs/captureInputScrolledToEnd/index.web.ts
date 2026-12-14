@@ -20,7 +20,7 @@ function isCaretAtEnd(input: HTMLElement): boolean {
 }
 
 // Chrome can stop a few pixels short of the end when it scrolls the caret into view, for example after a paste. Within this distance the input still
-// counts as showing the end of its text; a user reading the middle is much further away.
+// counts as showing the end of its text. A user reading the middle is much further away.
 const END_OF_TEXT_TOLERANCE_PX = 4;
 
 // A browser keeps an input's scrollTop when its height changes, and can reset it to 0 when the box grows. Autofocus places the caret at the end of the value,

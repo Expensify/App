@@ -26,6 +26,7 @@ import type * as NativeNavigation from '@react-navigation/native';
 import type {ScrollViewProps, View as NativeView} from 'react-native';
 import type {OnyxKey} from 'react-native-onyx';
 
+import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
 
 import createMock from '../utils/createMock';
@@ -70,10 +71,12 @@ const DASHBOARDS = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.COM
 
 function getDashboard() {
     return (
-        <InsightsDashboard
-            dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND}
-            accessibleDashboards={DASHBOARDS}
-        />
+        <PortalProvider>
+            <InsightsDashboard
+                dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND}
+                accessibleDashboards={DASHBOARDS}
+            />
+        </PortalProvider>
     );
 }
 

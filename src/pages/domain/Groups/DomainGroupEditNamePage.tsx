@@ -3,10 +3,10 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -30,7 +30,7 @@ import INPUT_IDS from '@src/types/form/DomainGroupEditNameForm';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {domainSecurityGroupSettingPendingActionSelector, selectGroupByID} from '@selectors/Domain';
-import React, {useRef} from 'react';
+import React from 'react';
 
 type DomainGroupEditNamePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.GROUP_EDIT_NAME>;
 
@@ -48,7 +48,7 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
         selector: domainSecurityGroupSettingPendingActionSelector('deleteGroup', groupID),
     });
 
-    const inputRef = useRef<AnimatedTextInputRef>(null);
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_DOMAIN_GROUP_NAME_FORM>): Errors => {
         const errors = {};
@@ -71,7 +71,6 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
             }}
         >
             <ScreenWrapper
-                onEntryTransitionEnd={() => inputRef.current?.focus()}
                 shouldEnableMaxHeight
                 shouldUseCachedViewportHeight
                 testID="DomainGroupEditNamePage"
@@ -112,7 +111,7 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
                                 autoCapitalize="none"
                                 spellCheck={false}
                                 enterKeyHint="done"
-                                ref={inputRef}
+                                ref={inputCallbackRef}
                                 maxAutoGrowHeight={maxAutoGrowHeight}
                                 autoGrowSingleLine
                             />

@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import WorkspaceAvatar from '@components/Avatar/WorkspaceAvatar';
 import AvatarWithImagePicker from '@components/AvatarWithImagePicker';
 import FormProvider from '@components/Form/FormProvider';
@@ -18,6 +19,7 @@ import {generatePolicyID, setDuplicateWorkspaceData} from '@libs/actions/Policy/
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import getFirstAlphaNumericCharacter from '@libs/getFirstAlphaNumericCharacter';
+import StringUtils from '@libs/StringUtils';
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -39,9 +41,15 @@ function WorkspaceDuplicateForm({policyID}: WorkspaceDuplicateFormProps) {
     const styles = useThemeStyles();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Camera']);
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const policy = usePolicy(policyID);
     const defaultWorkspaceName = `${policy?.name} (${translate('workspace.common.duplicateWorkspacePrefix')})`;
+
+    // The workspace name is a single-line value, so validate and save it with any pasted line breaks turned into spaces.
+    const normalizeNameValues = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_DUPLICATE_FORM>) => ({
+        ...values,
+        [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME]),
+    });
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_DUPLICATE_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_DUPLICATE_FORM> = {};
@@ -116,38 +124,47 @@ function WorkspaceDuplicateForm({policyID}: WorkspaceDuplicateFormProps) {
                     editorMaskImage={icons.ImageCropSquareMask}
                 />
                 <FormProvider
+                    shouldConstrainWebContentHeight
+                    submitFlexEnabled={false}
                     formID={ONYXKEYS.FORMS.WORKSPACE_DUPLICATE_FORM}
                     submitButtonText={translate('common.next')}
                     style={[styles.flexGrow1, styles.ph5]}
                     scrollContextEnabled
-                    validate={validate}
+                    validate={(values) => validate(normalizeNameValues(values))}
                     onSubmit={(val) =>
                         onSubmit({
-                            name: val[INPUT_IDS.NAME],
+                            name: StringUtils.lineBreaksToSpaces(val[INPUT_IDS.NAME]),
                             avatarFile,
                         })
                     }
                     enabledWhenOffline
                     addBottomSafeAreaPadding
                 >
-                    <View style={styles.mb4}>
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            role={CONST.ROLE.PRESENTATION}
-                            inputID={INPUT_IDS.NAME}
-                            label={translate('workspace.common.workspaceName')}
-                            accessibilityLabel={translate('workspace.common.workspaceName')}
-                            spellCheck={false}
-                            defaultValue={defaultWorkspaceName}
-                            onChangeText={(str) => {
-                                if (getFirstAlphaNumericCharacter(str) === getFirstAlphaNumericCharacter(workspaceNameFirstCharacter)) {
-                                    return;
-                                }
-                                setWorkspaceNameFirstCharacter(str);
-                            }}
-                            ref={inputCallbackRef}
-                        />
-                    </View>
+                    <AutoGrowHeightInputContainer
+                        shouldKeepMinimumHeight
+                        style={styles.mb4}
+                    >
+                        {(maxAutoGrowHeight) => (
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                role={CONST.ROLE.PRESENTATION}
+                                inputID={INPUT_IDS.NAME}
+                                label={translate('workspace.common.workspaceName')}
+                                accessibilityLabel={translate('workspace.common.workspaceName')}
+                                spellCheck={false}
+                                defaultValue={defaultWorkspaceName}
+                                onChangeText={(str) => {
+                                    if (getFirstAlphaNumericCharacter(str) === getFirstAlphaNumericCharacter(workspaceNameFirstCharacter)) {
+                                        return;
+                                    }
+                                    setWorkspaceNameFirstCharacter(str);
+                                }}
+                                ref={inputCallbackRef}
+                                maxAutoGrowHeight={maxAutoGrowHeight}
+                                autoGrowSingleLine
+                            />
+                        )}
+                    </AutoGrowHeightInputContainer>
                 </FormProvider>
             </ScrollView>
         </>
