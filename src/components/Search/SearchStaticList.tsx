@@ -1,8 +1,8 @@
-import Checkbox from '@components/Checkbox';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 import StatusBadge from '@components/StatusBadge';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
@@ -374,20 +374,18 @@ function SearchStaticList({
             onLayout={onLayout}
         >
             {!shouldUseNarrowLayout && columns.length > 0 && (
-                // The headings span the row's full height, so the checkbox carries the vertical padding instead.
                 <View style={[styles.searchListHeaderContainerStyle, styles.listTableHeaderCompact, styles.searchListHeaderTableStyle, styles.pv0, styles.pb0, pageGutterMargin]}>
                     {canSelectMultiple && (
                         <View
-                            style={styles.pv2}
+                            style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStretch, styles.zIndex1]}
                             accessibilityElementsHidden
                             importantForAccessibility="no-hide-descendants"
                         >
-                            <Checkbox
+                            <TableCheckbox
                                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
                                 accessibilityLabel={translate('workspace.people.selectAll')}
                                 isChecked={false}
                                 disabled
-                                containerStyle={styles.m0}
                                 onPress={() => {}}
                             />
                         </View>
