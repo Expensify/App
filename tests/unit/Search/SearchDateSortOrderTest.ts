@@ -13,6 +13,12 @@ import {localeCompare, translateLocal} from '../../utils/TestHelper';
 const DATES = ['2026-12-10', '2026-12-10 00:00:00', '2026-12-10 09:15:00', '2026-12-09 23:59:59', '2026-12-09', '2026-01-05', '2025-12-31 12:00:00', ''];
 const INSERTED = ['2026-12-10 09:15:00.123', '2026-12-10 09:15:00.124', '2026-12-10 09:15:00', '2026-12-09 23:59:59.999', ''];
 const IDS = ['9', '10', '99', '100', '1234567890123456789', '987654321098765432', '5480412845436218021', '0', 'optimistic-abc', '00012'];
+const INTEGER_IDS = ['9', '10', '99', '100', '0', '1234567890123456789', '987654321098765432', '5480412845436218021', '19', '2'];
+
+/** Builds expenses that share a date and inserted time, so only their IDs order them. */
+function buildTransactionsWithIDs(ids: string[]): TransactionListItemType[] {
+    return ids.map((transactionID) => createMock<TransactionListItemType>({transactionID, keyForList: transactionID, date: '2026-12-10', inserted: '2026-12-10 09:15:00.123'}));
+}
 
 /** Builds `count` transactions whose dates, inserted times and IDs repeat, so every tiebreaker gets exercised. */
 function buildTransactions(count: number, reportIndex: number): TransactionListItemType[] {
@@ -70,16 +76,29 @@ describe('Search date sort order', () => {
 
     it.each([CONST.SEARCH.SORT_ORDER.ASC, CONST.SEARCH.SORT_ORDER.DESC])('keeps the collator order of integer transaction IDs %s', (sortOrder) => {
         // Given expenses that share a date and inserted time, so only their IDs, all plain integers of different lengths, order them
-        const ids = ['9', '10', '99', '100', '0', '1234567890123456789', '987654321098765432', '5480412845436218021', '19', '2'];
-        const transactions = ids.map((transactionID) =>
-            createMock<TransactionListItemType>({transactionID, keyForList: transactionID, date: '2026-12-10', inserted: '2026-12-10 09:15:00.123'}),
-        );
+        const transactions = buildTransactionsWithIDs(INTEGER_IDS);
 
         // When they are sorted by date
         const sorted = getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE, [...transactions], localeCompare, translateLocal, CONST.SEARCH.TABLE_COLUMNS.DATE, sortOrder);
 
         // Then the IDs keep the collator's numeric order, which the integer comparison gives without the collator
         expect(sorted.map((item) => ('keyForList' in item ? item.keyForList : undefined))).toEqual(sortByDateWithCollator(transactions, sortOrder));
+    });
+
+    it.each([
+        {name: 'skips the collator when every date and ID has a fixed format', extraIDs: [], shouldUseCollator: false},
+        {name: 'falls back to the collator when an ID has 20 digits', extraIDs: ['12345678901234567890'], shouldUseCollator: true},
+    ])('$name', ({extraIDs, shouldUseCollator}) => {
+        // Given expenses ordered only by integer IDs of up to 19 digits, plus a 20-digit ID in the fallback case, because Hermes on iOS orders 20-digit runs differently
+        const transactions = buildTransactionsWithIDs([...INTEGER_IDS, ...extraIDs]);
+        const collatorCompare = jest.fn(localeCompare);
+
+        // When they are sorted by date with a collator that counts its calls
+        const sorted = getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE, [...transactions], collatorCompare, translateLocal, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.SORT_ORDER.DESC);
+
+        // Then the collator runs only when a value falls outside the fixed formats, which is what keeps the sort fast, and the order stays the collator's
+        expect(collatorCompare.mock.calls.length > 0).toBe(shouldUseCollator);
+        expect(sorted.map((item) => ('keyForList' in item ? item.keyForList : undefined))).toEqual(sortByDateWithCollator(transactions, CONST.SEARCH.SORT_ORDER.DESC));
     });
 
     it('sorts the expenses array it is given in place', () => {
