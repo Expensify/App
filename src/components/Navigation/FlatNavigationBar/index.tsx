@@ -90,8 +90,12 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const [accessibleDashboards] = useAccessibleDashboards();
     const shouldShowInsightsSubnav = isInsightsSelected && (accessibleDashboards?.length ?? 0) > 1;
     const activeInsightsDashboardID = useActiveInsightsDashboard();
-    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen.
-    const navigateToInsights = useInsightsTabNavigation(isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.SPEND);
+    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen. From another dashboard it is a switch inside the tab.
+    const navigateToInsights = useInsightsTabNavigation(
+        isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND,
+        CONST.INSIGHTS.DASHBOARD.SPEND,
+        isInsightsSelected,
+    );
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
     const navigateToHome = useHomeTabNavigation(isHomeSelected);
