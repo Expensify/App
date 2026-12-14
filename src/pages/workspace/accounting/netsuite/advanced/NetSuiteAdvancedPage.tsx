@@ -8,6 +8,7 @@ import RenderHTML from '@components/RenderHTML';
 
 import useCanConfigureCurrencyConversionFees from '@hooks/useCanConfigureCurrencyConversionFees';
 import useConfirmModal from '@hooks/useConfirmModal';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -61,6 +62,7 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const {showConfirmModal} = useConfirmModal();
     const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
     const policyID = policy?.id ?? CONST.DEFAULT_NUMBER_ID.toString();
+    const hasPolicyApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
 
     const toggleSyncPeople = async (isEnabled: boolean) => {
         const rules = filterRulesForPolicy(await Onyx.get(ONYXKEYS.COLLECTION.RULE), policyID);
@@ -98,8 +100,11 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
 
     const config = policy?.connections?.netsuite?.options?.config;
 
-    // In every approval mode but Configure manually, NetSuite sets the imported employees' approvers, which locks the workspace's workflows
-    const inviteEmployeesDescriptionKey = doesNetSuiteApprovalModeSetApprovers(policy)
+    // In every approval mode but Configure manually, NetSuite sets the imported employees' approvers, which locks the workspace's workflows.
+    // Turning the import on deletes the workspace's approval workflow rules, but rules that remain while it's on keep routing the reports
+    // and keep the workflows editable.
+    const isNetSuiteManagingApprovalWorkflows = doesNetSuiteApprovalModeSetApprovers(policy) && !(!!config?.syncOptions?.syncPeople && hasPolicyApprovalWorkflowRules);
+    const inviteEmployeesDescriptionKey = isNetSuiteManagingApprovalWorkflows
         ? 'workspace.netsuite.advancedConfig.inviteEmployeesWithApproversDescription'
         : 'workspace.netsuite.advancedConfig.inviteEmployeesDescription';
     const autoSyncConfig = policy?.connections?.netsuite?.config;
