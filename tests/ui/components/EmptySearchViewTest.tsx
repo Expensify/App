@@ -175,10 +175,13 @@ describe('EmptySearchView', () => {
         );
 
         it.each([
-            ['unchanged', false, 'search.searchResults.emptyMissingReceiptResults.title'],
-            ['edited', true, 'search.searchResults.emptyResults.title'],
-        ] as const)('shows the Missing receipt copy only while its filter values are %s', async (_, isEdited, expectedTitle) => {
-            // Given the Missing receipt search, whose copy names its default filter values, and a query that keeps or changes one of them
+            ['unchanged filters', false, true, 'search.searchResults.emptyMissingReceiptResults.title'],
+            ['edited filters', true, true, 'search.searchResults.emptyResults.title'],
+            ['unchanged filters without the betas', false, false, 'search.searchResults.emptyResults.title'],
+        ] as const)('shows the right copy for the Missing receipt query with %s', async (_, isEdited, hasBetas, expectedTitle) => {
+            // Given the Missing receipt search, whose copy names its default filter values, and a query that keeps or changes one of them.
+            // Without the betas the search doesn't exist, so its query is a plain Expenses search.
+            await Onyx.set(ONYXKEYS.BETAS, hasBetas ? [CONST.BETAS.FLAT_NAV, CONST.BETAS.ACCOUNTING_WORKFLOWS] : []);
             const missingReceiptSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT];
             const defaultQueryJSON = missingReceiptSearch.searchQueryJSON;
             const queryJSON = buildSearchQueryJSON(isEdited ? missingReceiptSearch.searchQuery.replace('expenseType:card', 'expenseType:cash') : missingReceiptSearch.searchQuery);
@@ -215,7 +218,7 @@ describe('EmptySearchView', () => {
             );
             await waitForBatchedUpdatesWithAct();
 
-            // Then an edited view shows the generic copy instead of one that names filters it no longer has
+            // Then the copy that names the default filters shows only for the real Missing receipt search with those filters
             expect(screen.getByText(translateLocal(expectedTitle))).toBeVisible();
             menuSections.mockRestore();
         });
