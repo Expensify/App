@@ -6,13 +6,13 @@ import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {config} from '@libs/Navigation/linkingConfig/config';
 import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
 import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import navigationPathsManifest from '@libs/navigationPaths.manifest.json';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
-import {readFileSync} from 'fs';
-import {resolve} from 'path';
+import {deepEqual} from 'fast-equals';
 
 import navigationPathsFixture from './navigationPaths.fixture.json';
 
@@ -151,15 +151,17 @@ const routePatterns = Object.keys(config?.screens ?? {})
     .filter((pattern) => pattern !== '*' && !UNCLASSIFIED_ROUTES.has(pattern) && !isNestedDynamicSuffix(pattern) && !rootDynamicSuffixes.includes(pattern));
 
 describe('NavigationPaths', () => {
-    it('has no imports', () => {
-        // Given the source of the path classes, which the experience router runs on its own
-        const source = readFileSync(resolve(__dirname, '../../src/libs/NavigationPaths.ts'), 'utf8');
+    it('keeps the manifest of app-only patterns up to date', () => {
+        // Given the source and flags of every app-only pattern, which is all the experience router reads
+        const appOnly = APP_ONLY_NAVIGATION_PATHS.map(({source, flags}) => ({source, flags}));
 
-        // When it is searched for import statements, dynamic imports and requires
-        const imports = source.match(/^\s*import\b|^\s*export\b[^;]*\bfrom\b|\bimport\(|\brequire\(/gm);
+        // When they are compared with the manifest in the repository
+        const problems = deepEqual(navigationPathsManifest, {appOnly})
+            ? []
+            : ['src/libs/navigationPaths.manifest.json is out of date. Run `npm run generate-navigation-paths-manifest` and commit the file.'];
 
-        // Then there are none, because the file has to run without the rest of the app
-        expect(imports).toBeNull();
+        // Then they match, because the router would otherwise route by an older list than the service worker
+        expect(problems).toEqual([]);
     });
 
     it.each([

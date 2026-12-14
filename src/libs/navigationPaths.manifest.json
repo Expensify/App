@@ -1,0 +1,36 @@
+{
+    "appOnly": [
+        {
+            "source": "^\\/(?:transition|connection-complete|bank-connection-complete|sign-in-with-saml|workspaces|workspace|domains|domain|search|search-router|r|e|new|attachment|auto-submit|bank-account|enable-payments|submit-expense|track-expense|sign-in-modal|restricted-action|set-default-workspace|onboarding|debug|test-tools|track-training|travel-dot-link|multifactor-authentication|reject|insights|pay|share|manual|scan|start|time|per-diem|distance|distance-map|distance-manual|distance-gps|distance-odometer|eReceipt|setting|create|edit|submit|categorize|add-payment-card|add-us-bank-account|app-download-links|beta-overrides|contact-methods|enter-signer-info|exit-survey|keyboard-shortcuts|money-request-upgrade|new-report-workspace-selection|personal-card|two-factor-auth|a|avatar|referral|task-details|flag|merge|missing-personal-details|home-page|Home)(?:\\/|\\?|$)",
+            "flags": ""
+        },
+        {
+            "source": "^\\/concierge(?:\\?|$)",
+            "flags": ""
+        },
+        {
+            "source": "^\\/index\\.html(?:\\?|$)",
+            "flags": ""
+        },
+        {
+            "source": "^\\/(?:settings|home|inbox|travel)\\/[^/?]+",
+            "flags": ""
+        },
+        {
+            "source": "^\\/statements\\/[^/?]+\\/[^/?]+",
+            "flags": ""
+        },
+        {
+            "source": "^\\/(?!v\\/\\d+\\/\\w+\\.?\\/primary(?:\\?|$))[uv]\\/[^/?]+\\/[^/?]+\\/[^/?]+",
+            "flags": ""
+        },
+        {
+            "source": "^\\/policy\\/[^/?]+\\/copy-settings(?:\\/|\\?|$)",
+            "flags": ""
+        },
+        {
+            "source": "^\\/reports\\/reject\\/[^/?]+",
+            "flags": ""
+        }
+    ]
+}
