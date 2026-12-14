@@ -40,6 +40,7 @@ function CompanyCardsImportSpreadsheetPage({route}: CompanyCardsImportSpreadshee
             fullPageNotFoundViewProps={{subtitleKey: isEmptyObject(policy) ? undefined : 'workspace.common.notAuthorized', onLinkPress: goBackFromInvalidPolicy}}
         >
             <ImportSpreadsheet
+                shouldExpandToFitData
                 backTo={backTo}
                 goTo={goTo}
             />

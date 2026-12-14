@@ -1,4 +1,5 @@
 /** Keeps the service worker's path classes in sync with New Expensify's routes and away from Expensify Classic's pages. */
+import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
 import createNormalizedConfigs from '@libs/Navigation/helpers/createNormalizedConfigs';
 import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocusedRouteWithOnyxTabGuard';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
@@ -9,6 +10,9 @@ import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+
+import {readFileSync} from 'fs';
+import {resolve} from 'path';
 
 import navigationPathsFixture from './navigationPaths.fixture.json';
 
@@ -37,11 +41,62 @@ const UNCLASSIFIED_ROUTES = new Set<string>([
 // `concierge` is left out, because only the directory `/concierge/` is Classic's.
 // cspell:disable
 const CLASSIC_PAGES = [
-    ...['accessibility', 'accountants', 'activate', 'admin', 'admin_policies', 'analytics', 'api', 'approve', 'beta', 'card', 'case', 'chart', 'chat'],
-    ...['connections', 'customers', 'dashboard', 'domain_members', 'expenses', 'fees', 'help', 'home', 'inbox', 'index', 'invoice', 'invoices'],
-    ...['invoicing', 'join', 'mobile', 'notifications', 'partners', 'plans', 'policy', 'press', 'price', 'pricing', 'privacy', 'receipts', 'report'],
-    ...['reports', 'secure', 'settings', 'setup', 'signin', 'signout', 'signup', 'statement', 'statements', 'terms', 'travel', 'trips', 'u'],
-    ...['unlimited', 'upgrade', 'user', 'v', 'xero'],
+    'accessibility',
+    'accountants',
+    'activate',
+    'admin',
+    'admin_policies',
+    'analytics',
+    'api',
+    'approve',
+    'beta',
+    'card',
+    'case',
+    'chart',
+    'chat',
+    'connections',
+    'customers',
+    'dashboard',
+    'domain_members',
+    'expenses',
+    'fees',
+    'help',
+    'home',
+    'inbox',
+    'index',
+    'invoice',
+    'invoices',
+    'invoicing',
+    'join',
+    'mobile',
+    'notifications',
+    'partners',
+    'plans',
+    'policy',
+    'press',
+    'price',
+    'pricing',
+    'privacy',
+    'receipts',
+    'report',
+    'reports',
+    'secure',
+    'settings',
+    'setup',
+    'signin',
+    'signout',
+    'signup',
+    'statement',
+    'statements',
+    'terms',
+    'travel',
+    'trips',
+    'u',
+    'unlimited',
+    'upgrade',
+    'user',
+    'v',
+    'xero',
 ];
 // cspell:enable
 
@@ -96,6 +151,17 @@ const routePatterns = Object.keys(config?.screens ?? {})
     .filter((pattern) => pattern !== '*' && !UNCLASSIFIED_ROUTES.has(pattern) && !isNestedDynamicSuffix(pattern) && !rootDynamicSuffixes.includes(pattern));
 
 describe('NavigationPaths', () => {
+    it('has no imports', () => {
+        // Given the source of the path classes, which the experience router runs on its own
+        const source = readFileSync(resolve(__dirname, '../../src/libs/NavigationPaths.ts'), 'utf8');
+
+        // When it is searched for import statements, dynamic imports and requires
+        const imports = source.match(/^\s*import\b|^\s*export\b[^;]*\bfrom\b|\bimport\(|\brequire\(/gm);
+
+        // Then there are none, because the file has to run without the rest of the app
+        expect(imports).toBeNull();
+    });
+
     it.each([
         '/',
         '/?utm_source=x',
@@ -261,7 +327,7 @@ describe('NavigationPaths', () => {
             .filter((url) => classify(url) === 'none')
             .map(
                 (url) =>
-                    `${url} has no path class. Add it to APP_ONLY_NAVIGATION_PATHS in src/libs/NavigationPaths.ts and make the same change in the experience router, or add its route to UNCLASSIFIED_ROUTES in this test if the worker must leave it to the network.`,
+                    `${url} has no path class. Add it to APP_ONLY_NAVIGATION_PATHS in src/libs/NavigationPaths.ts, or add its route to UNCLASSIFIED_ROUTES in this test if the worker must leave it to the network.`,
             );
 
         // Then each one opens New Expensify offline. A new route needs an app-only pattern, or it only works online.
@@ -289,6 +355,37 @@ describe('NavigationPaths', () => {
         // Then it is app-only wherever it is appended, and New Expensify renders it at the root
         expect(urlsOutsideApp).toEqual([]);
         expect(findFocusedRouteWithOnyxTabGuard(getStateFromPath(suffixURL))?.name).not.toBe(SCREENS.NOT_FOUND);
+    });
+
+    describe('isAppPathOnSharedProductHost', () => {
+        const EXPERIENCES = [CONST.EXPERIENCE_COOKIE.VALUES.NEW, CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC, undefined, '', 'NEW', 'unknown'];
+
+        it.each(['/r/123', '/settings/profile', '/concierge', '/index.html'])("serves New Expensify on the app-only path '%s' for any experience", (path) => {
+            // Given an app-only path
+            // When it is checked with every experience cookie value
+            const results = EXPERIENCES.map((experience) => isAppPathOnSharedProductHost(path, experience));
+
+            // Then the host serves New Expensify regardless of the cookie
+            expect(results.every(Boolean)).toBe(true);
+        });
+
+        it.each(SHARED_EXAMPLES)("serves New Expensify on the shared path '%s' only for the new experience", (path) => {
+            // Given a shared path
+            // When it is checked with every experience cookie value
+            const results = EXPERIENCES.map((experience) => isAppPathOnSharedProductHost(path, experience));
+
+            // Then only the `new` value opens New Expensify, and a missing or unknown value opens Expensify Classic
+            expect(results).toEqual(EXPERIENCES.map((experience) => experience === CONST.EXPERIENCE_COOKIE.VALUES.NEW));
+        });
+
+        it.each(['/reports', '/signin', '/policy/', '/concierge/', '/Inbox'])("never serves New Expensify on the Expensify Classic path '%s'", (path) => {
+            // Given a path that belongs to Expensify Classic
+            // When it is checked with every experience cookie value
+            const results = EXPERIENCES.map((experience) => isAppPathOnSharedProductHost(path, experience));
+
+            // Then the host never serves New Expensify on it
+            expect(results.some(Boolean)).toBe(false);
+        });
     });
 
     it.each(['/r', '/e', '/a', '/new', '/domain', '/pay', '/setting', '/travel', '/home'])("ends '%s' at a segment boundary", (prefix) => {

@@ -1,11 +1,7 @@
 import CardFeedIcon from '@components/CardFeedIcon';
-import Icon from '@components/Icon';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useHover from '@hooks/useHover';
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
@@ -33,11 +29,7 @@ type CardRowProps = {
 
 function CardRow({cardRow, wrapperStyle}: CardRowProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
     const {convertToDisplayString} = useCurrencyListActions();
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
-    const {hovered, bind} = useHover();
-    const {onMouseEnter, onMouseLeave} = bind;
 
     const cardTotal = cardRow.total !== undefined ? convertToDisplayString(cardRow.total, cardRow.currency) : undefined;
 
@@ -77,36 +69,36 @@ function CardRow({cardRow, wrapperStyle}: CardRowProps) {
     }
 
     return (
-        <View
-            testID={`your-spend-card-row-${cardRow.cardID}`}
-            onMouseEnter={onMouseEnter}
-            onMouseLeave={onMouseLeave}
-        >
-            <MenuItemWithTopDescription
+        <View testID={`your-spend-card-row-${cardRow.cardID}`}>
+            <MenuItem.Root
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.SPEND_CARD_ROW}
-                description={cardRow.lastFour}
-                title={cardTotal}
-                titleStyle={styles.textBold}
                 onPress={() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: cardRow.query, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}))}
-                shouldShowRightComponent
-                rightComponent={
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentCenter, styles.gap3]}>
-                        {cardRow.spentFraction !== undefined && <RemainingLimitCircle spentFraction={cardRow.spentFraction} />}
-                        <View style={!hovered && styles.opacitySemiTransparent}>
-                            <Icon
-                                src={icons.ArrowRight}
-                                fill={theme.icon}
-                                width={variables.iconSizeNormal}
-                                height={variables.iconSizeNormal}
-                            />
+                style={wrapperStyle}
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+            >
+                <MenuItem.Row>
+                    <MenuItem.Leading>
+                        <View style={[styles.justifyContentCenter, styles.h10]}>{leftIcon}</View>
+                    </MenuItem.Leading>
+                    <MenuItem.Content>
+                        <MenuItem.FieldName forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{cardRow.lastFour}</MenuItem.FieldName>
+                        {cardTotal !== undefined && (
+                            <MenuItem.FieldValue
+                                style={styles.textBold}
+                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            >
+                                {cardTotal}
+                            </MenuItem.FieldValue>
+                        )}
+                    </MenuItem.Content>
+                    <MenuItem.Trailing>
+                        <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentCenter, styles.gap3]}>
+                            {cardRow.spentFraction !== undefined && <RemainingLimitCircle spentFraction={cardRow.spentFraction} />}
+                            <MenuItem.Chevron />
                         </View>
-                    </View>
-                }
-                leftComponent={<View style={[styles.justifyContentCenter, styles.h10]}>{leftIcon}</View>}
-                wrapperStyle={wrapperStyle}
-                hasSubMenuItems
-                shouldCheckActionAllowedOnPress={false}
-            />
+                    </MenuItem.Trailing>
+                </MenuItem.Row>
+            </MenuItem.Root>
         </View>
     );
 }

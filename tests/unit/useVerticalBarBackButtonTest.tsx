@@ -1,19 +1,49 @@
 import {render} from '@testing-library/react-native';
 
 import ModalContext from '@components/Modal/ModalContext';
+import ModalVerticalBarContext from '@components/Modal/ModalVerticalBar/ModalVerticalBarContext';
 
 import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
 import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton/index.ios';
+
+import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
+
+import CONST from '@src/CONST';
 
 import type {NavigationProp, ParamListBase} from '@react-navigation/native';
 import type {NativeStackNavigationOptions} from '@react-navigation/native-stack';
 
 import {NavigationContext} from '@react-navigation/native';
-import React, {isValidElement} from 'react';
+import React from 'react';
 
 jest.mock('@hooks/useHasVerticalBar', () => () => true);
-// The button is only pressed here, through the item it is in, so what it draws is left out.
-jest.mock('@components/VerticalBarBackButton', () => () => null);
+// The hook reads only the color scheme of the theme.
+let mockColorScheme: string = CONST.COLOR_SCHEME.DARK;
+jest.mock('@hooks/useTheme', () => () => ({colorScheme: mockColorScheme}));
+// The system's appearance, which UIKit draws the glass of the button in.
+let mockSystemColorScheme: string = CONST.COLOR_SCHEME.LIGHT;
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+    __esModule: true,
+    default: () => mockSystemColorScheme,
+}));
+
+// The bar takes no press on its back button until the transition of the last one ends, which tests end themselves.
+const mockTransitionEndCallbacks: Array<() => void> = [];
+jest.mock('@libs/Navigation/runAfterPredictedTransition', () => ({
+    __esModule: true,
+    default: (callback: () => void) => {
+        mockTransitionEndCallbacks.push(callback);
+        return {cancel: () => {}};
+    },
+}));
+jest.mock('@libs/telemetry/frameDrops/frameDropTimeline', () => ({recordPress: jest.fn()}));
+
+/** Ends the transitions that presses started so far. */
+function endTransitions() {
+    for (const callback of mockTransitionEndCallbacks.splice(0)) {
+        callback();
+    }
+}
 
 const OUTSIDE_MODAL = {default: true};
 const INSIDE_MODAL = {default: false};
@@ -68,6 +98,8 @@ function moveFocus(from: Screen, to?: Screen) {
 type HeaderProps = {
     screenNavigation: NavigationProp<ParamListBase>;
     isInModal?: boolean;
+    /** What the modal the header is in gives a header for its back button, when the modal has a bar of its own. */
+    modalVerticalBar?: React.ContextType<typeof ModalVerticalBarContext>;
     isInSidePanel?: boolean;
     goBack?: () => void;
     /** Gets what the hook returns: whether the header leaves its own back button out. */
@@ -80,17 +112,19 @@ function BackButtonOwner({goBack, onRender}: Required<Pick<HeaderProps, 'goBack'
     return null;
 }
 
-function Header({screenNavigation, isInModal = false, isInSidePanel = false, goBack = () => {}, onRender = () => {}}: HeaderProps) {
+function Header({screenNavigation, isInModal = false, modalVerticalBar, isInSidePanel = false, goBack = () => {}, onRender = () => {}}: HeaderProps) {
     return (
         <ModalContext.Provider value={isInModal ? INSIDE_MODAL : OUTSIDE_MODAL}>
-            <IsInSidePanelContext.Provider value={isInSidePanel}>
-                <NavigationContext.Provider value={screenNavigation}>
-                    <BackButtonOwner
-                        goBack={goBack}
-                        onRender={onRender}
-                    />
-                </NavigationContext.Provider>
-            </IsInSidePanelContext.Provider>
+            <ModalVerticalBarContext.Provider value={modalVerticalBar}>
+                <IsInSidePanelContext.Provider value={isInSidePanel}>
+                    <NavigationContext.Provider value={screenNavigation}>
+                        <BackButtonOwner
+                            goBack={goBack}
+                            onRender={onRender}
+                        />
+                    </NavigationContext.Provider>
+                </IsInSidePanelContext.Provider>
+            </ModalVerticalBarContext.Provider>
         </ModalContext.Provider>
     );
 }
@@ -103,12 +137,18 @@ function getBackItem(options: NativeStackNavigationOptions) {
 /** Presses the back item among the options of a screen. */
 function pressBackItem(options: NativeStackNavigationOptions) {
     const item = getBackItem(options);
-    if (item?.type === 'custom' && isValidElement<{onPress: () => void}>(item.element)) {
-        item.element.props.onPress();
+    if (item?.type === 'button') {
+        item.onPress();
     }
 }
 
 describe('useVerticalBarBackButton', () => {
+    beforeEach(() => {
+        mockColorScheme = CONST.COLOR_SCHEME.DARK;
+        mockSystemColorScheme = CONST.COLOR_SCHEME.LIGHT;
+        endTransitions();
+    });
+
     it("shows the back button in the bar of the root stack screen, in place of the header's own, and hides that bar once the header is gone", () => {
         // Given a header on a screen in a stack nested in a screen of the root stack, on a foldable iPhone whose window has a vertical bar
         const rootScreen = createNavigation();
@@ -171,6 +211,7 @@ describe('useVerticalBarBackButton', () => {
         pressBackItem(rootScreen.getOptions());
         const pressesOnSecondScreen = [goBackFromFirst.mock.calls.length, goBackFromSecond.mock.calls.length];
         moveFocus(secondScreen, firstScreen);
+        endTransitions();
         pressBackItem(rootScreen.getOptions());
         secondHeader.unmount();
 
@@ -182,6 +223,42 @@ describe('useVerticalBarBackButton', () => {
         expect(pressesOnSecondScreen).toEqual([0, 1]);
         expect(goBackFromFirst).toHaveBeenCalledTimes(1);
         expect(goBackFromSecond).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a second press until the transition of the first ends, so a quick double tap goes back only once', () => {
+        // Given two screens inside one screen of the root stack, each with a header that has a back button, the second of
+        // which is shown
+        const rootScreen = createNavigation();
+        const firstScreen = createNavigation({parent: rootScreen.navigation, isFocused: false});
+        const secondScreen = createNavigation({parent: rootScreen.navigation});
+        const goBackFromFirst = jest.fn();
+        const goBackFromSecond = jest.fn(() => moveFocus(secondScreen, firstScreen));
+        render(
+            <Header
+                screenNavigation={firstScreen.navigation}
+                goBack={goBackFromFirst}
+            />,
+        );
+        render(
+            <Header
+                screenNavigation={secondScreen.navigation}
+                goBack={goBackFromSecond}
+            />,
+        );
+
+        // When the button is pressed twice before the second screen has finished closing, the first screen being shown
+        // already, and once more after that
+        pressBackItem(rootScreen.getOptions());
+        pressBackItem(rootScreen.getOptions());
+        const pressesDuringTransition = [goBackFromFirst.mock.calls.length, goBackFromSecond.mock.calls.length];
+        endTransitions();
+        pressBackItem(rootScreen.getOptions());
+
+        // Then the second press was ignored, as it would have gone back from the first screen too, and the press after the
+        // transition went back from the first screen, the press being reported under the header back button's label
+        expect(pressesDuringTransition).toEqual([0, 1]);
+        expect(goBackFromFirst).toHaveBeenCalledTimes(1);
+        expect(recordPress).toHaveBeenCalledWith(CONST.SENTRY_LABEL.HEADER.BACK_BUTTON);
     });
 
     it('takes the button out once the screen of its header is no longer shown, while the header leaves its own out all the same', () => {
@@ -222,8 +299,102 @@ describe('useVerticalBarBackButton', () => {
         expect(rootScreen.setOptions.mock.calls.filter(([options]) => 'unstable_headerLeftItems' in options)).toHaveLength(1);
     });
 
-    it('adds no back button for a header inside a modal, which keeps its own', () => {
-        // Given a header rendered in a modal, which covers the screen and the bars of the screen under it
+    it("shows the back button of a header inside a modal in the modal's own bar, in place of the header's own", () => {
+        // Given a header rendered in a modal that has a bar of its own, as the modal covers the bars of the screen under it
+        const screen = createNavigation();
+        const removeBackButton = jest.fn();
+        const addBackButton = jest.fn<() => void, [string, () => void]>(() => removeBackButton);
+        const goBack = jest.fn();
+        const onRender = jest.fn<void, [boolean]>();
+
+        // When the header is rendered, the button the modal shows is pressed and the header unmounts
+        const {unmount} = render(
+            <Header
+                screenNavigation={screen.navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+                goBack={goBack}
+                onRender={onRender}
+            />,
+        );
+        addBackButton.mock.calls.at(0)?.[1]();
+        unmount();
+
+        // Then the button went to the modal's bar and not to the screen under the modal, the header was told to leave
+        // its own button out, the press went to the header's own handler, and the button left with the header
+        expect(addBackButton).toHaveBeenCalledTimes(1);
+        expect(screen.setOptions).not.toHaveBeenCalled();
+        expect(onRender).toHaveBeenLastCalledWith(true);
+        expect(goBack).toHaveBeenCalledTimes(1);
+        expect(removeBackButton).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the modal the same header ID each time the header adds its button again, so the header keeps its place', () => {
+        // Given a header in a modal that has a bar of its own
+        const screen = createNavigation();
+        const addBackButton = jest.fn<() => void, [string, () => void]>(() => jest.fn());
+        const {rerender} = render(
+            <Header
+                screenNavigation={screen.navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+            />,
+        );
+
+        // When the header adds its button again, as it does when the screen under the modal changes
+        rerender(
+            <Header
+                screenNavigation={createNavigation().navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+            />,
+        );
+
+        // Then both times the modal was given the same ID for the header
+        expect(addBackButton).toHaveBeenCalledTimes(2);
+        expect(addBackButton.mock.calls.at(1)?.[0]).toBe(addBackButton.mock.calls.at(0)?.[0]);
+    });
+
+    it('makes the button again when the theme changes, so its arrow and glass follow the theme', () => {
+        // Given a header with its back button in the vertical bar, in the dark theme
+        const rootScreen = createNavigation();
+        const screen = createNavigation({parent: rootScreen.navigation});
+        const header = render(<Header screenNavigation={screen.navigation} />);
+        const darkItem = getBackItem(rootScreen.getOptions());
+
+        // When the light theme is picked
+        mockColorScheme = CONST.COLOR_SCHEME.LIGHT;
+        header.rerender(<Header screenNavigation={screen.navigation} />);
+        const lightItem = getBackItem(rootScreen.getOptions());
+
+        // Then the bar got a new item with the arrow drawn in the light theme's icon color and a lighter glass, as UIKit
+        // only reads the look of an item when it is set
+        expect(lightItem).not.toBe(darkItem);
+        expect(darkItem).toMatchObject({icon: {name: 'VerticalBarBackArrowDark'}});
+        expect(lightItem).toMatchObject({icon: {name: 'VerticalBarBackArrowLight'}});
+        expect(lightItem?.type === 'button' && lightItem.tintColor).not.toBe(darkItem?.type === 'button' && darkItem.tintColor);
+    });
+
+    it("makes the button again when the system's appearance changes, as UIKit draws the glass differently in it", () => {
+        // Given a header with its back button in the vertical bar, while the system is in its light appearance
+        const rootScreen = createNavigation();
+        const screen = createNavigation({parent: rootScreen.navigation});
+        const header = render(<Header screenNavigation={screen.navigation} />);
+        const itemInLightSystem = getBackItem(rootScreen.getOptions());
+
+        // When the system switches to its dark appearance, while the app keeps its theme
+        mockSystemColorScheme = CONST.COLOR_SCHEME.DARK;
+        header.rerender(<Header screenNavigation={screen.navigation} />);
+        const itemInDarkSystem = getBackItem(rootScreen.getOptions());
+
+        // Then the bar got a new item with another tint, so the glass keeps the create button's color, and the same arrow
+        expect(itemInDarkSystem).not.toBe(itemInLightSystem);
+        expect(itemInDarkSystem?.type === 'button' && itemInDarkSystem.tintColor).not.toBe(itemInLightSystem?.type === 'button' && itemInLightSystem.tintColor);
+        expect(itemInDarkSystem).toMatchObject({icon: {name: 'VerticalBarBackArrowDark'}});
+    });
+
+    it('adds no back button for a header inside a modal without a bar of its own, which keeps its own', () => {
+        // Given a header rendered in a modal with no bar of its own, which covers the screen and the bars of the screen under it
         const screen = createNavigation();
         const onRender = jest.fn<void, [boolean]>();
 

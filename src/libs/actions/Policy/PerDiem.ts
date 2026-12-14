@@ -323,10 +323,15 @@ function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | 
     if (!policyID || isEmptyObject(customUnit) || !subRatesToBeDeleted.length) {
         return;
     }
+    // Index each selected destination once instead of scanning its subrates for every selected row.
+    const subRateIDsByRate = new Map<string, Set<string>>();
+    for (const {rateID} of subRatesToBeDeleted) {
+        if (!subRateIDsByRate.has(rateID)) {
+            subRateIDsByRate.set(rateID, new Set(customUnit.rates[rateID]?.subRates?.map((subRate) => subRate.id)));
+        }
+    }
     const selectedSubRateKeys = new Set(
-        subRatesToBeDeleted
-            .filter((subRate) => customUnit.rates[subRate.rateID]?.subRates?.some((currentSubRate) => currentSubRate.id === subRate.subRateID))
-            .map((subRate) => getPerDiemRowKey(subRate.rateID, subRate.subRateID)),
+        subRatesToBeDeleted.filter((subRate) => subRateIDsByRate.get(subRate.rateID)?.has(subRate.subRateID)).map((subRate) => getPerDiemRowKey(subRate.rateID, subRate.subRateID)),
     );
     // Deleting the last remaining row uses delete-all too, but should keep single-row feedback.
     const isBulkDeletion = selectedSubRateKeys.size > 1;
@@ -603,7 +608,22 @@ function fetchPerDiemRates(policyID: string | undefined) {
     const parameters = {
         policyID,
     };
-    API.read(READ_COMMANDS.OPEN_DRAFT_PER_DIEM_EXPENSE, parameters);
+    API.read(READ_COMMANDS.OPEN_DRAFT_PER_DIEM_EXPENSE, parameters, {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_PER_DIEM_RATES}${policyID}`,
+                value: true,
+            },
+        ],
+        finallyData: [
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_PER_DIEM_RATES}${policyID}`,
+                value: false,
+            },
+        ],
+    });
 }
 
 export {

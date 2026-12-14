@@ -41,6 +41,9 @@ const SWITCH_ACCOUNT_MODAL_ID = 'switchAccount';
 function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     const {initialURL, isLoadingInitialURL} = useInitialURLState();
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
+    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
+    const [stashedCredentials] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
     const isAccountLoading = account?.isLoading;
@@ -72,7 +75,11 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
                 });
                 // We don't want to close react-native app in this particular case.
                 // The new user comes from Expensify Classic, so its web session there has to stay
-                signOutAndRedirectToSignIn(session, {shouldStashSession: isSupportalLogin, signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldEndClassicBrowserSession: false});
+                signOutAndRedirectToSignIn(session, credentials, stashedSession, stashedCredentials, {
+                    shouldStashSession: isSupportalLogin,
+                    signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                    shouldEndClassicBrowserSession: false,
+                });
                 return;
             }
 
@@ -98,7 +105,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
                         isDelegateSession: isDelegateSession(session),
                         isSupportalLogin,
                     });
-                    signOutAndRedirectToSignIn(session, {
+                    signOutAndRedirectToSignIn(session, undefined, undefined, undefined, {
                         shouldStashSession: isSupportalLogin,
                         signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
                         shouldEndClassicBrowserSession: false,
@@ -158,7 +165,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
 
                 // We don't want to close react-native app in this particular case.
                 // The new user comes from Expensify Classic, so its web session there has to stay
-                signOutAndRedirectToSignIn(session, {
+                signOutAndRedirectToSignIn(session, credentials, stashedSession, stashedCredentials, {
                     shouldStashSession: isSupportalLogin,
                     signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
                     shouldEndClassicBrowserSession: false,

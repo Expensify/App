@@ -5,6 +5,7 @@ import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -35,11 +36,12 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+    const accountIDToName = useMentionedAccountIDToNameMap(isDescription ? merchantOrDescription : undefined);
     const hasInitializedSelectionRef = useRef(false);
     const {setShouldPreserveEditorFocus} = useEditingCellActions();
 
-    const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription));
-    const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription) : merchantOrDescription;
+    const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription, {accountIDToName}));
+    const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription, {accountIDToName}) : merchantOrDescription;
 
     // Match the save action's cleanup so whitespace-only edits do not send updates.
     const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());

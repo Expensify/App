@@ -465,6 +465,17 @@ function buildOptimisticNoFurtherActionNextStep(): ReportNextStep {
     };
 }
 
+/**
+ * The next step of a report paid through Wise until the transfer completes. The backend sends the same step with the expected
+ * date once it creates the transfer, which takes several seconds, so the paid report doesn't say there's nothing left to do meanwhile.
+ */
+function buildOptimisticWaitingForPaymentNextStep(): ReportNextStep {
+    return {
+        messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT,
+        icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+    };
+}
+
 function buildOptimisticNextStepForStrictPolicyRuleViolations(): ReportNextStep {
     return {
         messageKey: CONST.NEXT_STEP.MESSAGE_KEY.STRICT_POLICY_RULE_VIOLATIONS,
@@ -707,6 +718,7 @@ export {
     getNextStepETA,
     buildOptimisticNextStep,
     buildOptimisticNextStepForPreventSelfApprovalsEnabled,
+    buildOptimisticWaitingForPaymentNextStep,
     shouldShowDynamicExternalWorkflowApproveErrorNextStep,
     getUpcomingStepActionForNextStep,
 };

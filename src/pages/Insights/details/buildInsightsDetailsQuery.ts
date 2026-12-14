@@ -4,14 +4,14 @@ import type {SearchGroupBy} from '@components/Search/types';
 
 import {hashText} from '@libs/UserUtils';
 
-import type {InsightsDetailsSection} from '@pages/Insights/dashboardSpecs';
+import type {InsightsDetailsSection, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import getInsightsDateRange from '@pages/Insights/getInsightsDateRange';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 import {buildDetailsFiltersQueryJSON} from '@pages/Insights/insightsQueries';
 
 import CONST from '@src/CONST';
-import type {InsightsGraphKey} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsGraphKey} from '@src/types/onyx';
 
 import getCalendarPeriod from './getCalendarPeriod';
 import getInsightsDetailsPeriod from './getInsightsDetailsPeriod';
@@ -26,11 +26,17 @@ type InsightsDetailsQuery = {
     /** Hash of the snapshot the backend fills with the Top expenses */
     topExpensesSnapshotHash: number;
 
+    /** Whether this request loads the Top expenses, which Search loads otherwise */
+    loadsTopExpenses: boolean;
+
     /** The period the panel summarizes, trimmed to the Date range */
     period: ChartPeriod;
 
-    /** Whether the summarized period is a day, week, month, quarter or year, which is also what the average is counted in */
+    /** Whether the summarized period is a day, week, month, quarter or year */
     periodGroupBy: InsightsTimeGroupBy;
+
+    /** Whether the clicked chart is grouped by time, so the clicked point is a period rather than an item */
+    isTimeGrouped: boolean;
 
     /** Whether the period hasn't ended yet, so its spend may still grow */
     isPeriodInProgress: boolean;
@@ -42,7 +48,13 @@ type BuildInsightsDetailsQueryParams = {
     /** Sections to request, none for graphs GetInsightsDetails doesn't support */
     sections: InsightsDetailsSection[] | undefined;
 
+    /** What Biggest changes groups by, sent only when the section is requested */
+    biggestChangesGroupBy?: InsightsBiggestChangesGroupBy;
+
     filters: InsightsFilters;
+
+    /** Length of the summarized period, when it comes from another panel instead of the filters */
+    periodGroupBy?: InsightsTimeGroupBy;
 
     /** What the ranking graph groups by, undefined for Spend over time */
     itemGroupBy: SearchGroupBy | undefined;
@@ -58,18 +70,24 @@ type BuildInsightsDetailsQueryParams = {
 
     /** Last day the dashboard counts expenses through, as yyyy-MM-dd */
     lastDay: string;
+
+    /** Whether a Compliance graph counts violations at submission or approval */
+    violationStage?: InsightsViolationStage;
+
+    /** Workspaces a Compliance graph covers, kept out of the payload since the backend works them out itself */
+    compliancePolicyIDs?: string[];
 };
 
-/** Returns the period the panel summarizes: the clicked one on Spend over time, the last one in the Date range on ranking graphs. */
+/** Returns the period the panel summarizes: the clicked one on graphs over time, the last one in the Date range on ranking graphs. */
 function getSummarizedPeriod({
-    graphKey,
+    itemGroupBy,
     filters,
     itemKey,
     periodEnd,
     lastDay,
     periodGroupBy,
-}: Pick<BuildInsightsDetailsQueryParams, 'graphKey' | 'filters' | 'itemKey' | 'periodEnd' | 'lastDay'> & {periodGroupBy: InsightsTimeGroupBy}): ChartPeriod | undefined {
-    if (graphKey === CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME) {
+}: Pick<BuildInsightsDetailsQueryParams, 'itemGroupBy' | 'filters' | 'itemKey' | 'periodEnd' | 'lastDay'> & {periodGroupBy: InsightsTimeGroupBy}): ChartPeriod | undefined {
+    if (!itemGroupBy) {
         return periodEnd ? {start: itemKey, end: periodEnd} : undefined;
     }
 
@@ -90,18 +108,22 @@ function getSummarizedPeriod({
 function buildInsightsDetailsQuery({
     graphKey,
     sections,
+    biggestChangesGroupBy,
     filters,
+    periodGroupBy,
     itemGroupBy,
     itemKey,
     periodEnd,
     topExpensesSnapshotHash,
     lastDay,
+    violationStage,
+    compliancePolicyIDs,
 }: BuildInsightsDetailsQueryParams): InsightsDetailsQuery | undefined {
     if (!sections?.length) {
         return undefined;
     }
-    const periodGroupBy = getInsightsDetailsPeriod(filters, graphKey);
-    const period = getSummarizedPeriod({graphKey, filters, itemKey, periodEnd, lastDay, periodGroupBy});
+    const summarizedPeriodGroupBy = periodGroupBy ?? getInsightsDetailsPeriod(filters, itemGroupBy);
+    const period = getSummarizedPeriod({itemGroupBy, filters, itemKey, periodEnd, lastDay, periodGroupBy: summarizedPeriodGroupBy});
     // Sent as dates rather than the preset, which the server would count from its own today and could reject the period for falling outside it
     const {start, end} = getInsightsDateRange(filters.date, lastDay);
     const datedFilters = 'preset' in filters.date && start && end ? {...filters, date: {from: start, to: end}} : filters;
@@ -110,21 +132,26 @@ function buildInsightsDetailsQuery({
         return undefined;
     }
 
-    const item = itemGroupBy ? {groupBy: itemGroupBy, value: itemGroupBy === CONST.SEARCH.GROUP_BY.FROM ? Number(itemKey) : itemKey} : undefined;
-    const hashedFields = {graphKey, filters: filtersQueryJSON.filters, targetCurrency: filters.groupCurrency, groupBy: periodGroupBy, period, item};
-    const hash = hashText(JSON.stringify(hashedFields), 2 ** 32);
+    const isMemberItem = itemGroupBy === CONST.SEARCH.GROUP_BY.FROM || itemGroupBy === CONST.SEARCH.GROUP_BY.APPROVER;
+    const item = itemGroupBy ? {groupBy: itemGroupBy, value: isMemberItem ? Number(itemKey) : itemKey} : undefined;
+    // The sections and the Biggest changes grouping stay out of the hash, so a response for one of them merges into the same panel
+    const hashedFields = {graphKey, filters: filtersQueryJSON.filters, targetCurrency: filters.groupCurrency, groupBy: summarizedPeriodGroupBy, period, item, violationStage};
+    const hash = hashText(JSON.stringify({...hashedFields, compliancePolicyIDs}), 2 ** 32);
 
     return {
         jsonQuery: JSON.stringify({
             ...hashedFields,
             sections,
+            biggestChangesGroupBy: sections.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES) ? biggestChangesGroupBy : undefined,
             topExpensesSnapshotHash,
             hash,
         }),
         hash,
         topExpensesSnapshotHash,
+        loadsTopExpenses: sections.includes(CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES),
         period,
-        periodGroupBy,
+        periodGroupBy: summarizedPeriodGroupBy,
+        isTimeGrouped: !itemGroupBy,
         isPeriodInProgress: period.end >= lastDay,
     };
 }

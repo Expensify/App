@@ -2,8 +2,8 @@ import EmojiWithTooltip from '@components/EmojiWithTooltip';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 import type {TextStyle} from 'react-native';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
 
 import React from 'react';
 

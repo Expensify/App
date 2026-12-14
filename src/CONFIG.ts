@@ -121,6 +121,7 @@ export default {
     IS_USING_WEB_PROXY: getPlatform() === 'web' && useWebProxy,
     APPLE_SIGN_IN: {
         SERVICE_ID: 'com.chat.expensify.chat.AppleSignIn',
+        // Apple redirects only to return URLs registered for SERVICE_ID, so this is always the New Expensify host, not the page's own
         REDIRECT_URI: `${newExpensifyURL}appleauth`,
     },
     GOOGLE_SIGN_IN: {

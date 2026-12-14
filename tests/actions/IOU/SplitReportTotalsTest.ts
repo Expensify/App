@@ -18,6 +18,7 @@ import type {PersonalDetailsList, Policy, PolicyTagLists, Report} from '@src/typ
 import type {Participant as IOUParticipant, SplitExpense} from '@src/types/onyx/IOU';
 import type {Participant} from '@src/types/onyx/Report';
 import type {SplitShares} from '@src/types/onyx/Transaction';
+import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry, OnyxMergeCollectionInput} from 'react-native-onyx';
 
@@ -28,7 +29,7 @@ import currencyList from '../../unit/currencyList.json';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
 import getFlaggedTransactionIDs from '../../utils/pendingNewTransactionFlags';
-import {getGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../../utils/TestHelper';
+import {getGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const topMostReportID = '23423423';
@@ -451,6 +452,7 @@ describe('actions/IOU', () => {
                 existingSplitChatReportID?: string;
                 transactionParamOverrides?: Partial<typeof baseTransactionParams>;
                 participantsPolicyTags?: Record<string, PolicyTagLists>;
+                existingTransactionDraft?: Transaction;
             } = {},
         ) => ({
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -476,6 +478,28 @@ describe('actions/IOU', () => {
             formatPhoneNumber,
             rules: undefined,
             isVendorMatchingBetaEnabled: false,
+            existingTransactionDraft: overrides.existingTransactionDraft,
+        });
+
+        it('merges the transaction draft into the optimistic split transaction', () => {
+            // Given a distance transaction draft
+            const existingTransactionDraft: Transaction = {
+                transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                created: '',
+                merchant: 'test',
+                reportID: '',
+                comment: {},
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+            };
+
+            // When creating splits and Onyx data with that draft
+            const result = createSplitsAndOnyxData(buildParams({existingTransactionDraft}));
+
+            // Then the optimistic split transaction carries the draft's distance request type
+            const splitTransactionUpdate = result.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${result.splitData.transactionID}`);
+            expect(splitTransactionUpdate?.value).toEqual(expect.objectContaining({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE}));
         });
 
         it('returns valid splitData with chatReportID, transactionID, and reportActionID', () => {
@@ -712,6 +736,7 @@ describe('actions/IOU', () => {
 
         function buildBaseParams(overrides: Record<string, unknown> = {}) {
             return {
+                translate: translateLocal,
                 personalDetailsByLogins: {},
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,

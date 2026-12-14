@@ -19,8 +19,9 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import {close} from '@libs/actions/Modal';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAmountFilterFormValues, getAmountFilterValues} from '@libs/SearchAmountFilterUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {isSearchQuerySavable, removeNegation} from '@libs/SearchQueryUtils';
+import {removeNegation} from '@libs/SearchQueryUtils';
 import {
     FILTER_VIEW_MAP,
     getFiltersFormWithTripRoomStatuses,

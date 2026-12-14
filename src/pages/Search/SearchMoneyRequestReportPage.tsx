@@ -21,6 +21,7 @@ import usePrevious from '@hooks/usePrevious';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
@@ -29,7 +30,7 @@ import useTransactionThreadReportID from '@hooks/useTransactionThreadReportID';
 import {shouldHideBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
-import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
+import {getAllNonDeletedTransactions, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
@@ -37,6 +38,7 @@ import {getIOUActionForTransactionID, getReportAction} from '@libs/ReportActions
 import {getReportName} from '@libs/ReportNameUtils';
 import {isMoneyRequestReportPendingDeletion, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {isTransactionEntry} from '@libs/SearchUIUtils';
+import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {cancelSendMessageSpansForReport} from '@libs/telemetry/sendMessageSpans';
 import {doesDeleteNavigateBackUrlIncludeDuplicatesReview, getParentReportActionDeletionStatus, hasLoadedReportActions, isThreadReportDeleted} from '@libs/TransactionNavigationUtils';
 
@@ -158,7 +160,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     const hasLoadedReportActionsForAccessError = hasLoadedReportActions(reportLoadingState, isOffline);
     const isReportPendingDeletion = isMoneyRequestReportPendingDeletion(report);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
-    const {wasParentActionDeleted} = getParentReportActionDeletionStatus({
+    const {isParentActionDeleted, isParentActionMissingAfterLoad, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
         parentReportActionID: report?.parentReportActionID,
         parentReportAction,
@@ -197,8 +199,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     }
     const {snapshotTransaction, snapshotViolations} = derivedValue;
 
-    // If there is more than one transaction, display the report in Super Wide RHP, otherwise it will be shown in Wide RHP
-    const shouldShowSuperWideRHP = visibleTransactions.length > 1;
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
+    const shouldShowSuperWideRHP = visibleTransactions.length > 0 && shouldDisplayReportTableView(report, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
 
     useRHPWidth(shouldShowSuperWideRHP ? 'super-wide' : 'wide');
 
@@ -380,8 +382,24 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
             shouldUseSnapshotTransaction,
             isBillHidden,
         });
+        logReceiptNotFound({
+            screen: 'searchReport',
+            reportID: reportID ?? reportIDFromRoute,
+            isLoadingApp,
+            isOffline,
+            hasDeleteTransactionNavigateBackUrl: !!deleteTransactionNavigateBackUrl,
+            isInvalidReportPath: (!!reportIDFromRoute && !isValidReportIDFromPath(reportIDFromRoute)) || (!!reportID && !doesReportIDLookValid),
+            isBillHidden,
+            isParentActionDeleted,
+            isParentActionMissingAfterLoad,
+        });
     }, [
         shouldShowAccessErrorPage,
+        reportIDFromRoute,
+        isParentActionDeleted,
+        isParentActionMissingAfterLoad,
+        isLoadingApp,
+        isOffline,
         reportID,
         hasLoadedReportActionsForAccessError,
         doesReportIDLookValid,

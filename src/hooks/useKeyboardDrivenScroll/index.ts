@@ -1,18 +1,64 @@
+import {isMobileSafari} from '@libs/Browser';
+import isHTMLElement from '@libs/isHTMLElement';
+
 import CONST from '@src/CONST';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import {useEffect, useRef} from 'react';
 
-import type {UseKeyboardDrivenScroll} from './types';
+import type {KeyboardScrollable, UseKeyboardDrivenScroll} from './types';
 
-// No keyboard frames on web, so it scrolls once the keyboard transition is over
+/** Longer than Safari takes to open the keyboard and shrink the page. */
+const PAGE_SHRINK_TIMEOUT_MS = 1000;
+
+function getScrollableNode(scrollable: KeyboardScrollable | null): HTMLElement | undefined {
+    const node: unknown = scrollable?.getScrollableNode();
+    return isHTMLElement(node) ? node : undefined;
+}
+
+// Web has no keyboard frames, so it scrolls once the keyboard has opened
 const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
-    const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelScrollRef = useRef<(() => void) | null>(null);
 
-    useEffect(() => () => clearTimeout(scrollTimer.current ?? undefined), []);
+    useEffect(() => () => cancelScrollRef.current?.(), []);
 
     return (offset) => {
-        clearTimeout(scrollTimer.current ?? undefined);
-        scrollTimer.current = setTimeout(() => scrollableRef.current?.scrollTo({y: Math.max(offset, 0), animated: true}), CONST.ANIMATED_TRANSITION);
+        cancelScrollRef.current?.();
+        const scrollAnimated = () => scrollableRef.current?.scrollTo({y: Math.max(offset, 0), animated: true});
+
+        const node = getScrollableNode(scrollableRef.current);
+        const input = document.activeElement;
+        // Only iOS Safari shrinks the page for the keyboard. The wait ends on blur, so it needs a focused input.
+        if (!node || !isMobileSafari() || KeyboardUtils.isKeyboardVisible() || !isHTMLElement(input) || input === document.body) {
+            const timer = setTimeout(scrollAnimated, CONST.ANIMATED_TRANSITION);
+            cancelScrollRef.current = () => clearTimeout(timer);
+            return;
+        }
+
+        // Scrolling in the frame the page shrinks moves the input above the keyboard in one step. The timeout covers pages
+        // that don't shrink. A page can shrink in steps, so each further shrink scrolls again until the input loses focus.
+        const heightBeforeKeyboard = node.clientHeight;
+        let smallestHeight = heightBeforeKeyboard;
+        const timer = setTimeout(scrollAnimated, PAGE_SHRINK_TIMEOUT_MS);
+        const observer = new ResizeObserver(() => {
+            const height = node.clientHeight;
+            // A smaller change, like a banner, isn't the keyboard
+            if (heightBeforeKeyboard - height <= CONST.SMART_BANNER_HEIGHT || height >= smallestHeight) {
+                return;
+            }
+            smallestHeight = height;
+            clearTimeout(timer);
+            node.scrollTop = Math.max(offset, 0);
+        });
+        const cancelScroll = () => {
+            observer.disconnect();
+            clearTimeout(timer);
+            input.removeEventListener('blur', cancelScroll);
+            cancelScrollRef.current = null;
+        };
+        cancelScrollRef.current = cancelScroll;
+        input.addEventListener('blur', cancelScroll);
+        observer.observe(node);
     };
 };
 

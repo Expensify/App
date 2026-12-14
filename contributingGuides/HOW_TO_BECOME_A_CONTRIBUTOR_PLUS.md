@@ -1,6 +1,7 @@
 ## What is a Contributor+ (C+)?  
 C+ are contributors who are experienced at working with Expensify and have gained the confidence of the internal Expensify team. Accordingly, they are allocated additional opportunities and responsibilities:
   - They review proposed solutions in external GitHub issues, validate them, and make recommendations to an internal Contributor Manager Engineer (CME).
+    - If a proposal author works with you, lives with you or is family, do not review the proposals on that issue. Ask in #contributor-plus for another C+ to take it. Favoritism breaks Rule #2 of our [Code of Conduct](https://github.com/Expensify/App/blob/main/CODE_OF_CONDUCT.md).   
   - Once a proposal has been accepted by a CME, the C+ will be the first person to review the pull request associated with that proposal.
   - On [MelvinBot issues](./HOW_TO_WORK_WITH_MELVINBOT.md), the C+ reviews Melvin's proposal, recommends it to the CME, asks Melvin to implement after CME approval, and owns the PR as the human author before CME PR review.
 

@@ -754,6 +754,19 @@ describe('AgentZeroStatusContext', () => {
             expect(mockSubscribeToReportReasoningEvents).not.toHaveBeenCalled();
         });
 
+        it('should subscribe to reasoning events in a reply nested under a Concierge thread', async () => {
+            // Given a reply thread whose parent is a Concierge thread, so only its grandparent is the Concierge DM
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}700`, {reportID: '700', parentReportID: '999'});
+            await seedServerDrivenReport({type: CONST.REPORT.TYPE.CHAT, parentReportID: '700', parentReportActionID: '789'});
+
+            // When the nested reply mounts
+            renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then it listens for Concierge reasoning, so the thinking indicator shows while Concierge answers there
+            expect(mockSubscribeToReportReasoningEvents).toHaveBeenCalledWith(reportID);
+        });
+
         it('should unsubscribe from reasoning events on unmount', async () => {
             const {unmount} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
             await waitForBatchedUpdates();

@@ -148,6 +148,7 @@ import CertiniaSquare from '@assets/images/integrationicons/certinia-icon-square
 import ChatGPTSquare from '@assets/images/integrationicons/chatgpt-icon-square.svg';
 import CircleSlash from '@assets/images/integrationicons/circle-slash.svg';
 import ClaudeSquare from '@assets/images/integrationicons/claude-icon-square.svg';
+import CountSquare from '@assets/images/integrationicons/count-icon-square.svg';
 import CursorSquare from '@assets/images/integrationicons/cursor-icon-square.svg';
 import Delta from '@assets/images/integrationicons/delta.svg';
 import DigitsSquare from '@assets/images/integrationicons/digits-icon-square.svg';
@@ -649,6 +650,7 @@ const Expensicons = {
     CampfireSquare,
     ZohoBooksSquare,
     DigitsSquare,
+    CountSquare,
 };
 
 // Create the ExpensifyIcons object from the imported Expensicons
