@@ -155,6 +155,17 @@ describe('getInsightsViolationRule', () => {
             expect(isOverridden).toBe(false);
         });
 
+        it('returns false when a category sets the receipt rule to Never', () => {
+            // Given a category that never requires a receipt
+            const categoriesSetToNever: PolicyCategories = {Meals: {name: 'Meals', enabled: true, maxAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE}};
+
+            // When a regular receipt violation is checked against the categories
+            const isOverridden = isReceiptRuleOverriddenByCategory(CONST.VIOLATIONS.RECEIPT_REQUIRED, categoriesSetToNever);
+
+            // Then that category can't raise it, so it comes from the workspace default
+            expect(isOverridden).toBe(false);
+        });
+
         it("returns false for violations categories can't override", () => {
             // Given a category with its own receipt amounts
             const categoriesWithReceiptAmounts: PolicyCategories = {Meals: {name: 'Meals', enabled: true, maxAmountNoReceipt: 2500, maxAmountNoItemizedReceipt: 5000}};

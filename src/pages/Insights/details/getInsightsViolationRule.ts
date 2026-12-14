@@ -55,9 +55,10 @@ function isReceiptRuleOverriddenByCategory(violation: string, categories: OnyxEn
     if (violation !== CONST.VIOLATIONS.RECEIPT_REQUIRED && violation !== CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED) {
         return false;
     }
-    return Object.values(categories ?? {}).some(
-        (category) => typeof (violation === CONST.VIOLATIONS.RECEIPT_REQUIRED ? category?.maxAmountNoReceipt : category?.maxAmountNoItemizedReceipt) === 'number',
-    );
+    return Object.values(categories ?? {}).some((category) => {
+        const amount = violation === CONST.VIOLATIONS.RECEIPT_REQUIRED ? category?.maxAmountNoReceipt : category?.maxAmountNoItemizedReceipt;
+        return typeof amount === 'number' && amount !== CONST.DISABLED_MAX_EXPENSE_VALUE;
+    });
 }
 
 /** Returns the workspace setting that raises the violation, or undefined when the violation doesn't come from a single setting or the workspace's plan can't open its page. */
