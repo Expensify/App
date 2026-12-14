@@ -22,7 +22,7 @@ import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTop
 import {rand64} from '@libs/NumberUtils';
 import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isAddCommentAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, getAncestors, getParsedComment, getReportOrDraftReport} from '@libs/ReportUtils';
-import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getAmount} from '@libs/TransactionUtils';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
@@ -8182,9 +8182,12 @@ describe('updateSplitTransactions', () => {
         {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], foreignCurrency: true},
         {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], foreignCurrency: true, shouldFail: false},
         {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 6000], unrelatedAmount: -10000},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], unknownCount: true, shouldFail: false},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], reportsSnapshotExists: true},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], reportsSnapshotExists: true, shouldFail: false},
     ])(
         'should accumulate existing split report totals and restore pending state (%j)',
-        async ({reverseOrder, mixedSubtotals, amounts, unrelatedAmount = 3000, foreignCurrency = false, shouldFail = true, unknownCount = false}) => {
+        async ({reverseOrder, mixedSubtotals, amounts, unrelatedAmount = 3000, foreignCurrency = false, shouldFail = true, unknownCount = false, reportsSnapshotExists = false}) => {
             // Given two $60 splits and optional unrelated spend, which need not be in the local transaction cache
             const {expenseReport, originalTransactionID} = await createBaseExpense();
             if (!originalTransactionID || !expenseReport?.reportID) {
@@ -8232,6 +8235,19 @@ describe('updateSplitTransactions', () => {
             for (const snapshotKey of snapshotKeys) {
                 await Onyx.merge(snapshotKey, {data: initialSnapshotData});
             }
+            const knownSnapshotCount: NullishDeep<SearchResults['data']> = {};
+            knownSnapshotCount[reportKey] = {transactionCount: 9};
+            await Onyx.merge(snapshotKeys[1], {data: knownSnapshotCount});
+            const actualSearchQueryUtils = jest.requireActual<typeof import('@libs/SearchQueryUtils')>('@libs/SearchQueryUtils');
+            const reportsQuery = actualSearchQueryUtils.buildSearchQueryJSON(actualSearchQueryUtils.buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}));
+            if (!reportsQuery) {
+                throw new Error('Missing default Reports search query');
+            }
+            const reportsSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${reportsQuery.hash}` as const;
+            if (reportsSnapshotExists) {
+                await Onyx.merge(reportsSnapshotKey, {search: {hash: reportsQuery.hash, type: reportsQuery.type, inputQuery: reportsQuery.inputQuery}, data: {}});
+            }
+            expect((await getOnyxValue(reportsSnapshotKey))?.data?.[reportKey]).toBeUndefined();
             await waitForBatchedUpdates();
             const {allTransactions, allReports, allReportActions, allReportNameValuePairs} = await getCollections();
             const reports = getTransactionAndExpenseReports(expenseReport.reportID);
@@ -8250,7 +8266,11 @@ describe('updateSplitTransactions', () => {
             const pendingFetch = mockFetch;
             pendingFetch?.pause?.();
             const writeSpy = jest.spyOn(APIlib, 'write');
+            const cannedQueryMock = jest.mocked(buildCannedSearchQuery);
+            const previousCannedQueryImplementation = cannedQueryMock.getMockImplementation();
             try {
+                // The real canned queries create the Reports snapshot even when it has never been loaded.
+                cannedQueryMock.mockImplementation(actualSearchQueryUtils.buildCannedSearchQuery);
                 updateSplitTransactions({
                     translate: translateLocal,
                     personalDetailsByLogins: {},
@@ -8307,11 +8327,14 @@ describe('updateSplitTransactions', () => {
                     const snapshot = await getOnyxValue(snapshotKey);
                     expect(snapshot?.data[reportKey]).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
                     expect(snapshot?.data[reportKey]).toMatchObject(originalActivity);
-                    expect(snapshot?.data[reportKey]?.transactionCount).toBe(unknownCount ? undefined : 5);
+                    expect(snapshot?.data[reportKey]?.transactionCount).toBe(snapshotKey === snapshotKeys[1] ? 9 : unknownCount ? undefined : 5);
                     if (foreignCurrency) {
                         expect(snapshot?.data[reportKey]?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
                     }
                 }
+                const insertedSnapshotReport = (await getOnyxValue(reportsSnapshotKey))?.data?.[reportKey];
+                expect(insertedSnapshotReport).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+                expect(insertedSnapshotReport?.transactionCount).toBe(unknownCount ? undefined : 5);
                 expect(optimisticReport).toMatchObject(originalActivity);
                 expect(optimisticReport?.transactionCount).toBe(unknownCount ? undefined : 5);
                 expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(originalActivity);
@@ -8371,11 +8394,21 @@ describe('updateSplitTransactions', () => {
                 }
                 expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
                 expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
+                const settledInsertedReport = (await getOnyxValue(reportsSnapshotKey))?.data?.[reportKey];
+                if (shouldFail) {
+                    expect(settledInsertedReport).toBeUndefined();
+                } else {
+                    expect(settledInsertedReport?.transactionCount).toBe(unknownCount ? undefined : 5);
+                }
             } finally {
                 // A failed assertion must not leave the sequential request queue blocked for later tests.
                 writeSpy.mockRestore();
                 await pendingFetch?.resume?.();
                 await waitForBatchedUpdates();
+                cannedQueryMock.mockReset();
+                if (previousCannedQueryImplementation) {
+                    cannedQueryMock.mockImplementation(previousCannedQueryImplementation);
+                }
             }
         },
     );

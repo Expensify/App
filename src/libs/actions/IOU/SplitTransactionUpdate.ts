@@ -2423,7 +2423,11 @@ function updateSplitTransactions({
         for (const snapshotKey of snapshotKeys) {
             const previousReport = snapshotsBeforeSplit?.[snapshotKey]?.data?.[reportKey];
             const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
-            optimisticSnapshotData[reportKey] = getSplitReportSnapshotUpdate(updatedReport);
+            optimisticSnapshotData[reportKey] = {
+                ...getSplitReportSnapshotUpdate(updatedReport),
+                // A newly inserted report needs its known count for export; existing snapshot counts may be newer.
+                ...(!previousReport && updatedReport.transactionCount !== undefined && {transactionCount: updatedReport.transactionCount}),
+            };
             const successSnapshotData: NullishDeep<SearchResultDataType> = {};
             successSnapshotData[reportKey] = {pendingFields: {total: previousReport?.pendingFields?.total ?? null}};
             const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
