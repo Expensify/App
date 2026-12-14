@@ -75,16 +75,16 @@ let previousChatReportIDByChildReportID: Map<string, string> | undefined;
 const RECOMPUTE_ALL = 'all' as const;
 
 const prepareReportKeys = (keys: string[]) => {
-    return [
-        ...new Set(
-            keys.map((key) =>
-                key
-                    .replace(ONYXKEYS.COLLECTION.REPORT_METADATA, ONYXKEYS.COLLECTION.REPORT)
-                    .replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.COLLECTION.REPORT)
-                    .replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.REPORT),
-            ),
-        ),
-    ];
+    const reportKeys = new Set<string>();
+    for (const key of keys) {
+        reportKeys.add(
+            key
+                .replace(ONYXKEYS.COLLECTION.REPORT_METADATA, ONYXKEYS.COLLECTION.REPORT)
+                .replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.COLLECTION.REPORT)
+                .replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.REPORT),
+        );
+    }
+    return reportKeys;
 };
 
 const hasPolicyRelevantFieldChanged = (prev: Policy | null | undefined, next: Policy | null | undefined): boolean => {
@@ -556,9 +556,6 @@ function computeReportAttributes(
     const transactionViolationsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS];
     const policyTagsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.POLICY_TAGS];
 
-    let dataToIterate = useIncrementalUpdates ? [] : Object.keys(reports);
-    // check if there are any report-related updates
-
     const reportUpdatesRelatedToReportActions = new Set<string>();
 
     for (const actions of Object.values(reportActionsUpdates)) {
@@ -608,31 +605,25 @@ function computeReportAttributes(
     for (const key of nameSkipPolicyReportKeys) {
         nameRelevantPolicyReportKeys.delete(key);
     }
-    const nameSkipKeys = new Set(
-        prepareReportKeys([...nameSkipPolicyReportKeys, ...(useIncrementalUpdates ? cardChangedReportKeys.filter((key) => !nameRelevantPolicyReportKeys.has(key)) : [])]),
-    );
+    const nameSkipKeys = prepareReportKeys([...nameSkipPolicyReportKeys, ...(useIncrementalUpdates ? cardChangedReportKeys.filter((key) => !nameRelevantPolicyReportKeys.has(key)) : [])]);
     for (const key of prepareReportKeys(nonPolicyUpdates)) {
         nameSkipKeys.delete(key);
     }
 
+    let dataToIterate: Iterable<string>;
     if (useIncrementalUpdates) {
         // if there are report-related updates, iterate over the updates
         if (updates.length > 0 || !!transactionsUpdates || !!transactionViolationsUpdates || !!policyTagsUpdates) {
-            dataToIterate = [];
+            const updatedReportKeys = prepareReportKeys(updates);
+            dataToIterate = updatedReportKeys;
             if (updates.length > 0) {
-                dataToIterate = prepareReportKeys(updates);
-
                 // When an IOU report changes, we need to re-evaluate its parent chat report as well.
                 // A card's fraud alert dot only affects the report holding the alert, so card changes don't enqueue parents.
-                const parentChatReportIDsToUpdate = new Set<string>();
                 for (const reportKey of prepareReportKeys(nameAndParentUpdates)) {
                     const report = reports[reportKey];
                     if (report?.chatReportID && report.reportID !== report.chatReportID) {
-                        parentChatReportIDsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
+                        updatedReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
                     }
-                }
-                if (parentChatReportIDsToUpdate.size > 0) {
-                    dataToIterate.push(...Array.from(parentChatReportIDsToUpdate));
                 }
             }
             if (!!transactionsUpdates || !!transactionViolationsUpdates) {
@@ -681,9 +672,8 @@ function computeReportAttributes(
                     .map((chatReportID) => `${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
 
                 // Transactions feed thread/expense report names, so these keys must not skip the name recompute.
-                const transactionReportKeys = prepareReportKeys([...transactionReportIDs, ...transactionParentChatReportIDs]);
-                dataToIterate.push(...transactionReportKeys);
-                for (const key of transactionReportKeys) {
+                for (const key of prepareReportKeys([...transactionReportIDs, ...transactionParentChatReportIDs])) {
+                    updatedReportKeys.add(key);
                     nameSkipKeys.delete(key);
                 }
             }
@@ -697,9 +687,8 @@ function computeReportAttributes(
                     affectedReportKeys.push(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
                 }
                 // Policy tags feed thread names (computeReportName reads allPolicyTags), so no name skip here.
-                const policyTagsReportKeys = prepareReportKeys(affectedReportKeys);
-                dataToIterate.push(...policyTagsReportKeys);
-                for (const key of policyTagsReportKeys) {
+                for (const key of prepareReportKeys(affectedReportKeys)) {
+                    updatedReportKeys.add(key);
                     nameSkipKeys.delete(key);
                 }
             }
@@ -707,6 +696,8 @@ function computeReportAttributes(
             // No updates to process, return current value to prevent unnecessary computation
             return currentValue ?? {reports: {}, locale: null};
         }
+    } else {
+        dataToIterate = Object.keys(reports);
     }
     // Only regroup transactions by reportID when the TRANSACTION collection itself changed - this rebuild
     // otherwise re-runs over every transaction on every recompute (e.g. a REPORT_ACTIONS-only update),
@@ -718,154 +709,150 @@ function computeReportAttributes(
     }
     const reportsTransactions = previousReportsTransactions;
 
-    const reportAttributes = dataToIterate.reduce<ReportAttributesDerivedValue['reports']>(
-        (acc, key) => {
-            // source value sends partial data, so we need an entire report object to do computations
-            const report = reports[key];
+    const reportAttributes: ReportAttributesDerivedValue['reports'] = currentValue?.reports ? {...currentValue.reports} : {};
+    for (const key of dataToIterate) {
+        // source value sends partial data, so we need an entire report object to do computations
+        const report = reports[key];
 
-            if (!report || !isValidReport(report)) {
-                const reportID = key.replace(ONYXKEYS.COLLECTION.REPORT, '');
-                if (acc[reportID]) {
-                    delete acc[reportID];
-                }
-                return acc;
+        if (!report || !isValidReport(report)) {
+            const reportID = key.replace(ONYXKEYS.COLLECTION.REPORT, '');
+            if (reportAttributes[reportID]) {
+                delete reportAttributes[reportID];
             }
+            continue;
+        }
 
-            const chatReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`];
-            const reportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
-            const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`];
-            const isReportArchived = isArchivedReport(reportNameValuePair);
-            const reportReportMetadata = reportMetadata?.[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`];
-            const {
-                hasAnyViolations,
-                requiresAttention,
-                reportErrors,
-                oneTransactionThreadReportID,
-                actionBadge: actionGreenBadge,
-                actionTargetReportActionID: actionGreenTargetReportActionID,
-            } = generateReportAttributes({
-                report,
-                chatReport,
-                reportActions,
-                transactionViolations,
-                isReportArchived,
-                allTransactions: transactions,
-                reports,
-                policies,
-                reportMetadata: reportReportMetadata,
-                cardList,
-                currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                currentUserLogin: session?.email ?? '',
-                isOffline,
-                reportsTransactions,
-            });
+        const chatReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`];
+        const reportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
+        const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`];
+        const isReportArchived = isArchivedReport(reportNameValuePair);
+        const reportReportMetadata = reportMetadata?.[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`];
+        const {
+            hasAnyViolations,
+            requiresAttention,
+            reportErrors,
+            oneTransactionThreadReportID,
+            actionBadge: actionGreenBadge,
+            actionTargetReportActionID: actionGreenTargetReportActionID,
+        } = generateReportAttributes({
+            report,
+            chatReport,
+            reportActions,
+            transactionViolations,
+            isReportArchived,
+            allTransactions: transactions,
+            reports,
+            policies,
+            reportMetadata: reportReportMetadata,
+            cardList,
+            currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+            currentUserLogin: session?.email ?? '',
+            isOffline,
+            reportsTransactions,
+        });
 
-            const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
-            const hasFieldViolations = hasVisibleReportFieldViolations(
-                report,
-                policy,
-                session?.accountID,
-                rules,
-                getLoginByAccountID(report.ownerAccountID, personalDetails),
-                getLoginByAccountID(report.managerID, personalDetails),
-                reportNameValuePair,
-                reportActionsList ?? {},
-            );
+        const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
+        const hasFieldViolations = hasVisibleReportFieldViolations(
+            report,
+            policy,
+            session?.accountID,
+            rules,
+            getLoginByAccountID(report.ownerAccountID, personalDetails),
+            getLoginByAccountID(report.managerID, personalDetails),
+            reportNameValuePair,
+            reportActionsList ?? {},
+        );
 
-            let brickRoadStatus;
-            let actionBadge;
-            let actionTargetReportActionID;
-            let needsParentChatErrorPropagation = false;
-            const reasonAndReportAction = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad({
-                report,
-                policy,
-                chatReport,
-                reportActions: reportActionsList,
-                hasViolations: hasAnyViolations || hasFieldViolations,
-                reportErrors,
-                transactions,
-                isOffline,
-                currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                transactionViolations,
-                isReportArchived: !!isReportArchived,
-                reports,
-            });
+        let brickRoadStatus;
+        let actionBadge;
+        let actionTargetReportActionID;
+        let needsParentChatErrorPropagation = false;
+        const reasonAndReportAction = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad({
+            report,
+            policy,
+            chatReport,
+            reportActions: reportActionsList,
+            hasViolations: hasAnyViolations || hasFieldViolations,
+            reportErrors,
+            transactions,
+            isOffline,
+            currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+            transactionViolations,
+            isReportArchived: !!isReportArchived,
+            reports,
+        });
 
-            // When the report is ready to submit, always show the green Submit badge
-            // regardless of violations — the user can submit without fix.
-            const willShowGreenSubmit = requiresAttention && actionGreenBadge === CONST.REPORT.ACTION_BADGE.SUBMIT;
+        // When the report is ready to submit, always show the green Submit badge
+        // regardless of violations — the user can submit without fix.
+        const willShowGreenSubmit = requiresAttention && actionGreenBadge === CONST.REPORT.ACTION_BADGE.SUBMIT;
 
-            // if report has errors or violations, show red dot
-            // Also skip setting ERROR when we'll show the green Submit badge — let the user submit without fix.
-            if (!isSupportTicket(report) && reasonAndReportAction && !willShowGreenSubmit) {
-                needsParentChatErrorPropagation = true;
+        // if report has errors or violations, show red dot
+        // Also skip setting ERROR when we'll show the green Submit badge — let the user submit without fix.
+        if (!isSupportTicket(report) && reasonAndReportAction && !willShowGreenSubmit) {
+            needsParentChatErrorPropagation = true;
 
-                // RBR/Fix mirrors GBR's access rule: only show on the child when the user can't already
-                // see it on the parent workspace chat. The parent still gets ERROR/FIX through the
-                // propagation loop below, so the actionable indicator surfaces on the workspace chat row
-                // (which is where C+ wants it). Skips when the chat parent isn't accessible to the user.
-                const chatPolicy = chatReport?.policyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${chatReport.policyID}`] : undefined;
-                const isChildOfAccessiblePolicyExpenseChat = !!chatReport && isPolicyExpenseChat(chatReport) && (!!chatReport.isOwnPolicyExpenseChat || isPolicyAdmin(chatPolicy));
-                if (!isChildOfAccessiblePolicyExpenseChat) {
-                    brickRoadStatus = CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
-                    actionBadge = CONST.REPORT.ACTION_BADGE.FIX;
-                    actionTargetReportActionID = reasonAndReportAction.reportAction?.reportActionID;
-                }
+            // RBR/Fix mirrors GBR's access rule: only show on the child when the user can't already
+            // see it on the parent workspace chat. The parent still gets ERROR/FIX through the
+            // propagation loop below, so the actionable indicator surfaces on the workspace chat row
+            // (which is where C+ wants it). Skips when the chat parent isn't accessible to the user.
+            const chatPolicy = chatReport?.policyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${chatReport.policyID}`] : undefined;
+            const isChildOfAccessiblePolicyExpenseChat = !!chatReport && isPolicyExpenseChat(chatReport) && (!!chatReport.isOwnPolicyExpenseChat || isPolicyAdmin(chatPolicy));
+            if (!isChildOfAccessiblePolicyExpenseChat) {
+                brickRoadStatus = CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
+                actionBadge = CONST.REPORT.ACTION_BADGE.FIX;
+                actionTargetReportActionID = reasonAndReportAction.reportAction?.reportActionID;
             }
-            // if report does not have error, check if it should show green dot
-            if (brickRoadStatus !== CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR && requiresAttention) {
-                brickRoadStatus = CONST.BRICK_ROAD_INDICATOR_STATUS.INFO;
-                actionBadge = actionGreenBadge;
-                actionTargetReportActionID = actionGreenTargetReportActionID;
-            }
+        }
+        // if report does not have error, check if it should show green dot
+        if (brickRoadStatus !== CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR && requiresAttention) {
+            brickRoadStatus = CONST.BRICK_ROAD_INDICATOR_STATUS.INFO;
+            actionBadge = actionGreenBadge;
+            actionTargetReportActionID = actionGreenTargetReportActionID;
+        }
 
-            const pendingDeleteMemberAccountIDs = getPendingDeleteMemberAccountIDs(reportReportMetadata?.pendingChatMembers);
-            // Skip computeReportName when the name can't have changed (see nameSkipKeys).
-            const cachedName = currentValue?.reports?.[report.reportID]?.reportName;
-            const canReuseCachedName = cachedName !== undefined && nameSkipKeys.has(key);
+        const pendingDeleteMemberAccountIDs = getPendingDeleteMemberAccountIDs(reportReportMetadata?.pendingChatMembers);
+        // Skip computeReportName when the name can't have changed (see nameSkipKeys).
+        const cachedName = currentValue?.reports?.[report.reportID]?.reportName;
+        const canReuseCachedName = cachedName !== undefined && nameSkipKeys.has(key);
 
-            acc[report.reportID] = {
-                reportName: canReuseCachedName
-                    ? cachedName
-                    : computeReportName({
-                          report,
-                          reports,
-                          policies,
-                          transactions,
-                          allReportNameValuePairs: reportNameValuePairs,
-                          personalDetailsList: personalDetails,
-                          reportActions,
-                          currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                          currentUserLogin: session?.email ?? '',
-                          translate,
-                          dateFnsLocale,
-                          allPolicyTags: policyTags,
-                          conciergeReportID: conciergeReportID ?? undefined,
-                          reportAttributes: currentValue?.reports,
-                          reportTransactions: reportsTransactions ?? {},
-                          isTrackIntentUser: isTrackIntentUserSelector(introSelected),
-                          convertToDisplayString,
-                          convertToDisplayStringWithoutCurrency,
-                          getCurrencySymbol,
-                          pendingDeleteMemberAccountIDs,
-                          formatPhoneNumber,
-                          rules,
-                      }),
-                rawReportName: isChatRoom(report) ? report.reportName : undefined,
-                isEmpty: generateIsEmptyReport(report, isReportArchived),
-                brickRoadStatus,
-                requiresAttention,
-                actionBadge,
-                actionTargetReportActionID,
-                reportErrors,
-                oneTransactionThreadReportID,
-                needsParentChatErrorPropagation,
-            };
-
-            return acc;
-        },
-        currentValue?.reports ? {...currentValue.reports} : {},
-    );
+        reportAttributes[report.reportID] = {
+            reportName: canReuseCachedName
+                ? cachedName
+                : computeReportName({
+                      report,
+                      reports,
+                      policies,
+                      transactions,
+                      allReportNameValuePairs: reportNameValuePairs,
+                      personalDetailsList: personalDetails,
+                      reportActions,
+                      currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                      currentUserLogin: session?.email ?? '',
+                      translate,
+                      dateFnsLocale,
+                      allPolicyTags: policyTags,
+                      conciergeReportID: conciergeReportID ?? undefined,
+                      reportAttributes: currentValue?.reports,
+                      reportTransactions: reportsTransactions ?? {},
+                      isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                      convertToDisplayString,
+                      convertToDisplayStringWithoutCurrency,
+                      getCurrencySymbol,
+                      pendingDeleteMemberAccountIDs,
+                      formatPhoneNumber,
+                      rules,
+                  }),
+            rawReportName: isChatRoom(report) ? report.reportName : undefined,
+            isEmpty: generateIsEmptyReport(report, isReportArchived),
+            brickRoadStatus,
+            requiresAttention,
+            actionBadge,
+            actionTargetReportActionID,
+            reportErrors,
+            oneTransactionThreadReportID,
+            needsParentChatErrorPropagation,
+        };
+    }
 
     // Propagate errors from IOU reports to their parent chat reports.
     const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
