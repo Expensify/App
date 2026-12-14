@@ -435,6 +435,30 @@ describe('actions/Workflow', () => {
             const workflowState = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
             expect(workflowState?.errors?.['approver-1']).toBe('workflowsPage.approverCircularReference');
         });
+
+        it.each([
+            ['the default workflow', true, 'workflowsPage.defaultWorkflowFirstStepCondition'],
+            ['another workflow', false, undefined],
+        ])('should only block a condition on the first step of %s', async (_description, isDefault, expectedError) => {
+            // Given a workflow whose first step only gets the reports over an amount
+            const approvalWorkflow: ApprovalWorkflowOnyx = {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                isDefault,
+                members: [{email: employee1Email, displayName: employee1Email}],
+                approvers: [
+                    {email: employee2Email, displayName: employee2Email, overLimitAmount: 10000},
+                    {email: employee3Email, displayName: employee3Email},
+                ],
+            };
+
+            // When the admin tries to save it
+            const isValid = validateApprovalWorkflow(approvalWorkflow);
+            await waitForBatchedUpdates();
+
+            // Then only the default workflow is blocked, since its first approver is the workspace's default approver, which every report reaches
+            expect(isValid).toBe(!expectedError);
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.errors?.['approver-0']).toBe(expectedError);
+        });
     });
 
     describe('approval workflow draft', () => {

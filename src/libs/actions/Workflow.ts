@@ -26,6 +26,7 @@ import {
     includesEveryWorkspaceMember,
     INITIAL_APPROVAL_WORKFLOW,
     isEmptyApprovalStep,
+    isOptionalOverLimitApprover,
     isOverLimitAmountBelowPreviousApprover,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
@@ -1173,6 +1174,11 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
         const nonMemberApproverError = getNonMemberApproverError(approver, approvalWorkflow.isDefault);
         if (nonMemberApproverError) {
             errors[`approver-${approverIndex}`] = nonMemberApproverError;
+        }
+
+        // The default workflow's first approver is the workspace's default approver, which every report reaches
+        if (approvalWorkflow.isDefault && approverIndex === 0 && isOptionalOverLimitApprover(approver)) {
+            errors[`approver-${approverIndex}`] = 'workflowsPage.defaultWorkflowFirstStepCondition';
         }
 
         const previousOverLimitAmount = approverIndex > 0 ? approvalWorkflow.approvers.at(approverIndex - 1)?.overLimitAmount : undefined;

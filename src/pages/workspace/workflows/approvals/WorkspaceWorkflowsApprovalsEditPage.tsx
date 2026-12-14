@@ -123,24 +123,25 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             return;
         }
 
-        if (!validateApprovalWorkflow(approvalWorkflow)) {
+        // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
+        const isDefault =
+            approvalWorkflow.isDefault ||
+            includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
+        const workflowToValidate = {...approvalWorkflow, isDefault};
+        if (!validateApprovalWorkflow(workflowToValidate)) {
             return;
         }
 
         const getMemberEmailsKey = (members: ApprovalWorkflow['members']) => getWorkflowMemberEmails(members).sort().join(',');
         const hasChanges =
-            getApproverChainKey(approvalWorkflow.approvers) !== getApproverChainKey(initialApprovalWorkflow.approvers) ||
+            getApproverChainKey(workflowToValidate.approvers) !== getApproverChainKey(initialApprovalWorkflow.approvers) ||
             getMemberEmailsKey(approvalWorkflow.members) !== getMemberEmailsKey(initialApprovalWorkflow.members);
-        const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers, hasChanges);
+        const approversToSave = await confirmApproversToSave(workflowToValidate.approvers, hasChanges);
         if (!approversToSave) {
             return;
         }
 
-        // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
-        const isDefault =
-            approvalWorkflow.isDefault ||
-            includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        const workflowToSave = {...approvalWorkflow, approvers: approversToSave, isDefault};
+        const workflowToSave = {...workflowToValidate, approvers: approversToSave};
 
         startWithLoading(() => {
             // Pop just this screen rather than the whole RHP stack, so entry points that pushed the editor on top of

@@ -78,21 +78,19 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
             return;
         }
 
-        if (!validateApprovalWorkflow(approvalWorkflow)) {
+        // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
+        const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
+        const workflowToValidate = {...approvalWorkflow, isDefault};
+        if (!validateApprovalWorkflow(workflowToValidate)) {
             return;
         }
 
-        const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers, true);
+        const approversToSave = await confirmApproversToSave(workflowToValidate.approvers, true);
         if (!approversToSave) {
             return;
         }
 
-        // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
-        const workflowToCreate = {
-            ...approvalWorkflow,
-            approvers: approversToSave,
-            isDefault: includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin)),
-        };
+        const workflowToCreate = {...workflowToValidate, approvers: approversToSave};
 
         startWithLoading(() => {
             if (shouldUseApprovalWorkflowRules) {
