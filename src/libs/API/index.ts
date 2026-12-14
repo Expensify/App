@@ -278,4 +278,4 @@ export {
     writeWithNoDuplicatesEnableFeatureConflicts,
     waitForWrites,
 };
-export type {ReadOptions, WriteReadyBarrier, WriteWhenReadyOptions};
+export type {WriteReadyBarrier, WriteWhenReadyOptions};
