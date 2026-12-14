@@ -90,16 +90,22 @@ describe('ReportActionItemContentCreated below an expense', () => {
         expect(screen.queryByTestId('unread-indicator')).not.toBeOnTheScreen();
     });
 
-    it('shows the "New" line in place of the rule when the first comment is unread', async () => {
+    it('keeps the rule above the heading when the first comment is unread', async () => {
         // Given an expense whose first comment has not been read
         // When the top of its thread renders
         renderExpenseThreadTop(true, true);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the "New" line marks the unread comment under the heading and takes the rule's place, so the two don't stack
+        // Then the "New" line marks the unread comment under the heading, and the rule still separates the expense from
+        // its comments, so the section doesn't lose its top edge when a comment is marked unread
         expect(screen.getByTestId('unread-indicator')).toBeOnTheScreen();
         expect(screen.getByText('Comments')).toBeOnTheScreen();
-        expect(screen.queryByTestId('expense-comments-rule')).not.toBeOnTheScreen();
+        expect(screen.getByTestId('expense-comments-rule')).toBeOnTheScreen();
+
+        // And they render in that order: the rule first, then the heading, then the "New" line
+        const tree = JSON.stringify(screen.toJSON());
+        expect(tree.indexOf('expense-comments-rule')).toBeLessThan(tree.indexOf('"Comments"'));
+        expect(tree.indexOf('"Comments"')).toBeLessThan(tree.indexOf('unread-indicator'));
     });
 
     it('shows no heading while the expense has nothing below it', async () => {

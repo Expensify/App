@@ -10,12 +10,14 @@ import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import * as AppActions from '@libs/actions/App';
 import {openOldDotLink} from '@libs/actions/Link';
 import {addWorkEmail} from '@libs/actions/Session';
 import * as SessionActions from '@libs/actions/Session';
 import * as TaskActions from '@libs/actions/Task';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import HttpUtils from '@libs/HttpUtils';
+import * as OnboardingNavigation from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -28,6 +30,7 @@ import OnboardingWorkEmailValidation from '@pages/OnboardingWorkEmailValidation'
 import * as PolicyActions from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
 import * as WelcomeActions from '@userActions/Welcome';
+import {isAccountMergeHandlingOnboardingExitPending} from '@userActions/Welcome/OnboardingFlow';
 
 import CONST from '@src/CONST';
 import {MergeIntoAccountAndLogin} from '@src/libs/actions/Session';
@@ -76,6 +79,8 @@ TestHelper.setupGlobalFetchMock();
 
 const Stack = createPlatformStackNavigator<OnboardingModalNavigatorParamList>();
 const workEmail = 'testprivateemail@privateEmail.com';
+// Only a successful OpenApp or ReconnectApp writes a new refresh ID, so tests set it to mark the work account's data as loaded.
+const destinationAppDataRefreshID = 'destination-app-data';
 
 function HTMLProviderWrapper({children}: {children: React.ReactNode}) {
     return <HTMLEngineProvider>{children}</HTMLEngineProvider>;
@@ -801,24 +806,24 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should skip Onboarding private domain for a validated public-domain user after guided setup is complete', async () => {
+    it('should not move a completed user forward from work-email', async () => {
+        // Given a validated user whose guided setup was completed elsewhere while this onboarding step was open
         await TestHelper.signInWithTestUser();
 
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
                 hasCompletedGuidedSetupFlow: true,
             });
-            // Validated public-domain user (original bug case): PRIVATE_DOMAIN would say "people on gmail.com" — skip to PURPOSE.
             await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, isFromPublicDomain: true});
         });
 
+        // When the work-email page renders
         const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
 
         await waitForBatchedUpdatesWithAct();
 
-        await waitFor(() => {
-            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PURPOSE.getRoute(), {forceReplace: true});
-        });
+        // Then it does not advance to another onboarding step, leaving the onboarding router to dismiss the finished flow
+        expect(navigate).not.toHaveBeenCalled();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -1383,6 +1388,435 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each([
+        ['completed', true],
+        ['invited', true],
+        ['group', true],
+        ['incomplete', true],
+        ['completed', false],
+        ['invited', false],
+        ['group', false],
+        ['incomplete', false],
+    ] as const)('waits for subscribed destination eligibility (%s, session first: %s)', async (destination, shouldUpdateSessionFirst) => {
+        // Given conflicting source eligibility and a merge awaiting destination initialization.
+        type MergeResult = Awaited<ReturnType<typeof SessionActions.MergeIntoAccountAndLogin>>;
+        let resolveMerge: (result: MergeResult) => void = () => {};
+        const pendingMerge = new Promise<MergeResult>((resolve) => {
+            resolveMerge = resolve;
+        });
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockReturnValueOnce(pendingMerge);
+        const dismissModal = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const exitOnboarding = jest.spyOn(OnboardingNavigation, 'exitOnboardingAfterAccountMerge').mockImplementation(() => {});
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: destination === 'incomplete', signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB});
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {
+                choice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+                ...(destination === 'incomplete' ? {inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE} : {}),
+            });
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, destination === 'incomplete');
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When a server completion marker arrives before the merge promise resolves.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+        });
+        expect(navigate).not.toHaveBeenCalled();
+        expect(dismissModal).not.toHaveBeenCalled();
+        expect(exitOnboarding).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(true);
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
+        expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergeAccountStepSkipped).toBeUndefined();
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- Test a repeated callback even if the form has already disabled its Submit button.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+        });
+        expect(merge).toHaveBeenCalledTimes(1);
+
+        // When a queued OpenApp lets the merge promise resolve before destination subscriptions arrive.
+        await act(async () => {
+            resolveMerge({didMerge: true, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined, destinationAccountID: 2, appDataRefreshID: destinationAppDataRefreshID});
+            await pendingMerge;
+            await waitForBatchedUpdates();
+        });
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(true);
+        expect(exitOnboarding).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
+        expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergeAccountStepSkipped).toBeUndefined();
+
+        // Then neither the identity nor the loading flag alone can release navigation.
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: destination === 'completed',
+                signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL,
+            });
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {
+                choice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+                ...(destination === 'invited' ? {inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE} : {}),
+            });
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, destination === 'group');
+            if (shouldUpdateSessionFirst) {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            } else {
+                await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+                // A different but unintended account also cannot satisfy an explicit destination ID.
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: 3});
+            }
+            await waitForBatchedUpdates();
+        });
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(true);
+        expect(exitOnboarding).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+        if (destination !== 'incomplete') {
+            expect(exitOnboarding).toHaveBeenCalledTimes(1);
+            expect(navigate).not.toHaveBeenCalled();
+            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow).toBe(true);
+            expect((await getOnyxValue(ONYXKEYS.NVP_TRY_NEW_DOT))?.classicRedirect?.completedHybridAppOnboarding).toBe(true);
+        } else {
+            expect(exitOnboarding).not.toHaveBeenCalled();
+            expect(dismissModal).not.toHaveBeenCalled();
+            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, false, false), {forceReplace: true});
+        }
+        expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.NVP_INTRO_SELECTED)).toEqual({
+            choice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+            ...(destination === 'invited' ? {inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE} : {}),
+        });
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true});
+        });
+        expect(exitOnboarding).toHaveBeenCalledTimes(destination === 'incomplete' ? 0 : 1);
+        merge.mockRestore();
+        dismissModal.mockRestore();
+        exitOnboarding.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([true, false])('releases submission after didMerge:false and resumes only an existing completion marker (%s)', async (hasCompletionMarker) => {
+        // Given a pending merge whose response may publish completion without returning auth tokens.
+        type MergeResult = Awaited<ReturnType<typeof SessionActions.MergeIntoAccountAndLogin>>;
+        let resolveMerge: (result: MergeResult) => void = () => {};
+        const pendingMerge = new Promise<MergeResult>((resolve) => {
+            resolveMerge = resolve;
+        });
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockReturnValueOnce(pendingMerge);
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When completion arrives while submission suppresses the effect, followed by a non-merged result.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+        });
+        await act(async () => {
+            if (!hasCompletionMarker) {
+                return;
+            }
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+        });
+        expect(navigate).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(true);
+        await act(async () => {
+            resolveMerge({didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined});
+            await pendingMerge;
+            await waitForBatchedUpdates();
+        });
+
+        // Then submission unlocks and the effect re-runs instead of stranding a completed step or advancing an ordinary failure.
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(false);
+        if (hasCompletionMarker) {
+            expect(navigate).toHaveBeenCalledTimes(1);
+            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, false, false), {forceReplace: true});
+        } else {
+            expect(navigate).not.toHaveBeenCalled();
+        }
+        merge.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('retries post-merge completion without resubmitting a consumed validation code', async () => {
+        // Given a successful merge and a transient failure saving local completion before dismissal.
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockResolvedValueOnce({
+            didMerge: true,
+            appDataRefreshID: destinationAppDataRefreshID,
+            shouldRedirectToClassicAfterMerge: false,
+            conciergeReportID: undefined,
+        });
+        const completeMerge = jest.spyOn(WelcomeActions, 'completeOnboardingAfterAccountMerge').mockRejectedValueOnce(new Error('Storage unavailable'));
+        const dismissModal = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, true);
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When the completion marker arrives with the successful merge but local completion fails.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+        expect(navigate).not.toHaveBeenCalled();
+        expect(dismissModal).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('common.genericErrorMessage');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only local completion is retried and the merge's completion effect never takes over navigation.
+        expect(merge).toHaveBeenCalledTimes(1);
+        expect(completeMerge).toHaveBeenCalledTimes(2);
+        expect(dismissModal).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+        merge.mockRestore();
+        completeMerge.mockRestore();
+        dismissModal.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        ['the merge does not go through', false],
+        ['the screen closes', true],
+    ] as const)('lets the global onboarding router close onboarding again once %s', async (_, shouldUnmount) => {
+        // Given a merge into an existing work account, which can arrive already onboarded while this screen still has work to do.
+        type MergeResult = Awaited<ReturnType<typeof SessionActions.MergeIntoAccountAndLogin>>;
+        let resolveMerge: (result: MergeResult) => void = () => {};
+        const pendingMerge = new Promise<MergeResult>((resolve) => {
+            resolveMerge = resolve;
+        });
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockReturnValueOnce(pendingMerge);
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the code is submitted.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+        });
+
+        // Then the global router must not close onboarding while the merge is pending.
+        expect(isAccountMergeHandlingOnboardingExitPending()).toBe(true);
+
+        // When the merge ends without merging, or the screen closes.
+        if (shouldUnmount) {
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        } else {
+            await act(async () => {
+                resolveMerge({didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined});
+                await pendingMerge;
+                await waitForBatchedUpdates();
+            });
+        }
+
+        // Then the router can close onboarding again when completion arrives from another device.
+        expect(isAccountMergeHandlingOnboardingExitPending()).toBe(false);
+        merge.mockRestore();
+        if (!shouldUnmount) {
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        }
+    });
+
+    it('retries a failed work account load without resubmitting the consumed validation code', async () => {
+        // Given a successful merge into a group workspace member whose work account data has not loaded yet.
+        const retriedAppDataRefreshID = 'retried-destination-app-data';
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockResolvedValueOnce({
+            didMerge: true,
+            appDataRefreshID: destinationAppDataRefreshID,
+            shouldRedirectToClassicAfterMerge: false,
+            conciergeReportID: undefined,
+            destinationAccountID: 2,
+        });
+        const openApp = jest.spyOn(AppActions, 'openAppWithRefreshID').mockImplementation(() => {
+            Onyx.merge(ONYXKEYS.IS_LOADING_APP, true);
+            return {appDataRefreshID: retriedAppDataRefreshID, request: Promise.resolve()};
+        });
+        const exitOnboarding = jest.spyOn(OnboardingNavigation, 'exitOnboardingAfterAccountMerge').mockImplementation(() => {});
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, false);
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When OpenApp fails, which clears the loading flag even though the work account's memberships never arrived.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the member isn't sent through onboarding, and the form unlocks with an error so they can retry. Back is gone,
+        // because returning to the work email step would restart onboarding before the work account's memberships load.
+        expect(exitOnboarding).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(false);
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.validateError).toEqual({invalidCodeError: TestHelper.translateLocal('common.genericErrorMessage')});
+        expect(screen.queryByLabelText(TestHelper.translateLocal('common.back'))).not.toBeOnTheScreen();
+
+        // When the user retries, because the work account is already signed in and the code is used up.
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the load runs again, and the form stays locked until it finishes.
+        expect(merge).toHaveBeenCalledTimes(1);
+        expect(openApp).toHaveBeenCalledTimes(1);
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(true);
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.validateError).toBeUndefined();
+        expect(exitOnboarding).not.toHaveBeenCalled();
+
+        // When the retried load succeeds and brings the work account's group workspace.
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, true);
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, retriedAppDataRefreshID);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+
+        // Then onboarding closes for the member, based on the data that just loaded.
+        expect(exitOnboarding).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+        expect(merge).toHaveBeenCalledTimes(1);
+        merge.mockRestore();
+        openApp.mockRestore();
+        exitOnboarding.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not treat a refresh of the personal account as the work account loading', async () => {
+        // Given a successful merge into a group workspace member whose own OpenApp hasn't written its refresh ID.
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockResolvedValueOnce({
+            didMerge: true,
+            appDataRefreshID: destinationAppDataRefreshID,
+            shouldRedirectToClassicAfterMerge: false,
+            conciergeReportID: undefined,
+            destinationAccountID: 2,
+        });
+        const exitOnboarding = jest.spyOn(OnboardingNavigation, 'exitOnboardingAfterAccountMerge').mockImplementation(() => {});
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, false);
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When a ReconnectApp of the personal account succeeds while the code is verified, writing its own refresh ID, and
+        // the work account's OpenApp fails.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, 'personal-account-reconnect');
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the member isn't sent through onboarding with the personal account's data, and can retry the load.
+        expect(exitOnboarding).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(false);
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.validateError).toEqual({invalidCodeError: TestHelper.translateLocal('common.genericErrorMessage')});
+        merge.mockRestore();
+        exitOnboarding.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not navigate after unmount while destination completion is pending', async () => {
+        // Given destination data is ready but local completion has not finished.
+        let finishCompletion: () => void = () => {};
+        const completion = new Promise<void>((resolve) => {
+            finishCompletion = resolve;
+        });
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockResolvedValueOnce({
+            didMerge: true,
+            appDataRefreshID: destinationAppDataRefreshID,
+            shouldRedirectToClassicAfterMerge: false,
+            conciergeReportID: undefined,
+            destinationAccountID: 2,
+        });
+        const completeMerge = jest.spyOn(WelcomeActions, 'completeOnboardingAfterAccountMerge').mockReturnValueOnce(completion);
+        const exitOnboarding = jest.spyOn(OnboardingNavigation, 'exitOnboardingAfterAccountMerge').mockImplementation(() => {});
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, true);
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+        expect(completeMerge).toHaveBeenCalledTimes(1);
+
+        // When the screen unmounts before completion resolves.
+        unmount();
+        await act(async () => {
+            finishCompletion();
+            await completion;
+            await waitForBatchedUpdates();
+        });
+
+        // Then the stale continuation cannot dismiss or navigate a different screen.
+        expect(exitOnboarding).not.toHaveBeenCalled();
+        merge.mockRestore();
+        completeMerge.mockRestore();
+        exitOnboarding.mockRestore();
+    });
+
     it('should complete the validation task and reopen workspaces after the account merge refreshes', async () => {
         // Given an open Add Work Email task and a separate Validate Email task for a merge.
         const validateTaskReportID = 'validate-task-report';
@@ -1413,7 +1847,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         });
         const mergeIntoAccountAndLogin = jest
             .spyOn(SessionActions, 'MergeIntoAccountAndLogin')
-            .mockResolvedValueOnce({didMerge: true, shouldRedirectToClassicAfterMerge: false, conciergeReportID: targetParentReportID});
+            .mockResolvedValueOnce({didMerge: true, shouldRedirectToClassicAfterMerge: false, conciergeReportID: targetParentReportID, appDataRefreshID: destinationAppDataRefreshID});
         const completeTask = jest.spyOn(TaskActions, 'completeTask').mockReturnValue({});
         const getAccessiblePolicies = jest.spyOn(PolicyActions, 'getAccessiblePolicies').mockReturnValue('accessible-policies-request');
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
@@ -1446,6 +1880,9 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await act(async () => {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-call
             screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await waitForBatchedUpdates();
         });
 
@@ -1476,6 +1913,74 @@ describe('OnboardingWorkEmailValidation Page', () => {
         getAccessiblePolicies.mockRestore();
         unmount();
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([false, true])('dismisses validation and releases controls before the Classic handoff (Concierge task: %s)', async (isConciergeTaskFlow) => {
+        // Given a successful merge that requires Classic, through either normal onboarding or a Concierge task.
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockResolvedValueOnce({
+            didMerge: true,
+            appDataRefreshID: destinationAppDataRefreshID,
+            shouldRedirectToClassicAfterMerge: true,
+            conciergeReportID: undefined,
+            destinationAccountID: 2,
+        });
+        const completeMergeTask = jest.spyOn(TaskActions, 'completeTaskAfterSuccessfulSideEffect').mockResolvedValue(undefined);
+        const completeTask = jest.spyOn(TaskActions, 'completeTask').mockReturnValue({});
+        let finishDismissal: (() => void | Promise<void>) | undefined;
+        const dismissModal = jest.spyOn(Navigation, 'dismissModal').mockImplementation((options) => {
+            finishDismissal = options?.afterTransition;
+        });
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: isConciergeTaskFlow, shouldValidate: true});
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {
+                choice: isConciergeTaskFlow ? CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE : CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+            });
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+            await Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape: true});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, isConciergeTaskFlow ? {isJoinWorkspaceTask: 'true'} : undefined);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When the destination loads, keep the dismissal transition pending to observe handoff ordering.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+
+        // Then validation is dismissed once, controls and Escape are released, and Classic waits until dismissal finishes.
+        expect(dismissModal).toHaveBeenCalledTimes(1);
+        expect(openOldDotLink).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(false);
+        expect((await getOnyxValue(ONYXKEYS.MODAL))?.disableDismissOnEscape).toBe(false);
+        expect(completeMergeTask).toHaveBeenCalledTimes(isConciergeTaskFlow ? 1 : 0);
+        expect(completeTask).toHaveBeenCalledTimes(isConciergeTaskFlow ? 1 : 0);
+        if (isConciergeTaskFlow) {
+            expect(completeTask.mock.invocationCallOrder[0]).toBeLessThan(dismissModal.mock.invocationCallOrder[0]);
+        }
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true});
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- A repeated submit must not consume the merge code again after controls unlock.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+        });
+        expect(merge).toHaveBeenCalledTimes(1);
+        expect(dismissModal).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+        await finishDismissal?.();
+        expect(openOldDotLink).toHaveBeenCalledTimes(1);
+        expect(openOldDotLink).toHaveBeenCalledWith(CONST.OLDDOT_URLS.INBOX, true);
+        merge.mockRestore();
+        completeMergeTask.mockRestore();
+        completeTask.mockRestore();
+        dismissModal.mockRestore();
     });
 
     it('should leave the validation task open when the account merge fails', async () => {
@@ -1513,7 +2018,8 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should not resume workspaces when the validation task is closed during the account merge', async () => {
+    it('blocks closing the validation task until the account merge finishes', async () => {
+        // Given a validation task whose merge is still initializing the destination.
         type MergeResult = Awaited<ReturnType<typeof SessionActions.MergeIntoAccountAndLogin>>;
         let resolveMerge: (result: MergeResult) => void = () => {};
         const pendingMerge = new Promise<MergeResult>((resolve) => {
@@ -1537,16 +2043,25 @@ describe('OnboardingWorkEmailValidation Page', () => {
         const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, {isJoinWorkspaceTask: 'true'});
         await waitForBatchedUpdatesWithAct();
 
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call
-        screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
-        fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.close')));
+        // When Close is pressed while the merge is pending.
         await act(async () => {
-            resolveMerge({didMerge: true, shouldRedirectToClassicAfterMerge: false, conciergeReportID: 'target-concierge-report'});
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+        });
+        fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.close')));
+        expect(createJoinWorkspaceOnboardingContent).not.toHaveBeenCalled();
+        await act(async () => {
+            resolveMerge({didMerge: true, shouldRedirectToClassicAfterMerge: false, conciergeReportID: 'target-concierge-report', appDataRefreshID: destinationAppDataRefreshID});
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, destinationAppDataRefreshID);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
             await pendingMerge;
+            await waitForBatchedUpdates();
         });
 
-        expect(completeTask).not.toHaveBeenCalled();
-        expect(navigate).not.toHaveBeenCalledWith(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
+        // Then Close has not cancelled the merge's single navigation to workspaces.
+        expect(completeTask).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
 
         mergeIntoAccountAndLogin.mockRestore();
         completeTask.mockRestore();

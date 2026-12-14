@@ -3,6 +3,7 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react-native'
 import type {CurrencyListItem} from '@components/CurrencySelectionList/types';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
+import type * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as PolicyPaymentsUtils from '@libs/PolicyUtils/payments';
 
@@ -15,14 +16,16 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {BankAccountList, GovernmentMileageRate, Policy, ReimbursementAccount} from '@src/types/onyx';
 
 import type ReactNative from 'react-native';
 
 import {useRoute} from '@react-navigation/native';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const POLICY_ID = 'policy123';
 const mockPolicy = createMock<Policy>({
@@ -32,10 +35,15 @@ const mockPolicy = createMock<Policy>({
 });
 const directReimbursementPolicy = createMock<Policy>({...mockPolicy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES});
 let mockEnrollmentRoute = '';
+const mockGetExpensifyCardEnrollmentRoute = jest.fn<string, Parameters<typeof CardUtils.getExpensifyCardEnrollmentRoute>>(() => mockEnrollmentRoute);
+const BANK_ACCOUNT_ID = 12345;
+const BANK_ACCOUNT_LIST = createMock<BankAccountList>({[BANK_ACCOUNT_ID]: {methodID: BANK_ACCOUNT_ID}});
+const CARD_SUPPORTED_COUNTRIES = {[CONST.CURRENCY.USD]: ['US']};
+const REIMBURSEMENT_ACCOUNT = createMock<ReimbursementAccount>({achData: {bankAccountID: 98765}});
+const GOVERNMENT_MILEAGE_RATES = [createMock<GovernmentMileageRate>({sourceRateID: 'US_2026-01-01', currency: CONST.CURRENCY.USD, name: '2026 United States'})];
 let mockIsBetaEnabled = false;
 let mockIsUkEuCurrencySupported = false;
 const mockShowConfirmModal = jest.fn();
-const mockOnyxKeys = ONYXKEYS;
 // The Connections page that opened the currency page on top of itself
 const mockDynamicBackPath = `workspaces/${POLICY_ID}/connections`;
 
@@ -82,18 +90,6 @@ jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
     default: () => ({translate: (key: string) => key}),
 }));
-jest.mock('@hooks/useOnyx', () => ({
-    __esModule: true,
-    default: (key: string): unknown[] => {
-        if (key === mockOnyxKeys.BANK_ACCOUNT_LIST || key === mockOnyxKeys.CARD_SUPPORTED_COUNTRIES) {
-            return [{}];
-        }
-        if (key === mockOnyxKeys.REIMBURSEMENT_ACCOUNT) {
-            return [{achData: {}}];
-        }
-        return [undefined];
-    },
-}));
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     default: () => ({isBetaEnabled: () => mockIsBetaEnabled}),
@@ -107,7 +103,7 @@ jest.mock('@hooks/useShouldBlockCurrencyChange', () => ({
     default: () => false,
 }));
 jest.mock('@libs/CardUtils', () => ({
-    getExpensifyCardEnrollmentRoute: () => mockEnrollmentRoute,
+    getExpensifyCardEnrollmentRoute: (...args: Parameters<typeof mockGetExpensifyCardEnrollmentRoute>) => mockGetExpensifyCardEnrollmentRoute(...args),
     isCurrencySupportedForECards: () => mockIsUkEuCurrencySupported,
 }));
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -160,7 +156,8 @@ function renderPage(shouldStartExpensifyCardEnrollment = true, screenName: strin
 }
 
 describe('WorkspaceOverviewCurrencyPage', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        await Onyx.clear();
         jest.clearAllMocks();
         mockEnrollmentRoute = ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: POLICY_ID, backTo: ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(POLICY_ID)});
         mockIsBetaEnabled = false;
@@ -168,10 +165,11 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
     });
 
-    it('opens the add bank account flow after selecting USD when no eligible account exists', () => {
+    it('opens the add bank account flow after selecting USD when no eligible account exists', async () => {
         renderPage();
 
         fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.USD}`));
+        await waitForBatchedUpdatesWithAct();
 
         expect(mockNavigate).toHaveBeenCalledWith(
             ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({
@@ -182,30 +180,33 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         );
     });
 
-    it('opens the bank account selector after selecting a supported currency when an eligible account exists', () => {
+    it('opens the bank account selector after selecting a supported currency when an eligible account exists', async () => {
         mockEnrollmentRoute = ROUTES.WORKSPACE_EXPENSIFY_CARD_BANK_ACCOUNT.getRoute(POLICY_ID);
         mockIsBetaEnabled = true;
         mockIsUkEuCurrencySupported = true;
         renderPage();
 
         fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.GBP}`));
+        await waitForBatchedUpdatesWithAct();
 
         expect(mockNavigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_EXPENSIFY_CARD_BANK_ACCOUNT.getRoute(POLICY_ID), {forceReplace: true});
     });
 
-    it('does not start enrollment after selecting an unsupported currency', () => {
+    it('does not start enrollment after selecting an unsupported currency', async () => {
         renderPage();
 
         fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.AUD}`));
+        await waitForBatchedUpdatesWithAct();
 
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(Navigation.setNavigationActionToMicrotaskQueue).toHaveBeenCalledWith(Navigation.goBack);
     });
 
-    it('preserves the normal currency selection behavior outside Expensify Card enrollment', () => {
+    it('preserves the normal currency selection behavior outside Expensify Card enrollment', async () => {
         renderPage(false);
 
         fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.USD}`));
+        await waitForBatchedUpdatesWithAct();
 
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(Navigation.setNavigationActionToMicrotaskQueue).toHaveBeenCalledWith(Navigation.goBack);
@@ -239,24 +240,53 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         expect(updateGeneralSettings).not.toHaveBeenCalled();
     });
 
-    it('changes the currency without the explanation when Direct reimbursement supports it', () => {
+    it('passes the stored bank accounts, card countries, ACH data and mileage rates to the currency change', async () => {
+        // Given stored bank accounts, card countries, an in-progress bank account setup and mileage rates, which decide where Expensify Card enrollment continues
+        await Onyx.multiSet({
+            [ONYXKEYS.BANK_ACCOUNT_LIST]: BANK_ACCOUNT_LIST,
+            [ONYXKEYS.CARD_SUPPORTED_COUNTRIES]: CARD_SUPPORTED_COUNTRIES,
+            [ONYXKEYS.REIMBURSEMENT_ACCOUNT]: REIMBURSEMENT_ACCOUNT,
+            [ONYXKEYS.GOVERNMENT_MILEAGE_RATES]: GOVERNMENT_MILEAGE_RATES,
+        });
+        renderPage();
+
+        // When the admin picks USD to start Expensify Card enrollment
+        fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.USD}`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored mileage rates reach the currency write, and the stored bank accounts, card countries and ACH data reach the enrollment route
+        expect(updateGeneralSettings).toHaveBeenCalledWith(
+            mockPolicy,
+            mockPolicy.name,
+            CONST.CURRENCY.USD,
+            undefined,
+            expect.objectContaining({governmentMileageRates: GOVERNMENT_MILEAGE_RATES}),
+        );
+        expect(mockGetExpensifyCardEnrollmentRoute).toHaveBeenCalledWith(
+            expect.objectContaining({bankAccountsList: BANK_ACCOUNT_LIST, supportedCountriesByCurrency: CARD_SUPPORTED_COUNTRIES, achData: REIMBURSEMENT_ACCOUNT.achData}),
+        );
+    });
+
+    it('changes the currency without the explanation when Direct reimbursement supports it', async () => {
         // Given a workspace on Direct reimbursement, where the server accepts GBP
         renderPage(false, SCREENS.WORKSPACE.CURRENCY, directReimbursementPolicy);
 
         // When the admin picks GBP
         fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.GBP}`));
+        await waitForBatchedUpdatesWithAct();
 
         // Then the change is sent with no explanation, so supported currencies are not blocked
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(updateGeneralSettings).toHaveBeenCalledWith(directReimbursementPolicy, directReimbursementPolicy.name, CONST.CURRENCY.GBP, undefined, expect.anything());
     });
 
-    it('goes back to the page that opened it once a currency is chosen on top of that page', () => {
+    it('goes back to the page that opened it once a currency is chosen on top of that page', async () => {
         // Given the currency page opened on top of the Connections page by the Digits currency prompt
         renderPage(false, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_CURRENCY);
 
         // When the admin picks USD
         fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.USD}`));
+        await waitForBatchedUpdatesWithAct();
         jest.mocked(Navigation.setNavigationActionToMicrotaskQueue).mock.calls.at(0)?.at(0)?.();
 
         // Then the page closes back to the Connections page, the same page a reload keeps under it

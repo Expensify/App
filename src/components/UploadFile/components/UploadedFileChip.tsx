@@ -13,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import React from 'react';
+import React, {useId} from 'react';
 
 type UploadedFileChipProps = Pick<UploadFileProps, 'onRemove' | 'shouldExtendRemoveTouchArea'> & {
     file: FileObject;
@@ -25,6 +25,7 @@ function UploadedFileChip({file, onRemove, shouldExtendRemoveTouchArea = false}:
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
+    const fileNameID = useId();
     return (
         <FSClassView
             style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentCenter, styles.border, styles.p5, styles.mt3, styles.mw100]}
@@ -38,6 +39,7 @@ function UploadedFileChip({file, onRemove, shouldExtendRemoveTouchArea = false}:
             />
             <TextWithMiddleEllipsis
                 text={file.name ?? ''}
+                nativeID={fileNameID}
                 style={[styles.ml2, styles.mr2, styles.w100, styles.flexShrink1]}
                 textStyle={styles.textBold}
             />
@@ -45,7 +47,10 @@ function UploadedFileChip({file, onRemove, shouldExtendRemoveTouchArea = false}:
                 <PressableWithFeedback
                     onPress={() => onRemove(file?.name ?? '')}
                     role={CONST.ROLE.BUTTON}
-                    accessibilityLabel={`${translate('common.remove')}, ${file.name ?? ''}`}
+                    // The chip is masked, and FullStory records accessibility labels as they are, so the label can't name the file. Web
+                    // screen readers get the file name as the button's description, and native ones read it right before the button.
+                    accessibilityLabel={translate('common.remove')}
+                    aria-describedby={fileNameID}
                     sentryLabel={CONST.SENTRY_LABEL.UPLOAD_FILE.REMOVE_BUTTON}
                     shouldUseAutoHitSlop={shouldExtendRemoveTouchArea}
                 >

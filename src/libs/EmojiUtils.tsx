@@ -602,7 +602,7 @@ function suggestEmojis(text: string, locale: Locale = CONST.LOCALES.DEFAULT, lim
         // The trie stores aliases as separate nodes pointing to the same emoji, so prefer the
         // canonical name from `metaData.name` over the trie path so dedupe and result names are consistent.
         const canonicalName = node.metaData?.name ?? node.name;
-        if (node.metaData?.code && !matching.find((obj) => obj.name === canonicalName)) {
+        if (node.metaData?.code && !matching.some((obj) => obj.name === canonicalName)) {
             const hexcode = node.metaData.hexcode ?? findEmojiByCode(node.metaData.code)?.hexcode ?? findEmojiByName(canonicalName)?.hexcode;
             if (!hexcode) {
                 continue;
@@ -621,7 +621,7 @@ function suggestEmojis(text: string, locale: Locale = CONST.LOCALES.DEFAULT, lim
                 return lodashSortBy(matching, (emoji) => sortByName(emoji, emojiData));
             }
 
-            if (!matching.find((obj) => obj.name === suggestion.name)) {
+            if (!matching.some((obj) => obj.name === suggestion.name)) {
                 const hexcode = suggestion.hexcode ?? findEmojiByCode(suggestion.code)?.hexcode;
                 if (!hexcode) {
                     continue;

@@ -1,6 +1,12 @@
 import {getReportPrimaryAction} from '@libs/ReportPrimaryActionUtils';
 import {getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
-import createTodosReportsAndTransactions, {buildTransactionsByReportID, getTodoReportsForSearchKey, getTodosReportsAndTransactions, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
+import createTodosReportsAndTransactions, {
+    buildTransactionsByReportID,
+    filterReportIDsNeedingTodoAction,
+    getTodoReportsForSearchKey,
+    getTodosReportsAndTransactions,
+    peekTodosReportsAndTransactions,
+} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import * as ReportPrimaryActionUtils from '@src/libs/ReportPrimaryActionUtils';
@@ -170,6 +176,29 @@ describe('TodosUtils', () => {
             const result = buildTransactionsByReportID(toTransactionsCollection(transactions));
 
             expect(Object.keys(result)).toEqual(['r1']);
+        });
+    });
+
+    describe('filterReportIDsNeedingTodoAction', () => {
+        it('skips empty submission-review candidates while preserving nonempty report order', () => {
+            // Given a review queue containing an emptied report, a missing report, and two reports with expenses
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([createMockReport('empty'), createMockReport('zero_net', {total: 0}), createMockReport('nonempty')]),
+                allTransactions: toTransactionsCollection([
+                    createMockTransaction('expense', 'zero_net', {amount: -100, modifiedAmount: undefined}),
+                    createMockTransaction('refund', 'zero_net', {amount: 100, modifiedAmount: undefined}),
+                    createMockTransaction('other', 'nonempty'),
+                ]),
+                allPolicies: toPoliciesCollection([createMockPolicy(POLICY_ID)]),
+            };
+
+            // When Home rechecks the remaining submission targets
+            const result = filterReportIDsNeedingTodoAction(CONST.SEARCH.SEARCH_KEYS.SUBMIT, ['nonempty', 'empty', 'missing', 'zero_net'], params);
+
+            // Then empty drafts are skipped even though they remain eligible for Spend's Drafts list
+            expect(result).toEqual(['nonempty', 'zero_net']);
+            expect(getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.SUBMIT, params).reports.map((report) => report.reportID)).toContain('empty');
         });
     });
 

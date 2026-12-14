@@ -1,20 +1,20 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import Text from '@components/Text';
+import TextLink from '@components/TextLink';
 import getWisePaymentSummaryRows, {getAmountsWithoutQuote, WISE_PAYMENT_SUMMARY_ROW_COUNT} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getWiseQuoteErrorMessage from '@libs/getWiseQuoteErrorMessage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
-import type {WiseQuoteError} from '@src/types/onyx/WiseQuote';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -37,26 +37,6 @@ type WiseQuotePaymentSummaryProps = {
     shouldShowLoadingIndicator?: boolean;
 };
 
-/** Returns why Wise refused the quote, or undefined for a code this version of the app doesn't know */
-function getWiseQuoteErrorMessage(
-    {code, limit, limitCurrency, paymentCurrency}: WiseQuoteError,
-    translate: LocaleContextProps['translate'],
-    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
-): string | undefined {
-    switch (code) {
-        case CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT:
-            return translate('iou.wisePaymentSummary.amountAboveWiseMaximum', {limit: convertToDisplayString(limit, limitCurrency)});
-        case CONST.WISE.QUOTE_ERROR_CODE.MIN_AMOUNT:
-            return limit === undefined
-                ? translate('iou.wisePaymentSummary.amountTooSmallForWise')
-                : translate('iou.wisePaymentSummary.amountBelowWiseMinimum', {limit: convertToDisplayString(limit, limitCurrency)});
-        case CONST.WISE.QUOTE_ERROR_CODE.UNAVAILABLE:
-            return translate('iou.wisePaymentSummary.paymentUnavailable', {currency: paymentCurrency});
-        default:
-            return undefined;
-    }
-}
-
 /** The payment summary filled from the report's Wise quote. While the quote loads, a loader covers an empty card as tall as a loaded card without tax */
 function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, isQuoteRequired = true, shouldShowLoadingIndicator = true}: WiseQuotePaymentSummaryProps) {
     const styles = useThemeStyles();
@@ -78,6 +58,9 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
         quoteErrors = refusalMessage ? {wiseQuoteError: refusalMessage} : (report.errorFields?.wiseQuote ?? undefined);
     }
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
+    const floatingRateCurrency = isQuoteRequired && !quoteErrors && report.wiseQuote?.isFloatingRate ? report.wiseQuote.paymentCurrency : undefined;
+    const notices = isQuoteRequired && !quoteErrors ? (report.wiseQuote?.notices ?? []) : [];
+    const learnMoreText = translate('common.learnMore');
 
     if (amounts || quoteErrors) {
         return (
@@ -86,14 +69,44 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                 report={report}
                 rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
                 errors={quoteErrors}
-            />
+            >
+                {!!floatingRateCurrency && (
+                    <Text
+                        variant="micro"
+                        style={styles.textSupporting}
+                    >
+                        {translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}
+                    </Text>
+                )}
+                {notices.map((notice) => (
+                    <Text
+                        key={notice.text}
+                        variant="micro"
+                        style={styles.textSupporting}
+                    >
+                        {notice.text}
+                        {!!notice.link && (
+                            <>
+                                {' '}
+                                <TextLink
+                                    href={notice.link}
+                                    variant="micro"
+                                    sentryLabel={CONST.SENTRY_LABEL.WISE_PAYMENT_SUMMARY.NOTICE_LINK}
+                                >
+                                    {learnMoreText}
+                                </TextLink>
+                            </>
+                        )}
+                    </Text>
+                ))}
+            </WisePaymentSummary>
         );
     }
 
     return (
-        <View>
+        <View style={styles.flexGrow1}>
             <View
-                style={styles.opacity0}
+                style={[styles.flexGrow1, styles.opacity0]}
                 aria-hidden
             >
                 <WisePaymentSummary

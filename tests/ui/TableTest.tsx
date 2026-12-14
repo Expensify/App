@@ -42,6 +42,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from 'tests/utils/waitForBatchedUpdatesWithAct';
 
 import createMock from '../utils/createMock';
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
 
 type TestInstance = ReturnType<typeof screen.getByTestId>;
 
@@ -386,6 +387,7 @@ jest.mock('@hooks/useTheme', () =>
     jest.fn(() => ({
         textSupporting: '#666666',
         icon: '#333333',
+        colorScheme: 'light',
     })),
 );
 
@@ -3498,11 +3500,12 @@ describe('Table', () => {
         beforeAll(() => {
             Onyx.init({keys: ONYXKEYS});
             // Opening the menu measures its trigger, which jest's View doesn't support.
-            View.prototype.getBoundingClientRect = () => ({x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({})});
+            const emptyRect = {x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0};
+            getViewPrototype().getBoundingClientRect = () => ({...emptyRect, toJSON: () => emptyRect});
         });
 
         afterAll(() => {
-            Reflect.deleteProperty(View.prototype, 'getBoundingClientRect');
+            Reflect.deleteProperty(getViewPrototype(), 'getBoundingClientRect');
         });
 
         afterEach(async () => {
@@ -4077,6 +4080,39 @@ describe('Table', () => {
             pressRow(2);
             fireEvent.changeText(screen.getByTestId('search-input'), 'no matching row');
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^$/);
+        });
+
+        it('should not report a selection change when the search string changes with nothing selected', () => {
+            // Given a controlled table with no selected rows, where each selection callback would hand the page a new array
+            const onRowSelectionChange = jest.fn();
+            function EmptySelectionTable() {
+                const props = createDefaultProps();
+                return (
+                    <Table<TestItem, TestColumnKey>
+                        data={mockData}
+                        columns={props.columns}
+                        renderItem={renderSelectableRow}
+                        keyExtractor={props.keyExtractor}
+                        compareItems={props.compareItems}
+                        selectionEnabled
+                        selectedKeys={[]}
+                        isItemInSearch={props.isItemInSearch}
+                        onRowSelectionChange={onRowSelectionChange}
+                    >
+                        <Table.FilterBar label="Search" />
+                        <Table.Header />
+                        <Table.Body />
+                    </Table>
+                );
+            }
+            render(<EmptySelectionTable />);
+            onRowSelectionChange.mockClear();
+
+            // When the user types in the search
+            fireEvent.changeText(screen.getByTestId('search-input'), 'veg');
+
+            // Then the page is not handed a new empty array, which would render the table a second time per keystroke
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
         });
 
         it('should clear a Select All made inside a search once the search string is cleared', () => {

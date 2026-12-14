@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import MenuItem from '@components/MenuItem';
+import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -19,7 +20,6 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
-import {View} from 'react-native';
 
 type IntentOptionProps = {
     /** Illustration shown at the start of the row */
@@ -79,7 +79,7 @@ function ReimbursementIntent({onSubmit, onBackButtonPress, policyID, backTo}: No
             handleBackButtonPress={onBackButtonPress}
             headerTitle={translate('bankAccount.addBankAccount')}
         >
-            <View style={styles.mh5}>
+            <ScrollView contentContainerStyle={styles.mh5}>
                 <Text style={styles.textHeadlineLineHeightXXL}>{translate('reimbursementIntentStep.title')}</Text>
                 <Text style={[styles.textSupporting, styles.mt1, styles.mb6]}>{translate('reimbursementIntentStep.subtitle')}</Text>
                 <IntentOption
@@ -96,7 +96,7 @@ function ReimbursementIntent({onSubmit, onBackButtonPress, policyID, backTo}: No
                     onPress={() => Navigation.navigate(ROUTES.BANK_ACCOUNT_ABA_WITHDRAWAL_SETUP.getRoute({policyID, backTo}))}
                     sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.REIMBURSEMENT_INTENT_PAY_VIA_ABA_FILE}
                 />
-            </View>
+            </ScrollView>
         </InteractiveStepWrapper>
     );
 }

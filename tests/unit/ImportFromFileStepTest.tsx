@@ -6,11 +6,13 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as Link from '@libs/actions/Link';
 import localFileDownload from '@libs/localFileDownload';
+import Navigation from '@libs/Navigation/Navigation';
 
 import ImportFromFileStep from '@pages/workspace/companyCards/addNew/ImportFromFileStep';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -103,5 +105,91 @@ describe('ImportFromFileStep inline help links', () => {
 
         fireEvent.press(helpGuideLink);
         expect(openLinkSpy).toHaveBeenCalledWith(CONST.COMPANY_CARDS_CREATE_FILE_FEED_HELP_URL, expect.any(String), false, undefined);
+    });
+});
+
+describe('ImportFromFileStep default names', () => {
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        jest.clearAllMocks();
+    });
+
+    it('stores the first default and advances without requiring a name edit', async () => {
+        // Given a workspace with no existing feeds
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {policyAccountID: 123});
+        renderImportFromFileStep();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user accepts the prefilled name
+        expect(screen.getByText('Company Card Upload 1')).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Next'));
+
+        // Then both the upload screen and its draft use that name
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_COMPANY_CARDS_IMPORT_SPREADSHEET.getRoute(POLICY_ID));
+        expect((await Onyx.get(ONYXKEYS.ADD_NEW_COMPANY_CARD))?.data?.companyCardLayoutName).toBe('Company Card Upload 1');
+    });
+
+    it('finds gaps using layout names and optimistic nicknames only in the owning domain', async () => {
+        // Given a domain import whose workspace has an unrelated upload with the missing number
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {policyAccountID: 123});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}123`, {
+            settings: {companyCardNicknames: {ccupload: 'Company Card Upload 2'}},
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}456`, {
+            settings: {
+                companyCardNicknames: {ccupload: 'Company Card Upload 1'},
+                companyCards: {ccupload1: {uploadLayoutSettings: {layoutName: 'Company Card Upload 3'}}},
+            },
+        });
+        await Onyx.merge(ONYXKEYS.ADD_NEW_COMPANY_CARD, {data: {domainAccountID: 456}});
+
+        // When a default is generated
+        renderImportFromFileStep();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then workspace names do not reserve a number in the domain
+        expect(screen.getByText('Company Card Upload 2')).toBeOnTheScreen();
+    });
+
+    it('frees the number of a renamed feed even though its layout name keeps it', async () => {
+        // Given a feed imported as "Company Card Upload 1" and then renamed, which only updates its nickname
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {policyAccountID: 123});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}123`, {
+            settings: {
+                companyCardNicknames: {ccupload1: 'Amex'},
+                companyCards: {ccupload1: {uploadLayoutSettings: {layoutName: 'Company Card Upload 1'}}},
+            },
+        });
+
+        // When a default is generated
+        renderImportFromFileStep();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stale layout name does not reserve the number
+        expect(screen.getByText('Company Card Upload 1')).toBeOnTheScreen();
+    });
+
+    it.each(['My custom feed', ''])('preserves an existing draft name %p, including after remount', async (name) => {
+        // Given an edited draft, including a deliberately cleared name
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {policyAccountID: 123});
+        await Onyx.merge(ONYXKEYS.ADD_NEW_COMPANY_CARD, {data: {companyCardLayoutName: name}});
+        const page = renderImportFromFileStep();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the settings step is revisited
+        page.unmount();
+        renderImportFromFileStep();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Next'));
+
+        // Then initialization never replaces the edit, and empty names still block Next
+        expect((await Onyx.get(ONYXKEYS.ADD_NEW_COMPANY_CARD))?.data?.companyCardLayoutName).toBe(name);
+        if (name) {
+            expect(Navigation.navigate).toHaveBeenCalled();
+        } else {
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        }
     });
 });
