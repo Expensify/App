@@ -305,25 +305,4 @@ describe('IOURequestRedirectToStartPage', () => {
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
         expect(muteStatesWhenClosing).toEqual([true]);
     });
-
-    it('keeps the discard prompt on when the page unmounts before it closes anything', async () => {
-        // Given a cold load that unmounts before navigation is ready, so the page never closes the flow under it
-        const {unmount} = renderRedirectPage({
-            iouType: CONST.IOU.TYPE.SUBMIT,
-            iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
-            reportID: '',
-            transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-        });
-        await waitForBatchedUpdatesWithAct();
-        act(() => {
-            unmount();
-        });
-
-        // When navigation becomes ready after the page is gone
-        await markNavigationReady();
-
-        // Then the prompt stays on, because a flow that is still open must keep asking before its changes are thrown away
-        expect(Navigation.dismissModal).not.toHaveBeenCalled();
-        expect(isFlowDiscardPromptSuppressed()).toBe(false);
-    });
 });

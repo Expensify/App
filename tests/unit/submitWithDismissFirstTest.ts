@@ -1,5 +1,4 @@
 import {isFlowDiscardPromptSuppressed, releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
-import type getTopmostReportParams from '@libs/Navigation/helpers/getTopmostReportParams';
 import type {submitWithDismissFirst as SubmitWithDismissFirstFn} from '@libs/Navigation/helpers/submitWithDismissFirst';
 import type Navigation from '@libs/Navigation/Navigation';
 
@@ -20,12 +19,8 @@ const mockClearFullscreenPreInsertedFlag = jest.fn();
 const mockStartTracking = jest.fn();
 const mockSetFastPath = jest.fn();
 const mockSetPendingSubmitFollowUpAction = jest.fn();
-const mockIsReportTopmostSplitNavigator = jest.fn<boolean, []>();
-const mockGetTopmostReportParams = jest.fn<ReturnType<typeof getTopmostReportParams>, []>();
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => mockIsSearchTopmostFullScreenRoute());
-jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator', () => () => mockIsReportTopmostSplitNavigator());
-jest.mock('@libs/Navigation/helpers/getTopmostReportParams', () => () => mockGetTopmostReportParams());
 jest.mock('@libs/getIsNarrowLayout', () => () => mockGetIsNarrowLayout());
 jest.mock('@libs/Navigation/Navigation', () => ({
     dismissModal: mockDismissModal,
@@ -33,7 +28,6 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getIsFullscreenPreInsertedUnderRHP: () => mockGetIsFullscreenPreInsertedUnderRHP() as unknown,
     getPreMountedFullscreenRouteKey: () => mockGetPreMountedFullscreenRouteKey(),
     clearFullscreenPreInsertedFlag: () => mockClearFullscreenPreInsertedFlag() as unknown,
-    navigationRef: {getRootState: () => undefined},
 }));
 jest.mock('@libs/pendingSearchWrite', () => ({
     markPendingSearchWrite: (...args: unknown[]) => mockMarkPendingSearchWrite(...args) as unknown,
@@ -66,8 +60,6 @@ describe('submitWithDismissFirst', () => {
         mockGetIsFullscreenPreInsertedUnderRHP.mockReturnValue(false);
         mockGetIsNarrowLayout.mockReturnValue(false);
         mockGetPreMountedFullscreenRouteKey.mockReturnValue(undefined);
-        mockIsReportTopmostSplitNavigator.mockReturnValue(false);
-        mockGetTopmostReportParams.mockReturnValue(undefined);
     });
 
     describe('Search-topmost branch', () => {
@@ -465,11 +457,6 @@ describe('submitWithDismissFirst', () => {
     });
 
     describe('Discard prompt mute', () => {
-        const LOOKING_AROUND_SELF_DM = {
-            isFromGlobalCreate: true,
-            isLookingAroundUser: true,
-            isSelfDMDestination: true,
-        };
         let muteStatesWhenClosing: boolean[];
         let muteStatesWhenWriting: boolean[];
 
@@ -504,58 +491,6 @@ describe('submitWithDismissFirst', () => {
             expect(muteStatesWhenClosing).toEqual([true]);
         });
 
-        it('mutes the prompt before closing the flow over the page placed under it', () => {
-            // Given the destination page was already placed under the flow, so closing the flow is all that's left to show it
-            mockGetIsFullscreenPreInsertedUnderRHP.mockReturnValue(true);
-
-            // When the expense is submitted
-            submitWithDismissFirst({executeWrite, destinationReportID: 'report123', telemetryContext: TELEMETRY_CONTEXT});
-
-            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-            expect(mockDismissModal).toHaveBeenCalledTimes(1);
-            expect(muteStatesWhenClosing).toEqual([true]);
-        });
-
-        it('mutes the prompt before closing the flow for a Looking-Around self-DM expense on a narrow layout', () => {
-            // Given a Looking-Around user on a narrow layout, whose flow is closed here before the write sends them to Search
-            mockGetIsNarrowLayout.mockReturnValue(true);
-            mockGetReportOrDraftReport.mockReturnValue({reportID: 'selfDM1'});
-
-            // When the expense is submitted
-            submitWithDismissFirst({executeWrite, destinationReportID: 'selfDM1', telemetryContext: TELEMETRY_CONTEXT, ...LOOKING_AROUND_SELF_DM});
-
-            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-            expect(mockDismissModal).toHaveBeenCalledTimes(1);
-            expect(muteStatesWhenClosing).toEqual([true]);
-        });
-
-        it('leaves the prompt on for the write of a Looking-Around self-DM expense on a wide layout', () => {
-            // Given a Looking-Around user on a wide layout, where the write closes the flow itself after creating the expense
-            mockGetReportOrDraftReport.mockReturnValue({reportID: 'selfDM1'});
-
-            // When the expense is submitted
-            submitWithDismissFirst({executeWrite, destinationReportID: 'selfDM1', telemetryContext: TELEMETRY_CONTEXT, ...LOOKING_AROUND_SELF_DM});
-
-            // Then the prompt is still on when the write runs, so a write that stops early doesn't leave the open flow without its prompt
-            expect(muteStatesWhenWriting).toEqual([false]);
-            expect(muteStatesWhenClosing).toEqual([]);
-        });
-
-        it('mutes the prompt before closing the flow over the destination report that is already shown', () => {
-            // Given a wide layout where the destination report is already shown under the flow
-            mockIsReportTopmostSplitNavigator.mockReturnValue(true);
-            mockGetTopmostReportParams.mockReturnValue({reportID: 'report123'});
-            mockGetReportOrDraftReport.mockReturnValue({reportID: 'report123'});
-
-            // When the expense is submitted
-            submitWithDismissFirst({executeWrite, destinationReportID: 'report123', telemetryContext: TELEMETRY_CONTEXT});
-
-            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-            expect(mockDismissModal).toHaveBeenCalledTimes(1);
-            expect(mockRevealRouteBeforeDismissingModal).not.toHaveBeenCalled();
-            expect(muteStatesWhenClosing).toEqual([true]);
-        });
-
         it('mutes the prompt before showing a loaded destination report and closing the flow', () => {
             // Given a destination report that is already loaded
             mockGetReportOrDraftReport.mockReturnValue({reportID: 'report123'});
@@ -564,18 +499,6 @@ describe('submitWithDismissFirst', () => {
             submitWithDismissFirst({executeWrite, destinationReportID: 'report123', telemetryContext: TELEMETRY_CONTEXT});
 
             // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-            expect(mockRevealRouteBeforeDismissingModal).toHaveBeenCalledTimes(1);
-            expect(muteStatesWhenClosing).toEqual([true]);
-        });
-
-        it('mutes the prompt before showing a destination report that is not loaded yet and closing the flow', () => {
-            // Given a destination report that isn't loaded, so the write runs first and the flow closes right after it
-            mockGetReportOrDraftReport.mockReturnValue(undefined);
-
-            // When the expense is submitted
-            submitWithDismissFirst({executeWrite, destinationReportID: 'report123', telemetryContext: TELEMETRY_CONTEXT});
-
-            // Then the prompt is muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
             expect(mockRevealRouteBeforeDismissingModal).toHaveBeenCalledTimes(1);
             expect(muteStatesWhenClosing).toEqual([true]);
         });

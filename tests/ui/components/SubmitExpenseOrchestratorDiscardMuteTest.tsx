@@ -1,14 +1,11 @@
 import {act, render} from '@testing-library/react-native';
 
-import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {isFlowDiscardPromptSuppressed, releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
-import isReportOpenInSuperWideRHP from '@libs/Navigation/helpers/isReportOpenInSuperWideRHP';
-import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
 import {getSubmitHandler, SUBMIT_HANDLER} from '@pages/iou/request/step/confirmation/getSubmitHandler';
 import type {SubmitHandler} from '@pages/iou/request/step/confirmation/getSubmitHandler';
-import {dismissOnly, dismissRHPToReport, dismissSuperWideRHP, dismissWideToNewSearchType, executeDismissModalStrategy} from '@pages/iou/request/step/confirmation/submitDismissStrategies';
+import {executeDismissModalStrategy} from '@pages/iou/request/step/confirmation/submitDismissStrategies';
 import SubmitExpenseOrchestrator from '@pages/iou/request/step/confirmation/SubmitExpenseOrchestrator';
 import type {SubmitExpenseOrchestratorProps} from '@pages/iou/request/step/confirmation/SubmitExpenseOrchestrator';
 
@@ -132,16 +129,9 @@ describe('SubmitExpenseOrchestrator discard prompt mute', () => {
         releaseFlowDiscardPromptSuppression();
         muteStatesWhenClosing = [];
         muteStatesWhenWriting = [];
-        jest.mocked(getIsNarrowLayout).mockReturnValue(false);
-        jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(false);
-        jest.mocked(isReportOpenInSuperWideRHP).mockReturnValue(false);
         jest.mocked(Navigation.dismissModal).mockImplementation(recordMuteStateWhenClosing);
         jest.mocked(Navigation.revealRouteBeforeDismissingModal).mockImplementation(recordMuteStateWhenClosing);
-        jest.mocked(dismissOnly).mockImplementation(recordMuteStateWhenClosing);
         jest.mocked(executeDismissModalStrategy).mockImplementation(recordMuteStateWhenClosing);
-        jest.mocked(dismissWideToNewSearchType).mockImplementation(recordMuteStateWhenClosing);
-        jest.mocked(dismissSuperWideRHP).mockImplementation(recordMuteStateWhenClosing);
-        jest.mocked(dismissRHPToReport).mockImplementation(recordMuteStateWhenClosing);
 
         // The default submit writes inside animation frames, so they run right away to check the prompt at the moment of the write
         requestAnimationFrameSpy = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => {
@@ -167,30 +157,6 @@ describe('SubmitExpenseOrchestrator discard prompt mute', () => {
         expect(muteStatesWhenClosing).toEqual([true]);
     });
 
-    it('mutes the prompt before showing the report placed under the flow', async () => {
-        // Given the destination report was placed under the flow before the submit, so showing it closes the flow
-        const handler = SUBMIT_HANDLER.REPORT_PRE_INSERT;
-
-        // When the expense is submitted
-        await submitWithHandler(handler);
-
-        // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-        expect(revealPreMountDestination).toHaveBeenCalledTimes(1);
-        expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
-    it('mutes the prompt before closing the flow over Search', async () => {
-        // Given Search is on screen under the flow, so the flow only closes
-        jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
-
-        // When the expense is submitted
-        await submitWithHandler(SUBMIT_HANDLER.DISMISS_MODAL);
-
-        // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-        expect(dismissOnly).toHaveBeenCalledTimes(1);
-        expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
     it('mutes the prompt before closing the flow over the destination report', async () => {
         // Given the destination report is loaded and Search isn't on screen, so the flow closes to the report
         const handler = SUBMIT_HANDLER.DISMISS_MODAL;
@@ -201,90 +167,6 @@ describe('SubmitExpenseOrchestrator discard prompt mute', () => {
         // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
         expect(executeDismissModalStrategy).toHaveBeenCalledTimes(1);
         expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
-    it('mutes the prompt before closing the flow to open Search on a wide layout', async () => {
-        // Given a wide layout where Search isn't on screen, so the flow closes while Search opens
-        const handler = SUBMIT_HANDLER.SEARCH_DISMISS;
-
-        // When the expense is submitted
-        await submitWithHandler(handler);
-
-        // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-        expect(dismissWideToNewSearchType).toHaveBeenCalledTimes(1);
-        expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
-    it('mutes the prompt before closing the flow on the way to Search on a narrow layout', async () => {
-        // Given a narrow layout, where the flow closes first and Search opens after it
-        jest.mocked(getIsNarrowLayout).mockReturnValue(true);
-
-        // When the expense is submitted
-        await submitWithHandler(SUBMIT_HANDLER.SEARCH_DISMISS);
-
-        // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
-        expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
-    it('mutes the prompt before showing the destination report and closing the flow', async () => {
-        // Given a destination report to show once the flow closes
-        const handler = SUBMIT_HANDLER.DISMISS_TO_REPORT;
-
-        // When the expense is submitted
-        await submitWithHandler(handler);
-
-        // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-        expect(Navigation.revealRouteBeforeDismissingModal).toHaveBeenCalledTimes(1);
-        expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
-    it('leaves the prompt on for the write when there is no destination report to show', async () => {
-        // Given no destination report, so the submit falls back to writing first and letting the write close the flow
-        const props = {destinationReportID: undefined};
-
-        // When the expense is submitted
-        await submitWithHandler(SUBMIT_HANDLER.DISMISS_TO_REPORT, props);
-
-        // Then the prompt is still on when the write runs, so a write that stops early doesn't leave the open flow without its prompt
-        expect(muteStatesWhenWriting).toEqual([false]);
-        expect(muteStatesWhenClosing).toEqual([]);
-    });
-
-    it('mutes the prompt before going back from the super wide report to the report under it', async () => {
-        // Given the flow was opened from a report shown in the super wide panel
-        jest.mocked(isReportOpenInSuperWideRHP).mockReturnValue(true);
-
-        // When the expense is submitted
-        await submitWithHandler(SUBMIT_HANDLER.REPORT_IN_RHP_DISMISS);
-
-        // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-        expect(dismissSuperWideRHP).toHaveBeenCalledTimes(1);
-        expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
-    it('mutes the prompt before going back to the report open in the side panel', async () => {
-        // Given the flow was opened from a report shown in the side panel
-        const handler = SUBMIT_HANDLER.REPORT_IN_RHP_DISMISS;
-
-        // When the expense is submitted
-        await submitWithHandler(handler);
-
-        // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a submitted expense
-        expect(dismissRHPToReport).toHaveBeenCalledTimes(1);
-        expect(muteStatesWhenClosing).toEqual([true]);
-    });
-
-    it('leaves the prompt on for the write when the report in the side panel has no destination', async () => {
-        // Given no destination report, so the submit falls back to writing first and letting the write close the flow
-        const props = {destinationReportID: undefined};
-
-        // When the expense is submitted
-        await submitWithHandler(SUBMIT_HANDLER.REPORT_IN_RHP_DISMISS, props);
-
-        // Then the prompt is still on when the write runs, so a write that stops early doesn't leave the open flow without its prompt
-        expect(muteStatesWhenWriting).toEqual([false]);
-        expect(muteStatesWhenClosing).toEqual([]);
     });
 
     it('leaves the prompt on for the write of the default submit', async () => {

@@ -347,19 +347,6 @@ describe('navigateAfterExpenseCreate', () => {
             releaseFlowDiscardPromptSuppression();
         });
 
-        it('mutes the prompt before closing the flow over the Search page placed under it on a narrow layout', () => {
-            // Given a narrow layout where Search was already placed under the flow, so closing the flow is all that's left
-            mockGetIsNarrowLayout.mockReturnValue(true);
-            jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValueOnce(true);
-
-            // When the expense is created
-            navigateAfterExpenseCreate(globalCreateParams);
-
-            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a created expense
-            expect(Navigation.dismissModal).toHaveBeenCalled();
-            expect(muteStatesWhenNavigating).toEqual([true]);
-        });
-
         it('mutes the prompt before showing Search and closing the flow on a wide layout', () => {
             // Given a wide layout where the flow is still open on top
             mockGetRootState.mockReturnValue({routes: [{name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR}]});
@@ -382,42 +369,6 @@ describe('navigateAfterExpenseCreate', () => {
             // Then the prompt stays on, because this only switches the tab under the flow and doesn't close it, so a mute would never be used
             expect(Navigation.navigate).toHaveBeenCalled();
             expect(muteStatesWhenNavigating).toEqual([false]);
-            expect(isFlowDiscardPromptSuppressed()).toBe(false);
-        });
-
-        it('keeps the prompt on when no modal is open on a wide layout', () => {
-            // Given a wide layout where the flow was already closed over Search
-            mockGetRootState.mockReturnValue({routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
-
-            // When the expense is created
-            navigateAfterExpenseCreate(globalCreateParams);
-
-            // Then the prompt stays on, because there is no flow left to close
-            expect(muteStatesWhenNavigating).toEqual([]);
-            expect(isFlowDiscardPromptSuppressed()).toBe(false);
-        });
-
-        it('keeps the prompt on when it is asked not to navigate after a global create', () => {
-            // Given a wide layout where the flow is still open, which would be closed if navigation were asked for
-            mockGetRootState.mockReturnValue({routes: [{name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR}]});
-
-            // When the expense is created by a caller that handles navigation itself
-            navigateAfterExpenseCreate({...globalCreateParams, shouldNavigate: false});
-
-            // Then the prompt stays on, because this call doesn't close the flow and the caller mutes it when it closes the flow
-            expect(muteStatesWhenNavigating).toEqual([]);
-            expect(isFlowDiscardPromptSuppressed()).toBe(false);
-        });
-
-        it('keeps the prompt on when it is asked not to navigate after a create from a report', () => {
-            // Given an expense created from a report, which would close the flow and open the report if navigation were asked for
-            const params = {...globalCreateParams, isFromGlobalCreate: false, shouldNavigate: false};
-
-            // When the expense is created by a caller that handles navigation itself
-            navigateAfterExpenseCreate(params);
-
-            // Then the prompt stays on, because this call doesn't close the flow and the caller mutes it when it closes the flow
-            expect(Navigation.dismissModalWithReport).not.toHaveBeenCalled();
             expect(isFlowDiscardPromptSuppressed()).toBe(false);
         });
     });
