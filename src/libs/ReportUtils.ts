@@ -12054,9 +12054,10 @@ function getAllReportActionsErrorsAndReportActionThatRequiresAttention(
         }
     }
 
-    if (!isReportArchived && hasSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports)) {
+    const smartscanErrorAction = isReportArchived ? undefined : getReportActionWithSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports);
+    if (smartscanErrorAction) {
         reportActionErrors.smartscan = getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericSmartscanFailureMessage');
-        reportAction = getReportActionWithSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports);
+        reportAction = smartscanErrorAction;
     }
 
     if (!isReportArchived && isReportOwner(report) && report?.statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
@@ -13672,8 +13673,9 @@ function getReportActionWithSmartscanError(
         }
         const IOUReportID = getIOUReportIDFromReportActionPreview(action);
         const iouReport = IOUReportID ? reports?.[`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`] : undefined;
+        // Most previews in an old chat link to settled reports, so rule those out with a lookup before scanning the report's actions.
         const isReportPreviewError =
-            isReportPreview && shouldShowRBRForMissingSmartscanFields(iouReport ?? report, IOUReportID, allTransactions, currentUserAccountID) && !isSettled(IOUReportID);
+            isReportPreview && !isSettled(IOUReportID) && shouldShowRBRForMissingSmartscanFields(iouReport ?? report, IOUReportID, allTransactions, currentUserAccountID);
         if (isReportPreviewError) {
             return true;
         }

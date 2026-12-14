@@ -33491,6 +33491,81 @@ describe('ReportUtils', () => {
             expect(hasSmartscanError([splitAction], chatReport, allTransactions, currentUserAccountID)).toBe(false);
             expect(getReportActionWithSmartscanError([splitAction], chatReport, allTransactions, currentUserAccountID)).toBeUndefined();
         });
+
+        it('does not read the actions of a settled expense report linked from a preview', async () => {
+            // Given a preview of a reimbursed expense report whose expense is missing its merchant
+            const settledExpenseReport: Report = {...expenseReport, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            // isSettled reads the report from the Onyx store, so the settled status has to be saved there
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, settledExpenseReport);
+            await waitForBatchedUpdates();
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: settledExpenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the chat looks for a smartscan error
+            const result = getReportActionWithSmartscanError([reportPreviewAction], chatReport, allTransactions, currentUserAccountID, reportsCollection);
+
+            // Then there is no error, and the settled report's actions are never read, because a settled report never shows the error
+            expect(result).toBeUndefined();
+            expect(getAllReportActionsSpy).not.toHaveBeenCalled();
+
+            getAllReportActionsSpy.mockRestore();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+            await waitForBatchedUpdates();
+        });
+
+        it('reads the actions of an unsettled expense report linked from a preview once when it has a smartscan error', async () => {
+            // Given a preview of an open expense report whose expense is missing its merchant
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+            await waitForBatchedUpdates();
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: expenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the chat collects the errors of its actions
+            const {errors, reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
+                chatReport,
+                {[reportPreviewAction.reportActionID]: reportPreviewAction},
+                allTransactions,
+                currentUserAccountID,
+                false,
+                reportsCollection,
+            );
+
+            // Then the smartscan error points at the preview, and the expense report's actions are read only once
+            expect(errors.smartscan).toBeDefined();
+            expect(reportAction?.reportActionID).toBe(reportPreviewAction.reportActionID);
+            expect(getAllReportActionsSpy).toHaveBeenCalledTimes(1);
+            expect(getAllReportActionsSpy).toHaveBeenCalledWith(expenseReportID);
+
+            getAllReportActionsSpy.mockRestore();
+        });
+
+        it('reports no smartscan error for an archived chat without looking for one', () => {
+            // Given an archived chat with a preview of an expense report that is missing its merchant
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: expenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the archived chat collects the errors of its actions
+            const {errors} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
+                chatReport,
+                {[reportPreviewAction.reportActionID]: reportPreviewAction},
+                allTransactions,
+                currentUserAccountID,
+                true,
+                reportsCollection,
+            );
+
+            // Then archived chats never show the smartscan error, so the expense report's actions are not read
+            expect(errors.smartscan).toBeUndefined();
+            expect(getAllReportActionsSpy).not.toHaveBeenCalled();
+
+            getAllReportActionsSpy.mockRestore();
+        });
     });
 
     describe('getEffectiveReportErrors', () => {
