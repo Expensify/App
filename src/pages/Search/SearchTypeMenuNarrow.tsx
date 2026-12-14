@@ -13,6 +13,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useShareSavedSearch, {MENU_CLOSE_DELAY_MS} from '@hooks/useShareSavedSearch';
 import useStableReference from '@hooks/useStableReference';
@@ -20,6 +21,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useTodoCounts from '@hooks/useTodoCounts';
 
 import {setSearchContext} from '@libs/actions/Search';
+import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {buildFlatNavSavedSearchItems, buildFlatNavSections, getFlatNavNarrowTabs} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -33,8 +36,10 @@ import {
     SAVED_SEARCH_ICON_NAMES,
     SEARCH_TYPE_MENU_ICON_NAMES,
 } from '@libs/SearchUIUtils';
+import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
@@ -98,6 +103,7 @@ function isHiddenSavedSearch(savedSearch: SaveSearchItem, isOffline: boolean) {
 
 function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps) {
     const {isOffline} = useNetwork();
+    const {isBetaEnabled} = usePermissions();
     const navigation = useNavigation();
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
@@ -154,34 +160,46 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
               .sort((a, b) => localeCompare(a?.title ?? '', b?.title ?? ''))
         : [];
 
-    // A subtab page lists only its own searches, the way the wide layout shows them as its tabs. A link can open a search
-    // the user cannot see, and then the full list stays, since no pill could be selected.
-    const isOnVisibleSearch = typeMenuSections.some((section) => section.menuItems.some((item) => item.key === currentSearchKey));
-    const scopedSubtabDefinition = isOnVisibleSearch ? accountingSubtabDefinition : undefined;
+    const buildCannedSearchTab = (key: SearchKey, translationPath: TranslationPaths, iconName: SearchTypeMenuItem['icon']): TabSelectorBaseItem<SearchKey> => ({
+        key,
+        sentryLabel: getSearchTypeMenuTabSentryLabel(key),
+        icon: expensifyIcons[iconName],
+        title: translate(translationPath),
+        badgeText: getItemBadgeText(key, reportCounts),
+        isBadgeCondensed: true,
+        badgeStyles: styles.tabSelectorBadge,
+    });
 
-    for (const section of typeMenuSections) {
-        if (section.translationPath === 'search.savedSearchesMenuItemTitle') {
-            if (!scopedSubtabDefinition) {
-                tabItems.push(...savedSearchesTabItems);
+    // With flat nav, the page lists only the searches of the section it shows, the way the flat navigation bar lists
+    // them under the section's row.
+    const sectionTabs = isBetaEnabled(CONST.BETAS.FLAT_NAV)
+        ? getFlatNavNarrowTabs({
+              sections: buildFlatNavSections({typeMenuSections, savedSearchItems: buildFlatNavSavedSearchItems({savedSearches, localeCompare})}),
+              searchKey: currentSearchKey,
+              isOffline,
+              accountingSubtabDefinition,
+          })
+        : undefined;
+
+    if (sectionTabs?.sectionID === FLAT_NAV.SECTION.SAVED) {
+        tabItems.push(...savedSearchesTabItems);
+    } else if (sectionTabs) {
+        for (const item of sectionTabs.items) {
+            if (item.type !== FLAT_NAV.ITEM_TYPE.CANNED_SEARCH) {
+                continue;
             }
-        } else {
-            for (const item of section.menuItems) {
-                if (scopedSubtabDefinition && !scopedSubtabDefinition.searchKeys.some((searchKey) => searchKey === item.key)) {
-                    continue;
+            tabItems.push(buildCannedSearchTab(item.key, item.translationPath, item.iconName));
+            queryMap.set(item.key, {query: item.searchQuery});
+        }
+    } else {
+        for (const section of typeMenuSections) {
+            if (section.translationPath === 'search.savedSearchesMenuItemTitle') {
+                tabItems.push(...savedSearchesTabItems);
+            } else {
+                for (const item of section.menuItems) {
+                    tabItems.push(buildCannedSearchTab(item.key, item.translationPath, item.icon));
+                    queryMap.set(item.key, {query: item.searchQuery});
                 }
-                const badgeText = getItemBadgeText(item.key, reportCounts);
-                const title = translate(item.translationPath);
-
-                tabItems.push({
-                    key: item.key,
-                    sentryLabel: getSearchTypeMenuTabSentryLabel(item.key),
-                    icon: expensifyIcons[item.icon],
-                    title,
-                    badgeText,
-                    isBadgeCondensed: true,
-                    badgeStyles: styles.tabSelectorBadge,
-                });
-                queryMap.set(item.key, {query: item.searchQuery});
             }
         }
     }

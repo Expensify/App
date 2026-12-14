@@ -134,16 +134,23 @@ type BuildFlatNavSavedSearchItemsParams = {
 };
 
 /**
- * The section a search key belongs to, whether or not the section is visible to the user.
+ * The definition of the section a search key belongs to, whether or not the section is visible to the user.
  */
-function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): FlatNavSectionID | undefined {
+function getFlatNavSectionDefinitionForSearchKey(searchKey: SearchKey | undefined): FlatNavSectionDefinition | undefined {
     if (!searchKey) {
         return undefined;
     }
     if (searchKeyToSavedSearchID(searchKey)) {
-        return FLAT_NAV.SECTION.SAVED;
+        return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.id === FLAT_NAV.SECTION.SAVED);
     }
-    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey))?.id;
+    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey));
+}
+
+/**
+ * The section a search key belongs to, whether or not the section is visible to the user.
+ */
+function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): FlatNavSectionID | undefined {
+    return getFlatNavSectionDefinitionForSearchKey(searchKey)?.id;
 }
 
 /**
@@ -360,6 +367,42 @@ function getFlatNavSubnavItems(items: FlatNavItem[], isOffline: boolean): FlatNa
     return items.filter((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || isOffline || !item.isDisabled);
 }
 
+type FlatNavNarrowTabs = {
+    sectionID: FlatNavSectionID;
+
+    /** In tab order */
+    items: FlatNavItem[];
+};
+
+type GetFlatNavNarrowTabsParams = {
+    sections: FlatNavSection[];
+    searchKey: SearchKey | undefined;
+    isOffline: boolean;
+
+    /** Set on an Accounting subtab page, which lists the searches of that subtab instead of the whole section */
+    accountingSubtabDefinition?: AccountingSubtabDefinition;
+};
+
+/**
+ * The tabs of the narrow Search page: the searches of the section the current search belongs to. The search the section
+ * row opens comes first, because narrow layouts have no row to open it from. Undefined when the current search is none of
+ * the tabs, e.g. a link to a search the user cannot see or a chat search. The page then keeps every search as a tab, since
+ * a section's tabs would have none selected.
+ */
+function getFlatNavNarrowTabs({sections, searchKey, isOffline, accountingSubtabDefinition}: GetFlatNavNarrowTabsParams): FlatNavNarrowTabs | undefined {
+    const sectionID = getFlatNavSectionIDForSearchKey(searchKey);
+    const section = sections.find((visibleSection) => visibleSection.id === sectionID);
+    if (!section) {
+        return undefined;
+    }
+    let items = getFlatNavSubnavItems(section.rowItem ? [section.rowItem, ...section.items] : section.items, isOffline);
+    if (accountingSubtabDefinition && section.id === FLAT_NAV.SECTION.ACCOUNTING) {
+        const subtabSearchKeys = new Set<SearchKey>(accountingSubtabDefinition.searchKeys);
+        items = items.filter((item) => subtabSearchKeys.has(item.key));
+    }
+    return items.some((item) => item.key === searchKey) ? {sectionID: section.id, items} : undefined;
+}
+
 /**
  * Where the marker of the active row starts, counted from the top of the subnav. Undefined when no row is active.
  * Rows have fixed heights, so this is a sum rather than a measurement.
@@ -404,7 +447,9 @@ export {
     getActiveAccountingSubtab,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
+    getFlatNavNarrowTabs,
     getFlatNavSectionDefaultItem,
+    getFlatNavSectionDefinitionForSearchKey,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
@@ -412,4 +457,4 @@ export {
     hasFlatNavSectionTodoSearch,
     shouldShowFlatNavSectionSubnav,
 };
-export type {BuildFlatNavSectionsParams};
+export type {BuildFlatNavSectionsParams, FlatNavNarrowTabs};

@@ -9,8 +9,10 @@ import {
     FLAT_NAV_SECTION_DEFINITIONS,
     getAccountingSubtabDefinition,
     getActiveFlatNavItem,
+    getFlatNavNarrowTabs,
     getFlatNavSectionBadgeText,
     getFlatNavSectionDefaultItem,
+    getFlatNavSectionDefinitionForSearchKey,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
@@ -759,6 +761,124 @@ describe('FlatNavUtils', () => {
             // Then nothing is active
             expect(getActiveFlatNavItem(sections, SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
             expect(getActiveFlatNavItem(sections, undefined)).toBeUndefined();
+        });
+    });
+
+    describe('getFlatNavSectionDefinitionForSearchKey', () => {
+        it.each([
+            ['an item of a section', SEARCH_KEYS.MY_EXPENSES, 'search.tabs.expenses'],
+            ['the search a section row opens', SEARCH_KEYS.REPORTS, 'common.reports'],
+            ['an Accounting search', SEARCH_KEYS.STATEMENTS, 'search.tabs.accounting'],
+            ['a saved search', savedSearchIDToSearchKey('1'), SAVED_SEARCHES_TRANSLATION_PATH],
+        ] as const)('should give the label of the section for %s', (_, searchKey, translationPath) => {
+            // Given a search key, which is all the narrow header reads to name the page
+            // When we look up the section it belongs to
+            // Then the section's label is the one the header shows
+            expect(getFlatNavSectionDefinitionForSearchKey(searchKey)?.translationPath).toBe(translationPath);
+        });
+
+        it('should return undefined for a search without a section', () => {
+            // Given an Insights key, and no key at all, as when a chat or task search is open
+            // When we look up the section
+            // Then there is none, so the header keeps its default title
+            expect(getFlatNavSectionDefinitionForSearchKey(SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
+            expect(getFlatNavSectionDefinitionForSearchKey(undefined)).toBeUndefined();
+        });
+    });
+
+    describe('getFlatNavNarrowTabs', () => {
+        const savedSearchKey = savedSearchIDToSearchKey('1');
+        const pendingDeleteSearchKey = savedSearchIDToSearchKey('2');
+        const sections = buildFlatNavSections({
+            typeMenuSections: createTypeMenuSections(
+                [SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT, SEARCH_KEYS.INVOICES, SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.STATEMENTS],
+                {hasSavedSearchesSection: true},
+            ),
+            savedSearchItems: [createSavedSearchItem('1'), createSavedSearchItem('2', {isDisabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})],
+        });
+        const getTabKeys = (searchKey: SearchKey | undefined, isOffline = false) => getFlatNavNarrowTabs({sections, searchKey, isOffline})?.items.map((item) => item.key);
+
+        it('should list only the searches of the Expenses section, labelling all expenses as it reads inside the section', () => {
+            // Given a user on "My expenses" who also sees reports, invoices, accounting and saved searches
+            // When we scope the narrow tabs
+            const tabs = getFlatNavNarrowTabs({sections, searchKey: SEARCH_KEYS.MY_EXPENSES, isOffline: false});
+
+            // Then only the two Expenses searches are tabs, and the first reads "All expenses" because the header already says Expenses
+            expect(tabs?.sectionID).toBe(FLAT_NAV.SECTION.EXPENSES);
+            expect(tabs?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES]);
+            expect(tabs?.items.at(0)).toMatchObject({translationPath: 'search.tabs.allExpenses'});
+        });
+
+        it('should put the search the Reports row opens before the Reports items', () => {
+            // Given a user on all reports, which the wide bar opens from the section row and lists under no item
+            // When we scope the narrow tabs
+            // Then all reports is the first tab, because narrow layouts have no row to open it from, so it would otherwise have no tab to select
+            expect(getTabKeys(SEARCH_KEYS.REPORTS)).toEqual([SEARCH_KEYS.REPORTS, SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.SUBMIT]);
+            expect(getTabKeys(SEARCH_KEYS.SUBMIT)).toEqual([SEARCH_KEYS.REPORTS, SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.SUBMIT]);
+        });
+
+        it('should keep a single tab for a section with one search', () => {
+            // Given a user on Invoices, the only search of its section
+            // When we scope the narrow tabs
+            // Then the one tab stays, since the narrow header has a fixed height that includes the tab row
+            expect(getTabKeys(SEARCH_KEYS.INVOICES)).toEqual([SEARCH_KEYS.INVOICES]);
+        });
+
+        it('should list the whole Accounting section without a subtab and only the subtab searches with one', () => {
+            // Given a user on Card statements who sees two Month end close searches
+            // When we scope the narrow tabs with and without the subtab of the page
+            const subtabDefinition = getAccountingSubtabDefinition(SEARCH_KEYS.STATEMENTS);
+            const subtabTabs = getFlatNavNarrowTabs({sections, searchKey: SEARCH_KEYS.STATEMENTS, isOffline: false, accountingSubtabDefinition: subtabDefinition});
+
+            // Then both list the visible accounting searches, as Month end close is the only subtab so far
+            expect(getTabKeys(SEARCH_KEYS.STATEMENTS)).toEqual([SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.STATEMENTS]);
+            expect(subtabTabs?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.UNAPPROVED_CASH, SEARCH_KEYS.STATEMENTS]);
+        });
+
+        it('should leave the subtab out of another section', () => {
+            // Given a subtab definition that outlived a switch to the Expenses section
+            const subtabDefinition = getAccountingSubtabDefinition(SEARCH_KEYS.STATEMENTS);
+
+            // When we scope the narrow tabs of an Expenses search
+            const tabs = getFlatNavNarrowTabs({sections, searchKey: SEARCH_KEYS.EXPENSES, isOffline: false, accountingSubtabDefinition: subtabDefinition});
+
+            // Then the subtab does not filter the Expenses tabs away
+            expect(tabs?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES]);
+        });
+
+        it('should hide a saved search pending delete while online and keep it while offline', () => {
+            // Given a user on a saved search while another one is pending delete
+            // When we scope the narrow tabs online and offline
+            // Then the deleted one has a tab only offline, where it is shown greyed out until the delete syncs
+            expect(getTabKeys(savedSearchKey)).toEqual([savedSearchKey]);
+            expect(getTabKeys(savedSearchKey, true)).toEqual([savedSearchKey, pendingDeleteSearchKey]);
+        });
+
+        it('should not scope the tabs to Saved for a saved search that is hidden', () => {
+            // Given a user still on a saved search they deleted while online, and on one that no longer exists
+            // When we scope the narrow tabs
+            // Then nothing is scoped, because none of the Saved tabs could be selected
+            expect(getTabKeys(pendingDeleteSearchKey)).toBeUndefined();
+            expect(getTabKeys(savedSearchIDToSearchKey('deleted'))).toBeUndefined();
+        });
+
+        it('should not scope the tabs when the Saved section is not visible', () => {
+            // Given a saved search link opened by a user the Spend menu shows no saved searches
+            const sectionsWithoutSaved = buildFlatNavSections({typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES]), savedSearchItems: []});
+
+            // When we scope the narrow tabs
+            // Then nothing is scoped and the page keeps every search as a tab
+            expect(getFlatNavNarrowTabs({sections: sectionsWithoutSaved, searchKey: savedSearchKey, isOffline: false})).toBeUndefined();
+        });
+
+        it('should not scope the tabs for a search the user cannot see or one without a section', () => {
+            // Given links to Approve, hidden in a visible section, and to Trips, whose section is hidden, plus an Insights key and no key
+            // When we scope the narrow tabs
+            // Then nothing is scoped, because the section's tabs would have none selected
+            expect(getTabKeys(SEARCH_KEYS.APPROVE)).toBeUndefined();
+            expect(getTabKeys(SEARCH_KEYS.TRIPS)).toBeUndefined();
+            expect(getTabKeys(SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
+            expect(getTabKeys(undefined)).toBeUndefined();
         });
     });
 
