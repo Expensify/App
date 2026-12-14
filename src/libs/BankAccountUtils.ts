@@ -640,7 +640,6 @@ export {
     isWiseOnboardingPendingSubmit,
     isWiseOnboardingAwaitingDecision,
     isWiseOnboardingMoreInfoNeeded,
-    isWiseOnboardingStatusWaitingOnAdmin,
     isWiseDirectDebitRequired,
     getDisplayedWiseOnboardingStatus,
     isWiseEnabledOrOnboarding,
