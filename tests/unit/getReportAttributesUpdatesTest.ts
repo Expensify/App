@@ -2,12 +2,12 @@ import getReportAttributesUpdates from '@libs/getReportAttributesUpdates';
 
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
 
-type ReportAttributes = ReportAttributesDerivedValue['reports'][string];
+type CachedReportEntry = ReportAttributesDerivedValue['reports'][string];
 
 const FIRST_REPORT_ID = '1';
 const SECOND_REPORT_ID = '2';
 
-const createAttributes = (overrides: Partial<ReportAttributes> = {}): ReportAttributes => ({
+const createAttributes = (overrides: Partial<CachedReportEntry> = {}): CachedReportEntry => ({
     reportName: 'Chat',
     isEmpty: false,
     brickRoadStatus: undefined,

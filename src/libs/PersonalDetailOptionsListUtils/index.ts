@@ -11,7 +11,6 @@ import {generateAccountID} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {LoginList, OnyxInputOrEntry, PersonalDetails, PersonalDetailsList, Report} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {Attendee} from '@src/types/onyx/IOU';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -20,7 +19,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 import deburr from 'lodash/deburr';
 
-import type {GetContactConfig, GetOptionsConfig, GetUserToInviteConfig, OptionData, Options, PreviewConfig, PrivateIsArchivedMap} from './types';
+import type {GetContactConfig, GetOptionsConfig, GetUserToInviteConfig, OptionData, Options, PreviewConfig, PrivateIsArchivedMap, ReportOptionIndicators} from './types';
 
 /**
  * Creates a personal details list option
@@ -30,7 +29,7 @@ function createOption(
     report: OnyxInputOrEntry<Report>,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     config?: PreviewConfig,
-    reportAttributesDerived?: Pick<ReportAttributes, 'reportErrors' | 'brickRoadStatus'>,
+    reportAttributesDerived?: ReportOptionIndicators,
     isReportArchived?: boolean,
     translate?: LocaleContextProps['translate'],
 ): OptionData {
@@ -447,7 +446,7 @@ function createOptionList(
     personalDetails: OnyxEntry<PersonalDetailsList>,
     accountIDToReportIDMap: Record<number, string>,
     reports: OnyxCollection<Report>,
-    reportAttributesDerived: Record<string, Pick<ReportAttributes, 'reportErrors' | 'brickRoadStatus'>> | undefined,
+    reportAttributesDerived: Record<string, ReportOptionIndicators> | undefined,
     privateIsArchivedMap: PrivateIsArchivedMap,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     translate: LocaleContextProps['translate'],

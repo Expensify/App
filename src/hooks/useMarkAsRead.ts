@@ -32,8 +32,8 @@ import useIsReportOutOfSight from './useIsReportOutOfSight';
 import useMarkReadAfterReveal from './useMarkReadAfterReveal';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-import {useDerivedIsEmptyReport} from './useReportDetails';
 import useReportIsArchived from './useReportIsArchived';
+import useReportIsEmpty from './useReportIsEmpty';
 
 // useRef gets reset when the reportID changes (the list reuses the same instance per report),
 // so we use a module-level map to track the previous report across re-instantiations.
@@ -134,7 +134,7 @@ function useMarkAsRead({
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isFocused = useIsFocused();
     const isReportArchived = useReportIsArchived(reportID);
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = useReportIsEmpty(reportID);
     const isReportActionsLoaded = useIsReportActionsLoaded(reportID);
     // A preloaded tab or a hidden wide submit pre-mount mounts this screen before the user sees it. Marking read assumes the
     // user is looking, so hold every readNewestAction until the tab is focused or the pre-mount is revealed.

@@ -16,12 +16,16 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OutstandingReportsByPolicyIDDerivedValue, PersonalDetailsList, Report, ReportActions, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxStateView} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import {getLastClosedReportAction} from './ReportAction';
 
 type OpenExpenseReportIDMap = Record<string, true>;
+
+function selectReportByID(state: OnyxStateView, reportID: string | undefined): OnyxEntry<Report> {
+    return reportID ? state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] : undefined;
+}
 
 function getArchiveReason(reportActions: OnyxEntry<ReportActions>): ValueOf<typeof CONST.REPORT.ARCHIVE_REASON> | undefined {
     const lastClosedReportAction = getLastClosedReportAction(reportActions);
@@ -495,6 +499,7 @@ const reportsByIDsSelector =
     };
 
 export {
+    selectReportByID,
     getArchiveReason,
     getReportChatType,
     getReportType,

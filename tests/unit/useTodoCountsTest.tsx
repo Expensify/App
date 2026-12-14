@@ -8,7 +8,6 @@ import SidebarUtils from '@libs/SidebarUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, ReportAttributesDerivedValue, Transaction} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {ACHAccount} from '@src/types/onyx/Policy';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -764,7 +763,7 @@ describe('useTodoCounts', () => {
             const reportAttributes: ReportAttributesDerivedValue['reports'] = Object.fromEntries(
                 chatReports.map((chatReport) => [
                     chatReport.reportID,
-                    createMock<ReportAttributes>({
+                    createMock<ReportAttributesDerivedValue['reports'][string]>({
                         requiresAttention: requiresAttentionFromCurrentUser(chatReport, CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, undefined, undefined),
                     }),
                 ]),

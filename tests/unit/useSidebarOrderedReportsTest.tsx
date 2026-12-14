@@ -11,7 +11,6 @@ import SidebarUtils from '@libs/SidebarUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAttributesDerivedValue} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -708,7 +707,7 @@ describe('useSidebarOrderedReports', () => {
         const expenseReportID = '1';
         const threadReportID = '2';
 
-        const createExpenseReportAttributes = (oneTransactionThreadReportID: string | undefined): ReportAttributes => ({
+        const createExpenseReportAttributes = (oneTransactionThreadReportID: string | undefined): ReportAttributesDerivedValue['reports'][string] => ({
             reportName: 'Expense Report',
             isEmpty: false,
             brickRoadStatus: undefined,
@@ -783,7 +782,7 @@ describe('useSidebarOrderedReports', () => {
     });
 
     describe('reportAttributes changes', () => {
-        const createReportAttributes = (attributes: Partial<ReportAttributes> = {}): ReportAttributes => ({
+        const createReportAttributes = (attributes: Partial<ReportAttributesDerivedValue['reports'][string]> = {}): ReportAttributesDerivedValue['reports'][string] => ({
             reportName: 'Chat',
             isEmpty: false,
             brickRoadStatus: undefined,

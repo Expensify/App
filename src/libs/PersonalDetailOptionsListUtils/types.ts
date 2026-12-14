@@ -2,6 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import type CONST from '@src/CONST';
 import type {LoginList} from '@src/types/onyx';
+import type {ReportStatus} from '@src/types/onyx/DerivedValues';
 import type {Errors, Icon} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -83,4 +84,6 @@ type Options = {
 
 type PrivateIsArchivedMap = Record<string, boolean>;
 
-export type {OptionData, GetOptionsConfig, GetUserToInviteConfig, GetContactConfig, Options, PreviewConfig, PrivateIsArchivedMap};
+type ReportOptionIndicators = {reportErrors: Errors; brickRoadStatus: ReportStatus['brickRoadStatus']};
+
+export type {OptionData, GetOptionsConfig, GetUserToInviteConfig, GetContactConfig, Options, PreviewConfig, PrivateIsArchivedMap, ReportOptionIndicators};

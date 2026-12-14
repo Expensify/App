@@ -3,13 +3,12 @@ import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
 import memoize, {equivalentArgsComparator} from '@libs/memoize';
 import {createOptionList, filterAgentsPersonalDetailsByAccountIDs, filterPersonalDetailsByLogins} from '@libs/PersonalDetailOptionsListUtils';
-import type {OptionData, PrivateIsArchivedMap} from '@libs/PersonalDetailOptionsListUtils/types';
+import type {OptionData, PrivateIsArchivedMap, ReportOptionIndicators} from '@libs/PersonalDetailOptionsListUtils/types';
 import {isOneOnOneChat, isSelfDM} from '@libs/ReportUtils';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Report, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -94,7 +93,7 @@ const privateIsArchivedSelector = (rNVPCollection: OnyxCollection<ReportNameValu
     return map;
 };
 
-type FilteredReportAttributes = Record<string, Pick<ReportAttributes, 'reportErrors' | 'brickRoadStatus'>>;
+type FilteredReportAttributes = Record<string, ReportOptionIndicators>;
 
 const createReportAttributesSelector =
     (shouldStoreReportErrors: boolean, shouldShowBrickRoadIndicator: boolean) =>

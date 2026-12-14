@@ -29,7 +29,6 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, Transaction, TransactionViolation} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type {TransactionViolationsCollectionDataSet} from '@src/types/onyx/TransactionViolation';
 
@@ -3656,7 +3655,7 @@ describe('SidebarUtils', () => {
                     await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
                 });
 
-                const mockReportAttributesDerived: Record<string, ReportAttributes> = {
+                const mockReportAttributesDerived: ReportAttributesDerivedValue['reports'] = {
                     [iouReport.reportID]: {
                         reportName: iouReport.reportName ?? '',
                         isEmpty: false,

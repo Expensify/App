@@ -7,8 +7,6 @@ import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 
 import {formatPhoneNumber, translateLocal} from '../../utils/TestHelper';
 
-type ReportAttributes = ReportAttributesDerivedValue['reports'];
-
 const UNNAMED_QUERY = 'type:expense date:this-month';
 
 const savedSearches: Record<string, SaveSearchItem> = {
@@ -16,7 +14,7 @@ const savedSearches: Record<string, SaveSearchItem> = {
     travel: {name: 'Travel', query: 'type:expense category:travel'},
 };
 
-function useTitles({searches, reportAttributes}: {searches: Record<string, SaveSearchItem>; reportAttributes: ReportAttributes}) {
+function useTitles({searches, reportAttributes}: {searches: Record<string, SaveSearchItem>; reportAttributes: ReportAttributesDerivedValue['reports']}) {
     return useSavedSearchTitles({
         savedSearches: searches,
         PersonalDetails: undefined,

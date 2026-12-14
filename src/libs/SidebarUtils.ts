@@ -20,7 +20,7 @@ import type {
     TransactionViolation,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
-import type {ReportAttributes, ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type Policy from '@src/types/onyx/Policy';
 import type PriorityMode from '@src/types/onyx/PriorityMode';
@@ -860,7 +860,7 @@ function getOptionData({
     conciergeReportID: string | undefined;
     invoiceReceiverPolicy: OnyxEntry<Policy>;
     lastMessageTextFromReport?: string;
-    reportAttributes: OnyxEntry<ReportAttributes>;
+    reportAttributes: OnyxEntry<ReportAttributesDerivedValue['reports'][string]>;
     card: Card | undefined;
     lastAction: ReportAction | undefined;
     lastOriginalAction: OnyxEntry<ReportAction>;

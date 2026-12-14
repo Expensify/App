@@ -12,10 +12,8 @@ import type Rule from './Rule';
 import type Transaction from './Transaction';
 import type TransactionViolations from './TransactionViolation';
 
-/**
- * The attributes of a report.
- */
-type ReportAttributes = {
+/** The formatted report name and, where applicable, the stored name used in mentions. */
+type ReportName = {
     reportName: string;
 
     /**
@@ -24,10 +22,10 @@ type ReportAttributes = {
      * Set it for other report types when another use needs it.
      */
     rawReportName?: string;
-    /**
-     * Whether the report is empty (has no visible messages).
-     */
-    isEmpty: boolean;
+};
+
+/** The report's attention indicator and the action it points to. */
+type ReportStatus = {
     brickRoadStatus: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS> | undefined;
     /**
      * Whether the report requires attention from current user.
@@ -41,12 +39,6 @@ type ReportAttributes = {
      * The reportActionID that the action badge refers to, used for deep linking when the LHN row is pressed.
      */
     actionTargetReportActionID?: string;
-    reportErrors: Errors;
-    /**
-     * The reportID of the one-transaction thread report, if applicable.
-     */
-    oneTransactionThreadReportID?: string;
-
     /**
      * True when this report (typically a child expense report) has an RBR-worthy reason that should
      * propagate up to its parent workspace chat. Set by the per-report pass; consumed by the propagation
@@ -57,13 +49,22 @@ type ReportAttributes = {
 };
 
 /** Report names keyed by reportID, the only part of the report attributes that option rows read for reports other than their own */
-type ReportNamesDerivedValue = Record<string, Pick<ReportAttributes, 'reportName' | 'rawReportName'>>;
+type ReportNamesDerivedValue = Record<string, ReportName>;
 
 /**
- * The derived value for report attributes.
+ * The bulk cache entry used by consumers that still need attributes across reports.
  */
 type ReportAttributesDerivedValue = {
-    reports: Record<string, ReportAttributes>;
+    reports: Record<
+        string,
+        ReportName &
+            ReportStatus & {
+                /** True when the report has no visible messages, even if it has a created action. */
+                isEmpty: boolean;
+                reportErrors: Errors;
+                oneTransactionThreadReportID?: string;
+            }
+    >;
     /**
      * The locale used to compute the report attributes.
      */
@@ -261,7 +262,8 @@ type OneOnOneChatReportIDsDerivedValue = {
 };
 
 export type {
-    ReportAttributes,
+    ReportName,
+    ReportStatus,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
     ReportTransactionsAndViolationsDerivedValue,

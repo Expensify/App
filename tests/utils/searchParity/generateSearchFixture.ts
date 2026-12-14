@@ -5,7 +5,7 @@ import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Logins, PersonalDetails, PersonalDetailsList, Policy, Report, ReportActions} from '@src/types/onyx';
-import type {ReportAttributes, SortedReportActionsDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportAttributesDerivedValue, SortedReportActionsDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -61,7 +61,7 @@ const REPORT_ID_TIMESTAMP_ORIGIN = 1000;
 
 /** The values Onyx derives from the fixture, which the app passes to the search next to the raw collections. */
 type SearchFixtureDerivedData = {
-    reportAttributes: Record<string, ReportAttributes>;
+    reportAttributes: ReportAttributesDerivedValue['reports'];
     visibleReportActions: VisibleReportActionsDerivedValue;
     sortedReportActions: SortedReportActionsDerivedValue;
 };

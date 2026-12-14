@@ -1,46 +1,19 @@
+/** Shares transaction groupings across selectors reading the same Onyx collection snapshot. */
 import ONYXKEYS from '@src/ONYXKEYS';
-/** Shares report and transaction groupings across selectors reading the same Onyx collection snapshot. */
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxStateView} from 'react-native-onyx';
 
 import {buildTransactionsByReportID} from './TodosUtils';
 
-type ReportRelationshipIndex = {
-    childrenByChat: Record<string, string[]>;
-    reportsByPolicy: Record<string, Report[]>;
-};
+type GetTransactionIndex = () => Record<string, Transaction[]>;
 
-const reportIndexes = new WeakMap<NonNullable<OnyxCollection<Report>>, ReportRelationshipIndex>();
 const transactionIndexes = new WeakMap<NonNullable<OnyxCollection<Transaction>>, Record<string, Transaction[]>>();
-const emptyReportIndex: ReportRelationshipIndex = {childrenByChat: {}, reportsByPolicy: {}};
 const emptyTransactions: Record<string, Transaction[]> = {};
 
-function selectReportRelationshipIndex(state: OnyxStateView): ReportRelationshipIndex {
-    const reports = state[ONYXKEYS.COLLECTION.REPORT];
-    if (!reports) {
-        return emptyReportIndex;
-    }
-
-    const cachedIndex = reportIndexes.get(reports);
-    if (cachedIndex) {
-        return cachedIndex;
-    }
-
-    const index: ReportRelationshipIndex = {childrenByChat: {}, reportsByPolicy: {}};
-    for (const report of Object.values(reports)) {
-        if (!report?.reportID) {
-            continue;
-        }
-        if (report.chatReportID && report.chatReportID !== report.reportID) {
-            (index.childrenByChat[report.chatReportID] ??= []).push(report.reportID);
-        }
-        if (report.policyID) {
-            (index.reportsByPolicy[report.policyID] ??= []).push(report);
-        }
-    }
-    reportIndexes.set(reports, index);
-    return index;
+function getTransactionBuckets(getIndex: GetTransactionIndex): Record<string, Transaction[]> {
+    // Existing report helpers look up transactions by report ID. Don't read the index unless a helper needs a bucket.
+    return new Proxy({}, {get: (_target, key) => (typeof key === 'string' ? getIndex()[key] : undefined)});
 }
 
 function selectTransactionsByReport(state: OnyxStateView): Record<string, Transaction[]> {
@@ -59,5 +32,5 @@ function selectTransactionsByReport(state: OnyxStateView): Record<string, Transa
     return index;
 }
 
-export {selectReportRelationshipIndex, selectTransactionsByReport};
-export type {ReportRelationshipIndex};
+export {getTransactionBuckets, selectTransactionsByReport};
+export type {GetTransactionIndex};

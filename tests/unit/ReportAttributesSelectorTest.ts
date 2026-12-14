@@ -1,4 +1,4 @@
-import type {ReportAttributes, ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -7,17 +7,9 @@ import {reportNameSelector, reportNamesByIDsSelector} from '@selectors/ReportAtt
 describe('ReportAttributesSelector', () => {
     describe('reportNameSelector', () => {
         const reportID = '1';
-        const reportAttributes: ReportAttributes = {
-            reportName: 'Test Report',
-            isEmpty: false,
-            brickRoadStatus: undefined,
-            requiresAttention: false,
-            reportErrors: {},
-        };
-
         const attributes: OnyxEntry<ReportAttributesDerivedValue> = {
             reports: {
-                [reportID]: reportAttributes,
+                [reportID]: {reportName: 'Test Report', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
             },
             locale: 'en',
         };

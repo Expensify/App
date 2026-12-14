@@ -5,7 +5,8 @@ import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
 import useReportAttributes from '@hooks/useReportAttributes';
-import useReportDetails, {useDerivedIsEmptyReport} from '@hooks/useReportDetails';
+import useReportErrors from '@hooks/useReportErrors';
+import useReportIsEmpty from '@hooks/useReportIsEmpty';
 import useReportName, {useDerivedReportNamesByReportIDs} from '@hooks/useReportName';
 import {useReportRelationships, useReportTransactionsIndex} from '@hooks/useReportRelationshipIndexes';
 import useReportStatus from '@hooks/useReportStatus';
@@ -227,7 +228,7 @@ describe('useReportAttributes', () => {
 
     it('should flip isEmpty when the first message lands in a report', async () => {
         // Given a DM without any message
-        const {result} = renderHook(() => useDerivedIsEmptyReport(DM_ID));
+        const {result} = renderHook(() => useReportIsEmpty(DM_ID));
         await waitForBatchedUpdatesWithAct();
         expect(result.current).toBe(true);
 
@@ -236,6 +237,21 @@ describe('useReportAttributes', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the DM is no longer empty
+        expect(result.current).toBe(false);
+    });
+
+    it('updates isEmpty when a visible action arrives before the report summary', async () => {
+        // Given a chat with no visible messages and no lastMessageText.
+        const {result} = renderHook(() => useReportIsEmpty(DM_ID));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toBe(true);
+
+        // When Onyx receives a comment without a corresponding report update.
+        const action = getFakeReportAction(200, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DM_ID}`, {[action.reportActionID]: action});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the chat stops being empty based on the action alone.
         expect(result.current).toBe(false);
     });
 
@@ -291,12 +307,12 @@ describe('useReportAttributes', () => {
         expect(result.current).toEqual({from: [], to: [EXPENSE_REPORT_ID]});
     });
 
-    it('does not re-render a details-only reader when a participant changes their display name', async () => {
-        // Given a reader interested in details but not the report name.
+    it('does not re-render a report error reader when a participant changes their display name', async () => {
+        // Given a reader interested in errors but not the report name.
         let renders = 0;
         const {result} = renderHook(() => {
             renders++;
-            return useReportDetails(DM_ID);
+            return useReportErrors(DM_ID);
         });
         await waitForBatchedUpdatesWithAct();
         const initialRenders = renders;
@@ -305,8 +321,8 @@ describe('useReportAttributes', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ACCOUNT_ID]: {displayName: 'Renamed Person'}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the details reader still has the same attributes without another render.
-        expect(result.current?.isEmpty).toBe(true);
+        // Then the error reader still has no errors without another render.
+        expect(result.current).toEqual({});
         expect(renders).toBe(initialRenders);
     });
 

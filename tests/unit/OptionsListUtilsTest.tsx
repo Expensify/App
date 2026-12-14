@@ -57,7 +57,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, Policy, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Participant} from '@src/types/onyx/IOU';
 import type Login from '@src/types/onyx/Login';
 import type {OriginalMessageReimbursed} from '@src/types/onyx/OriginalMessage';
@@ -750,8 +750,12 @@ describe('OptionsListUtils', () => {
      * For CHAT type reports, builds name from participants (excluding current user) to simulate
      * the real reportAttributesDerived computation that happens on the server.
      */
-    const createMockReportAttributesDerived = (reports: OnyxCollection<Report>, personalDetails: PersonalDetailsList, currentUserAccountID: number): Record<string, ReportAttributes> => {
-        const derived: Record<string, ReportAttributes> = {};
+    const createMockReportAttributesDerived = (
+        reports: OnyxCollection<Report>,
+        personalDetails: PersonalDetailsList,
+        currentUserAccountID: number,
+    ): ReportAttributesDerivedValue['reports'] => {
+        const derived: ReportAttributesDerivedValue['reports'] = {};
         const reportValues = Object.values(reports ?? {});
         for (const report of reportValues) {
             if (!report?.reportID) {
@@ -795,7 +799,7 @@ describe('OptionsListUtils', () => {
     };
 
     const MOCK_REPORT_ATTRIBUTES_DERIVED_RAW = createMockReportAttributesDerived(REPORTS, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID);
-    const MOCK_REPORT_ATTRIBUTES_DERIVED: Record<string, ReportAttributes> = {
+    const MOCK_REPORT_ATTRIBUTES_DERIVED: ReportAttributesDerivedValue['reports'] = {
         ...MOCK_REPORT_ATTRIBUTES_DERIVED_RAW,
         '10': {
             ...MOCK_REPORT_ATTRIBUTES_DERIVED_RAW['10'],
@@ -3049,7 +3053,7 @@ describe('OptionsListUtils', () => {
             const {lazyList: baseList} = buildOptionLists();
             const dmReportID = baseList.personalDetails.find((option) => option.reportID)?.reportID;
             expect(dmReportID).toBeTruthy();
-            const attributesWithError: Record<string, ReportAttributes> = {
+            const attributesWithError: ReportAttributesDerivedValue['reports'] = {
                 ...MOCK_REPORT_ATTRIBUTES_DERIVED,
                 [String(dmReportID)]: {
                     ...MOCK_REPORT_ATTRIBUTES_DERIVED[String(dmReportID)],
@@ -3235,7 +3239,7 @@ describe('OptionsListUtils', () => {
         const PARITY_REPORTS: OnyxCollection<Report> = {[PARITY_REPORT_ID]: PARITY_REPORT};
 
         // Non-default hydration inputs. Each one drives a different field of the built option, asserted below.
-        const PARITY_ATTRIBUTES: Record<string, ReportAttributes> = {
+        const PARITY_ATTRIBUTES: ReportAttributesDerivedValue['reports'] = {
             [PARITY_REPORT_ID]: {
                 reportName: 'Parity Contact',
                 isEmpty: false,

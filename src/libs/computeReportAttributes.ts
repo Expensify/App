@@ -22,7 +22,6 @@ import type {
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -312,8 +311,10 @@ const areReportErrorsEqual = (previous: Errors, next: Errors): boolean => {
     return previousKeys.length === Object.keys(next).length && previousKeys.every((key) => key in next && previous[key] === next[key]);
 };
 
-// Lists every ReportAttributes field, so a field added to the type fails the typecheck until it's compared below.
-const REPORT_ATTRIBUTES_FIELDS: Record<keyof ReportAttributes, true> = {
+type CachedReportEntry = ReportAttributesDerivedValue['reports'][string];
+
+// Require a comparison for every field in a bulk cache entry.
+const REPORT_ATTRIBUTES_FIELDS: Record<keyof CachedReportEntry, true> = {
     reportName: true,
     rawReportName: true,
     isEmpty: true,
@@ -328,7 +329,7 @@ const REPORT_ATTRIBUTES_FIELDS: Record<keyof ReportAttributes, true> = {
 
 const REPORT_ATTRIBUTES_FIELD_NAMES = ObjectUtils.typedKeys(REPORT_ATTRIBUTES_FIELDS);
 
-const areReportAttributesEqual = (previous: ReportAttributes, next: ReportAttributes): boolean =>
+const areReportAttributesEqual = (previous: CachedReportEntry, next: CachedReportEntry): boolean =>
     REPORT_ATTRIBUTES_FIELD_NAMES.every((field) => (field === 'reportErrors' ? areReportErrorsEqual(previous.reportErrors, next.reportErrors) : previous[field] === next[field]));
 
 /**

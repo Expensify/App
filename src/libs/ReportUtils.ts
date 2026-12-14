@@ -5405,6 +5405,7 @@ function buildOptimisticCancelPaymentReportAction(expenseReportID: string, amoun
  * @param [actionsToMerge] - the optimistic merge actions that needs to be considered while fetching last visible message
  * @param [currentUserAccountID] - the account whose whisper visibility decides which action is the last visible one
  * @param [reportIDToName] - names for the rooms the message mentions by reportID, so they aren't shown as #Hidden
+ * @param [source] - report and actions from the same Onyx snapshot
  */
 function getLastVisibleMessage(
     reportID: string | undefined,
@@ -5413,16 +5414,11 @@ function getLastVisibleMessage(
     // Optional while some callers (e.g. generateIsEmptyReport) still omit currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportIDToName?: Record<string, string>,
+    source?: {report: Report; reportActions: OnyxCollection<ReportActions>},
 ): LastVisibleMessage {
-    const report = getReportOrDraftReport({reportID});
-    const lastVisibleAction = getLastVisibleActionReportActionsUtils(
-        reportID,
-        canUserPerformWriteAction(report, isReportArchived),
-        actionsToMerge,
-        undefined,
-        undefined,
-        currentUserAccountID,
-    );
+    const report = source ? source.report : getReportOrDraftReport({reportID});
+    const canWrite = canUserPerformWriteAction(report, isReportArchived);
+    const lastVisibleAction = getLastVisibleActionReportActionsUtils(reportID, canWrite, actionsToMerge, source?.reportActions, undefined, currentUserAccountID);
 
     // For Chat Report with deleted parent actions, let us fetch the correct message
     if (isDeletedParentAction(lastVisibleAction) && !isEmptyObject(report) && isChatReport(report)) {
@@ -5432,8 +5428,11 @@ function getLastVisibleMessage(
         };
     }
 
-    // Fetch the last visible message for report represented by reportID and based on actions to merge.
-    return getLastVisibleMessageReportActionsUtils(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, currentUserAccountID, reportIDToName);
+    // A selector with no visible action must not fall back to the module's action cache.
+    if (source && !lastVisibleAction) {
+        return {lastMessageText: ''};
+    }
+    return getLastVisibleMessageReportActionsUtils(reportID, canWrite, actionsToMerge, lastVisibleAction, undefined, currentUserAccountID, reportIDToName);
 }
 
 /**
@@ -11401,8 +11400,7 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
- *                             `reportAttributes?.[reportID]?.isEmpty`.
+ * @param derivedIsEmptyReport Pass the value from `useReportIsEmpty` when available.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
     if (!report) {
@@ -11494,7 +11492,11 @@ function getPolicyIDsWithEmptyReportsForAccount(
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  * No cache implementation which bypasses derived value check.
  */
-function generateIsEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined): boolean {
+function generateIsEmptyReport(
+    report: OnyxEntry<Report>,
+    isReportArchived: boolean | undefined,
+    source?: {reportActions: OnyxCollection<ReportActions>; currentUserAccountID: number | undefined},
+): boolean {
     if (!report) {
         return true;
     }
@@ -11503,7 +11505,9 @@ function generateIsEmptyReport(report: OnyxEntry<Report>, isReportArchived: bool
         return false;
     }
 
-    const lastVisibleMessage = getLastVisibleMessage(report.reportID, isReportArchived);
+    const lastVisibleMessage = source
+        ? getLastVisibleMessage(report.reportID, isReportArchived, {}, source.currentUserAccountID, undefined, {report, reportActions: source.reportActions})
+        : getLastVisibleMessage(report.reportID, isReportArchived);
     return !lastVisibleMessage.lastMessageText;
 }
 
@@ -12023,7 +12027,7 @@ function getAllReportActionsErrorsAndReportActionThatRequiresAttention(
         reportAction = smartscanAction;
     }
 
-    if (!isReportArchived && isReportOwner(report) && report?.statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
+    if (!isReportArchived && isReportOwner(report, currentUserAccountID) && report?.statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
         const mostRecentActiveDEWAction = getMostRecentActiveDEWSubmitFailedAction(reportActionsArray);
         if (mostRecentActiveDEWAction) {
             reportActionErrors.dewSubmitFailed = getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage', undefined, sources?.locale);

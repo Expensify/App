@@ -21,8 +21,8 @@ import useOnyx from './useOnyx';
 import useParentReportAction from './useParentReportAction';
 import useReportActionsPagination from './useReportActionsPagination';
 import useReportActionsVisibility from './useReportActionsVisibility';
-import {useDerivedIsEmptyReport} from './useReportDetails';
 import useReportIsArchived from './useReportIsArchived';
+import useReportIsEmpty from './useReportIsEmpty';
 
 /**
  * Single read/derive pipeline for the report-actions list: the subscriptions and derivations the skeleton
@@ -80,7 +80,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const shouldBeAlignedToTop = shouldReportAlignToTop(report, parentReportAction);
 
     const isReportArchived = useReportIsArchived(reportID);
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = useReportIsEmpty(reportID);
     const canPerformWriteAction = !!canUserPerformWriteAction(report, isReportArchived);
 
     const isAppLoadPending = useIsAppLoadPending();

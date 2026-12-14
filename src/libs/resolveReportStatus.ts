@@ -1,6 +1,6 @@
 import CONST from '@src/CONST';
 import type {Policy, Report} from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
+import type {ReportStatus} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -8,15 +8,13 @@ import type SidebarUtils from './SidebarUtils';
 
 import {isPolicyAdmin, isPolicyExpenseChat, isSupportTicket} from './ReportUtils';
 
-type ReportStatus = Pick<ReportAttributes, 'brickRoadStatus' | 'requiresAttention' | 'actionBadge' | 'actionTargetReportActionID' | 'needsParentChatErrorPropagation'>;
-
 type ResolveReportStatusParams = {
     report: Report;
     chatReport: OnyxEntry<Report>;
     chatPolicy: OnyxEntry<Policy>;
     reasonAndReportAction: ReturnType<typeof SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad>;
     requiresAttention: boolean;
-    actionGreenBadge: ReportAttributes['actionBadge'];
+    actionGreenBadge: ReportStatus['actionBadge'];
     actionGreenTargetReportActionID: string | undefined;
 };
 
@@ -53,4 +51,3 @@ function resolveReportStatus({
 }
 
 export default resolveReportStatus;
-export type {ReportStatus};
