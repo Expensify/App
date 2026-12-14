@@ -61,6 +61,7 @@ Decide how to deliver it:
 
 - **Someone asked for this run in a comment on the PR** (for example through Melvin): post it.
 - **Anyone else** (for example the author running it in a terminal): show the full comment, not a summary, then ask whether to post it.
+- **`/ship-pr` ran you:** don't post or ask. Hand back only the paths, from the common setup to the last path, and the run notes.
 
 Write the comment to `$DIR/comment.md`, starting with `<!-- e2e-pr-explore -->`. If you already posted a comment starting with that marker on this PR, edit the newest one instead of posting a new one; if the edit fails, post a new one.
 

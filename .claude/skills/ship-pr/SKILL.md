@@ -92,7 +92,11 @@ gh pr create --repo Expensify/App --base main --head <fork-owner>:<branch> --dra
 
 Media upload with `gh pr create --attach` needs `gh` 2.99+. With an older `gh`, the human drags the step 2 files into the PR in the browser: list their paths in the handoff.
 
-## 5. Babysit
+## 5. Add the e2e-pr-explore paths
+
+While the PR is a draft, run [e2e-pr-explore](../e2e-pr-explore/SKILL.md) on it. Verify each path it hands back the way step 2 does, then add the paths to the end of `### Tests` and `### QA Steps` between `<!-- e2e-pr-explore -->` and `<!-- /e2e-pr-explore -->`, with each path's `###` title as a bold line so the template's sections stay intact. Add their evidence to `### Screenshots/Videos`. Show the human the new body before you update the PR.
+
+## 6. Babysit
 
 Hand the PR to the [babysit](../babysit/SKILL.md) skill and run it to `READY`. If you opened a draft, babysit again once the human marks it ready, for the claude-review and Codex round that follows.
 
