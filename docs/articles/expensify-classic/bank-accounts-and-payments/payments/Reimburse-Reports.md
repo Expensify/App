@@ -53,7 +53,7 @@ For international bank transfers.
 3. Confirm the recipient’s bank account.
 4. Click **Accept Terms & Pay**.
 
-Funds are typically deposited within five business days. If delayed, reach out to Concierge.
+Funds are typically deposited within five business days. If delayed, select **Support > Talk to a human** to request an investigation.
 
 > **Tip:** Concierge adds a comment with the estimated deposit date once payment is triggered.
 
@@ -93,7 +93,7 @@ Your account may be locked due to a failed withdrawal (e.g., insufficient funds 
 - Then:
   1. Go to **Settings > Account > Wallet**
   2. Click **Fix** next to the locked account
-  3. Concierge will review and update the account within 4–5 business days
+  3. If you need help with the locked account or a debit retry, select **Support > Talk to a human**
  
 > **Note:** If a reimbursement debit fails, we must wait for the bank to return the attempt before another debit can be retried. We cannot manually trigger a new debit while the previous one is still pending.
 
@@ -117,4 +117,3 @@ To configure this:
 **Settings > Workspaces > [Workspace Name] > Workflows > Make or track payments**
 
 Reports that are Final Approved and under the threshold will auto-reimburse. Reports over the threshold require manual reimbursement.
-

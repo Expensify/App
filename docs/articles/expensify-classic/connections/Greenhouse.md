@@ -54,7 +54,7 @@ Before setting up the integration, ensure you meet these requirements:
 1. Log into Greenhouse and open a candidate’s **Details** tab.
 2. Ensure the **Email** field is populated.
 3. (Optional) Select the **Recruiter** field to assign the candidate’s recruiter as their expense approver in Expensify.
-   > **Note:** To set the **Recruiting Coordinator** as the default approver instead, contact **concierge@expensify.com** or your account manager.
+   > **Note:** To request the **Recruiting Coordinator** as the default approver instead, select **Support > Talk to a human**. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
 4. Toggle the **Invite to Expensify** field to **Yes**, then click **Save**.
 
 ## In Expensify
@@ -72,8 +72,7 @@ Before setting up the integration, ensure you meet these requirements:
 The candidate will not be sent to Expensify, as an email is required as their unique identifier.
 
 ## Can I change the default expense approver later?
-Yes. Contact **concierge@expensify.com** or your account manager to modify the default approver settings.
+Yes. Select **Support > Talk to a human** to request a change to the default approver settings, or contact your assigned account manager if you have one.
 
 ## What if I want candidates to use different Categories or Tags than employees?
 We recommend setting up a **separate Expensify workspace** for candidates to configure a customized workflow.
-

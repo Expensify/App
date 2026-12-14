@@ -41,7 +41,7 @@ The Insights dashboard in Expensify provides a real-time overview of company spe
 1. Navigate to **Settings > Workspaces > Group > [Workspace Name] > Export Formats**.
 2. Build a report using these [report-level formulas](https://help.expensify.com/articles/expensify-classic/spending-insights/Custom-Templates#report-level).
 
-If you need help creating a custom export report, click **Support** to contact the Concierge or your Account Manager.
+If you need help creating a custom export report, ask Concierge or select **Support > Talk to a human**. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
 
 ---
 
@@ -75,7 +75,7 @@ Yes! We offer [seven default reports](https://help.expensify.com/articles/expens
 - Custom reports are best for small-to-medium datasets.
 - For large exports, use a [default export report](https://help.expensify.com/articles/expensify-classic/spending-insights/Default-Export-Templates) from the Reports page.
 
-## What types of custom reports can my Account Manager help create?
+## What types of custom reports are available?
 
 **We offer various custom reports, including:**
 - Accrual Reports
@@ -87,5 +87,4 @@ Yes! We offer [seven default reports](https://help.expensify.com/articles/expens
 - Invoice Reconciliation Reports
 - Vendor Spend Analysis
 
-Looking for a custom report? Reach out to your Account Manager for assistance! 
-
+Looking for a custom report? Ask Concierge or select **Support > Talk to a human** for assistance, or contact your assigned account manager if you have one.

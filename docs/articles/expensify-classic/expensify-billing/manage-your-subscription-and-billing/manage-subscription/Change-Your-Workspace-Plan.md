@@ -61,4 +61,4 @@ This happens when you're on the Control plan with an Annual subscription. You've
 
 ## Why can't I downgrade my invoiced subscription?
 
-You can't downgrade the plan on an invoiced subscription from the app. Reach out to your Account Manager or Concierge to discuss or make changes to your subscription.
+You can't downgrade the plan on an invoiced subscription from the app. Select **Support > Talk to a human** to discuss or request subscription changes. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.

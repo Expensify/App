@@ -13,7 +13,7 @@ Expensify’s API helps connect your account to third-party tools like NetSuite,
 
 To start using the API, review our full [Integration Server Manual](https://integrations.expensify.com/Integration-Server/doc/#introduction).
 
-> **Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. While Concierge can assist with basic troubleshooting, hands-on support may vary by team or account manager.
+> **Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. Concierge can assist with basic troubleshooting. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them for guidance. Otherwise, select **Support > Talk to a human** to request assistance.
 
 Expensify’s ADP integration enables you to process expense report payouts outside of Expensify by generating a **Custom Export Format** that can be uploaded to ADP.
 
@@ -79,7 +79,7 @@ Once exported, you can **upload the file directly to ADP** without modifications
 You can update **Custom Fields** and **Payroll Codes** in bulk using a CSV upload in Expensify’s settings.
 
 ## Customizing Your ADP Export
-If you need additional columns, headings, or datasets, contact your Expensify Account Manager via the Chat option in Expensify for assistance.
+If you need additional columns, headings, or datasets, select **Support > Talk to a human** to request assistance, or contact your assigned Expensify account manager if you have one.
 
 ---
 
@@ -89,5 +89,4 @@ If you need additional columns, headings, or datasets, contact your Expensify Ac
 Yes. Convert your ADP employee data to match the column headings used in Expensify’s **Members table CSV export**.
 
 ## Can I add custom fields to my ADP Payroll Export?
-Yes! Your Expensify Account Manager can help customize your ADP Payroll export to fit your needs.
-
+Yes. Select **Support > Talk to a human** to discuss custom ADP Payroll exports, or contact your assigned Expensify account manager if you have one.

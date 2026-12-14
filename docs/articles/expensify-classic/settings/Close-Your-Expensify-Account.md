@@ -73,7 +73,7 @@ This error occurs when you are the only remaining admin on a domain. To proceed 
 
 ## Why do I see the message "Expensify Card bank account owner" when closing my account?
 
-This error occurs when you are the owner of the bank account that your company uses to settle the Expensify Card. To proceed with closing your account, [message Concierge](https://new.expensify.com/concierge). 
+This error occurs when you are the owner of the bank account that your company uses to settle the Expensify Card. Select **Support > Talk to a human** to request help changing settlement-bank ownership before closing your account.
 
 ## Can I close my account if I own a workspace on an annual subscription?
 

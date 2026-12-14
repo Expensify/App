@@ -11,6 +11,8 @@ Expensify supports a range of standard card feeds, as well as special file forma
 
 Expensify supports the following feeds in addition to standard Visa, Mastercard, and Amex feeds. The Feed ID format example will help you know what to ask for and whether your bank has provided the information needed for the Expensify team to set up your feed.
 
+Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them directly about feed setup. Otherwise, select **Support > Talk to a human**.
+
 | **Bank**                 | **File format**    | **Feed ID format example**                                      |
 | ------------------------ | ------------------ | --------------------------------------------------------------- |
 | Airplus                  | CDF                | O_DTHG1106_                                                     |
@@ -21,20 +23,20 @@ Expensify supports the following feeds in addition to standard Visa, Mastercard,
 | BMO                      | CDF                | EPS-COMPANYNAME.CCTRANSXML. or COMPANYNAME-123456.EXPENSIFYCDF3 |
 | Brex                     | CDF                | CompanyName_ or [DomainID]_                                     |
 | Citi                | VCF                | companyname_FPCS#3GF_                                           |
-| Citi                 | CCF / CGI          | Work with your account manager for this bespoke feed            |
-| CSI                      | GlobalVCard        | Work with your account manager for this bespoke feed            |
-| Diners Club             | SDF                | Work with your account manager for this bespoke feed            |
-| Diners Club             | DCF                | Work with your account manager for this bespoke feed            |
+| Citi                 | CCF / CGI          | Select **Talk to a human** or contact your assigned account manager for this bespoke feed |
+| CSI                      | GlobalVCard        | Select **Talk to a human** or contact your assigned account manager for this bespoke feed |
+| Diners Club             | SDF                | Select **Talk to a human** or contact your assigned account manager for this bespoke feed |
+| Diners Club             | DCF                | Select **Talk to a human** or contact your assigned account manager for this bespoke feed |
 | HSBC                     | VCF                | HSBC.UK.ABC1.ABCE1                                              |
 | HSBC                     | CDF                | HSBC.UK.IXYZ.INTOP.                                             |
 | SEB Kort EuroCard        | CDF                | ECGBP_Company_UK_Non-billed_                                    |
-| Stripe                   | Stripe             | Work with your account manager for this bespoke feed            |
+| Stripe                   | Stripe             | Select **Talk to a human** or contact your assigned account manager for this bespoke feed |
 | UBS                      | VCF                | Expensi.Dat1930.prod.vcf.                                       |
-| UBS                      | TSV                | Work with your account manager for this bespoke feed            |
+| UBS                      | TSV                | Select **Talk to a human** or contact your assigned account manager for this bespoke feed |
 | NedBank SA / Intecoms    | VCF                | NBSA_COMPANY_SA_123456_                                         |
 | WEX                      | CDF                | ABCompany00123_Daily                                            |
 
-Each feed may require coordination with your bank representative and setup from Expensify’s engineering team. Some feeds can take more than a month to enable, so plan this as a project with your Account Manager.
+Each feed may require coordination with your bank representative and setup from Expensify’s engineering team. Some feeds can take more than a month to enable, so select **Talk to a human** or contact your assigned account manager to discuss project coordination.
 
 # HR Integrations and Card Auto-assignment
 
@@ -48,7 +50,7 @@ If you use an HR system integrated with Expensify via the [API](https://integrat
 
 **Note:** This requires the Expensify API’s [Advanced Employee Updater](https://integrations.expensify.com/Integration-Server/doc/employeeUpdater/). It is not possible to set up a routine using manual CSV imports.
 
-Talk to your Account Manager to set up card auto-assignment. This process requires coordination and testing, and is best handled as part of a broader HR integration project.
+Select **Talk to a human** or contact your assigned account manager to request card auto-assignment. This process requires coordination and testing, and is best handled as part of a broader HR integration project.
 
 # ANZ Visa (New Zealand)
 
@@ -70,11 +72,11 @@ Once submitted, ANZ will set up the feed and send the details directly to Expens
 
 To enable a Brex feed, your Brex Customer Success Manager must arrange for data delivery to Expensify.
 
-1. Ask your Expensify Account Manager for your **Expensify Domain ID**. Brex will use this ID in their file.  
+1. Select **Talk to a human** or contact your assigned Expensify account manager to request your **Expensify Domain ID**. Brex will use this ID in their file.
 2. Ask your Brex Customer Success Manager to send your **CDF3 (Common Data File)** to Expensify:  
    - Specify the earliest transaction date needed.  
    - Provide the Domain ID as a reference number.  
    - Brex will initiate delivery and confirm setup.  
-3. Notify your Expensify Account Manager once Brex confirms setup. Your Expensify Account Manager will coordinate the final connection of the feed.  
+3. Once Brex confirms setup, select **Talk to a human** or notify your assigned Expensify account manager to request the final feed connection.
 
 </div>

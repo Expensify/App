@@ -30,14 +30,14 @@ This error requires additional review to determine the specific cause.
 
 ## How to Fix the NS0029 Export Error
 
-Please reach out to **Concierge** and provide:
+Select **Support > Talk to a human** to request an integration-log investigation and provide:
 
 - The Workspace name.
 - The report ID that failed to export.
 - The approximate time of the failed export.
 - Any recent changes made to NetSuite roles, tokens, or permissions.
 
-Concierge will review the integration logs and identify the root cause.
+The support team can review the integration logs to investigate the cause.
 
 ---
 
@@ -45,7 +45,7 @@ Concierge will review the integration logs and identify the root cause.
 
 ## Can I Retry the Export?
 
-You can attempt to retry the export. If the error persists, contact Concierge for further review.
+You can attempt to retry the export. If the error persists, select **Talk to a human** for further review.
 
 ## Does NS0029 Mean My Data Is Lost?
 

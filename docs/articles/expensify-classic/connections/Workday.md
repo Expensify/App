@@ -17,7 +17,7 @@ By using Expensify's [Employee Updater API](https://integrations.expensify.com/I
 - **Real-Time Updates:** Changes to employee email addresses and managers sync automatically.
 - **Deprovisioning Employees:** Employees can be removed from Expensify upon termination.
 
-**Note:** The Expensify API is a self-serve tool. While your Account Manager can provide guidance, your team manages the configuration.
+**Note:** The Expensify API is a self-serve tool. Your team manages the configuration. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them for guidance. Otherwise, select **Support > Talk to a human** to request guidance.
 
 ---
 
@@ -86,7 +86,7 @@ To create an **Advanced Custom Report** in Workday:
    - **Active/Inactive**
    - **Termination Date**
 
-   **Note:** If you need additional fields, contact your Expensify Account Manager.
+   **Note:** If you need additional fields, select **Support > Talk to a human**, or contact your assigned Expensify account manager if you have one.
 
 5. Rename columns to match Expensify's API key names:
    - `employeeID`
@@ -120,7 +120,7 @@ To enable the report for API access:
 
 To automate the sync, follow Expensify’s API reference [here](https://integrations.expensify.com/Integration-Server/doc/employeeUpdater/#api-principles).
 
-Alternatively, Expensify can perform the sync on your behalf:
+To request assistance with a recurring sync, complete the following steps:
 
 ## Step 1: Generate Expensify API Credentials
 
@@ -144,9 +144,8 @@ Alternatively, Expensify can perform the sync on your behalf:
 
 ## Step 3: Submit and Finalize Integration
 
-Once submitted, your Expensify Account Manager will configure a recurring sync using the Workday Web Services URL and the mappings specified.
+Once submitted, select **Support > Talk to a human** to discuss a recurring sync using the Workday Web Services URL and the mappings specified, or contact your assigned Expensify account manager if you have one.
 
 If additional information is required, Expensify will reach out via direct message.
 
 ---
-

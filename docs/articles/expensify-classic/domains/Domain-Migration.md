@@ -7,18 +7,18 @@ keywords: [Expensify Classic, domain migration, change email address, update com
 
 If your company updates its email domain (e.g., from `@old-domain.com` to `@new-domain.com`), Expensify offers two migration options: **automatic** and **manual**. This guide walks you through both.
 
-**Important:**  If your company uses the Expensify Card, do not request cards or create a new domain manually. Contact the Concierge or your Account Manager to have Expensify handle the migration.
+**Important:** If your company uses the Expensify Card, do not request cards or create a new domain manually. Select **Support > Talk to a human** to request an assisted migration. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
 
 ---
 
 # Automatic Domain Migration
 
-If the following criteria are all met, Concierge can handle the migration automatically:
+If the following criteria are all met, you can request an assisted domain migration:
 - The **current or new domain** is verified.
 - Email addresses match **1:1 format** (e.g., `name@olddomain.com` → `name@newdomain.com`).
 - Users **have not created** accounts under the new email address.
 
-If **all conditions are true**, message **Concierge** and request a **Domain Migration**. This usually takes a few business days.  
+If **all conditions are true**, select **Support > Talk to a human** and request a **Domain Migration**.
 
 If **any condition is false**, follow the manual migration steps below.
 
@@ -35,7 +35,7 @@ Use this approach if automatic migration isn't possible. Have each employee foll
 3. If using [domain groups](https://help.expensify.com/articles/expensify-classic/domains/Create-A-Group), disable **Restrict Primary Login Selection** on all groups in the old domain.
 4. Switch the **Primary Login** to the new email (swap primary and secondary emails).
 5. Set up any card feeds under the new domain.
-   - For **commercial card feeds**, email [concierge@expensify.com](mailto:concierge@expensify.com). Expensify will move them for you.
+   - For **commercial card feeds**, select **Support > Talk to a human** to request that Expensify move them.
    - **Note:** Any unprocessed transactions must be submitted before migration, or they will be deleted when cards are reassigned.
 
 6. Enter a **transaction start date** to avoid overlap with previous card imports.
@@ -61,4 +61,3 @@ Yes! Migrating preserves your account history, reports, and settings as long as 
 ## What if employees already created accounts under the new domain?
 
 They’ll need to [merge their accounts](https://help.expensify.com/articles/expensify-classic/settings/Merge-Accounts) to keep everything in one place.
-

@@ -24,7 +24,7 @@ If you'd like to make direct international payments through Expensify, consider 
 4. Scroll to **Make or track payments**.
 5. Set **Reimbursement type** to **Direct**.
 6. Toggle **Collect bank account details** to **On**.
-7. Reach out to concierge@expensify.com so we can enable ABA reimbursement on our side. 
+7. Select **Support > Talk to a human** to request that ABA reimbursement be enabled.
 
 ---
 
@@ -45,4 +45,3 @@ Australian banks do not support ACH (direct deposit) payments like U.S. accounts
 ## Can I still reimburse employees internationally?
 
 Yes, you can set up **Global Reimbursements** if you want to process international payments directly through Expensify.
-

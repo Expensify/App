@@ -52,17 +52,17 @@ If it has not:
 
 ---
 
-### Step Three: Contact Concierge if the Error Persists
+### Step Three: Request human support if the error persists
 
 If the Workspace was synced within the last 24 hours and the error continues:
 
-- Reach out to **Concierge**.
+- Select **Support > Talk to a human**.
 - Provide:
   - The Workspace name.
   - The report ID.
   - Confirmation that a recent sync was completed.
 
-Concierge can review the role permissions and integration logs to determine the next steps.
+The support team can review the role permissions and integration logs to determine the next steps.
 
 ---
 

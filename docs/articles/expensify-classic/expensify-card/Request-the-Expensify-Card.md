@@ -84,7 +84,7 @@ If you can’t access the website or app:
 
 ## What if I haven’t received my card after multiple weeks?
 
-As the assigned cardholder, please reach out to Concierge to request the tracking number.
+As the assigned cardholder, select **Support > Talk to a human** to request the tracking number.
 
 If the card is marked as delivered but not received:
 - Confirm your address.
@@ -93,4 +93,3 @@ If the card is marked as delivered but not received:
 ## I’m self-employed. Can I set up the Expensify Card as an individual?
 
 Yes, if you have a business bank account and IRS registration for your company, you can use the Expensify Card as an individual business owner.
-
