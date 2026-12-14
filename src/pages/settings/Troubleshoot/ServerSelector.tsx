@@ -2,15 +2,19 @@
  * Lets a tester point the app at a different API server, and disables the choice on builds where the environment pins one.
  */
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
 import useActiveServer from '@hooks/useActiveServer';
+import useConfirmModal from '@hooks/useConfirmModal';
+import useIsAuthenticated from '@hooks/useIsAuthenticated';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {doServersShareDatabase} from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
 import {isQAAuthConfigured} from '@libs/CloudflareAccess/Config';
 import Navigation from '@libs/Navigation/Navigation';
@@ -34,6 +38,8 @@ type ServerSelectorProps = {
 function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: ServerSelectorProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {showConfirmModal} = useConfirmModal();
+    const isAuthenticated = useIsAuthenticated();
     const {activeServer, isPinnedByEnvironment, isStagingIgnored, isQASelectable} = useActiveServer();
 
     // The resolved server arrives a tick after mount, so it cannot seed this state
@@ -56,6 +62,24 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
     const saveAndGoBack = async () => {
+        // A switch that signs the user out also drops any changes still queued offline, so it needs their go-ahead.
+        // On the sign-in screen there is no session to lose.
+        if (isAuthenticated && !doServersShareDatabase(activeServer, selectedServer)) {
+            const result = await showConfirmModal({
+                settleOnSessionChange: true,
+                title: translate('common.areYouSure'),
+                prompt: translate('initialSettingsPage.troubleshoot.confirmServerChangeDescription'),
+                confirmText: translate('initialSettingsPage.signOut'),
+                cancelText: translate('common.cancel'),
+                shouldShowCancelButton: true,
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            });
+            if (result.action !== ModalActions.CONFIRM) {
+                setPickedServer(undefined);
+                return;
+            }
+        }
+
         // The session and credentials are only needed on Save, so read them once here instead of subscribing to every update
         const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
         setActiveServer(selectedServer, activeServer, session, credentials);

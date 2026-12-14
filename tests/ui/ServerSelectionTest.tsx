@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import SelectionList from '@components/SelectionList';
 import TestToolMenu from '@components/TestToolMenu';
 
@@ -36,6 +37,8 @@ let mockActiveServer: ValueOf<typeof CONST.SERVER> = CONST.SERVER.PRODUCTION;
 let mockIsPinnedByEnvironment = false;
 let mockIsStagingIgnored = false;
 let mockIsQASelectable = true;
+let mockIsAuthenticated = false;
+const mockShowConfirmModal = jest.fn();
 
 jest.mock('@hooks/useActiveServer', () => ({
     __esModule: true,
@@ -51,6 +54,16 @@ jest.mock('@libs/ApiUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/ApiUtils'),
     isQAServerActive: () => mockActiveServer === mockQAServer,
     getCommandURL: () => 'https://test-api.expensify.com/api/Ping?',
+}));
+
+jest.mock('@hooks/useIsAuthenticated', () => ({
+    __esModule: true,
+    default: () => mockIsAuthenticated,
+}));
+
+jest.mock('@hooks/useConfirmModal', () => ({
+    __esModule: true,
+    default: () => ({showConfirmModal: mockShowConfirmModal}),
 }));
 
 jest.mock('@hooks/useOnyx', () => ({
@@ -164,8 +177,10 @@ describe('Server selection', () => {
         mockIsPinnedByEnvironment = false;
         mockIsStagingIgnored = false;
         mockIsQASelectable = true;
+        mockIsAuthenticated = false;
         jest.clearAllMocks();
         jest.mocked(isQAAuthConfigured).mockReturnValue(false);
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
         // The selector reads the session and credentials on Save, so they have to be in Onyx rather than only in the useOnyx mock
         Onyx.set(ONYXKEYS.SESSION, mockSession);
         Onyx.set(ONYXKEYS.CREDENTIALS, mockCredentials);
@@ -288,6 +303,89 @@ describe('Server selection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, mockSession, mockCredentials);
+        });
+    });
+
+    describe('crossing the QA boundary', () => {
+        beforeEach(() => {
+            jest.mocked(isQAAuthConfigured).mockReturnValue(true);
+            mockIsAuthenticated = true;
+        });
+
+        it('asks before a switch that signs the user out, and keeps the active server when they cancel', async () => {
+            // Given a signed-in user who picks QA and then backs out of the warning
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+            render(<ServerSelector />);
+            act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
+
+            // When they press Save
+            pressSave();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is switched, the page stays open, and the list goes back to the active server so Save is disabled again
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(setActiveServer).not.toHaveBeenCalled();
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            expect(getSelectionListProps().data.find((item) => item.isSelected)?.keyForList).toBe(CONST.SERVER.PRODUCTION);
+            expect(getConfirmButtonOptions().isDisabled).toBe(true);
+        });
+
+        it('switches once the user confirms', async () => {
+            // Given a signed-in user who picks QA
+            render(<ServerSelector />);
+            act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
+
+            // When they press Save and confirm the warning
+            pressSave();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the switch goes ahead as it would without the warning
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, mockSession, mockCredentials);
+            expect(Navigation.goBack).toHaveBeenCalledWith(undefined, {compareParams: false});
+        });
+
+        it('asks on the way out of QA too, since leaving it signs the user out as well', async () => {
+            // Given a signed-in user on QA who picks staging
+            mockActiveServer = CONST.SERVER.QA;
+            render(<ServerSelector />);
+            act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.STAGING}));
+
+            // When they press Save
+            pressSave();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they are warned first
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not ask on the sign-in screen, where there is no session to lose', async () => {
+            // Given a signed-out user who picks QA
+            mockIsAuthenticated = false;
+            render(<ServerSelector />);
+            act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
+
+            // When they press Save
+            pressSave();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the switch happens without a warning
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, mockSession, mockCredentials);
+        });
+
+        it('does not ask when both servers share a database, since the session carries over', async () => {
+            // Given a signed-in user who picks staging from production
+            render(<ServerSelector />);
+            act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.STAGING}));
+
+            // When they press Save
+            pressSave();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the switch happens without a warning
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.STAGING, CONST.SERVER.PRODUCTION, mockSession, mockCredentials);
         });
     });
 
