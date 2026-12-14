@@ -60,6 +60,7 @@ export default function DomainMembersTableGroupHeaderRow({item, rowIndex, select
         <Checkbox
             isChecked={isGroupSelected}
             isIndeterminate={isGroupIndeterminate}
+            disabled={groupSelectableKeys.length === 0}
             onPress={onToggleGroupSelection}
             sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.GROUP_SELECT_ALL_CHECKBOX}
             accessibilityLabel={translate('workspace.common.selectAll')}

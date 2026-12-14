@@ -34,7 +34,6 @@ export default function DomainMembersMergeRequestRow({item, rowIndex, shouldUseN
 
     const avatarSize = shouldUseNarrowTableLayout ? CONST.AVATAR_SIZE.DEFAULT : CONST.AVATAR_SIZE.SMALL;
     const accessibilityLabel = [item.name, item.email].filter(Boolean).join(', ');
-    const isRequestPending = item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
     // The group column sits between the member and actions cells, so render an empty placeholder to keep the buttons in the rightmost actions cell.
     const shouldShowGroupPlaceholder = shouldShowGroupColumn && !shouldUseNarrowTableLayout;
@@ -45,7 +44,7 @@ export default function DomainMembersMergeRequestRow({item, rowIndex, shouldUseN
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={item.approve}
-                isDisabled={isRequestPending}
+                isDisabled={item.disabled}
                 accessibilityLabel={[translate('common.approve'), item.name].filter(Boolean).join(', ')}
                 sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MERGE_REQUEST_APPROVE}
             >
@@ -54,7 +53,7 @@ export default function DomainMembersMergeRequestRow({item, rowIndex, shouldUseN
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={item.deny}
-                isDisabled={isRequestPending}
+                isDisabled={item.disabled}
                 accessibilityLabel={[translate('common.deny'), item.name].filter(Boolean).join(', ')}
                 sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MERGE_REQUEST_DENY}
             >
@@ -66,7 +65,7 @@ export default function DomainMembersMergeRequestRow({item, rowIndex, shouldUseN
     return (
         <Table.Row
             interactive
-            disabled={isRequestPending}
+            disabled={item.disabled}
             rowIndex={rowIndex}
             accessibilityLabel={accessibilityLabel}
             sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MERGE_REQUEST_ROW}

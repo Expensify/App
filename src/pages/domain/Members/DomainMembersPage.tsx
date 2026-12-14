@@ -185,6 +185,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 email: `${sourceEmail} → ${targetEmail}`,
                 approve: () => {},
                 deny: () => denyMergeRequest(request.requestID),
+                disabled: request.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 pendingAction: request.pendingAction,
                 errors: getLatestError(request.errors),
                 dismissError: () => clearDomainAccountMergeRequestError(domainAccountID, request.requestID),
