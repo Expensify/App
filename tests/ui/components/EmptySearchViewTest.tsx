@@ -175,12 +175,16 @@ describe('EmptySearchView', () => {
         );
 
         it.each([
-            ['Missing receipt', 'unchanged', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, 'search.searchResults.emptyMissingReceiptResults'],
-            ['Missing receipt', 'edited', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], 'search.searchResults.emptyResults'],
-            ['Out of policy', 'unchanged', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, 'search.searchResults.emptyOutOfPolicyResults'],
-            ['Out of policy', 'edited', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['approved:last-30-days', 'approved:last-month'], 'search.searchResults.emptyResults'],
-        ] as const)('shows the %s copy only while its filter values are %s', async (_, state, searchKey, edit, expectedCopy) => {
-            // Given a search whose copy names its default filter values, and a query that keeps or changes one of them
+            ['Missing receipt', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, true, 'search.searchResults.emptyMissingReceiptResults'],
+            ['Missing receipt', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], true, 'search.searchResults.emptyResults'],
+            ['Missing receipt', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, false, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, true, 'search.searchResults.emptyOutOfPolicyResults'],
+            ['Out of policy', 'edited filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['approved:last-30-days', 'approved:last-month'], true, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, false, 'search.searchResults.emptyResults'],
+        ] as const)('shows the right copy for the %s query with %s', async (_, state, searchKey, edit, hasBetas, expectedCopy) => {
+            // Given a search whose copy names its default filter values, and a query that keeps or changes one of them.
+            // Without the betas the search doesn't exist, so its query is a plain Expenses search.
+            await Onyx.set(ONYXKEYS.BETAS, hasBetas ? [CONST.BETAS.FLAT_NAV, CONST.BETAS.ACCOUNTING_WORKFLOWS] : []);
             const search = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[searchKey];
             const defaultQueryJSON = search.searchQueryJSON;
             const queryJSON = buildSearchQueryJSON(edit ? search.searchQuery.replace(edit[0], edit[1]) : search.searchQuery);
@@ -219,7 +223,7 @@ describe('EmptySearchView', () => {
             );
             await waitForBatchedUpdatesWithAct();
 
-            // Then an edited view shows the generic copy instead of one that names filters it no longer has
+            // Then the copy that names the default filters shows only for the real search with those filters
             expect(screen.getByText(translateLocal(`${expectedCopy}.title`))).toBeVisible();
             menuSections.mockRestore();
         });

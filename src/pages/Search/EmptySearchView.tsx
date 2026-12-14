@@ -31,6 +31,7 @@ import {canSendInvoice, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils
 import {generateReportID} from '@libs/ReportUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {getAllPolicyValues, getFilterFromQuery, isDefaultExpenseReportsQuery, isDefaultExpensesQuery, isSearchBeforeViolationsSnapshotStarted} from '@libs/SearchQueryUtils';
+import {omitAccountingWorkflowsMenuItems} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -216,7 +217,10 @@ function EmptySearchViewContent({
         }, session);
     };
 
-    const typeMenuItems = typeMenuSections.flatMap((section) => section.menuItems);
+    // Without both betas the Missing receipt query opens as plain Expenses, so its empty state copy must not match it
+    const areAccountingWorkflowsEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV) && isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS);
+    const availableTypeMenuSections = areAccountingWorkflowsEnabled ? typeMenuSections : omitAccountingWorkflowsMenuItems(typeMenuSections);
+    const typeMenuItems = availableTypeMenuSections.flatMap((section) => section.menuItems);
 
     // Default 'Folder' illustration styles
     const defaultViewItemHeader = useSearchEmptyStateIllustration();
