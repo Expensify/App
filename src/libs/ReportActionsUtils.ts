@@ -3799,9 +3799,8 @@ function getExportIntegrationActionFragments(
     const droppedFields = originalMessage.droppedFields;
     if (!isPending && droppedFields && label === CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite) {
         const {names, count} = parseDroppedFieldNames(droppedFields);
-        const translationKey = count === 1 ? 'report.actions.type.exportedToIntegration.droppedField' : 'report.actions.type.exportedToIntegration.droppedFields';
         result.push({
-            text: translate(translationKey, names),
+            text: translate('report.actions.type.exportedToIntegration.droppedFields', {count, fields: names}),
             url: '',
         });
     }

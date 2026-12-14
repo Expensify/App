@@ -11643,8 +11643,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     nonReimbursableLink: 'uitgaven met bedrijfskaart',
                     pending: (label: string) => `is begonnen dit rapport te exporteren naar ${label}...`,
                     travelCardLink: 'reiskartuitgaven',
-                    droppedFields: (fields: string) => `NetSuite heeft deze velden genegeerd omdat ze niet op je transactievorm staan: ${fields}.`,
-                    droppedField: (field: string) => `NetSuite heeft dit veld genegeerd omdat het niet op je transactiesjabloon staat: ${field}.`,
+                    droppedFields: ({count, fields}: {count: number; fields: string}) => ({
+                        one: `NetSuite heeft dit veld genegeerd omdat het niet op je transactieformulier staat: ${fields}.`,
+                        other: `NetSuite heeft deze velden genegeerd omdat ze niet op je transactievorm staan: ${fields}.`,
+                    }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `het exporteren van dit rapport naar ${label} is mislukt ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,

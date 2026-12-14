@@ -11690,8 +11690,10 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     nonReimbursableLink: 'wydatki z firmowej karty',
                     pending: (label: string) => `rozpoczęto eksport tego raportu do ${label}...`,
                     travelCardLink: 'wydatki z karty podróżnej',
-                    droppedFields: (fields: string) => `NetSuite zignorował te pola, ponieważ nie ma ich w twoim formularzu transakcji: ${fields}.`,
-                    droppedField: (field: string) => `NetSuite zignorował to pole, ponieważ nie ma go w twoim formularzu transakcji: ${field}.`,
+                    droppedFields: ({count, fields}: {count: number; fields: string}) => ({
+                        one: `NetSuite zignorował to pole, ponieważ nie ma go w twoim formularzu transakcji: ${fields}.`,
+                        other: `NetSuite zignorował te pola, ponieważ nie ma ich w twoim formularzu transakcji: ${fields}.`,
+                    }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `nie udało się wyeksportować tego raportu do ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}”)`,

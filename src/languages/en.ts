@@ -12075,8 +12075,10 @@ const translations = {
                     nonReimbursableLink: 'company card expenses',
                     travelCardLink: 'travel card expenses',
                     pending: (label: string) => `started exporting this report to ${label}...`,
-                    droppedField: (field: string) => `NetSuite ignored this field because it isn't on your transaction form: ${field}.`,
-                    droppedFields: (fields: string) => `NetSuite ignored these fields because they aren't on your transaction form: ${fields}.`,
+                    droppedFields: ({count, fields}: {count: number; fields: string}) => ({
+                        one: `NetSuite ignored this field because it isn't on your transaction form: ${fields}.`,
+                        other: `NetSuite ignored these fields because they aren't on your transaction form: ${fields}.`,
+                    }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `failed to export this report to ${label} ("${errorMessage}${linkText ? ` <a href="${linkURL}">${linkText}</a>` : ''}")`,
