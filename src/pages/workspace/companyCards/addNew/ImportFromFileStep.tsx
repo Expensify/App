@@ -14,6 +14,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getNextCardUploadName from '@libs/getNextCardUploadName';
 import localFileDownload from '@libs/localFileDownload';
 
 import Navigation from '@navigation/Navigation';
@@ -31,7 +32,7 @@ import type SCREENS from '@src/SCREENS';
 
 import {useRoute} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import WrappingText from './WrappingText';
@@ -62,6 +63,30 @@ function ImportFromFileStep() {
     const companyCardLayoutName = addNewCard?.data?.companyCardLayoutName ?? '';
     const [hasError, setHasError] = useState(false);
     const {policyID} = route.params;
+    const [policyAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.policyAccountID});
+    const feedDomainAccountID = addNewCard?.data?.domainAccountID ?? policyAccountID;
+    const [cardFeeds] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${feedDomainAccountID}`);
+    const hasInitializedName = useRef(false);
+
+    useEffect(() => {
+        if (hasInitializedName.current || !feedDomainAccountID) {
+            return;
+        }
+        hasInitializedName.current = true;
+        // An empty string is a deliberate edit and must still fail required-field validation.
+        if (addNewCard?.data?.companyCardLayoutName !== undefined) {
+            return;
+        }
+        const nicknames = Object.entries(cardFeeds?.settings?.companyCardNicknames ?? {}).filter(([, nickname]) => !!nickname);
+        const nicknamedFeeds = new Set(nicknames.map(([feed]) => feed));
+        const existingNames = [
+            ...nicknames.map(([, nickname]) => nickname),
+            ...Object.entries(cardFeeds?.settings?.companyCards ?? {})
+                .filter(([feed]) => !nicknamedFeeds.has(feed))
+                .map(([, feed]) => feed?.uploadLayoutSettings?.layoutName),
+        ];
+        setAddNewCompanyCardStepAndData({data: {companyCardLayoutName: getNextCardUploadName(CONST.COMPANY_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames)}});
+    }, [addNewCard?.data?.companyCardLayoutName, cardFeeds?.settings?.companyCardNicknames, cardFeeds?.settings?.companyCards, feedDomainAccountID]);
 
     const handleBackButtonPress = () => {
         setAddNewCompanyCardStepAndData({step: CONST.COMPANY_CARDS.STEP.SELECT_FEED_TYPE});
