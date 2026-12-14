@@ -28,8 +28,10 @@ import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {
     categoryHasAnyRequireFieldsRule,
     deleteRequireFieldsRule,
+    getActiveFieldRequirementsDirection,
     getEffectiveRequireFieldsRuleForm,
     getRequireFieldsDisplayedSetting,
+    getRequireFieldsFieldClearKeys,
     getRequireFieldsDraftFromGeneratedValues,
     getRequireFieldsFieldSettingUpdate,
     REQUIRE_FIELDS_SETTING_FIELD_KEYS,
@@ -68,7 +70,6 @@ function getDefinedSettingFieldKeys(values: Partial<RequireFieldsRuleForm> | und
 
 type RequireFieldsRulePageBaseProps = {
     policyID: string;
-    /** The rule being edited. Absent while creating, and on the category-scoped edit flow. */
     categoryName?: string;
     /** Pre-scopes the category when creating a rule (e.g. from the category details RHP). */
     initialCategoryName?: string;
@@ -99,7 +100,9 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const [shouldShowError, setShouldShowError] = useState(false);
     const [touchedFields, setTouchedFields] = useState<Set<RequireFieldsRuleSettingFieldKey>>(() => new Set());
-    // Fields the user toggled directly. Category reassignment marks touchedFields for save and display
+    // Edit-only: fields the user deselected that still have an active category override to remove on save.
+    const [clearedFields, setClearedFields] = useState<Set<RequireFieldsRuleSettingFieldKey>>(() => new Set());
+    // Fields the user toggled directly — category reassignment marks touchedFields for save/display
     // without meaning the user caused coupling, so tooltips key off this set instead.
     const [couplingInteractionFields, setCouplingInteractionFields] = useState<Set<RequireFieldsRuleSettingFieldKey>>(() => new Set());
     const [generatedCategoryName, setGeneratedCategoryName] = useState<string>();
@@ -117,6 +120,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     if (selectionStateForRuleKey !== activeRuleKey) {
         setSelectionStateForRuleKey(activeRuleKey);
         setTouchedFields(new Set());
+        setClearedFields(new Set());
         setCouplingInteractionFields(new Set());
         setSelectionCategoryName(selectedCategoryName);
     } else if (selectionCategoryName !== selectedCategoryName) {
@@ -135,16 +139,28 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
             // Preserve whatever is currently shown (edit often displays category overrides
             // without those fields being in touchedFields yet).
             for (const fieldKey of REQUIRE_FIELDS_SETTING_FIELD_KEYS) {
-                preservedSettings[fieldKey] = getRequireFieldsDisplayedSetting({
+                const displayedSetting = getRequireFieldsDisplayedSetting({
                     fieldKey,
                     category: previousCategory,
                     effectiveForm: previousEffectiveForm,
+                    rawForm: form,
+                    originalCategoryName: isEditing ? categoryName : undefined,
+                    touchedFields,
+                    clearedFields,
+                    isEditing,
                 });
+
+                if (displayedSetting === undefined) {
+                    continue;
+                }
+
+                preservedSettings[fieldKey] = displayedSetting;
                 nextTouchedFields.add(fieldKey);
             }
 
+            setClearedFields(new Set());
             setTouchedFields(nextTouchedFields);
-            // Preserved fields are not a user-caused coupling, so drop any educational tooltip source.
+            // Preserved fields are not a user-caused coupling — drop any educational tooltip source.
             setCouplingInteractionFields(new Set());
 
             // Replace the draft with only preserved settings so unset fields stay unset.
@@ -201,6 +217,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
         // Always reseed from the category so a leftover new-rule draft cannot leave a stale Require/Don't require.
         initializedDraftForRuleKeyRef.current = ruleKey;
         setTouchedFields(new Set());
+        setClearedFields(new Set());
         setCouplingInteractionFields(new Set());
         setDraftRequireFieldsRule({
             [INPUT_IDS.CATEGORY]: categoryName,
@@ -254,18 +271,82 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     // still sees areCommentsRequired / receipt overrides if the draft category is briefly missing.
     const categoryForRule = selectedCategory ?? category;
 
-    const errorMessage = getRequireFieldsRuleValidationError(form, categoryForRule, translate);
+    const errorMessage = getRequireFieldsRuleValidationError(form, categoryForRule, translate, isEditing, touchedFields, clearedFields);
 
-    const getFieldDisplaySetting = (fieldKey: RequireFieldsRuleSettingFieldKey): FieldRequirementsDirection =>
+    const getFieldDisplaySetting = (fieldKey: RequireFieldsRuleSettingFieldKey): FieldRequirementsDirection | undefined =>
         getRequireFieldsDisplayedSetting({
             fieldKey,
             category: categoryForRule,
             effectiveForm: form && categoryForRule ? getEffectiveRequireFieldsRuleForm(categoryForRule, form) : effectiveForm,
+            rawForm: form,
+            originalCategoryName: isEditing ? categoryName : undefined,
+            touchedFields,
+            clearedFields,
+            isEditing,
         });
 
-    const handleSelectFieldSetting = (fieldKey: RequireFieldsRuleSettingFieldKey, setting: FieldRequirementsDirection) => {
+    const handleSelectFieldSetting = (fieldKey: RequireFieldsRuleSettingFieldKey, setting: FieldRequirementsDirection | undefined) => {
+        if (setting === undefined) {
+            const keysToClear = getRequireFieldsFieldClearKeys(fieldKey, getFieldDisplaySetting(fieldKey));
+
+            setTouchedFields((previousTouchedFields) => {
+                const nextTouchedFields = new Set(previousTouchedFields);
+                for (const keyToClear of keysToClear) {
+                    nextTouchedFields.delete(keyToClear);
+                }
+                return nextTouchedFields;
+            });
+            setCouplingInteractionFields((previousCouplingInteractionFields) => {
+                const nextCouplingInteractionFields = new Set(previousCouplingInteractionFields);
+                for (const keyToClear of keysToClear) {
+                    nextCouplingInteractionFields.delete(keyToClear);
+                }
+                return nextCouplingInteractionFields;
+            });
+
+            if (isEditing) {
+                setClearedFields((previousClearedFields) => {
+                    const nextClearedFields = new Set(previousClearedFields);
+                    for (const keyToClear of keysToClear) {
+                        // Only track clears against overrides on the category currently selected in the draft.
+                        if (getActiveFieldRequirementsDirection(selectedCategory, keyToClear) !== undefined) {
+                            nextClearedFields.add(keyToClear);
+                        } else {
+                            nextClearedFields.delete(keyToClear);
+                        }
+                    }
+                    return nextClearedFields;
+                });
+            }
+
+            // Drop deselected values from the draft (needed after category reassignment where
+            // display reads explicit draft keys instead of touched state alone).
+            if (form) {
+                const nextDraft: Partial<RequireFieldsRuleForm> = {
+                    [INPUT_IDS.CATEGORY]: form[INPUT_IDS.CATEGORY],
+                };
+                for (const settingFieldKey of REQUIRE_FIELDS_SETTING_FIELD_KEYS) {
+                    if (keysToClear.includes(settingFieldKey) || form[settingFieldKey] === undefined) {
+                        continue;
+                    }
+                    nextDraft[settingFieldKey] = form[settingFieldKey];
+                }
+                setDraftRequireFieldsRule(nextDraft);
+            }
+
+            setShouldShowError(false);
+            return;
+        }
+
         const {formUpdate, touchedFieldKeys} = getRequireFieldsFieldSettingUpdate(fieldKey, setting);
 
+        setClearedFields((previousClearedFields) => {
+            const nextClearedFields = new Set(previousClearedFields);
+            for (const touchedFieldKey of touchedFieldKeys) {
+                nextClearedFields.delete(touchedFieldKey);
+            }
+            return nextClearedFields;
+        });
         setTouchedFields((previousTouchedFields) => {
             const nextTouchedFields = new Set(previousTouchedFields);
             for (const touchedFieldKey of touchedFieldKeys) {
@@ -294,7 +375,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
         const originalCategoryName = categoryName;
         const didChangeCategory = isEditing && !!originalCategoryName && !!savedCategory && savedCategory !== originalCategoryName;
 
-        if (isEditing && !didChangeCategory && !hasRequireFieldsRuleChanges(selectedCategory ?? category, formToSave)) {
+        if (isEditing && !didChangeCategory && !hasRequireFieldsRuleChanges(selectedCategory ?? category, formToSave, touchedFields, clearedFields)) {
             clearDraftRequireFieldsRule();
             Navigation.goBack(initialCategoryName ? (categorySettingsBackPath ?? getWorkspaceCategorySettingsRoute(policyID, initialCategoryName)) : undefined);
             return;
@@ -302,9 +383,10 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
 
         if (didChangeCategory && originalCategoryName) {
             deleteRequireFieldsRule(policyData, originalCategoryName, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
-            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled);
+            // Old category is fully removed; clearedFields belonged to that rule, not the new category.
+            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled, touchedFields);
         } else {
-            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
+            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled, touchedFields, clearedFields, getReviewWorkspaceSettingsTaskCompletion());
         }
 
         clearDraftRequireFieldsRule();
@@ -460,7 +542,10 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
                                 setting={getFieldDisplaySetting(field.key)}
                                 effectiveForm={effectiveForm}
                                 category={selectedCategory}
+                                touchedFields={touchedFields}
+                                clearedFields={clearedFields}
                                 couplingInteractionFields={couplingInteractionFields}
+                                isEditing={isEditing}
                                 canWriteRules={canWriteRules}
                                 onSelectSetting={handleSelectFieldSetting}
                             />

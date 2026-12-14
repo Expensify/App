@@ -1,5 +1,6 @@
 import Icon from '@components/Icon';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
+import Switch from '@components/Switch';
 import Text from '@components/Text';
 import EducationalTooltip from '@components/Tooltip/EducationalTooltip';
 
@@ -10,7 +11,12 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {dismissProductTraining} from '@libs/actions/Welcome';
-import {getRequireFieldsFieldCouplingTooltipKey, isRequireFieldsFieldCouplingDisabled, REQUIRE_FIELDS_COUPLING_TOOLTIP_NAMES} from '@libs/RequireFieldsRulesUtils';
+import {
+    canClearRequireFieldsField,
+    getRequireFieldsFieldCouplingTooltipKey,
+    isRequireFieldsFieldCouplingDisabled,
+    REQUIRE_FIELDS_COUPLING_TOOLTIP_NAMES,
+} from '@libs/RequireFieldsRulesUtils';
 import type {FieldRequirementsDirection} from '@libs/RequireFieldsRulesUtils';
 import isProductTrainingElementDismissed from '@libs/TooltipUtils';
 
@@ -29,24 +35,39 @@ import FieldRequirementsDirectionToggle from './FieldRequirementsDirectionToggle
 type FieldRequirementSettingRowProps = {
     fieldKey: RequireFieldsRuleSettingFieldKey;
     label: string;
-    setting: FieldRequirementsDirection;
+    setting?: FieldRequirementsDirection;
     effectiveForm: RequireFieldsRuleForm | undefined;
     category: PolicyCategory | undefined;
-    /** Fields the user toggled directly, used only for educational coupling tooltips. */
+    touchedFields: Set<RequireFieldsRuleSettingFieldKey>;
+    clearedFields: Set<RequireFieldsRuleSettingFieldKey>;
+    /** Fields the user toggled directly; used only for educational coupling tooltips. */
     couplingInteractionFields: Set<RequireFieldsRuleSettingFieldKey>;
+    isEditing: boolean;
     canWriteRules: boolean;
-    onSelectSetting: (fieldKey: RequireFieldsRuleSettingFieldKey, setting: FieldRequirementsDirection) => void;
+    onSelectSetting: (fieldKey: RequireFieldsRuleSettingFieldKey, setting: FieldRequirementsDirection | undefined) => void;
 };
 
-function FieldRequirementSettingRow({fieldKey, label, setting, effectiveForm, category, couplingInteractionFields, canWriteRules, onSelectSetting}: FieldRequirementSettingRowProps) {
+function FieldRequirementSettingRow({
+    fieldKey,
+    label,
+    setting,
+    effectiveForm,
+    category,
+    touchedFields,
+    clearedFields,
+    couplingInteractionFields,
+    isEditing,
+    canWriteRules,
+    onSelectSetting,
+}: FieldRequirementSettingRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close', 'Lightbulb']);
     const [dismissedProductTraining] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING);
 
-    const isCouplingDisabled = isRequireFieldsFieldCouplingDisabled(fieldKey, effectiveForm, category);
-    const couplingTooltipKey = getRequireFieldsFieldCouplingTooltipKey(fieldKey, effectiveForm, category, couplingInteractionFields);
+    const isCouplingDisabled = isRequireFieldsFieldCouplingDisabled(fieldKey, effectiveForm, category, touchedFields, isEditing, clearedFields);
+    const couplingTooltipKey = getRequireFieldsFieldCouplingTooltipKey(fieldKey, effectiveForm, category, touchedFields, isEditing, clearedFields, couplingInteractionFields);
     const couplingTooltip = couplingTooltipKey ? translate(`workspace.rules.requireFieldsRule.${couplingTooltipKey}`) : undefined;
     const couplingTooltipName = couplingTooltipKey ? REQUIRE_FIELDS_COUPLING_TOOLTIP_NAMES[couplingTooltipKey] : undefined;
     const shouldDisplayCouplingTooltip = !!couplingTooltip && !!couplingTooltipName && !isProductTrainingElementDismissed(couplingTooltipName, dismissedProductTraining);
@@ -91,7 +112,7 @@ function FieldRequirementSettingRow({fieldKey, label, setting, effectiveForm, ca
         );
     };
 
-    const handleSelectSetting = (newSetting: FieldRequirementsDirection) => {
+    const handleSelectSetting = (newSetting: FieldRequirementsDirection | undefined) => {
         if (!canWriteRules || isCouplingDisabled) {
             return;
         }
@@ -99,16 +120,29 @@ function FieldRequirementSettingRow({fieldKey, label, setting, effectiveForm, ca
         onSelectSetting(fieldKey, newSetting);
     };
 
+    // Receipt fields have a third state (no override, so the policy-level requirement applies) that a switch cannot
+    // express, so they keep the direction pills. Description and Attendees are booleans and read better as a switch.
+    const hasWaiveState = canClearRequireFieldsField(fieldKey);
     const isDisabled = !canWriteRules || isCouplingDisabled;
 
     const rowContent = (
         <View style={[styles.ph5, styles.pv3, styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.gap3]}>
             <Text style={[styles.flexShrink1, styles.pr3, styles.alignSelfCenter]}>{label}</Text>
-            <FieldRequirementsDirectionToggle
-                direction={setting}
-                disabled={isDisabled}
-                onSelect={handleSelectSetting}
-            />
+            {hasWaiveState ? (
+                <FieldRequirementsDirectionToggle
+                    direction={setting}
+                    disabled={isDisabled}
+                    onSelect={handleSelectSetting}
+                />
+            ) : (
+                <Switch
+                    isOn={setting === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE}
+                    disabled={isDisabled}
+                    accessibilityLabel={label}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_FIELD_TOGGLE}
+                    onToggle={(isOn) => handleSelectSetting(isOn ? CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE : CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE)}
+                />
+            )}
         </View>
     );
 

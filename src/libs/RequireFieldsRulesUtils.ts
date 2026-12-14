@@ -125,42 +125,129 @@ function getEffectiveRequireFieldsRuleForm(category: PolicyCategory | undefined,
     };
 }
 
-function hasReceiptSettingsChanged(category: PolicyCategory | undefined, effectiveForm: RequireFieldsRuleForm): boolean {
-    return (
-        getReceiptOverrideTarget(category?.maxAmountNoReceipt, effectiveForm[INPUT_IDS.RECEIPT_SETTING]) !== undefined ||
-        getReceiptOverrideTarget(category?.maxAmountNoItemizedReceipt, effectiveForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING]) !== undefined
-    );
-}
-
-function hasRequireFieldsRuleChanges(category: PolicyCategory | undefined, effectiveForm: RequireFieldsRuleForm): boolean {
-    const initialForm = getRequireFieldsFormFromCategory(category);
-
-    return (
-        effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] !== initialForm[INPUT_IDS.DESCRIPTION_SETTING] ||
-        effectiveForm[INPUT_IDS.ATTENDEES_SETTING] !== initialForm[INPUT_IDS.ATTENDEES_SETTING] ||
-        hasReceiptSettingsChanged(category, effectiveForm)
-    );
-}
-
-/** Marks a receipt override that has to be deleted rather than written to a new amount. */
-const REMOVE_RECEIPT_OVERRIDE = 'remove';
-
-type ReceiptOverrideTarget = number | typeof REMOVE_RECEIPT_OVERRIDE | undefined;
-
-/**
- * The write a field's direction implies, or undefined when the category already matches it.
- * Require keeps an existing threshold and otherwise starts at 0, since the amount is edited on its own page.
- */
-function getReceiptOverrideTarget(currentValue: number | null | undefined, setting: FieldRequirementsDirection): ReceiptOverrideTarget {
-    if (setting === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE) {
-        return hasExplicitReceiptThreshold(currentValue) ? undefined : 0;
+function hasExplicitReceiptWaiveIntentForCategory(
+    category: PolicyCategory | undefined,
+    setting: FieldRequirementsDirection,
+    wasFieldTouched: boolean,
+    isWaived: (category: PolicyCategory) => boolean,
+): boolean {
+    if (!wasFieldTouched || setting !== CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE) {
+        return false;
     }
 
-    return currentValue === null || currentValue === undefined ? undefined : REMOVE_RECEIPT_OVERRIDE;
+    // Category may not be loaded yet for a newly selected name; still treat as waive intent.
+    if (!category) {
+        return true;
+    }
+
+    // Already waived — selecting Don't require again is a no-op.
+    return !isWaived(category);
+}
+
+function hasReceiptSettingsChanged(
+    category: PolicyCategory | undefined,
+    effectiveForm: RequireFieldsRuleForm,
+    initialForm: Partial<RequireFieldsRuleForm>,
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+): boolean {
+    if (hasClearedRequireFieldsSetting(category, INPUT_IDS.RECEIPT_SETTING, clearedFields) || hasClearedRequireFieldsSetting(category, INPUT_IDS.ITEMIZED_RECEIPT_SETTING, clearedFields)) {
+        return true;
+    }
+
+    if (!clearedFields?.has(INPUT_IDS.RECEIPT_SETTING) && effectiveForm[INPUT_IDS.RECEIPT_SETTING] !== initialForm[INPUT_IDS.RECEIPT_SETTING]) {
+        return true;
+    }
+
+    if (!clearedFields?.has(INPUT_IDS.ITEMIZED_RECEIPT_SETTING) && effectiveForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING] !== initialForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING]) {
+        return true;
+    }
+
+    return (
+        hasExplicitReceiptWaiveIntentForCategory(category, effectiveForm[INPUT_IDS.RECEIPT_SETTING], !!touchedFields?.has(INPUT_IDS.RECEIPT_SETTING), isReceiptWaivedForCategory) ||
+        hasExplicitReceiptWaiveIntentForCategory(
+            category,
+            effectiveForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING],
+            !!touchedFields?.has(INPUT_IDS.ITEMIZED_RECEIPT_SETTING),
+            isItemizedReceiptWaivedForCategory,
+        )
+    );
+}
+
+function hasClearedRequireFieldsSetting(category: PolicyCategory | undefined, fieldKey: RequireFieldsRuleSettingFieldKey, clearedFields?: Set<RequireFieldsRuleSettingFieldKey>): boolean {
+    return !!clearedFields?.has(fieldKey) && getActiveFieldRequirementsDirection(category, fieldKey) !== undefined;
+}
+
+function hasRequireFieldsRuleChanges(
+    category: PolicyCategory | undefined,
+    effectiveForm: RequireFieldsRuleForm,
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+): boolean {
+    const initialForm = getRequireFieldsFormFromCategory(category);
+    const settingFieldKeys = [INPUT_IDS.DESCRIPTION_SETTING, INPUT_IDS.ATTENDEES_SETTING, INPUT_IDS.RECEIPT_SETTING, INPUT_IDS.ITEMIZED_RECEIPT_SETTING] as const;
+
+    if (settingFieldKeys.some((fieldKey) => hasClearedRequireFieldsSetting(category, fieldKey, clearedFields))) {
+        return true;
+    }
+
+    // Compare against the category snapshot so Require → Don't require is always a real edit.
+    // (Do not key this off touchedFields alone — a seeded edit form already holds the prior Require value.)
+    if (!clearedFields?.has(INPUT_IDS.DESCRIPTION_SETTING) && effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] !== initialForm[INPUT_IDS.DESCRIPTION_SETTING]) {
+        return true;
+    }
+
+    if (!clearedFields?.has(INPUT_IDS.ATTENDEES_SETTING) && effectiveForm[INPUT_IDS.ATTENDEES_SETTING] !== initialForm[INPUT_IDS.ATTENDEES_SETTING]) {
+        return true;
+    }
+
+    return hasReceiptSettingsChanged(category, effectiveForm, initialForm, touchedFields, clearedFields);
+}
+
+type ReceiptOverrideTarget = number | undefined;
+
+function getReceiptOverrideTarget(currentValue: number | null | undefined, setting: FieldRequirementsDirection): ReceiptOverrideTarget {
+    if (setting === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE) {
+        if (isWaiveReceiptThreshold(currentValue) || !hasExplicitReceiptThreshold(currentValue)) {
+            return 0;
+        }
+
+        return undefined;
+    }
+
+    if (!isWaiveReceiptThreshold(currentValue)) {
+        return CONST.DISABLED_MAX_EXPENSE_VALUE;
+    }
+
+    return undefined;
 }
 
 function isReceiptOverrideValue(value: ReceiptOverrideTarget): value is number {
     return typeof value === 'number';
+}
+
+function shouldApplyReceiptFieldSetting(
+    fieldKey: typeof INPUT_IDS.RECEIPT_SETTING | typeof INPUT_IDS.ITEMIZED_RECEIPT_SETTING,
+    category: PolicyCategory | undefined,
+    effectiveForm: RequireFieldsRuleForm,
+    initialForm: Partial<RequireFieldsRuleForm>,
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+): boolean {
+    if (clearedFields?.has(fieldKey)) {
+        return false;
+    }
+
+    const setting = effectiveForm[fieldKey];
+    const initialSetting = initialForm[fieldKey];
+
+    if (setting !== initialSetting) {
+        return true;
+    }
+
+    const isWaived = fieldKey === INPUT_IDS.RECEIPT_SETTING ? isReceiptWaivedForCategory : isItemizedReceiptWaivedForCategory;
+
+    return hasExplicitReceiptWaiveIntentForCategory(category, setting, !!touchedFields?.has(fieldKey), isWaived);
 }
 
 function applyRequireFieldsReceiptSettings(
@@ -168,11 +255,33 @@ function applyRequireFieldsReceiptSettings(
     categoryName: string,
     category: PolicyCategory | undefined,
     effectiveForm: RequireFieldsRuleForm,
+    initialForm: Partial<RequireFieldsRuleForm>,
     isVendorMatchingBetaEnabled: boolean | undefined,
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
-    const receiptTarget = getReceiptOverrideTarget(category?.maxAmountNoReceipt, effectiveForm[INPUT_IDS.RECEIPT_SETTING]);
-    const itemizedTarget = getReceiptOverrideTarget(category?.maxAmountNoItemizedReceipt, effectiveForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING]);
+    const receiptSetting = effectiveForm[INPUT_IDS.RECEIPT_SETTING];
+    const itemizedReceiptSetting = effectiveForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING];
+    const shouldApplyReceiptSetting = shouldApplyReceiptFieldSetting(INPUT_IDS.RECEIPT_SETTING, category, effectiveForm, initialForm, touchedFields, clearedFields);
+    const shouldApplyItemizedReceiptSetting = shouldApplyReceiptFieldSetting(INPUT_IDS.ITEMIZED_RECEIPT_SETTING, category, effectiveForm, initialForm, touchedFields, clearedFields);
+
+    let receiptTarget = shouldApplyReceiptSetting ? getReceiptOverrideTarget(category?.maxAmountNoReceipt, receiptSetting) : undefined;
+    let itemizedTarget = shouldApplyItemizedReceiptSetting ? getReceiptOverrideTarget(category?.maxAmountNoItemizedReceipt, itemizedReceiptSetting) : undefined;
+
+    if (shouldApplyReceiptSetting && receiptTarget === CONST.DISABLED_MAX_EXPENSE_VALUE && itemizedTarget === undefined && !isWaiveReceiptThreshold(category?.maxAmountNoItemizedReceipt)) {
+        itemizedTarget = CONST.DISABLED_MAX_EXPENSE_VALUE;
+    }
+
+    if (
+        shouldApplyItemizedReceiptSetting &&
+        itemizedReceiptSetting === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE &&
+        itemizedTarget === 0 &&
+        receiptTarget !== 0 &&
+        category?.maxAmountNoReceipt !== 0
+    ) {
+        receiptTarget = 0;
+    }
 
     if (isReceiptOverrideValue(receiptTarget) && isReceiptOverrideValue(itemizedTarget)) {
         setPolicyCategoryReceiptsAndItemizedReceiptRequired(policyData, categoryName, receiptTarget, itemizedTarget, isVendorMatchingBetaEnabled, reviewWorkspaceSettingsTaskData);
@@ -185,15 +294,10 @@ function applyRequireFieldsReceiptSettings(
     if (isReceiptOverrideValue(receiptTarget)) {
         setPolicyCategoryReceiptsRequired(policyData, categoryName, receiptTarget, isVendorMatchingBetaEnabled, remainingTaskData);
         remainingTaskData = {};
-    } else if (receiptTarget === REMOVE_RECEIPT_OVERRIDE) {
-        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
-        remainingTaskData = {};
     }
 
     if (isReceiptOverrideValue(itemizedTarget)) {
         setPolicyCategoryItemizedReceiptsRequired(policyData, categoryName, itemizedTarget, isVendorMatchingBetaEnabled, remainingTaskData);
-    } else if (itemizedTarget === REMOVE_RECEIPT_OVERRIDE) {
-        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
     }
 }
 
@@ -201,6 +305,8 @@ function saveRequireFieldsRule(
     policyData: PolicyData,
     form: RequireFieldsRuleForm,
     isVendorMatchingBetaEnabled: boolean | undefined,
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const categoryName = form[INPUT_IDS.CATEGORY];
@@ -212,10 +318,13 @@ function saveRequireFieldsRule(
     const category = policyCategories?.[categoryName];
     const initialForm = getRequireFieldsFormFromCategory(category);
     const effectiveForm = getEffectiveRequireFieldsRuleForm(category, form);
-    // Drained to {} after the first write so this save's optimistic task tick fires exactly once, even though it can trigger up to four API.write calls below.
+    // Drained to {} after the first write so this save's optimistic task tick fires exactly once, even though it can trigger up to five API.write calls below.
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
-    if (effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] !== initialForm[INPUT_IDS.DESCRIPTION_SETTING]) {
+    if (hasClearedRequireFieldsSetting(category, INPUT_IDS.DESCRIPTION_SETTING, clearedFields)) {
+        setPolicyCategoryDescriptionRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData);
+        remainingTaskData = {};
+    } else if (!clearedFields?.has(INPUT_IDS.DESCRIPTION_SETTING) && effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] !== initialForm[INPUT_IDS.DESCRIPTION_SETTING]) {
         setPolicyCategoryDescriptionRequired(
             policyData.policy.id,
             categoryName,
@@ -226,7 +335,10 @@ function saveRequireFieldsRule(
         remainingTaskData = {};
     }
 
-    if (effectiveForm[INPUT_IDS.ATTENDEES_SETTING] !== initialForm[INPUT_IDS.ATTENDEES_SETTING]) {
+    if (hasClearedRequireFieldsSetting(category, INPUT_IDS.ATTENDEES_SETTING, clearedFields)) {
+        setPolicyCategoryAttendeesRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData);
+        remainingTaskData = {};
+    } else if (!clearedFields?.has(INPUT_IDS.ATTENDEES_SETTING) && effectiveForm[INPUT_IDS.ATTENDEES_SETTING] !== initialForm[INPUT_IDS.ATTENDEES_SETTING]) {
         setPolicyCategoryAttendeesRequired(
             policyData.policy.id,
             categoryName,
@@ -237,7 +349,19 @@ function saveRequireFieldsRule(
         remainingTaskData = {};
     }
 
-    applyRequireFieldsReceiptSettings(policyData, categoryName, category, effectiveForm, isVendorMatchingBetaEnabled, remainingTaskData);
+    if (hasClearedRequireFieldsSetting(category, INPUT_IDS.RECEIPT_SETTING, clearedFields)) {
+        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        remainingTaskData = {};
+    }
+
+    if (hasClearedRequireFieldsSetting(category, INPUT_IDS.ITEMIZED_RECEIPT_SETTING, clearedFields)) {
+        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        remainingTaskData = {};
+    }
+
+    if (hasReceiptSettingsChanged(category, effectiveForm, initialForm, touchedFields, clearedFields)) {
+        applyRequireFieldsReceiptSettings(policyData, categoryName, category, effectiveForm, initialForm, isVendorMatchingBetaEnabled, touchedFields, clearedFields, remainingTaskData);
+    }
 }
 
 function deleteRequireFieldsRule(
@@ -287,7 +411,19 @@ function getRequireFieldsRuleDescription(
     amount: number | undefined,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     policyCurrency: string,
+    direction: FieldRequirementsDirection = CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
 ): string {
+    if (direction === CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE) {
+        switch (ruleType) {
+            case CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_RECEIPTS_OVER:
+                return translate('workspace.rules.requireFieldsTable.doNotRequireReceipt');
+            case CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER:
+                return translate('workspace.rules.requireFieldsTable.doNotRequireItemizedReceipt');
+            default:
+                return '';
+        }
+    }
+
     switch (ruleType) {
         case CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_DESCRIPTION:
             return translate('workspace.rules.requireFieldsTable.requireDescription');
@@ -356,14 +492,26 @@ function getRequireFieldsPendingActionForCategory(category: PolicyCategory): Pen
     return pendingActions.at(0);
 }
 
-function getRequireFieldsRuleValidationError(form: RequireFieldsRuleForm | null | undefined, category: PolicyCategory | undefined, translate: LocaleContextProps['translate']): string {
+function getRequireFieldsRuleValidationError(
+    form: RequireFieldsRuleForm | null | undefined,
+    category: PolicyCategory | undefined,
+    translate: LocaleContextProps['translate'],
+    isEditing: boolean,
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+): string {
     if (!form?.[INPUT_IDS.CATEGORY]) {
         return translate('workspace.rules.requireFieldsRule.confirmErrorCategory');
     }
 
-    // A rule is the set of fields it requires, so one with nothing required has nothing to store.
+    if (isEditing) {
+        return '';
+    }
+
+    // Description/attendees "Don't require" only clears a required flag and cannot create a
+    // waive rule. Require a selection that would actually persist (Require, or a receipt waive).
     const effectiveForm = getEffectiveRequireFieldsRuleForm(category, form);
-    if (!REQUIRE_FIELDS_SETTING_FIELD_KEYS.some((fieldKey) => effectiveForm[fieldKey] === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE)) {
+    if (!hasRequireFieldsRuleChanges(category, effectiveForm, touchedFields, clearedFields)) {
         return translate('workspace.rules.requireFieldsRule.confirmErrorDoNotRequireField');
     }
 
@@ -390,23 +538,6 @@ const RULE_TYPE_BY_REQUIRE_FIELD = {
     [CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
 } as const satisfies Record<RequireFieldActionField, RequireFieldsRuleType>;
 
-/**
- * How a waived field reads, or undefined for a field that has nothing to waive.
- *
- * Only receipts carry a workspace-wide requirement for a category to opt out of, so those are the only two fields a
- * waive says anything about.
- */
-function getRequireFieldsWaiveDescription(translate: LocaleContextProps['translate'], field: RequireFieldActionField): string | undefined {
-    switch (field) {
-        case CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT:
-            return translate('workspace.rules.requireFieldsTable.doNotRequireReceipt');
-        case CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT:
-            return translate('workspace.rules.requireFieldsTable.doNotRequireItemizedReceipt');
-        default:
-            return undefined;
-    }
-}
-
 /** The order a category's requirements read in, so a row stays the same however the collection hands its rules back. */
 const REQUIRE_FIELD_DESCRIPTION_ORDER: RequireFieldActionField[] = [
     CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT,
@@ -426,15 +557,14 @@ function getRequireFieldsRuleDescriptionsForRules(
         .flatMap(({rule}) => getRequireFieldRuleActions(rule).map((action) => ({action, rule})))
         .sort((first, second) => REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(first.action.field) - REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(second.action.field))
         .flatMap(({action, rule}) => {
-            if (action.value === false) {
-                const waiveDescription = getRequireFieldsWaiveDescription(translate, action.field);
-                return waiveDescription ? [waiveDescription] : [];
-            }
-
+            const direction = action.value === false ? CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE : CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;
             // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
             const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
+            const description = getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[action.field], amountThreshold, convertToDisplayString, policyCurrency, direction);
 
-            return [getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[action.field], amountThreshold, convertToDisplayString, policyCurrency)];
+            // Only the receipt fields have a workspace-wide requirement to opt out of, so a waive on anything else
+            // describes nothing.
+            return description ? [description] : [];
         });
 }
 
@@ -616,18 +746,129 @@ function getRequireFieldsDraftFromGeneratedValues(values: GeneratedRuleValues): 
     return {draft, touchedFieldKeys};
 }
 
+/**
+ * Direction currently applied on the category for this field, or undefined when there is no override.
+ * Unlike getRequireFieldsFormFromCategory, unset fields stay undefined instead of defaulting to Don't require.
+ */
+function getActiveFieldRequirementsDirection(category: PolicyCategory | undefined, fieldKey: RequireFieldsRuleSettingFieldKey): FieldRequirementsDirection | undefined {
+    if (!category) {
+        return undefined;
+    }
+
+    switch (fieldKey) {
+        case INPUT_IDS.DESCRIPTION_SETTING:
+            return isDescriptionRequiredForCategory(category) ? CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE : undefined;
+        case INPUT_IDS.ATTENDEES_SETTING:
+            return isAttendeesRequiredForCategory(category) ? CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE : undefined;
+        case INPUT_IDS.RECEIPT_SETTING:
+            if (isReceiptRequireOverrideForCategory(category)) {
+                return CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;
+            }
+            if (isReceiptWaivedForCategory(category)) {
+                return CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE;
+            }
+            return undefined;
+        case INPUT_IDS.ITEMIZED_RECEIPT_SETTING:
+            if (isItemizedReceiptRequireOverrideForCategory(category)) {
+                return CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;
+            }
+            if (isItemizedReceiptWaivedForCategory(category)) {
+                return CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE;
+            }
+            return undefined;
+        default:
+            return undefined;
+    }
+}
+
 type RequireFieldsDisplayedSettingParams = {
     fieldKey: RequireFieldsRuleSettingFieldKey;
     category: PolicyCategory | undefined;
     effectiveForm: RequireFieldsRuleForm | undefined;
+    /** Raw draft form; used when the edit draft was reassigned to another category. */
+    rawForm?: Partial<RequireFieldsRuleForm> | null;
+    /** Route category being edited; differs from rawForm.category after a category change. */
+    originalCategoryName?: string;
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>;
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>;
+    isEditing: boolean;
 };
 
-function getRequireFieldsDisplayedSetting({fieldKey, category, effectiveForm}: RequireFieldsDisplayedSettingParams): FieldRequirementsDirection {
-    return effectiveForm?.[fieldKey] ?? getRequireFieldsFormFromCategory(category)[fieldKey] ?? CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE;
+/**
+ * Description and Attendees are stored as booleans, so "Don't require" is indistinguishable from having no
+ * override and there is no third state to deselect back to. Receipt fields do have one — no override at all,
+ * meaning the policy-level receipt requirement still applies — so only those can be cleared.
+ */
+function canClearRequireFieldsField(fieldKey: RequireFieldsRuleSettingFieldKey): boolean {
+    return fieldKey === INPUT_IDS.RECEIPT_SETTING || fieldKey === INPUT_IDS.ITEMIZED_RECEIPT_SETTING;
 }
 
-function isRequireFieldsFieldCouplingDisabled(fieldKey: RequireFieldsRuleSettingFieldKey, effectiveForm: RequireFieldsRuleForm | undefined, category: PolicyCategory | undefined): boolean {
-    const displayedSettingParams = {category, effectiveForm};
+function getRequireFieldsDisplayedSetting({
+    fieldKey,
+    category,
+    effectiveForm,
+    rawForm,
+    originalCategoryName,
+    touchedFields,
+    clearedFields,
+    isEditing,
+}: RequireFieldsDisplayedSettingParams): FieldRequirementsDirection | undefined {
+    const displayedSetting = ((): FieldRequirementsDirection | undefined => {
+        if (clearedFields?.has(fieldKey)) {
+            return undefined;
+        }
+
+        if (touchedFields?.has(fieldKey)) {
+            return effectiveForm?.[fieldKey];
+        }
+
+        // After changing category on edit, the draft holds the preserved rule settings and may
+        // remount without local touched state — read those explicit draft values directly.
+        if (isEditing && originalCategoryName && rawForm?.[INPUT_IDS.CATEGORY] && rawForm[INPUT_IDS.CATEGORY] !== originalCategoryName) {
+            return rawForm[fieldKey];
+        }
+
+        if (isEditing) {
+            return getActiveFieldRequirementsDirection(category, fieldKey);
+        }
+
+        return undefined;
+    })();
+
+    // A missing value on a boolean-backed field means Don't require, so show it selected rather than
+    // leaving the toggle blank. Receipt fields keep a blank state for "no override".
+    if (displayedSetting === undefined && !canClearRequireFieldsField(fieldKey)) {
+        return CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE;
+    }
+
+    return displayedSetting;
+}
+
+/**
+ * Field keys to clear when deselecting the current displayed direction.
+ * Mirrors the forward coupling in getRequireFieldsFieldSettingUpdate.
+ */
+function getRequireFieldsFieldClearKeys(fieldKey: RequireFieldsRuleSettingFieldKey, direction: FieldRequirementsDirection | undefined): RequireFieldsRuleSettingFieldKey[] {
+    if (fieldKey === INPUT_IDS.ITEMIZED_RECEIPT_SETTING && direction === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE) {
+        return [INPUT_IDS.ITEMIZED_RECEIPT_SETTING, INPUT_IDS.RECEIPT_SETTING];
+    }
+
+    if (fieldKey === INPUT_IDS.RECEIPT_SETTING && direction === CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE) {
+        return [INPUT_IDS.RECEIPT_SETTING, INPUT_IDS.ITEMIZED_RECEIPT_SETTING];
+    }
+
+    return [fieldKey];
+}
+
+function isRequireFieldsFieldCouplingDisabled(
+    fieldKey: RequireFieldsRuleSettingFieldKey,
+    effectiveForm: RequireFieldsRuleForm | undefined,
+    category: PolicyCategory | undefined,
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    isEditing = false,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+): boolean {
+    const displayedSettingParams = {category, effectiveForm, touchedFields, clearedFields, isEditing};
 
     if (fieldKey === INPUT_IDS.RECEIPT_SETTING) {
         return getRequireFieldsDisplayedSetting({...displayedSettingParams, fieldKey: INPUT_IDS.ITEMIZED_RECEIPT_SETTING}) === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;
@@ -655,11 +896,14 @@ function getRequireFieldsFieldCouplingTooltipKey(
     fieldKey: RequireFieldsRuleSettingFieldKey,
     effectiveForm: RequireFieldsRuleForm | undefined,
     category: PolicyCategory | undefined,
-    // Fields the user toggled directly, not ones marked touched only to preserve a draft
+    touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    isEditing = false,
+    clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
+    // Fields the user toggled directly — not ones marked touched only to preserve a draft
     // after a category change (those would otherwise flash the educational tooltip).
     couplingInteractionFields?: Set<RequireFieldsRuleSettingFieldKey>,
 ): RequireFieldsFieldCouplingTooltipKey | undefined {
-    if (!isRequireFieldsFieldCouplingDisabled(fieldKey, effectiveForm, category)) {
+    if (!isRequireFieldsFieldCouplingDisabled(fieldKey, effectiveForm, category, touchedFields, isEditing, clearedFields)) {
         return undefined;
     }
 
@@ -679,12 +923,15 @@ function getRequireFieldsFieldCouplingTooltipKey(
 
 export {
     REQUIRE_FIELDS_SETTING_FIELD_KEYS,
+    canClearRequireFieldsField,
     categoryHasAnyRequireFieldsRule,
     deleteRequireFieldsRule,
     REQUIRE_FIELDS_COUPLING_TOOLTIP_NAMES,
     formatRequireFieldsRuleDescriptions,
+    getActiveFieldRequirementsDirection,
     getEffectiveRequireFieldsRuleForm,
     getRequireFieldsDisplayedSetting,
+    getRequireFieldsFieldClearKeys,
     getRequireFieldsFieldCouplingTooltipKey,
     getRequireFieldsDraftFromGeneratedValues,
     getRequireFieldsFieldSettingUpdate,

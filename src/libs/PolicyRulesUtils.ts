@@ -53,7 +53,9 @@ function categoryHasAnyRequireFieldsRule(category: PolicyCategory): boolean {
         isDescriptionRequiredForCategory(category) ||
         isAttendeesRequiredForCategory(category) ||
         isReceiptRequireOverrideForCategory(category) ||
-        isItemizedReceiptRequireOverrideForCategory(category)
+        isItemizedReceiptRequireOverrideForCategory(category) ||
+        isReceiptWaivedForCategory(category) ||
+        isItemizedReceiptWaivedForCategory(category)
     );
 }
 
