@@ -772,6 +772,35 @@ describe('PopoverMenu integration — optional search', () => {
         expect(selectFirstItem).not.toHaveBeenCalled();
         expect(selectSecondItem).toHaveBeenCalledTimes(1);
     });
+
+    it('ignores Enter on a disabled row, as a press on it does', () => {
+        const selectEnabledItem = jest.fn();
+        const selectDisabledItem = jest.fn();
+
+        // Given a popover whose second row is disabled, such as an action that needs a connection
+        render(
+            <PopoverMenu
+                isVisible
+                shouldUseScrollView
+                menuItems={[
+                    {text: 'Item 1', sentryLabel, onSelected: selectEnabledItem},
+                    {text: 'Item 2', sentryLabel, onSelected: selectDisabledItem, disabled: true},
+                ]}
+                onClose={() => {}}
+                anchorPosition={anchorPosition}
+                anchorRef={anchorRef}
+            />,
+        );
+
+        // When the keyboard moves focus onto the disabled row and presses Enter
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey)?.callback());
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey)?.callback());
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.callback());
+
+        // Then neither row's action runs
+        expect(selectDisabledItem).not.toHaveBeenCalled();
+        expect(selectEnabledItem).not.toHaveBeenCalled();
+    });
 });
 
 describe('PopoverMenu integration — focus policy and close lifecycle', () => {

@@ -1705,6 +1705,34 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('shows a rejected custom field save under the field, and dismissing it clears only that error', async () => {
+        // Given a custom field save the server rejected for a Control workspace member
+        const errorMessage = 'Custom field could not be saved';
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[invitedEmail]: {employeeUserID: 'Designer', errorFields: {employeeUserID: {customFieldError: errorMessage}}}},
+            });
+        });
+
+        // When the admin opens the member's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error shows with the field
+        expect(await screen.findByText(errorMessage)).toBeOnTheScreen();
+
+        // When the admin dismisses it
+        fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.dismiss')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error is cleared and the stored value stays
+        const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+        expect(updatedPolicy?.employeeList?.[invitedEmail]?.errorFields?.employeeUserID).toBeUndefined();
+        expect(updatedPolicy?.employeeList?.[invitedEmail]?.employeeUserID).toBe('Designer');
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('hides the Workflow and Expense details groups when none of their rows apply', async () => {
         // Given a Collect workspace with approvals turned off, so neither the approver nor the Control only fields show
         await act(async () => {

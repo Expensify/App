@@ -9413,9 +9413,18 @@ describe('actions/Policy', () => {
             Policy.updateMemberCustomField(policyID, employeeLogin, customFieldType, newValue, initialValue);
             await waitForBatchedUpdates();
 
-            // Then the custom field should be reverted
+            // Then the custom field should be reverted, with an error the member profile shows under the field
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.employeeList?.[employeeLogin]?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBe(initialValue);
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBeTruthy();
+
+            // When the admin dismisses the error
+            Policy.clearMemberCustomFieldError(policyID, employeeLogin, customFieldType);
+            await waitForBatchedUpdates();
+
+            // Then the error is gone
+            const clearedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(clearedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBeUndefined();
         });
 
         it('should not call the API when the member login is empty', async () => {

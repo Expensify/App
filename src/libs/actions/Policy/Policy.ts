@@ -4611,7 +4611,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
+                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {[customFieldKey]: null}}},
             },
         },
     ];
@@ -4629,7 +4629,13 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: currentValue, pendingFields: {[customFieldKey]: null}}},
+                employeeList: {
+                    [login]: {
+                        [customFieldKey]: currentValue,
+                        pendingFields: {[customFieldKey]: null},
+                        errorFields: {[customFieldKey]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                    },
+                },
             },
         },
     ];
@@ -4637,6 +4643,12 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
     const params: UpdatePolicyMembersCustomFieldsParams = {policyID, employees: JSON.stringify([{email: login, [customFieldType]: value}])};
 
     API.write(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, params, {optimisticData, successData, failureData});
+}
+
+function clearMemberCustomFieldError(policyID: string, login: string, customFieldType: CustomFieldType) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {[login]: {errorFields: {[CONST.CUSTOM_FIELD_KEYS[customFieldType]]: null}}},
+    });
 }
 
 function setWorkspaceInviteMessageDraft(policyID: string, message: string | null) {
@@ -8786,6 +8798,7 @@ export {
     bulkUpgradeToCorporate,
     openPolicyExpensifyCardsPage,
     updateMemberCustomField,
+    clearMemberCustomFieldError,
     openPolicyEditCardLimitTypePage,
     requestExpensifyCardLimitIncrease,
     hasInvoicingDetails,

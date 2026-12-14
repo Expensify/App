@@ -9,7 +9,7 @@ import useMirroredInputValue from '@hooks/useMirroredInputValue';
 
 import containsHtmlTag from '@libs/containsHtmlTag';
 
-import {updateMemberCustomField} from '@userActions/Policy/Policy';
+import {clearMemberCustomFieldError, updateMemberCustomField} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import type {PolicyEmployee} from '@src/types/onyx';
@@ -70,7 +70,11 @@ function MemberCustomField({policyID, memberLogin, member, customFieldType, canE
     };
 
     return (
-        <OfflineWithFeedback pendingAction={member?.pendingFields?.[customFieldKey]}>
+        <OfflineWithFeedback
+            pendingAction={member?.pendingFields?.[customFieldKey]}
+            errors={member?.errorFields?.[customFieldKey]}
+            onClose={() => clearMemberCustomFieldError(policyID, memberLogin, customFieldType)}
+        >
             {canEdit ? (
                 <TextInput
                     ref={inputRef}
