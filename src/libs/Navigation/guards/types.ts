@@ -1,11 +1,9 @@
-import type {Route} from '@src/ROUTES';
-
 import type {NavigationAction, NavigationState} from '@react-navigation/native';
 
 /**
  * Result returned by a navigation guard after evaluation
  */
-type GuardResult = {type: 'ALLOW'} | {type: 'BLOCK'; reason?: string} | {type: 'REDIRECT'; route: Route};
+type GuardResult = {type: 'ALLOW'} | {type: 'BLOCK'; reason?: string} | {type: 'REDIRECT'; route: string};
 
 /**
  * Context provided to guards during evaluation

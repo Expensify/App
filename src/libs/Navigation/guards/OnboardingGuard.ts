@@ -14,7 +14,6 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Account, Onboarding} from '@src/types/onyx';
@@ -130,8 +129,7 @@ Onyx.connectWithoutView({
 /**
  * Helper to get the correct onboarding route based on current progress
  */
-function getOnboardingRoute(): Route {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- getOnboardingInitialPath returns a path string (the saved onboarding path or a built one); the REDIRECT result asks for a Route and nothing checks a string against it at runtime
+function getOnboardingRoute(): string {
     return getOnboardingInitialPath({
         onboardingValuesParam: onboarding,
         isUserFromPublicDomain: !!account?.isFromPublicDomain,
@@ -141,7 +139,7 @@ function getOnboardingRoute(): Route {
         onboardingInitialPath,
         onboardingValues: onboarding,
         isAccountValidated: !!account?.validated,
-    }) as Route;
+    });
 }
 
 function isRequiredTwoFactorSetupExceptionActive(): boolean {
