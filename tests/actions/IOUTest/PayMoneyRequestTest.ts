@@ -3855,6 +3855,20 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(result).toEqual({abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'}, skippedReportIDs: {}});
         });
 
+        it('sends a JWT authToken in the Authorization header', async () => {
+            // Given a session whose authToken is a JWT
+            const jwtAuthToken = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: jwtAuthToken});
+            await waitForBatchedUpdates();
+
+            // When a report is paid via ABA, which fetches the file outside the API queue
+            await payViaABA({...payViaABAParams, reportIDs: ['123']});
+
+            // Then the request carries the JWT in the header too, so Cloudflare can validate it at the edge
+            const [, payViaABARequest] = getPayViaABACalls().at(0) ?? [];
+            expect(payViaABARequest?.headers).toEqual({Authorization: `Bearer ${jwtAuthToken}`});
+        });
+
         it('returns the ABA file when the API sends its text in JSON', async () => {
             // Given an API that sends the ABA file's text inside its JSON response instead of as a file, with an empty array when it skipped no reports
             mockPayViaABAResponse({

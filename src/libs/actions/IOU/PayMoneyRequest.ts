@@ -14,6 +14,7 @@ import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
@@ -1245,7 +1246,13 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
 
     // The file download doesn't go through the write queue, so we wait for queued writes to reach the server first
     await API.waitForWrites(WRITE_COMMANDS.PAY_VIA_ABA);
-    const response = await fetch(getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA}), {method: CONST.NETWORK.METHOD.POST, body: formData, credentials: 'same-origin'});
+    const url = getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA});
+    const response = await fetch(url, {
+        method: CONST.NETWORK.METHOD.POST,
+        body: formData,
+        credentials: 'same-origin',
+        headers: getJWTAuthorizationHeader(url, finalParameters.authToken),
+    });
     const {content, skippedReportIDs} = await parsePayViaABAResponse(response);
 
     // The backend only sends the file once it has paid the reports in it, so we mark them as paid now to stop the Pay
