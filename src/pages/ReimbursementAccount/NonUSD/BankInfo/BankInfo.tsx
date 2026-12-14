@@ -52,7 +52,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
     const {country, currency} = getCurrencyForNonUSDBankAccount(policy, reimbursementAccountDraft, reimbursementAccount);
     const inputKeys = getInputKeysForBankInfoStep(corpayFields);
     const values = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
-    const startFrom = getInitialSubStepForBankInfoStep(values, corpayFields);
+    const startFrom = getInitialSubStepForBankInfoStep(values, corpayFields, inputKeys);
     const isSubmittingRef = useRef(false);
     // Corpay has no update call, so the bank details can't change once the account exists
     const isBankAccountCreated = hasInProgressVBBA(reimbursementAccount?.achData, true, policyID);
