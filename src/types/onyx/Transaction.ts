@@ -172,6 +172,9 @@ type TransactionCustomUnit = {
     customUnitID?: string;
     customUnitRateID?: string;
 
+    /** Selected per diem workspace, retained locally before its custom units have loaded */
+    customUnitPolicyID?: string;
+
     /** Custom unit amount */
     quantity?: number | null;
 
@@ -259,6 +262,21 @@ type Geometry = {
 /** Accepted receipt paths */
 type ReceiptSource = string | number;
 
+/** The in-app camera mode a receipt photo was taken in */
+type ReceiptCameraMode = ValueOf<typeof CONST.RECEIPT.CAMERA_MODE>;
+
+/** One photo of a receipt taken over several pages */
+type ReceiptPage = {
+    /** Local path of the photo */
+    source: string;
+
+    /** File name the camera gave the photo, used for the viewer title and file type checks */
+    filename: string;
+
+    /** MIME type of the photo */
+    type: string;
+};
+
 /** Model of receipt */
 type Receipt = {
     /** Name of receipt file */
@@ -298,6 +316,12 @@ type Receipt = {
 
     /** Correlation id created at capture, used to follow this receipt from capture to upload in the logs. */
     receiptTraceId?: string;
+
+    /** Every photo of a draft receipt taken over several pages, in capture order. The first one is also `source`. Null or absent for a one-photo receipt. */
+    pages?: ReceiptPage[] | null;
+
+    /** The in-app camera mode a draft receipt was taken in, so more pages are taken the same way. Null when the receipt came from files. */
+    cameraMode?: ReceiptCameraMode | null;
 
     /** Check-in date of a SmartScanned multi-day reservation, in YYYY-MM-DD. Null while a replacement receipt is pending. */
     hotelReservationStartDate?: string | null;
@@ -583,11 +607,17 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          */
         isAmountSet?: boolean;
 
+        /** Prevents recipient defaults from overriding an explicit currency choice, even after the amount is cleared */
+        isCurrencySet?: boolean;
+
         /** Whether the merchant has been explicitly set by the user */
         isMerchantSet?: boolean;
 
         /** Whether the date has been explicitly picked by the user */
         isCreatedSet?: boolean;
+
+        /** Only on drafts. Set when the user changes a field that has no flag of its own above (category, tag, tax, billable, ...) */
+        hasUserEdits?: boolean;
 
         /** The original merchant name */
         merchant: string;
@@ -795,6 +825,8 @@ export type {
     WaypointCollection,
     Comment,
     Receipt,
+    ReceiptCameraMode,
+    ReceiptPage,
     Waypoint,
     Routes,
     ReceiptError,

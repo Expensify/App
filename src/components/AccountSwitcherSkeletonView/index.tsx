@@ -1,5 +1,4 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -14,13 +13,11 @@ import type {ValueOf} from 'type-fest';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
-import {Circle} from 'react-native-svg';
 
 const BAR_HEIGHT = 8;
 const NAME_BAR_WIDTH_RATIO = 0.45;
 const LOGIN_BAR_WIDTH_RATIO = 0.55;
 const SWITCH_BUTTON_WIDTH = 96;
-const SWITCH_BUTTON_BORDER_RADIUS = variables.componentSizeSmall / 2;
 
 type AccountSwitcherSkeletonViewProps = {
     shouldAnimate?: boolean;
@@ -74,54 +71,59 @@ function AccountSwitcherSkeletonView({
             {shouldStackHeader && !stackedWidth ? (
                 <View style={StyleUtils.getHeight(stackedHeight)} />
             ) : (
-                <SkeletonViewContentLoader
-                    animate={shouldAnimate}
+                <Skeleton
+                    shouldAnimate={shouldAnimate}
                     backgroundColor={theme.skeletonLHNIn}
                     foregroundColor={theme.skeletonLHNOut}
                     width={shouldStackHeader ? stackedWidth : width}
                     height={shouldStackHeader ? stackedHeight : avatarPlaceholderSize}
                 >
-                    <Circle
-                        cx={shouldStackHeader ? stackedWidth / 2 : startPositionX}
-                        cy={avatarPlaceholderRadius}
-                        r={avatarPlaceholderRadius}
+                    <Skeleton.Circle
+                        x={shouldStackHeader ? (stackedWidth - avatarPlaceholderSize) / 2 : 0}
+                        y={0}
+                        diameter={avatarPlaceholderSize}
                     />
                     {shouldStackHeader ? (
                         <>
-                            <SkeletonRect
-                                transform={[{translateX: (stackedWidth - nameBarWidth) / 2}, {translateY: nameLineTop + (variables.lineHeightSizeH1 - BAR_HEIGHT) / 2}]}
+                            <Skeleton.Rect
+                                x={(stackedWidth - nameBarWidth) / 2}
+                                y={nameLineTop + (variables.lineHeightSizeH1 - BAR_HEIGHT) / 2}
                                 width={nameBarWidth}
                                 height={BAR_HEIGHT}
                             />
-                            <SkeletonRect
-                                transform={[{translateX: (stackedWidth - loginBarWidth) / 2}, {translateY: loginLineTop + (variables.lineHeightNormal - BAR_HEIGHT) / 2}]}
+                            <Skeleton.Rect
+                                x={(stackedWidth - loginBarWidth) / 2}
+                                y={loginLineTop + (variables.lineHeightNormal - BAR_HEIGHT) / 2}
                                 width={loginBarWidth}
                                 height={BAR_HEIGHT}
                             />
                             {!!shouldShowSwitchButton && (
-                                <SkeletonRect
-                                    transform={[{translateX: (stackedWidth - SWITCH_BUTTON_WIDTH) / 2}, {translateY: switchButtonTop}]}
+                                <Skeleton.Rect
+                                    x={(stackedWidth - SWITCH_BUTTON_WIDTH) / 2}
+                                    y={switchButtonTop}
                                     width={SWITCH_BUTTON_WIDTH}
                                     height={variables.componentSizeSmall}
-                                    borderRadius={SWITCH_BUTTON_BORDER_RADIUS}
+                                    borderRadius={variables.buttonBorderRadius}
                                 />
                             )}
                         </>
                     ) : (
                         <>
-                            <SkeletonRect
-                                transform={[{translateX: rectXTranslation}, {translateY: 6}]}
+                            <Skeleton.Rect
+                                x={rectXTranslation}
+                                y={6}
                                 width="45%"
-                                height="8"
+                                height={BAR_HEIGHT}
                             />
-                            <SkeletonRect
-                                transform={[{translateX: rectXTranslation}, {translateY: 26}]}
+                            <Skeleton.Rect
+                                x={rectXTranslation}
+                                y={26}
                                 width="55%"
-                                height="8"
+                                height={BAR_HEIGHT}
                             />
                         </>
                     )}
-                </SkeletonViewContentLoader>
+                </Skeleton>
             )}
         </View>
     );

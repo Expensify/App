@@ -23,7 +23,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -57,8 +56,8 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
     // checkbox still reflects the live selection, so selecting/deselecting a card no longer makes it jump between sections.
     // Only float the initial selection when the list is long enough to warrant it (>= STANDARD_LIST_ITEM_LIMIT), mirroring
     // the shared moveInitialSelectionToTop gate; for short lists items stay in their natural order so nothing is pinned.
-    const initialSelectedValues = useInitialValue(() => value);
-    const wasInitiallySelected = (item: CardFilterItem) => !!item.keyForList && initialSelectedValues.includes(item.keyForList);
+    const initialSelectedValues = useInitialValue(() => new Set(value));
+    const wasInitiallySelected = (item: CardFilterItem) => !!item.keyForList && initialSelectedValues.has(item.keyForList);
     const shouldPinInitialSelection = shouldShowSearchInput;
 
     const searchFunction = (item: CardFilterItem) =>
@@ -117,9 +116,6 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
         disableAutoFocus: !autoFocus,
     };
 
-    const isLoadingOnyxData = isLoadingOnyxValue(userCardListMetadata, workspaceCardFeedsMetadata);
-    const shouldShowLoadingState = isLoadingOnyxData || isLoadingInitialCards;
-
     return (
         <ListFilterView
             itemCount={itemCount}
@@ -127,7 +123,7 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
             isSearchable={shouldShowSearchInput}
             extraHeight={28 * sectionHeaderCount}
         >
-            {shouldShowLoadingState ? (
+            {isLoadingInitialCards ? (
                 <View style={[styles.flex1, styles.flexColumn, styles.justifyContentCenter, styles.alignItemsCenter]}>
                     <ActivityIndicator
                         color={theme.spinner}

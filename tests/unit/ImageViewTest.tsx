@@ -1,12 +1,18 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import AttachmentViewImage from '@components/Attachments/AttachmentView/AttachmentViewImage';
+import FSClassView from '@components/FSClassView';
+import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import type ImageViewProps from '@components/ImageView/types';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
 
 import type ReactNative from 'react-native';
 
 import React from 'react';
+
+import {translateLocal} from '../utils/TestHelper';
 
 // Load the web implementation explicitly, since Jest resolves the native one by default
 const ImageView = jest.requireActual<{default: React.ComponentType<ImageViewProps>}>('@components/ImageView/index.tsx').default;
@@ -15,9 +21,14 @@ const IMAGE_URL = 'https://example.com/receipt.jpg';
 
 let mockIsOffline = false;
 
+// The tests check the web, where FullStory records accessibility labels; Jest resolves the native file otherwise
+jest.mock('@libs/Fullstory/canRecordAccessibilityLabels', () => () => true);
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
 
 jest.mock('@libs/DeviceCapabilities', () => ({canUseTouchScreen: () => false}));
+
+// AttachmentViewImage imports ImageView by its folder, which Jest would resolve to the native file
+jest.mock('@components/ImageView', () => jest.requireActual<{default: React.ComponentType<ImageViewProps>}>('@components/ImageView/index.tsx'));
 
 jest.mock('@components/Image', () => {
     const MockReact = jest.requireActual<typeof React>('react');
@@ -171,5 +182,93 @@ describe('ImageView (web)', () => {
         // Then no timeout notice is offered, so the image can still load once the device is back online
         expect(screen.queryByTestId('retry-button')).toBeNull();
         expect(onError).not.toHaveBeenCalled();
+    });
+});
+
+describe('ImageView (web) load events and source changes', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockIsOffline = false;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it('reports a stall and the recovery after it', () => {
+        // Given a receipt screen that listens for load events, and an image that never sends a byte
+        const reportImageLoadEvent = jest.fn();
+        render(
+            <ImageLoadEventContext.Provider value={reportImageLoadEvent}>
+                <ImageView
+                    url={IMAGE_URL}
+                    fileName="receipt.jpg"
+                />
+            </ImageLoadEventContext.Provider>,
+        );
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // When the slow load finally finishes
+        fireEvent(screen.getByTestId('full-image'), 'load', {nativeEvent: {width: 100, height: 100}});
+
+        // Then the stall and the recovery are both reported, which tells a slow load from a stuck one
+        expect(reportImageLoadEvent).toHaveBeenNthCalledWith(1, {type: 'stall', reason: 'ceiling', component: 'ImageView', source: IMAGE_URL});
+        expect(reportImageLoadEvent).toHaveBeenNthCalledWith(2, {type: 'recovered', component: 'ImageView', source: IMAGE_URL});
+    });
+
+    it('starts a fresh load with a spinner when the source changes, like after rotating a receipt', () => {
+        // Given a receipt image that has loaded
+        const {rerender} = render(
+            <AttachmentViewImage
+                url={IMAGE_URL}
+                isAuthTokenRequired={false}
+                loadComplete={false}
+                isImage
+            />,
+        );
+        fireEvent(screen.getByTestId('full-image'), 'load', {nativeEvent: {width: 100, height: 100}});
+        expect(screen.queryByTestId('loading-indicator')).toBeNull();
+
+        // When the modal swaps in the rotated image
+        rerender(
+            <AttachmentViewImage
+                url="https://example.com/receipt-rotated.jpg"
+                isAuthTokenRequired={false}
+                loadComplete={false}
+                isImage
+            />,
+        );
+
+        // Then the new image shows its own spinner instead of the previous image's loaded state, and its stall is caught
+        expect(screen.getByTestId('loading-indicator')).toBeTruthy();
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+        expect(screen.getByTestId('retry-button')).toBeTruthy();
+    });
+});
+
+describe('ImageView FullStory masking', () => {
+    it('names a masked image generically instead of after its file', () => {
+        // Given an image from a masked chat, whose file name can hold personal data
+        render(
+            <LocaleContextProvider>
+                <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                    <ImageView
+                        url={IMAGE_URL}
+                        fileName="passport-scan.jpg"
+                        onError={jest.fn()}
+                    />
+                </FSClassView>
+            </LocaleContextProvider>,
+        );
+
+        // When screen readers look at the image
+        const image = screen.getByRole(CONST.ROLE.IMG);
+
+        // Then it keeps a name, since it has no text inside to be named from, but the file name stays out of the label FullStory records
+        expect(image.props.accessibilityLabel).toBe(translateLocal('common.attachment'));
     });
 });

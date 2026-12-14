@@ -96,6 +96,33 @@ describe('Url', () => {
             });
         });
     });
+    describe('isURLOnOrigin()', () => {
+        it.each(['https://expensify.com/r/123', 'https://expensify.com', 'https://expensify.com:443/r/123?tab=1#top'])('finds %s on its origin', (url) => {
+            // Given a URL on the origin, with or without a path or the default port
+            // When it is compared with that origin
+            const isOnOrigin = Url.isURLOnOrigin(url, 'https://expensify.com');
+
+            // Then it is on the origin
+            expect(isOnOrigin).toBe(true);
+        });
+
+        it.each([
+            'https://expensify.com.au/r/123',
+            'https://expensify.community/r/123',
+            'https://expensify.com@example.com/r/123',
+            'https://expensify.com:8443/r/123',
+            'https://www.expensify.com/r/123',
+            'http://expensify.com/r/123',
+            'r/123',
+        ])('does not find %s on another origin', (url) => {
+            // Given a URL that only starts like the origin, differs from it by port, subdomain or scheme, or isn't absolute
+            // When it is compared with that origin
+            const isOnOrigin = Url.isURLOnOrigin(url, 'https://expensify.com');
+
+            // Then it isn't on the origin, because the whole parsed origin has to match
+            expect(isOnOrigin).toBe(false);
+        });
+    });
     describe('getUrlWithParams', () => {
         it.each([
             ['adds params to URL without existing query', '/search', {q: 'hello world', page: 2}, '/search?q=hello+world&page=2'],

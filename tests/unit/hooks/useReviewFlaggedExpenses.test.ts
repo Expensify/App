@@ -285,6 +285,37 @@ describe('useReviewFlaggedExpenses', () => {
         expect(result.current.count).toBe(2);
     });
 
+    it('should count a flagged expense once its report arrives after the expense and its violation', async () => {
+        // Given a flagged expense whose report is not in Onyx yet, so the report selector has nothing to accept
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}t1`, {transactionID: 't1', reportID: 'r1', amount: 100, currency: 'USD', created: '2024-01-01', merchant: 'Test Merchant'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}t1`, [{type: CONST.VIOLATION_TYPES.VIOLATION, name: CONST.VIOLATIONS.MISSING_CATEGORY}]);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReviewFlaggedExpenses());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.count).toBe(0);
+
+        // When the report lands later, with no new write to the expense or its violation
+        await act(async () => {
+            await Onyx.set(
+                `${ONYXKEYS.COLLECTION.REPORT}r1`,
+                createMockReport({
+                    reportID: 'r1',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    ownerAccountID: ACCOUNT_ID,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                }),
+            );
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the transaction and violation selectors pick the expense up against the new report and the count goes to 1
+        expect(result.current.count).toBe(1);
+    });
+
     it('skips the scan and reports count 0 while the Home tab is blurred before any focused scan', async () => {
         await act(async () => {
             await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'});

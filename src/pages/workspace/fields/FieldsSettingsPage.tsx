@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -8,6 +8,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -63,6 +64,7 @@ function FieldsSettingsPage({
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
     const {showConfirmModal} = useConfirmModal();
     const {canWrite} = usePolicyFeatureWriteAccess(policy, policyFeature);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const reportFieldKey = getReportFieldKey(reportFieldID);
     const reportField = policy?.fieldList?.[reportFieldKey] ?? null;
@@ -79,7 +81,7 @@ function FieldsSettingsPage({
     const listValues = Object.values(policy?.fieldList?.[reportFieldKey]?.values ?? {})?.sort(localeCompare);
 
     const deleteReportFieldAndHideModal = () => {
-        deleteReportFields({policy, reportFieldsToUpdate: [reportFieldKey]});
+        deleteReportFields({policy, reportFieldsToUpdate: [reportFieldKey], reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion()});
         Navigation.goBack();
     };
 
@@ -111,10 +113,7 @@ function FieldsSettingsPage({
                 style={[styles.defaultModalContainer]}
                 testID={testID}
             >
-                <HeaderWithBackButton
-                    title={reportField.name}
-                    shouldSetModalVisibility={false}
-                />
+                <HeaderWithBackButtonAndTitle title={reportField.name} />
                 <View style={styles.flexGrow1}>
                     <MenuItemField
                         value={reportField.name}

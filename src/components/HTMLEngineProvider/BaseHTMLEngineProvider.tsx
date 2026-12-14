@@ -6,13 +6,13 @@ import FontUtils from '@styles/utils/FontUtils';
 
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
+import type {Element} from '@native-html/render';
 import type {TextProps} from 'react-native';
-import type {TNode} from 'react-native-render-html';
 
+import {HTMLContentModel, HTMLElementModel, isDomElement, RenderHTMLConfigProvider, TRenderEngineProvider} from '@native-html/render';
 import React from 'react';
-import {HTMLContentModel, HTMLElementModel, RenderHTMLConfigProvider, TRenderEngineProvider} from 'react-native-render-html';
 
-import {computeEmbeddedMaxWidth, isChildOfTaskTitle} from './htmlEngineUtils';
+import {computeEmbeddedMaxWidth} from './htmlEngineUtils';
 import htmlRenderers from './HTMLRenderers';
 import VICTORY_HTML_ELEMENT_MODELS from './HTMLRenderers/VictoryChartRenderer/victoryHtmlElementModels';
 import HTMLRenderersContext from './HTMLRenderersContext';
@@ -25,7 +25,7 @@ type BaseHTMLEngineProviderProps = ChildrenProps & {
 };
 
 /**
- * Brand font family names allowed through react-native-render-html's whitelist.
+ * Brand font family names allowed through @native-html/render's whitelist.
  * The library only keeps the first supported face from a CSS font stack, so without
  * {@link HTML_FALLBACK_FONTS} the system fallbacks we add for non-Latin scripts are dropped.
  */
@@ -34,7 +34,7 @@ const HTML_SYSTEM_FONTS = Object.values(FontUtils.fontFamily.single).map((font) 
 /**
  * Remap brand faces to their full platform stacks (with system fallbacks).
  *
- * react-native-render-html's font-family validator returns only the first whitelisted
+ * @native-html/render's font-family validator returns only the first whitelisted
  * face (e.g. "Expensify Neue"), which has no Greek/Cyrillic glyphs. Returning the full
  * multi-font stack here restores emoji + system sans-serif fallbacks for those scripts.
  *
@@ -50,6 +50,22 @@ const HTML_FALLBACK_FONTS = {
     [FontUtils.fontFamily.single.MONOSPACE.fontFamily]: FontUtils.fontFamily.platform.MONOSPACE.fontFamily,
     [FontUtils.fontFamily.single.EXP_NEW_KANSAS_MEDIUM.fontFamily]: FontUtils.fontFamily.platform.EXP_NEW_KANSAS_MEDIUM.fontFamily,
 };
+
+/**
+ * The check `isChildOfTaskTitle` makes, done on the DOM element `getMixedUAStyles` receives, because the library types its tnode
+ * argument without `parent`. These styles are built while each tnode is made from this DOM tree, so the element's ancestors are
+ * the tnode's ancestors.
+ */
+function isElementChildOfTaskTitle(element: Element): boolean {
+    let currentNode = element.parent;
+    while (currentNode) {
+        if (isDomElement(currentNode) && currentNode.name.toLowerCase() === 'task-title') {
+            return true;
+        }
+        currentNode = currentNode.parent;
+    }
+    return false;
+}
 
 // We are using the explicit composite architecture for performance gains.
 // Configuration for RenderHTML is handled in a top-level component providing
@@ -175,17 +191,17 @@ function BaseHTMLEngineProvider({textSelectable = false, children, enableExperim
         }),
         strong: HTMLElementModel.fromCustomModel({
             tagName: 'strong',
-            getMixedUAStyles: (tnode) => (isChildOfTaskTitle(tnode as TNode) ? {} : styles.strong),
+            getMixedUAStyles: (tnode, element) => (isElementChildOfTaskTitle(element) ? {} : styles.strong),
             contentModel: HTMLContentModel.textual,
         }),
         em: HTMLElementModel.fromCustomModel({
             tagName: 'em',
-            getMixedUAStyles: (tnode) => (isChildOfTaskTitle(tnode as TNode) ? styles.taskTitleMenuItemItalic : styles.em),
+            getMixedUAStyles: (tnode, element) => (isElementChildOfTaskTitle(element) ? styles.taskTitleMenuItemItalic : styles.em),
             contentModel: HTMLContentModel.textual,
         }),
         h1: HTMLElementModel.fromCustomModel({
             tagName: 'h1',
-            getMixedUAStyles: (tnode) => (isChildOfTaskTitle(tnode as TNode) ? {} : styles.h1),
+            getMixedUAStyles: (tnode, element) => (isElementChildOfTaskTitle(element) ? {} : styles.h1),
             contentModel: HTMLContentModel.block,
         }),
         'mention-user': HTMLElementModel.fromCustomModel({tagName: 'mention-user', contentModel: HTMLContentModel.textual}),
@@ -217,11 +233,11 @@ function BaseHTMLEngineProvider({textSelectable = false, children, enableExperim
         blockquote: HTMLElementModel.fromCustomModel({
             tagName: 'blockquote',
             contentModel: HTMLContentModel.block,
-            getMixedUAStyles: (tnode) => {
+            getMixedUAStyles: (tnode, element) => {
                 if (tnode.attributes.isemojisonly === undefined) {
-                    return isChildOfTaskTitle(tnode as TNode) ? {} : styles.blockquote;
+                    return isElementChildOfTaskTitle(element) ? {} : styles.blockquote;
                 }
-                return isChildOfTaskTitle(tnode as TNode) ? {} : {...styles.blockquote, ...styles.onlyEmojisTextLineHeight};
+                return isElementChildOfTaskTitle(element) ? {} : {...styles.blockquote, ...styles.onlyEmojisTextLineHeight};
             },
         }),
         'bullet-list': HTMLElementModel.fromCustomModel({

@@ -31,6 +31,7 @@ jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => {
     };
 });
 jest.mock('@components/ScreenWrapper', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/OnyxListItemProvider', () => ({useSession: () => undefined}));
 jest.mock('@components/FullscreenLoadingIndicator', () => {
     const {default: MockText} = jest.requireActual<{default: typeof TextComponent}>('@components/Text');
     return {__esModule: true, default: () => <MockText>Loading</MockText>};

@@ -82,8 +82,7 @@ import Onyx from 'react-native-onyx';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
-import {getAllTransactionDrafts} from './index';
-import {requestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, commitTrackExpense, planRequestMoney, planTrackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
     transactions: Transaction[];
@@ -206,7 +205,7 @@ function createTransaction({
             iouType,
         });
         if (iouType === CONST.IOU.TYPE.TRACK && report) {
-            const result = trackExpense({
+            const trackExpensePlan = planTrackExpense({
                 report,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -250,15 +249,19 @@ function createTransaction({
                 reportActionsList: undefined,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 shouldDeferAutoSubmit,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (trackExpensePlan) {
+                commitTrackExpense(trackExpensePlan);
+            }
+            existingIOUReport = trackExpensePlan?.iouReport;
+            existingReportPreviewAction = trackExpensePlan?.reportPreviewAction;
         } else {
             const existingTransactionID = getExistingTransactionID(transaction?.linkedTrackedExpenseReportAction);
             const existingTransactionDraft = existingTransactionID ? allTransactionDrafts?.[existingTransactionID] : undefined;
 
-            const result = requestMoney({
+            const requestMoneyPlan = planRequestMoney({
                 isVendorMatchingBetaEnabled,
                 report,
                 existingIOUReport,
@@ -306,8 +309,11 @@ function createTransaction({
                 rules,
                 personalDetailsByLogins,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (requestMoneyPlan) {
+                commitRequestMoney(requestMoneyPlan);
+            }
+            existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
     }
 }
@@ -347,7 +353,7 @@ function getMoneyRequestParticipantOptions({
     return selectedParticipants.map((participant) => {
         const participantAccountID = participant?.accountID ?? CONST.DEFAULT_NUMBER_ID;
         return participantAccountID
-            ? getParticipantsOption(participant, personalDetails, translate)
+            ? getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber)
             : getReportOption({
                   participant,
                   privateIsArchived,
@@ -430,13 +436,14 @@ function initMoneyRequest({
     // in case we have to re-init money request, but the IOU request type is the same with the old draft transaction,
     // we should keep most of the existing data by using the ONYX MERGE operation
     if (currentIouRequestType === newIouRequestType) {
-        // so, we just need to update the reportID, isFromGlobalCreate, created, currency
+        // Reset the explicit choice marker with the currency so recipient defaults can apply again.
         Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${newTransactionID}`, {
             reportID,
             isFromGlobalCreate,
             isFromFloatingActionButton,
             created,
             currency,
+            isCurrencySet: false,
             transactionID: newTransactionID,
         });
         return;
@@ -946,9 +953,9 @@ function resetDraftTransactionsCustomUnit(transaction: OnyxEntry<Transaction>) {
 /**
  * Set custom unit ID for the transaction draft
  */
-function setCustomUnitID(transactionID: string, customUnitID: string) {
+function setCustomUnitID(transactionID: string, customUnitID: string, customUnitPolicyID?: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
-        comment: {customUnit: {customUnitID}},
+        comment: {customUnit: {customUnitID, ...(customUnitPolicyID !== undefined ? {customUnitPolicyID} : {})}},
     });
 }
 
@@ -1041,7 +1048,13 @@ function setLastSelectedDistanceRate(policy: OnyxEntry<Policy>, customUnitRateID
  * Set the distance rate of a transaction.
  * Used when creating a new transaction or moving an existing one from Self DM
  */
-function setMoneyRequestDistanceRate(currentTransaction: OnyxEntry<Transaction>, customUnitRateID: string, policy: OnyxEntry<Policy>, isDraft: boolean) {
+function setMoneyRequestDistanceRate(
+    currentTransaction: OnyxEntry<Transaction>,
+    customUnitRateID: string,
+    policy: OnyxEntry<Policy>,
+    isDraft: boolean,
+    transactionDraft: OnyxEntry<Transaction>,
+) {
     if (!currentTransaction) {
         Log.warn('setMoneyRequestDistanceRate is called without a valid transaction, skipping setting distance rate.');
         return;
@@ -1050,7 +1063,7 @@ function setMoneyRequestDistanceRate(currentTransaction: OnyxEntry<Transaction>,
 
     const newDistanceUnit = getDistanceRateCustomUnit(policy)?.attributes?.unit;
     const transactionID = currentTransaction?.transactionID;
-    const transaction = isDraft ? getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`] : currentTransaction;
+    const transaction = isDraft ? transactionDraft : currentTransaction;
 
     let newDistance;
     if (newDistanceUnit && newDistanceUnit !== transaction?.comment?.customUnit?.distanceUnit && !isOdometerDistanceRequestTransactionUtils(transaction)) {
@@ -1129,10 +1142,11 @@ function setMoneyRequestDateAttribute(transactionID: string, start: string, end:
     });
 }
 
-function setMoneyRequestCurrency(transactionID: string, currency: string, isEditing = false) {
+function setMoneyRequestCurrency(transactionID: string, currency: string, isEditing = false, isCurrencySet = false) {
     const fieldToUpdate = isEditing ? 'modifiedCurrency' : 'currency';
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
         [fieldToUpdate]: currency,
+        ...(isCurrencySet && {isCurrencySet: true}),
     });
 }
 
@@ -1177,6 +1191,17 @@ function setMoneyRequestBillable(transactionID: string, billable: boolean) {
 function setMoneyRequestReimbursable(transactionID: string, reimbursable: boolean) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
         reimbursable,
+    });
+}
+
+/**
+ * Marks the draft as changed by the user, for fields that have no flag of their own (category, tag, tax, billable, ...).
+ * Call it only when the user picks a value. Code that fills in defaults writes the same fields and must not call it,
+ * or closing a draft the user didn't touch would ask to discard changes.
+ */
+function setDraftHasUserEdits(transactionID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+        hasUserEdits: true,
     });
 }
 
@@ -1326,6 +1351,7 @@ export {
     setMoneyRequestTag,
     setMoneyRequestBillable,
     setMoneyRequestReimbursable,
+    setDraftHasUserEdits,
     setMoneyRequestReportID,
     setLastSelectedDistanceRate,
     copyScanResultsToMovedExpenseDraft,

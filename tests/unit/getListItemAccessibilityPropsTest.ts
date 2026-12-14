@@ -31,12 +31,57 @@ describe('getListItemAccessibilityProps', () => {
         ])('%s', (_name, params, expectedRole) => {
             expect(getListItemAccessibilityProps({item, ...params}).role).toBe(expectedRole);
         });
+
+        it('gives no role and no tab stop to a navigational row that does nothing on press', () => {
+            // Given a navigational row that is not interactive and sets no tab index, like a read-only split participant on the expense confirmation
+            const inertItem: ListItem = {...item, isInteractive: false};
+
+            // When its accessibility props are computed
+            const {role, tabIndex} = getListItemAccessibilityProps({item: inertItem, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false});
+
+            // Then it is not announced as a button that does nothing when activated, and Tab skips it, since web would otherwise focus it
+            expect(role).toBeUndefined();
+            expect(tabIndex).toBe(-1);
+        });
     });
 
     describe('accessibility state', () => {
         it('exposes aria-selected for selectable options', () => {
             expect(getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, isSelected: true}).accessibilityState).toEqual({selected: true});
             expect(getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, isSelected: false}).accessibilityState).toEqual({selected: false});
+        });
+
+        it.each([
+            ['a button', {}],
+            ['an inert row', {item: {...item, isInteractive: false}}],
+        ])('does not expose an unselected state on %s, since web allows aria-selected only on an option', (_name, params) => {
+            // Given a row that is not an option and is not selected, like the recipient row on the expense confirmation
+            // When its accessibility props are computed
+            const {accessibilityState} = getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false, isSelected: false, ...params});
+
+            // Then it carries no selected state, so web renders no aria-selected on it
+            expect(accessibilityState).toBeUndefined();
+        });
+
+        it.each([
+            ['a button in a multi-select list', {role: CONST.ROLE.BUTTON, canSelectMultiple: true}],
+            ['a Search report group in a list that does not use the option role', {role: CONST.ROLE.GROUP, canSelectMultiple: true, shouldUseOptionRole: false}],
+        ])('reports the unselected state on %s, since Android announces a deselection only on an explicit selected: false', (_name, params) => {
+            // Given a multi-select row that is not an option and has just been deselected, like a card in the Search card filter
+            // When its accessibility props are computed
+            const {accessibilityState} = getListItemAccessibilityProps({item, isSelected: false, ...params});
+
+            // Then it still reports selected: false, so TalkBack announces "unselected" on the focused row
+            expect(accessibilityState).toEqual({selected: false});
+        });
+
+        it('keeps the selected state on a selected row that is not an option', () => {
+            // Given a selected row whose list does not use the option role, so the row stays a button
+            // When its accessibility props are computed
+            const {accessibilityState} = getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false, isSelected: true});
+
+            // Then it still reports selected, which iOS announces with the selected trait
+            expect(accessibilityState).toEqual({selected: true});
         });
 
         it.each([[CONST.ROLE.CHECKBOX], [CONST.ROLE.RADIO]])('exposes checked (selection) and selected (focus) for %s rows', (role) => {

@@ -32,7 +32,6 @@ import {closeReactNativeApp} from '@userActions/HybridApp';
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ComponentRef, ReactNode} from 'react';
 import type {StyleProp, View, ViewStyle} from 'react-native';
@@ -190,9 +189,8 @@ function ScreenWrapper({
 
     const {initialURL} = useInitialURLState();
     const [isSingleNewDotEntry = false] = useOnyx(ONYXKEYS.HYBRID_APP, {selector: isSingleNewDotEntrySelector});
-    const [tryNewDot, tryNewDotMetadata] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
-    const isLoadingTryNewDot = isLoadingOnyxValue(tryNewDotMetadata);
-    const shouldBlockSingleEntryOldAppExit = shouldHideOldAppRedirect(tryNewDot, isLoadingTryNewDot, CONFIG.IS_HYBRID_APP);
+    const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
+    const shouldBlockSingleEntryOldAppExit = shouldHideOldAppRedirect(tryNewDot, false, CONFIG.IS_HYBRID_APP);
     const [initialActiveRouteWithoutParams, setInitialActiveRouteWithoutParams] = useState('');
     useEffect(() => {
         Navigation.isNavigationReady().then(() => setInitialActiveRouteWithoutParams(Navigation.getActiveRouteWithoutParams()));

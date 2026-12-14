@@ -1,12 +1,10 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 
 import variables from '@styles/variables';
 
 import React from 'react';
-import {Circle} from 'react-native-svg';
 
 const ICON_CENTER = variables.iconSizeXLarge / 2;
 
@@ -14,23 +12,24 @@ function ReportHistoryItemSkeleton() {
     const theme = useTheme();
 
     return (
-        <SkeletonViewContentLoader
-            animate
+        <Skeleton
+            shouldAnimate
             height={variables.iconSizeXLarge}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <Circle
-                cx={ICON_CENTER}
-                cy={ICON_CENTER}
-                r={variables.iconSizeSemiSmall / 2}
+            <Skeleton.Circle
+                x={ICON_CENTER - variables.iconSizeSemiSmall / 2}
+                y={ICON_CENTER - variables.iconSizeSemiSmall / 2}
+                diameter={variables.iconSizeSemiSmall}
             />
-            <SkeletonRect
-                transform={[{translateX: variables.iconSizeXLarge + variables.reportHistoryLabelGap}, {translateY: ICON_CENTER - variables.reportHistorySkeletonLabelHeight / 2}]}
+            <Skeleton.Rect
+                x={variables.iconSizeXLarge + variables.reportHistoryLabelGap}
+                y={ICON_CENTER - variables.reportHistorySkeletonLabelHeight / 2}
                 width={variables.reportHistorySkeletonLabelWidth}
                 height={variables.reportHistorySkeletonLabelHeight}
             />
-        </SkeletonViewContentLoader>
+        </Skeleton>
     );
 }
 

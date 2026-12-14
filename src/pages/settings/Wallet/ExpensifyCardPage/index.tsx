@@ -8,7 +8,7 @@ import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisable
 import CardPreview from '@components/CardPreview';
 import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import FrozenCardHeader from '@components/FrozenCardHeader';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
@@ -92,6 +92,7 @@ import type {ValueOf} from 'type-fest';
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useCallback} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ExpensifyCardPageProps =
     | PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD>
@@ -282,8 +283,11 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
         });
     };
 
-    const handleAskToUnfreezePress = () => {
-        const cardHolderWorkspaceChatReportID = getPolicyExpenseChat(currentCard?.accountID, policyIDForCurrentCard)?.reportID;
+    const handleAskToUnfreezePress = async () => {
+        // The workspace chat is only needed on press, so read it once here instead of subscribing to every report
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        const cardHolderWorkspaceChatReportID = getPolicyExpenseChat(currentCard?.accountID, policyIDForCurrentCard, reports)?.reportID;
         if (!cardHolderWorkspaceChatReportID) {
             return;
         }
@@ -299,7 +303,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     if (isLoadingCardData) {
         return (
             <ScreenWrapper testID="ExpensifyCardPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={pageTitle}
                     onBackButtonPress={() => Navigation.closeRHPFlow()}
                 />
@@ -316,7 +320,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
 
     return (
         <ScreenWrapper testID="ExpensifyCardPage">
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={pageTitle}
                 onBackButtonPress={() => Navigation.closeRHPFlow()}
             />
@@ -328,7 +332,9 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                         frozenDate={currentCard?.nameValuePairs?.frozen?.date}
                         style={styles.mt8}
                         canUnfreezeCard={canUnfreezeCard}
-                        onAskToUnfreezePress={handleAskToUnfreezePress}
+                        onAskToUnfreezePress={() => {
+                            handleAskToUnfreezePress();
+                        }}
                         onUnfreezePress={handleUnfreezePress}
                         cardPreview={
                             <CardPreview
@@ -682,6 +688,9 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                                 icon={expensifyIcons.CreditCardLock}
                                                 title={translate('cardPage.editSpendRules')}
                                                 onPress={navigateToSpendRulesPage}
+                                                linkRoute={
+                                                    policyIDForCurrentCard ? ROUTES.SETTINGS_WALLET_EXPENSIFY_CARD_SPEND_RULES.getRoute(policyIDForCurrentCard, spendRule?.ruleID) : undefined
+                                                }
                                             />
                                         )}
                                     </>

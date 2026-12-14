@@ -5,6 +5,7 @@ import {
     logReceiptCaptured,
     logReceiptDropped,
     logReceiptEnqueued,
+    logReceiptAutoCropFailed,
     logReceiptImageEditFailed,
     logReceiptNotFound,
     logReceiptQueueSnapshot,
@@ -348,6 +349,21 @@ describe('ReceiptObservability', () => {
             const line = logLines.find((logLine) => logLine.params.event === 'notFound');
             expect(line?.params).toMatchObject({screen: 'report', reportID: '77', isOffline: 'false', hasDeleteTransactionNavigateBackUrl: 'true', isOptimisticDelete: 'true'});
             expect(line?.params).not.toHaveProperty('deleteTransactionNavigateBackUrl');
+        });
+    });
+
+    describe('logReceiptAutoCropFailed', () => {
+        it('logs only the error name, because the message can hold a file path', () => {
+            // Given an odometer crop error whose message contains a file path
+            const logHmmmSpy = jest.spyOn(Log, 'hmmm').mockImplementation(() => {});
+            const error = new TypeError('Could not crop file:///var/mobile/odometer.jpg');
+
+            // When the failure is logged
+            logReceiptAutoCropFailed({captureSource: 'odometer', reason: 'error', error});
+
+            // Then a warning is logged with the error name and without the message
+            expect(logHmmmSpy).toHaveBeenCalledWith('[Receipt] autoCropFailed', {event: 'autoCropFailed', captureSource: 'odometer', reason: 'error', errorName: 'TypeError'});
+            logHmmmSpy.mockRestore();
         });
     });
 });

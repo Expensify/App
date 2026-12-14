@@ -1,4 +1,4 @@
-import type {ScaledSize} from 'react-native';
+import type {DisplayMetrics} from 'react-native';
 
 import {useEffect} from 'react';
 import {AppState, Dimensions} from 'react-native';
@@ -35,7 +35,7 @@ const useBlurOnKeyboardHide: UseBlurOnKeyboardHide = (ref) => {
         });
 
         // Only width changes count, because the soft keyboard itself changes the window height on Android.
-        const dimensionsSubscription = Dimensions.addEventListener('change', ({window}: {window: ScaledSize}) => {
+        const dimensionsSubscription = Dimensions.addEventListener('change', ({window}: {window: DisplayMetrics}) => {
             if (window.width === lastWindowWidth) {
                 return;
             }

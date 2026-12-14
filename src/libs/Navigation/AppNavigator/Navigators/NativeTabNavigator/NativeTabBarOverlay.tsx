@@ -1,4 +1,3 @@
-import FloatingCameraButton from '@components/FloatingCameraButton';
 import FloatingGPSButton from '@components/FloatingGPSButton';
 import DebugTabView from '@components/Navigation/DebugTabView';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
@@ -9,8 +8,6 @@ import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import cancelTabNavigationSpans, {NAVIGATION_TAB_TO_SPANS} from '@libs/telemetry/cancelTabNavigationSpans';
-
-import NavigationTabBarFloatingActionButton from '@pages/inbox/sidebar/NavigationTabBarFloatingActionButton';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -23,6 +20,7 @@ import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
 import isTabHostFullWidth from './isTabHostFullWidth';
+import NativeTabBarCreateAndScanButtons from './NativeTabBarCreateAndScanButtons';
 import NativeTabBarShadow from './NativeTabBarShadow';
 import {getFloatingButtonsBottom} from './useNativeTabBarOptions';
 
@@ -59,15 +57,13 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
                     pointerEvents="box-none"
                 >
                     <NativeTabBarShadow />
+                    {/* The GPS button keeps this height beside a vertical tab bar too, so it stays clear of a footer at the bottom of the screen. */}
                     <View
                         style={styles.nativeTabBarFloatingButtons(getFloatingButtonsBottom(bottomInset), floatingButtonsLeft, floatingButtonsRight)}
                         pointerEvents="box-none"
                     >
-                        <View style={[styles.navigationTabBarFABItem, styles.ph0, styles.floatingActionButtonPosition]}>
-                            <NavigationTabBarFloatingActionButton />
-                        </View>
                         <FloatingGPSButton />
-                        <FloatingCameraButton />
+                        <NativeTabBarCreateAndScanButtons />
                     </View>
                 </Animated.View>
             )}

@@ -101,6 +101,10 @@ import {
     isUkEuExpensifyCard,
     lastFourNumbersFromCardName,
     maskCardNumber,
+    shouldShowPhoneNumberStep,
+    getIssueNewCardShippingStepCount,
+    getIssueNewCardStartStepIndex,
+    shouldShowShippingAddressStep,
     sortCardsByCardholderName,
     splitCardFeedWithDomainID,
     toMonthlySettlementDate,
@@ -123,6 +127,7 @@ import type {
     Transaction,
     WorkspaceCardsList,
 } from '@src/types/onyx';
+import type {IssueNewCard} from '@src/types/onyx/Card';
 import type {CardFeedWithNumber, CompanyFeeds} from '@src/types/onyx/CardFeeds';
 import type {Connections} from '@src/types/onyx/Policy';
 import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
@@ -1536,12 +1541,7 @@ describe('CardUtils', () => {
 
         it('Should return feed key name for unknown feed', () => {
             const companyCardNickname = '';
-            const feedName = getCustomOrFormattedFeedName(
-                translateLocal,
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This test deliberately exercises the runtime fallback for an unrecognized feed key.
-                unknownFeed as Parameters<typeof getCustomOrFormattedFeedName>[1],
-                companyCardNickname,
-            );
+            const feedName = getCustomOrFormattedFeedName(translateLocal, unknownFeed, companyCardNickname);
             expect(feedName).toBe(unknownFeed);
         });
 
@@ -1670,8 +1670,7 @@ describe('CardUtils', () => {
         it.each(specialCommercialFeedCases)('Should distinguish special commercial feed %s as %s', (feed, expectedFeedName) => {
             // Given a backend feed key that may share a prefix with another commercial feed
             // When its default title is derived using the most specific prefix
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Exercise backend variants and unknown suffixes outside the frontend feed union.
-            const feedName = getDefaultCommercialFeedDisplayName(feed as Parameters<typeof getDefaultCommercialFeedDisplayName>[0]);
+            const feedName = getDefaultCommercialFeedDisplayName(feed);
             // Then the provider, variant, and slot remain distinguishable
             expect(feedName).toBe(expectedFeedName);
         });
@@ -1884,15 +1883,13 @@ describe('CardUtils', () => {
 
         it('Should return a valid name if a CSV imported feed variation was provided', () => {
             const feed = `cards_10101_${CONST.COMPANY_CARD.FEED_BANK_NAME.CSV}666`;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Imported CSV feed keys include runtime prefixes that the production parameter type does not model.
-            const feedName = getBankName(feed as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feed);
             expect(feedName).toBe('CSV');
         });
 
         it('Should return empty string if invalid feed was provided', () => {
             const feed = 'vvcf';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This malformed value intentionally exercises the function's runtime fallback.
-            const feedName = getBankName(feed as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feed);
             expect(feedName).toBe('');
         });
 
@@ -1911,8 +1908,7 @@ describe('CardUtils', () => {
 
         it('Should match longest prefix first (e.g. AMEX_1205 before AMEX)', () => {
             const feedWithAmex1205Prefix = `${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX_1205}something`;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Runtime feed suffixes are accepted but are not modeled by the production parameter type.
-            const feedName = getBankName(feedWithAmex1205Prefix as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feedWithAmex1205Prefix);
             expect(feedName).toBe('American Express');
         });
 
@@ -3021,7 +3017,7 @@ describe('CardUtils', () => {
             expect(description).toBe(CONST.EXPENSIFY_CARD.BANK);
         });
 
-        it('should return Travel invoicing for travel invoicing cards', () => {
+        it('should return Consolidated Travel Billing for travel billing cards', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3060,7 +3056,7 @@ describe('CardUtils', () => {
     });
 
     describe('getCardDescriptionForSearchTable', () => {
-        it('should return Travel invoicing for travel invoicing cards when translate is provided', () => {
+        it('should return Consolidated Travel Billing for travel billing cards when translate is provided', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3856,7 +3852,7 @@ describe('CardUtils', () => {
     describe('getCompanyCardDescription', () => {
         const mockTranslate: LocalizedTranslate = (key, ...parameters) => {
             if (key === 'cardTransactions.travelBilling' && parameters.length === 0) {
-                return 'Travel invoicing';
+                return 'Consolidated Travel Billing';
             }
             return key;
         };
@@ -3897,7 +3893,7 @@ describe('CardUtils', () => {
             expect(description).toBe('Test');
         });
 
-        it('should return "Travel invoicing" for a travel card', () => {
+        it('should return "Consolidated Travel Billing" for a travel card', () => {
             const travelCardList = createMock<CardList>({
                 '99999': {
                     cardID: 99999,
@@ -3908,12 +3904,12 @@ describe('CardUtils', () => {
                 },
             });
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, travelCardList);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
 
-        it("should return 'Travel invoicing' for another member's travel card that isn't in the viewer's card list", () => {
+        it("should return 'Consolidated Travel Billing' for another member's travel card that isn't in the viewer's card list", () => {
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, undefined, CONST.TRAVEL.PROGRAM_TRAVEL_US);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
     });
 
@@ -5032,6 +5028,120 @@ describe('formatMaskedCardName', () => {
 
     it('returns non-commercial card names unchanged', () => {
         expect(formatMaskedCardName('J. SMITH...4306')).toBe('J. SMITH...4306');
+    });
+});
+
+describe('shouldShowShippingAddressStep', () => {
+    it('shows the step for a physical card on the US program', () => {
+        // Given a physical card issued in USD, so it ships on the US program
+        const data = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL, currency: CONST.CURRENCY.USD};
+
+        // Then the admin can enter where the card ships
+        expect(shouldShowShippingAddressStep(data)).toBe(true);
+    });
+
+    it('hides the step for virtual cards and UK/EU cards', () => {
+        // Given a virtual card, which never ships, and a UK/EU card, which needs a PIN before it ships
+        const virtualCard = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL, currency: CONST.CURRENCY.USD};
+        const ukEuCard = {cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL, currency: CONST.CURRENCY.GBP};
+
+        // Then neither gets the shipping address step
+        expect(shouldShowShippingAddressStep(virtualCard)).toBe(false);
+        expect(shouldShowShippingAddressStep(ukEuCard)).toBe(false);
+    });
+});
+
+const issueNewCard: IssueNewCard = {
+    currentStep: CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS,
+    isEditing: false,
+    isChangeAssigneeDisabled: false,
+    hasAssigneePhoneNumber: false,
+    data: {
+        assigneeEmail: 'zany@example.com',
+        invitingMemberEmail: '',
+        invitingMemberAccountID: 0,
+        cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+        limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+        limit: 200000,
+        cardTitle: "Zany's card",
+        currency: CONST.CURRENCY.USD,
+        shippingAddress: {
+            legalFirstName: 'Zany',
+            legalLastName: 'Smith',
+            addressStreet: '224 Main Street',
+            addressCity: 'San Francisco',
+            addressState: 'CA',
+            addressZip: '94123',
+            addressCountry: CONST.COUNTRY.US,
+        },
+    },
+};
+
+describe('shouldShowPhoneNumberStep', () => {
+    it('asks for a phone number when the admin entered the address and the cardholder has none', () => {
+        // Given the admin entered an address for a cardholder without a phone number
+        // Then the admin is asked for one, since the shipping label needs it
+        expect(shouldShowPhoneNumberStep(issueNewCard)).toBe(true);
+    });
+
+    it('skips the phone number when the cardholder has one or is prompted for the address', () => {
+        // Given a cardholder who already has a phone number, and one who will be prompted for their own details
+        const cardholderWithPhoneNumber = {...issueNewCard, hasAssigneePhoneNumber: true};
+        const promptedCardholder = {...issueNewCard, data: {...issueNewCard.data, shippingAddress: null}};
+
+        // Then neither needs the admin to enter a phone number
+        expect(shouldShowPhoneNumberStep(cardholderWithPhoneNumber)).toBe(false);
+        expect(shouldShowPhoneNumberStep(promptedCardholder)).toBe(false);
+    });
+});
+
+describe('getIssueNewCardShippingStepCount', () => {
+    it('adds no steps for a virtual card', () => {
+        // Given a virtual card, which never ships
+        const virtualCard = {...issueNewCard, data: {...issueNewCard.data, cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL}};
+
+        // Then the flow has no shipping steps
+        expect(getIssueNewCardShippingStepCount(virtualCard)).toBe(0);
+    });
+
+    it('adds the shipping address step, plus the phone number step only when the admin has to enter one', () => {
+        // Given a physical US card prompted to the cardholder, one with an address for a cardholder without a phone number, and one whose cardholder has a phone number
+        const promptedCardholder = {...issueNewCard, data: {...issueNewCard.data, shippingAddress: null}};
+        const cardholderWithPhoneNumber = {...issueNewCard, hasAssigneePhoneNumber: true};
+
+        // Then only the cardholder without a phone number adds the phone number step
+        expect(getIssueNewCardShippingStepCount(promptedCardholder)).toBe(1);
+        expect(getIssueNewCardShippingStepCount(issueNewCard)).toBe(2);
+        expect(getIssueNewCardShippingStepCount(cardholderWithPhoneNumber)).toBe(1);
+    });
+});
+
+describe('getIssueNewCardStartStepIndex', () => {
+    it('starts at the first step before the flow begins', () => {
+        // Given no issue card flow yet
+        // Then the progress indicator starts at the first step
+        expect(getIssueNewCardStartStepIndex(undefined)).toBe(0);
+    });
+
+    it('places the shipping steps after the card name and the confirmation after them', () => {
+        // Given an admin on the shipping address step, the phone number step and the confirmation
+        const onPhoneNumberStep = {...issueNewCard, currentStep: CONST.EXPENSIFY_CARD.STEP.PHONE_NUMBER};
+        const onConfirmation = {...issueNewCard, currentStep: CONST.EXPENSIFY_CARD.STEP.CONFIRMATION};
+        const onVirtualCardConfirmation = {...onConfirmation, data: {...issueNewCard.data, cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL}};
+
+        // Then each step follows the five before it, and a virtual card's confirmation follows the card name
+        expect(getIssueNewCardStartStepIndex(issueNewCard)).toBe(5);
+        expect(getIssueNewCardStartStepIndex(onPhoneNumberStep)).toBe(6);
+        expect(getIssueNewCardStartStepIndex(onConfirmation)).toBe(7);
+        expect(getIssueNewCardStartStepIndex(onVirtualCardConfirmation)).toBe(5);
+    });
+
+    it('moves every step back one when the cardholder is already picked', () => {
+        // Given a flow started for a specific cardholder, so the assignee step is skipped
+        const withoutAssigneeStep = {...issueNewCard, isChangeAssigneeDisabled: true};
+
+        // Then the shipping address step is one place earlier
+        expect(getIssueNewCardStartStepIndex(withoutAssigneeStep)).toBe(4);
     });
 });
 

@@ -10,9 +10,12 @@ import {useIsDisplayedInWideRHP} from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+
 import CONST from '@src/CONST';
 
 import type {ComponentRef, ReactNode, RefObject} from 'react';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 import React, {useDeferredValue, useEffect, useId, useState} from 'react';
 import {View} from 'react-native';
@@ -27,6 +30,9 @@ type EditableCellProps = {
 
     /** Content to display when editing (inline replacement like TextInput). If omitted while isEditing, children are shown with an active border (popover mode). */
     editContent?: ReactNode;
+
+    /** Applies only to the inline edit box, not display or popover containers. */
+    editContentContainerStyle?: StyleProp<ViewStyle>;
 
     /** Popover or modal rendered as a sibling to the cell (e.g. date picker, category picker). Rendered for all edit-capable branches. */
     popoverContent?: ReactNode;
@@ -72,6 +78,7 @@ type EditableCellProps = {
 function EditableCell({
     children,
     editContent,
+    editContentContainerStyle,
     popoverContent,
     isEditing,
     canEdit,
@@ -89,7 +96,7 @@ function EditableCell({
     const [isEditIconFocused, setIsEditIconFocused] = useState(false);
     const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
     const cellId = useId();
-    const {setIsEditingCell, setFocusedCellId} = useEditingCellActions();
+    const {setIsEditingCell, setFocusedCellId, getShouldPreserveEditorFocus} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);
 
     useEffect(() => {
@@ -130,7 +137,7 @@ function EditableCell({
 
     // Inline edit mode: replace display content with the edit input
     if (isEditing && editContent) {
-        return <View style={[styles.editableCell, styles.editableCellFocus]}>{editContent}</View>;
+        return <View style={[styles.editableCell, styles.editableCellFocus, editContentContainerStyle]}>{editContent}</View>;
     }
 
     // Popover edit mode: keep showing display content with active border
@@ -177,7 +184,19 @@ function EditableCell({
                                 accessible={shouldShowEditIcon}
                                 tabIndex={0}
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                                onPress={onStartEditing}
+                                // Only expanding editors can move this button on blur. Other inputs must blur on mouse-down so confirmation dialogs can intercept the press.
+                                onMouseDown={(event) => {
+                                    if (!getShouldPreserveEditorFocus()) {
+                                        return;
+                                    }
+                                    event.preventDefault();
+                                }}
+                                onPress={() => {
+                                    if (getShouldPreserveEditorFocus()) {
+                                        blurActiveElement();
+                                    }
+                                    onStartEditing();
+                                }}
                                 onFocus={handleEditIconFocus}
                                 onBlur={handleEditIconBlur}
                                 style={[styles.editableCellEditButton, shouldShowEditIcon ? styles.opacity1 : styles.opacity0]}

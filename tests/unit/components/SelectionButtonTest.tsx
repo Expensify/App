@@ -5,6 +5,7 @@ import SelectionButton from '@components/SelectionButton';
 import CONST from '@src/CONST';
 
 import React from 'react';
+import {View} from 'react-native';
 
 type TestMouseDownEvent = {
     shiftKey: boolean;
@@ -20,6 +21,7 @@ type TestKeyDownEvent = {
 };
 
 type CapturedPressableProps = {
+    dataSet?: Record<string, unknown>;
     onMouseDown?: (event: TestMouseDownEvent) => void;
     onKeyDown?: (event: TestKeyDownEvent) => void;
 };
@@ -74,6 +76,59 @@ function pressKey(code: string, nativeEvent: TestKeyDownEvent['nativeEvent'] = n
     onKeyDown(event);
     return event;
 }
+
+describe('SelectionButton focus ring', () => {
+    it.each([
+        {isChecked: false, isIndeterminate: false},
+        {isChecked: true, isIndeterminate: false},
+        {isChecked: false, isIndeterminate: true},
+    ])('uses the foreground focus ring for %o', ({isChecked, isIndeterminate}) => {
+        // Given a checkbox whose opaque indicator can cover the inset focus shadow
+        // When rendering each selection state
+        render(
+            <SelectionButton
+                role={CONST.ROLE.CHECKBOX}
+                isChecked={isChecked}
+                isIndeterminate={isIndeterminate}
+                onPress={jest.fn()}
+                accessibilityLabel="checkbox"
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+            />,
+        );
+
+        // Then the focus ring paints above the indicator in every state
+        expect(capturedProps.current?.dataSet).toEqual({[CONST.INNER_BOX_SHADOW_ELEMENT]: true});
+    });
+
+    it('preserves radio and custom-child focus styling', () => {
+        // Given a radio that should retain its existing focus styling
+        const {rerender} = render(
+            <SelectionButton
+                role={CONST.ROLE.RADIO}
+                isChecked={false}
+                onPress={jest.fn()}
+                accessibilityLabel="radio"
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+            />,
+        );
+        expect(capturedProps.current?.dataSet).toBeUndefined();
+
+        // When custom content replaces the checkbox indicator
+        rerender(
+            <SelectionButton
+                role={CONST.ROLE.CHECKBOX}
+                onPress={jest.fn()}
+                accessibilityLabel="custom checkbox"
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+            >
+                <View />
+            </SelectionButton>,
+        );
+
+        // Then foreground-ring overflow clipping does not affect that content
+        expect(capturedProps.current?.dataSet).toBeUndefined();
+    });
+});
 
 describe('SelectionButton key down', () => {
     beforeEach(() => {
@@ -295,6 +350,8 @@ describe('SelectionButton shift+mousedown', () => {
         attachedNodes.push(text);
         const range = document.createRange();
         range.selectNodeContents(text);
+        // jsdom ignores addRange while the selection already holds a range, so clear any range left from earlier steps
+        window.getSelection()?.removeAllRanges();
         window.getSelection()?.addRange(range);
         expect(window.getSelection()?.isCollapsed).toBe(false);
         getCapturedMouseDown()(makeMouseDownEvent(true));

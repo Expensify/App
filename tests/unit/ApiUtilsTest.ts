@@ -177,7 +177,6 @@ describe('ApiUtils', () => {
             await setActiveServer(CONST.SERVER.QA);
 
             expect(ApiUtils.isQAServerActive()).toBe(true);
-            expect(ApiUtils.getActiveServer()).toBe(CONST.SERVER.QA);
             expect(ApiUtils.getApiRoot()).toBe('https://qa.exops.io/');
             expect(ApiUtils.getApiRoot({shouldUseSecure: true})).toBe('https://qa-secure.exops.io/');
         });
@@ -212,20 +211,19 @@ describe('ApiUtils', () => {
         });
     });
 
-    describe('getActiveServer', () => {
-        it('returns staging when the staging server is active', async () => {
-            await setActiveServer(CONST.SERVER.STAGING);
-            expect(ApiUtils.getActiveServer()).toBe(CONST.SERVER.STAGING);
-        });
+    describe('doServersShareDatabase', () => {
+        it.each([
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.STAGING, true],
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.QA, false],
+            [CONST.SERVER.QA, CONST.SERVER.STAGING, false],
+            [CONST.SERVER.QA, CONST.SERVER.QA, true],
+        ])('%s and %s share a database: %s', (serverA, serverB, expected) => {
+            // Given two servers, where QA is the only one with its own database
+            // When checking whether a session carries over between them
+            const shareDatabase = ApiUtils.doServersShareDatabase(serverA, serverB);
 
-        it('returns production when the production server is active', async () => {
-            await setActiveServer(CONST.SERVER.PRODUCTION);
-            expect(ApiUtils.getActiveServer()).toBe(CONST.SERVER.PRODUCTION);
-        });
-
-        it('returns qa when the QA server is active', async () => {
-            await setActiveServer(CONST.SERVER.QA);
-            expect(ApiUtils.getActiveServer()).toBe(CONST.SERVER.QA);
+            // Then only production and staging, or the same server twice, share one
+            expect(shareDatabase).toBe(expected);
         });
     });
 });

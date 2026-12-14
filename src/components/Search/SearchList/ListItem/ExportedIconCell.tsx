@@ -40,6 +40,8 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
         'CampfireSquare',
         'DigitsSquare',
         'ZohoBooksSquare',
+        'OdooSquare',
+        'CountSquare',
     ]);
 
     let isExportedToStandardTemplate = false;
@@ -56,6 +58,8 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
     let isExportedToCampfire = false;
     let isExportedToDigits = false;
     let isExportedToZohoBooks = false;
+    let isExportedToOdoo = false;
+    let isExportedToCount = false;
     let isExportedToBillCom = false;
     let isExportedToZenefits = false;
 
@@ -68,15 +72,16 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
             const message = getOriginalMessage(action);
             const label = message?.label;
             const type = message?.type;
-            const isStandardExportTemplate = !!label && isStandardExportTemplateLabel(label);
-
-            if (type === CONST.EXPORT_TEMPLATE && isStandardExportTemplate) {
-                isExportedToStandardTemplate = true;
+            // CSV template exports reuse this action with the template name as the label, so a template named after an integration must not show that integration's icon
+            if (type === CONST.EXPORT_TEMPLATE) {
+                if (!!label && isStandardExportTemplateLabel(label)) {
+                    isExportedToStandardTemplate = true;
+                } else {
+                    isExportedToCustomTemplate = true;
+                }
+                continue;
             }
 
-            if (type === CONST.EXPORT_TEMPLATE && !isStandardExportTemplate) {
-                isExportedToCustomTemplate = true;
-            }
             isExportedToXero = isExportedToXero || label === CONST.EXPORT_LABELS.XERO;
             isExportedToNetsuite = isExportedToNetsuite || label === CONST.EXPORT_LABELS.NETSUITE;
             isExportedToQuickbooksOnline = isExportedToQuickbooksOnline || label === CONST.EXPORT_LABELS.QBO;
@@ -90,6 +95,8 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
             isExportedToCampfire = isExportedToCampfire || label === CONST.EXPORT_LABELS.CAMPFIRE;
             isExportedToDigits = isExportedToDigits || label === CONST.EXPORT_LABELS.DIGITS;
             isExportedToZohoBooks = isExportedToZohoBooks || label === CONST.EXPORT_LABELS.ZOHO_BOOKS;
+            isExportedToOdoo = isExportedToOdoo || label === CONST.EXPORT_LABELS.ODOO;
+            isExportedToCount = isExportedToCount || label === CONST.EXPORT_LABELS.COUNT;
             isExportedToIntacct = isExportedToIntacct || label === CONST.EXPORT_LABELS.INTACCT || label === CONST.EXPORT_LABELS.SAGE_INTACCT;
         }
     }
@@ -185,6 +192,20 @@ function ExportedIconCell({reportActions}: ExportedIconCellProps) {
             {isExportedToZohoBooks && (
                 <Icon
                     src={icons.ZohoBooksSquare}
+                    size={CONST.ICON_SIZE.SMALL}
+                    additionalStyles={[integrationIconStyle]}
+                />
+            )}
+            {isExportedToOdoo && (
+                <Icon
+                    src={icons.OdooSquare}
+                    size={CONST.ICON_SIZE.SMALL}
+                    additionalStyles={[integrationIconStyle]}
+                />
+            )}
+            {isExportedToCount && (
+                <Icon
+                    src={icons.CountSquare}
                     size={CONST.ICON_SIZE.SMALL}
                     additionalStyles={[integrationIconStyle]}
                 />

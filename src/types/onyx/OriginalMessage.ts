@@ -45,6 +45,9 @@ type OriginalMessageIOU = {
      */
     IOUReportID?: string;
 
+    /** ID of the payment entry a pay action records. The REIMBURSED action of the same payment carries the same ID. */
+    entryID?: number;
+
     expenseReportID?: string;
 
     /** Was the action created automatically, not by a human */
@@ -115,6 +118,15 @@ type OriginalMessageIOU = {
 
     /** Wise payment: tax Wise charges on the transfer in some corridors, in cents of `currency` */
     tax?: number;
+
+    /** Wise payment: true when Wise didn't guarantee the rate, so `creditedAmount` is an estimate */
+    isFloatingRate?: boolean;
+
+    /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
+    isWiseReceiptAvailable?: boolean;
+
+    /** Wise payment: the workspace the payment went through, whose admins and payments admins may download the receipt. Missing on payments made before the backend recorded it */
+    paymentPolicyID?: string;
 
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;
@@ -673,6 +685,12 @@ type OriginalMessagePolicyChangeLog = {
     /** Tax percentage of the old tax rate linked to distance rate or category */
     oldTaxPercentage?: string;
 
+    /** Name of the new tax rate linked to a distance rate. Empty when it isn't in the workspace's tax rates, and missing from older logs, so fall back to the tax code */
+    newTaxRateName?: string;
+
+    /** Name of the old tax rate linked to a distance rate. Empty when it was deleted, and missing from older logs, so fall back to the tax code */
+    oldTaxRateName?: string;
+
     /** Name of the new tax rate (without percentage) for category default tax rate */
     newTaxName?: string;
 
@@ -839,6 +857,48 @@ type OriginalMessagePolicyChangeLog = {
 
     /** The approval limit before the change */
     previousLimit?: number;
+
+    /** The approver after the change, for default approver and submits-to changes */
+    approver?: PolicyChangeLogMember;
+
+    /** The approver before the change, for default approver and submits-to changes */
+    previousApprover?: PolicyChangeLogMember;
+
+    /** The members whose submits-to approver changed */
+    members?: PolicyChangeLogMember[];
+
+    /** Whether the members now submit to the workspace default approver */
+    isDefaultApprover?: boolean;
+
+    /** Whether the members submitted to the workspace default approver before the change */
+    wasDefaultApprover?: boolean;
+
+    /** The approvers whose forwards-to approver changed */
+    approvers?: PolicyChangeLogMember[];
+
+    /** The member reports are forwarded to after the change */
+    forwardsTo?: PolicyChangeLogMember;
+
+    /** The member reports were forwarded to before the change */
+    previousForwardsTo?: PolicyChangeLogMember;
+
+    /** Name of the business bank account after the change */
+    bankAccountName?: string;
+
+    /** Masked number of the business bank account after the change */
+    maskedBankAccountNumber?: string;
+
+    /** Name of the business bank account before the change */
+    oldBankAccountName?: string;
+
+    /** Masked number of the business bank account before the change */
+    oldMaskedBankAccountNumber?: string;
+
+    /** Company address after the change */
+    newAddress?: Partial<CompanyAddress>;
+
+    /** Company address before the change, null when there was none */
+    oldAddress?: Partial<CompanyAddress> | null;
 };
 
 /** Amount operators for spend rules */
@@ -1003,8 +1063,8 @@ type OriginalMessagePolicyChangeCopyLog = {
 
 /** Model of `join policy` report action */
 type OriginalMessageJoinPolicy = {
-    /** What was the invited user decision */
-    choice: JoinWorkspaceResolution;
+    /** What was the invited user decision, empty while the request is pending */
+    choice: JoinWorkspaceResolution | '';
 
     /** ID of the affected policy */
     policyID: string;
@@ -1164,6 +1224,18 @@ type PolicyRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
+};
+
+/** A vendor written by a rule */
+type RulesModifiedVendor = {
+    /** The ID of the vendor in the accounting integration */
+    externalID: string;
+
+    /** The display name of the vendor, empty when it is no longer in the integration's vendor list */
+    name?: string;
 };
 
 /** Personal rules modified fields. Each member holds the new value the rule wrote, not the current one */
@@ -1188,6 +1260,9 @@ type PersonalRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
 
     reportName?: string;
 };
@@ -1220,6 +1295,9 @@ type UpdateOperationType = {
 
 /** Model of the `deleted transaction` report action */
 type OriginalMessageDeletedTransaction = {
+    /** The deleted transaction. Its IOU action is removed once the delete is confirmed, so this is what still names it. */
+    transactionID?: string;
+
     /** The merchant of the transaction */
     merchant?: string;
 
@@ -1367,6 +1445,9 @@ type OriginalMessageMarkedReimbursed = {
 type OriginalMessageReimbursed = {
     /** Accounts the payment message is actionable for, supplied by Auth. */
     actionableForAccountIDs?: number[];
+
+    /** ID of the payment entry. The IOU pay action of the same payment carries the same ID. */
+    entryID?: number;
 
     /** Whether this action was created from NewDot */
     isNewDot?: boolean;
@@ -1573,6 +1654,20 @@ type OriginalMessageIntegrationSyncFailed = {
 
     /** Number of times this identical failure has recurred (set by server-side de-duplication) */
     recurrenceCount?: number;
+};
+
+/**
+ * Original message for EXPORT_FAILED actions.
+ */
+type OriginalMessageExportFailed = {
+    /** The workspace whose reports are failing to export */
+    policyID: string;
+
+    /** How many of the workspace's reports are currently failing to export */
+    failedReportCount: number;
+
+    /** The reports to re-export, capped server-side, so the batch does not depend on what the client has loaded */
+    failedReportIDs?: number[];
 };
 
 /**
@@ -1955,6 +2050,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN_30_DAYS]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED]: OriginalMessageIntegrationSyncFailed;
+    [CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED]: OriginalMessageExportFailed;
     [CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION]: OriginalMessageDeletedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION]: OriginalMessageUnreportedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED]: OriginalMessageDEWFailed;
@@ -1996,6 +2092,7 @@ type OriginalMessage<T extends ReportActionName> = T extends keyof OriginalMessa
 
 export default OriginalMessage;
 export type {
+    RulesModifiedVendor,
     DecisionName,
     OriginalMessageIOU,
     OriginalMessageReportPreview,
@@ -2005,14 +2102,9 @@ export type {
     Decision,
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
-    OriginalMessageChangeLog,
     JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
-    OriginalMessageChangePolicy,
-    OriginalMessageMovedTransaction,
-    PolicyBudgetFrequency,
-    OriginalMessageMarkedReimbursed,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
     ViolationsSnapshot,
