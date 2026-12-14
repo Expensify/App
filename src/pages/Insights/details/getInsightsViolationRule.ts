@@ -1,5 +1,5 @@
 /** Finds the workspace setting behind a violation type, for the Edit rule row of a Top violations item. */
-import {isControlPolicy} from '@libs/PolicyUtils';
+import {isControlPolicy, isMaxExpenseAmountSet} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -45,11 +45,6 @@ type InsightsViolationRule =
     | {setting: typeof INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS; policyID: string; route: string}
     | {setting: typeof INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD; route: Route};
 
-/** Returns the amount a rule flags expenses above, or undefined when the rule is off. */
-function getEnabledLimit(limit: number | undefined): number | undefined {
-    return limit === undefined || limit === CONST.DISABLED_MAX_EXPENSE_VALUE ? undefined : limit;
-}
-
 /** Whether a category sets its own receipt amount for the violation, so the violation may not come from the workspace default. */
 function isReceiptRuleOverriddenByCategory(violation: string, categories: OnyxEntry<PolicyCategories>): boolean {
     if (violation !== CONST.VIOLATIONS.RECEIPT_REQUIRED && violation !== CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED) {
@@ -57,7 +52,7 @@ function isReceiptRuleOverriddenByCategory(violation: string, categories: OnyxEn
     }
     return Object.values(categories ?? {}).some((category) => {
         const amount = violation === CONST.VIOLATIONS.RECEIPT_REQUIRED ? category?.maxAmountNoReceipt : category?.maxAmountNoItemizedReceipt;
-        return typeof amount === 'number' && amount !== CONST.DISABLED_MAX_EXPENSE_VALUE;
+        return isMaxExpenseAmountSet(amount ?? undefined);
     });
 }
 
@@ -76,8 +71,8 @@ function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>):
             }
             return {
                 setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_RECEIPTS,
-                regularAmount: getEnabledLimit(policy.maxExpenseAmountNoReceipt),
-                itemizedAmount: getEnabledLimit(policy.maxExpenseAmountNoItemizedReceipt),
+                regularAmount: isMaxExpenseAmountSet(policy.maxExpenseAmountNoReceipt) ? policy.maxExpenseAmountNoReceipt : undefined,
+                itemizedAmount: isMaxExpenseAmountSet(policy.maxExpenseAmountNoItemizedReceipt) ? policy.maxExpenseAmountNoItemizedReceipt : undefined,
                 currency: policy.outputCurrency,
                 route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_RECEIPTS.getRoute(policy.id),
             };
@@ -87,7 +82,7 @@ function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>):
             }
             return {
                 setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AMOUNT,
-                amount: getEnabledLimit(policy.maxExpenseAmount),
+                amount: isMaxExpenseAmountSet(policy.maxExpenseAmount) ? policy.maxExpenseAmount : undefined,
                 currency: policy.outputCurrency,
                 route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.getRoute(policy.id),
             };
@@ -97,7 +92,7 @@ function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>):
             }
             return {
                 setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AGE,
-                days: getEnabledLimit(policy.maxExpenseAge),
+                days: isMaxExpenseAmountSet(policy.maxExpenseAge) ? policy.maxExpenseAge : undefined,
                 route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.getRoute(policy.id),
             };
         case CONST.VIOLATIONS.PROHIBITED_EXPENSE:
