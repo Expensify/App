@@ -146,6 +146,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                                 accessibilityLabel={[approverName, errorText ? Parser.htmlToText(errorText) : undefined].filter(Boolean).join('. ')}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_APPROVER}
                                 style={styles.flexShrink1}
+                                wrapperStyle={styles.flexShrink1}
                             >
                                 <UserPill
                                     avatar={approver.avatar}
