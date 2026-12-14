@@ -74,7 +74,7 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
             updateNetSuiteSyncPeople(policyID, isEnabled);
             return;
         }
-        showConfirmModal({
+        const result = await showConfirmModal({
             title: translate('workspace.merge.approvalModeWarningTitle'),
             prompt: (
                 <View style={[styles.renderHTML, styles.flexRow]}>
@@ -90,12 +90,11 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
             confirmText: translate('workspace.merge.approvalModeWarningConfirm'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-        }).then((result) => {
-            if (result?.action !== ModalActions.CONFIRM) {
-                return;
-            }
-            updateNetSuiteSyncPeople(policyID, true, rules);
         });
+        if (result?.action !== ModalActions.CONFIRM) {
+            return;
+        }
+        updateNetSuiteSyncPeople(policyID, true, rules);
     };
 
     const config = policy?.connections?.netsuite?.options?.config;
