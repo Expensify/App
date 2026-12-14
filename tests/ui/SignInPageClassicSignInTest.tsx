@@ -138,6 +138,25 @@ describe('SignInPage on the shared product host', () => {
         expect(openClassicSignIn).not.toHaveBeenCalled();
     });
 
+    it('keeps the form hidden while a short-lived token finishes a SAML sign-in started in New Expensify', async () => {
+        // Given an account that requires SAML and came back from its identity provider, so its sign-in doesn't go through the Classic page
+        mockShouldSignInThroughClassic = false;
+        await act(async () => {
+            await Onyx.multiSet({
+                [ONYXKEYS.CREDENTIALS]: {login: 'user@saml.example.com'},
+                [ONYXKEYS.ACCOUNT]: {isSAMLRequired: true, isLoading: true, validated: true},
+                [ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN]: true,
+            });
+        });
+
+        // When the screen shows while the token sign-in is in progress
+        render(<SignInPage />);
+
+        // Then the loading indicator shows instead of the form
+        expect(screen.getByTestId(LOADING_INDICATOR_TEST_ID)).toBeOnTheScreen();
+        expect(openClassicSignIn).not.toHaveBeenCalled();
+    });
+
     it('keeps the New Expensify form during a short-lived token sign-in on other hosts', async () => {
         // Given a host where signing in happens in New Expensify
         mockShouldSignInThroughClassic = false;

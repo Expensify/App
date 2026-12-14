@@ -2707,6 +2707,29 @@ describe('Session', () => {
         });
     });
 
+    describe('signInWithShortLivedAuthToken', () => {
+        beforeEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test.each([
+            ['the server rejects the token', () => Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})],
+            ['the request fails to reach the server', () => Promise.reject(new Error(CONST.ERROR.FAILED_TO_FETCH))],
+        ])('stops reporting a sign-in in progress when %s', async (_case, respond) => {
+            // Given a signed-out user and a token sign-in that doesn't succeed
+            jest.mocked(HttpUtils.xhr).mockImplementationOnce(respond);
+
+            // When the transition page signs in with the token
+            await SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then nothing is left loading, so the screens that wait for the sign-in stop showing a loading indicator
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN)).toBe(false);
+            const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(account?.isLoading).toBe(false);
+        });
+    });
+
     describe('authenticatePusher', () => {
         afterEach(() => {
             jest.restoreAllMocks();
