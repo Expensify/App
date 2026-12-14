@@ -461,6 +461,7 @@ function openApp(
             // The imported state stands in for the OpenApp response, so onboarding can be decided from it
             [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: rand64(),
             [ONYXKEYS.APP_DATA_REFRESH_ID]: appDataRefreshID,
+            [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: true,
         });
         return Promise.resolve();
     }
