@@ -4997,4 +4997,4 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
 
-export type {OdooAccount, OdooAutoSync, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooJournal, OdooSubsidiary, OdooSync, OdooVendor};
+export type {OdooAccount, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooJournal, OdooSubsidiary, OdooSync, OdooVendor};

@@ -128,4 +128,3 @@ function OdooBankJournalSelector({policy, settingName, displayName, title, descr
 }
 
 export default OdooBankJournalSelector;
-export type {OdooBankJournalSelectorProps};
