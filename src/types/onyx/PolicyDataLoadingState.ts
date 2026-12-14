@@ -1,5 +1,5 @@
 /**
- * Session-scoped loading state for a policy's on-demand categories/tags read, keyed by policyID.
+ * Session-scoped loading state for a policy's on-demand categories, tags or members read, keyed by policyID.
  *
  * Frontend-owned and RAM-only so a backend SET on the categories/tags collections cannot wipe the flags.
  * `hasOnceLoaded` is written only from `successData`, so a read that never landed leaves it false and the

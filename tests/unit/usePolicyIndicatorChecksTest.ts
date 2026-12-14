@@ -10,7 +10,7 @@ import * as WorkflowUtils from '@libs/WorkflowUtils';
 import CONST from '@src/CONST';
 import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Domain, Policy, Rule} from '@src/types/onyx';
+import type {Domain, Policy, PolicyDataLoadingState, Rule} from '@src/types/onyx';
 import type {CustomUnit} from '@src/types/onyx/Policy';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 
@@ -46,6 +46,11 @@ function createPolicyCollectionDataSet(policy: Policy) {
     return toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [policy], (item) => item.id);
 }
 
+/** Marks the policies' full member lists as loaded, so an approver missing from them counts as removed. */
+function createMembersLoadedDataSet(policyIDs: string[]): Record<`${typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${string}`, PolicyDataLoadingState> {
+    return Object.fromEntries(policyIDs.map((policyID) => [`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, {hasOnceLoaded: true}]));
+}
+
 function createNonMemberApproverPolicy(policyID: string) {
     return createMock<Policy>({
         id: policyID,
@@ -55,7 +60,6 @@ function createNonMemberApproverPolicy(policyID: string) {
         role: 'admin',
         approver: userID,
         approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
-        hasLoadedMembers: true,
         employeeList: {
             [userID]: {email: userID, role: CONST.POLICY.ROLE.ADMIN, submitsTo: userID},
             [otherUserID]: {email: otherUserID, role: CONST.POLICY.ROLE.USER, submitsTo: 'removed@example.com'},
@@ -374,7 +378,7 @@ describe('usePolicyIndicatorChecks', () => {
 
             // When the full member list loads and the approver really is absent
             await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${WORKSPACE.policyID}`, {hasLoadedMembers: true});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${WORKSPACE.policyID}`, {hasOnceLoaded: true});
                 await waitForBatchedUpdatesWithAct();
             });
 
@@ -390,6 +394,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [createNonMemberApproverPolicy('1'), createNonMemberApproverPolicy('2')], (item) => item.id),
+                    ...createMembersLoadedDataSet(['1', '2']),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -410,6 +415,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...createPolicyCollectionDataSet(createNonMemberApproverPolicy(WORKSPACE.policyID)),
+                    ...createMembersLoadedDataSet([WORKSPACE.policyID]),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -434,6 +440,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...createPolicyCollectionDataSet(createNonMemberApproverPolicy(WORKSPACE.policyID)),
+                    ...createMembersLoadedDataSet([WORKSPACE.policyID]),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -468,6 +475,7 @@ describe('usePolicyIndicatorChecks', () => {
                     [ONYXKEYS.SESSION]: {email: userID},
                     [ONYXKEYS.BETAS]: [CONST.BETAS.MULTIPLE_APPROVERS],
                     ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [createRulesOnlyPolicy('1'), createRulesOnlyPolicy('2')], (item) => item.id),
+                    ...createMembersLoadedDataSet(['1', '2']),
                     ...createApprovalWorkflowRuleDataSet('1', otherUserID, userID),
                     ...createApprovalWorkflowRuleDataSet('2', otherUserID, 'removed@example.com'),
                 } satisfies OnyxMultiSetInput);

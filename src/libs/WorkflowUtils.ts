@@ -119,6 +119,9 @@ type GetApproversParams = {
      */
     policy?: OnyxEntry<Policy>;
 
+    /** Whether the policy's full member list has loaded, so an approver missing from it really left */
+    hasLoadedMembers?: boolean;
+
     /**
      * Whether the chain is for approval workflow rules, which can't follow every route employee settings send reports
      * down, so those routes fork from it, see `Approver.forkBranches`. Without the rules, the employee settings are what
@@ -589,9 +592,9 @@ function buildApproversFromRoutes({
 }
 
 /** Get the list of approvers for a given email */
-function calculateApprovers({employees, firstEmail, personalDetailsByEmail, policy, shouldFindForks = false}: GetApproversParams): Approver[] {
+function calculateApprovers({employees, firstEmail, personalDetailsByEmail, policy, hasLoadedMembers = false, shouldFindForks = false}: GetApproversParams): Approver[] {
     // Reports still route to an approver who left the workspace, so show them flagged for the admin to replace
-    const isFlaggedNonMember = (email: string) => !employees[email] && !!policy && isNonMemberApprover(policy, email);
+    const isFlaggedNonMember = (email: string) => !employees[email] && !!policy && isNonMemberApprover(policy, email, hasLoadedMembers);
 
     return buildApproversFromRoutes({
         firstEmail,
@@ -648,6 +651,9 @@ type PolicyConversionParams = {
 
     /** The policy's approval-workflow rules keyed by ruleID */
     rules?: Record<string, ApprovalWorkflowRule>;
+
+    /** Whether the policy's full member list has loaded, so approvers missing from it can be flagged */
+    hasLoadedMembers?: boolean;
 };
 
 type PolicyConversionResult = {
@@ -682,7 +688,14 @@ function findFirstNonExpensifyApprover(employees: PolicyEmployeeList, startEmail
 }
 
 /** Convert a list of policy employees to a list of approval workflows */
-function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, firstApprover, localeCompare, currentUserLogin}: PolicyConversionParams): PolicyConversionResult {
+function convertPolicyEmployeesToApprovalWorkflows({
+    policy,
+    personalDetails,
+    firstApprover,
+    localeCompare,
+    currentUserLogin,
+    hasLoadedMembers,
+}: PolicyConversionParams): PolicyConversionResult {
     const employees = policy?.employeeList ?? {};
     const defaultApprover = getHRFinalApprover(policy) ?? getDefaultApprover(policy);
     const approvalWorkflows: Record<string, ApprovalWorkflow> = {};
@@ -733,7 +746,7 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
         const effectiveSubmitsTo = shouldFilterOutExpensifyTeam && employees[submitsTo] ? (findFirstNonExpensifyApprover(employees, submitsTo) ?? submitsTo) : submitsTo;
 
         if (!approvalWorkflows[effectiveSubmitsTo]) {
-            let approvers = calculateApprovers({employees, firstEmail: effectiveSubmitsTo, personalDetailsByEmail, policy});
+            let approvers = calculateApprovers({employees, firstEmail: effectiveSubmitsTo, personalDetailsByEmail, policy, hasLoadedMembers});
             // The first approver isn't on employeeList but isn't flagged either, e.g. the owner or an HR advanced mode
             // manager, so still show them as the approver
             if (approvers.length === 0) {
@@ -803,7 +816,7 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
     if (firstWorkflow && !firstWorkflow.isDefault) {
         sortedApprovalWorkflows.unshift({
             members: [],
-            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
+            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy, hasLoadedMembers}),
             isDefault: true,
         });
     }
@@ -2553,6 +2566,7 @@ function convertApprovalWorkflowRulesToWorkflows({
     localeCompare,
     currentUserLogin,
     rules: rulesParam,
+    hasLoadedMembers = false,
 }: PolicyConversionParams): PolicyConversionResult {
     const employees = policy?.employeeList ?? {};
     const rules = rulesParam ?? {};
@@ -2596,7 +2610,7 @@ function convertApprovalWorkflowRulesToWorkflows({
 
         let chain = buildApproverChainFromRules({submitter: email, rules: submitterRules, employees, personalDetailsByEmail}).map((approver) => ({
             ...approver,
-            ...(isNonMemberApprover(policy, approver.email) ? {isNotWorkspaceMember: true} : {}),
+            ...(isNonMemberApprover(policy, approver.email, hasLoadedMembers) ? {isNotWorkspaceMember: true} : {}),
         }));
         if (chain.length === 0) {
             continue;
@@ -2707,7 +2721,7 @@ function convertApprovalWorkflowRulesToWorkflows({
         // which is how forks are removed. Its forks route no reports either, and they show up once members join it.
         sortedApprovalWorkflows.unshift({
             members: [],
-            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
+            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy, hasLoadedMembers}),
             isDefault: true,
         });
     }
@@ -2762,6 +2776,9 @@ type HasApprovalWorkflowWithNonMemberApproverParams = {
 
     /** Whether the `MULTIPLE_APPROVERS` beta is enabled, which builds the workflows from rules */
     isMultipleApproversBetaEnabled: boolean;
+
+    /** Whether the policy's full member list has loaded. Until it has, a missing approver may just not be loaded yet. */
+    hasLoadedMembers: boolean;
 };
 
 /**
@@ -2769,12 +2786,18 @@ type HasApprovalWorkflowWithNonMemberApproverParams = {
  * The workflows are built with the same builder and approval-mode filter as the page, so the red dot shows exactly
  * when a flagged card does.
  */
-function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled}: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
-    // Only flag workflows the page shows with an Edit button: approvals are on, an integration doesn't own the
-    // workflows, a Dynamic External Workflow doesn't hide them, and the user can edit approvals
+function hasApprovalWorkflowWithNonMemberApprover({
+    policy,
+    currentUserLogin,
+    rules,
+    isMultipleApproversBetaEnabled,
+    hasLoadedMembers,
+}: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
+    // Only flag once the full member list has loaded, and only workflows the page shows with an Edit button: approvals are
+    // on, an integration doesn't own the workflows, a Dynamic External Workflow doesn't hide them, and the user can edit approvals
     const areApprovalsEnabled = !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL && !isSubmitPolicy(policy);
     if (
-        !policy?.hasLoadedMembers ||
+        !hasLoadedMembers ||
         !areApprovalsEnabled ||
         isApprovalWorkflowLockedByIntegration(policy) ||
         shouldHideDynamicExternalWorkflowPeople(policy) ||
@@ -2787,11 +2810,13 @@ function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rul
     // `forwardsTo` or `overLimitForwardsTo` points at a non-member, so skip building the workflows when none does
     if (!isMultipleApproversBetaEnabled) {
         const hasNonMemberRoute =
-            isNonMemberApprover(policy, getHRFinalApprover(policy) ?? getDefaultApprover(policy)) ||
+            isNonMemberApprover(policy, getHRFinalApprover(policy) ?? getDefaultApprover(policy), hasLoadedMembers) ||
             Object.values(policy?.employeeList ?? {}).some(
                 // `employeeList` can hold a null entry at runtime, so read it optionally
                 (employee) =>
-                    isNonMemberApprover(policy, employee?.submitsTo) || isNonMemberApprover(policy, employee?.forwardsTo) || isNonMemberApprover(policy, employee?.overLimitForwardsTo),
+                    isNonMemberApprover(policy, employee?.submitsTo, hasLoadedMembers) ||
+                    isNonMemberApprover(policy, employee?.forwardsTo, hasLoadedMembers) ||
+                    isNonMemberApprover(policy, employee?.overLimitForwardsTo, hasLoadedMembers),
             );
         if (!hasNonMemberRoute) {
             return false;
@@ -2799,7 +2824,7 @@ function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rul
     }
 
     // Only the approver flags are read, so personal details and sorting are skipped
-    const params = {policy, personalDetails: {}, localeCompare: () => 0, currentUserLogin, rules};
+    const params = {policy, personalDetails: {}, localeCompare: () => 0, currentUserLogin, rules, hasLoadedMembers};
     const {approvalWorkflows} = isMultipleApproversBetaEnabled ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
     const shownApprovalWorkflows = getEnforcedApprovalWorkflows(approvalWorkflows, policy, isMultipleApproversBetaEnabled);
 

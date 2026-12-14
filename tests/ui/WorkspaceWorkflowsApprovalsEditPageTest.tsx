@@ -105,7 +105,6 @@ function buildPolicy(): Policy {
         type: CONST.POLICY.TYPE.CORPORATE,
         role: CONST.POLICY.ROLE.ADMIN,
         owner: ALICE_EMAIL,
-        hasLoadedMembers: true,
         employeeList,
         approver: ALICE_EMAIL,
         areWorkflowsEnabled: true,
@@ -178,6 +177,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             const personalDetails = buildPersonalDetailsList();
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${POLICY_ID}`, {hasOnceLoaded: true});
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
             await Onyx.merge(ONYXKEYS.SESSION, {email: ALICE_EMAIL, accountID: ALICE_ACCOUNT_ID});
             await waitForBatchedUpdatesWithAct();

@@ -96,9 +96,9 @@ function getDefaultApprover(policy: OnyxEntry<Policy>): string {
  * Whether an approver email points at someone who is no longer on the workspace. The owner always counts as a member,
  * and HR advanced (manager) mode is excluded, because its final approver doesn't have to be a workspace member.
  */
-function isNonMemberApprover(policy: OnyxEntry<Policy>, approverEmail: string | undefined): boolean {
+function isNonMemberApprover(policy: OnyxEntry<Policy>, approverEmail: string | undefined, hasLoadedMembers: boolean): boolean {
     // Inactive workspaces initially have a partial employeeList, so an absent entry does not establish non-membership.
-    return !!policy?.hasLoadedMembers && !!approverEmail && !isPolicyMember(policy, approverEmail) && !getHRAdvancedModeFinalApprover(policy);
+    return hasLoadedMembers && !!approverEmail && !isPolicyMember(policy, approverEmail) && !getHRAdvancedModeFinalApprover(policy);
 }
 
 /**
