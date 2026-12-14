@@ -246,7 +246,7 @@ describe('useSearchKeyParam', () => {
 
         it('resolves reports from the user to Reports without the flatNav beta', () => {
             // Given a user without the flatNav beta, whom the provider hands no My reports search
-            const suggestedSearches = omitFlatNavOnlySuggestedSearches(getSuggestedSearches(42));
+            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42));
             mockSearchScreenFocused();
 
             // When the current search lists reports from the user
@@ -261,7 +261,7 @@ describe('useSearchKeyParam', () => {
 
         it('replaces a My reports key in the route without the flatNav beta', () => {
             // Given a link to My reports opened by a user without the flatNav beta, whom the provider hands no My reports search
-            const suggestedSearches = omitFlatNavOnlySuggestedSearches(getSuggestedSearches(42));
+            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42));
             mockSearchScreenFocused({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
 
             // When the hook resolves the key of the search
