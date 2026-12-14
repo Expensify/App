@@ -388,6 +388,12 @@ function MoneyRequestReportPreview({
                     openReportFromPreview();
                     return;
                 }
+                // A lone expense gets here only in the table view, where a sent-money report still opens itself. Only an
+                // IOU report can be one, and only its pay action tells, so the press waits for the actions there.
+                const shouldWaitForSentMoneyCheck = transactions.length <= 1 && isIOUReport(iouReport);
+                if (shouldWaitForSentMoneyCheck) {
+                    pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat};
+                }
                 openReport({
                     reportID: iouReportID,
                     introSelected,
@@ -397,6 +403,9 @@ function MoneyRequestReportPreview({
                     hasReportActions: !!hasIOUReportActions,
                     fullPolicySnapshot,
                 });
+                if (shouldWaitForSentMoneyCheck) {
+                    return;
+                }
             }
             navigateToExpense(childReportID, routeAtPress);
             return;

@@ -1563,6 +1563,55 @@ describe('MoneyRequestReportPreview', () => {
             expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
         });
 
+        it('waits for the report actions before opening the lone expense of an IOU report in the table view', async () => {
+            // Given a user who views single-expense reports in the table view, and an IOU report whose actions aren't
+            // loaded yet, so nothing tells whether it is a sent-money report, although its expense knows its thread
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+            setReportPreviewData({
+                iouReport: {...mockIOUReport, type: CONST.REPORT.TYPE.IOU},
+                transactions: [{...mockTransaction, transactionThreadReportID: `thread_${mockTransaction.transactionID}`}],
+            });
+            await setSingleExpenseTableView();
+            await renderAndPopulateCarousel();
+
+            // When the lone expense is pressed
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            fireEvent.press(screen.getByText(transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the report actions are fetched before anything opens, because a sent-money report's thread is its pay
+            // message rather than the expense
+            expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            // When the actions load and show the report is a sent-money one
+            jest.spyOn(ReportActionUtils, 'getAllReportActions').mockReturnValue({
+                payAction: {
+                    ...mockAction,
+                    reportActionID: 'payAction',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    originalMessage: {
+                        type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                        IOUTransactionID: mockTransaction.transactionID,
+                        IOUDetails: {amount: mockTransaction.amount, currency: mockTransaction.currency, comment: ''},
+                    },
+                },
+            });
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [`${mockAction.reportActionID}_loaded`]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await settleCascade();
+
+            // Then only the report opens, the same as when the actions were already loaded
+            expect(navigateSpy).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
         it('takes the carousel over from another screen when opening a single-expense report', async () => {
             // Given a carousel seeded by the Spend page's results, which also hold an expense outside this report
             mockResponsiveLayoutOverride = wideResponsiveLayout;

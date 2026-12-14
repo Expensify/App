@@ -794,6 +794,26 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(getReportIDToOpenForExpense).toHaveBeenCalled();
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'descPrev', anchorTransactionID: PREV_ID}));
         });
+
+        it("opens a single-expense sibling's report from a report in the table view before any expense loads", () => {
+            // Given Home opened the current expense's report in the table view before the expenses loaded, so only the
+            // descriptors know the expenses and that their reports hold one expense each
+            mockSingleExpenseReportView.shouldUseSingleExpenseTableView = true;
+            mockRouteReportID.value = 'rCur';
+            mockState.transactionsCollection = {};
+            mockState.siblingDescriptors = {
+                [CURRENT_ID]: {reportID: 'rCur', transaction: {transactionID: CURRENT_ID, reportID: 'rCur'}, report: {reportID: 'rCur', transactionCount: 1}},
+                [NEXT_ID]: {reportID: 'rNext', transaction: {transactionID: NEXT_ID, reportID: 'rNext'}, report: {reportID: 'rNext', transactionCount: 1}},
+            };
+            jest.mocked(getReportIDToOpenForExpense).mockReturnValue('threadNext');
+            renderNavigation();
+
+            // When the next arrow is pressed
+            press('next-button');
+
+            // Then the sibling's report opens in the table view too, instead of the thread its descriptor resolves to
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', anchorTransactionID: NEXT_ID}));
+        });
     });
 
     it('does not render navigation when there are fewer than two transactions', () => {
