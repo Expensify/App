@@ -1736,6 +1736,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'moveu esta despesa para outro relatório',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `moveu esta despesa de <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'moveu esta despesa de outro relatório',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `mesclou ${reportNames} neste relatório`,
+            other: (count: number) => `mesclou ${count} relatórios neste relatório: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `moveu esta despesa para o seu <a href="${reportUrl}">espaço pessoal</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -7860,6 +7864,9 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 subtitle: 'Defina uma taxa horária faturável para o controle de tempo.',
                 defaultHourlyRate: 'Taxa horária padrão',
             },
+            hr: {
+                subtitle: 'Conecte ferramentas de RH e mantenha as aprovações de funcionários sincronizadas.',
+            },
             vendors: {
                 title: 'Fornecedores',
                 subtitle: 'Combine as despesas do cartão com fornecedores importados do seu software de contabilidade.',
@@ -8344,6 +8351,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 willBeReadyToUse: 'Este cartão estará pronto para uso imediatamente.',
                 willBeReadyToShip: 'Este cartão estará pronto para envio imediatamente.',
                 cardholder: 'Titular do cartão',
+                cardholderContact: 'Contato do titular do cartão',
                 cardType: 'Tipo de cartão',
                 limit: 'Limite',
                 limitType: 'Tipo de limite',
@@ -11968,7 +11976,6 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             myReports: 'Meus relatórios',
             expenses: 'Despesas',
             myExpenses: 'Minhas despesas',
-            allExpenses: 'Todas as despesas',
             submit: 'Rascunhos',
             approve: 'Precisa de aprovação',
             pay: 'Pronto para pagar',
