@@ -1521,12 +1521,14 @@ function getApprovalForkDescription({forkApprover, currency, translate, formatPh
 /**
  * Returns business bank accounts that are:
  * - It has the same currency as the policy (`bankCurrency === policy.outputCurrency`),
+ *   or it is an OPEN non-US Corpay account when the mismatched reimbursement currency beta is on,
  * - Its state is `OPEN`
  * - Its type is `BUSINESS`,
  * - It's linked to the policy's ACH account.
  *
  * @param bankAccountList - list of bank accounts
  * @param policy - given policy
+ * @param isMismatchedReimbursementCurrencyBetaEnabled - when true, the currency can differ from the policy currency for an OPEN non-US Corpay account
  */
 function getOpenConnectedToPolicyBusinessBankAccounts(
     bankAccountList: BankAccountList | undefined,

@@ -269,15 +269,36 @@ function isGlobalReimbursementsEnabled(bankAccount: OnyxEntry<OnyxTypes.BankAcco
     return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.isGlobalReimbursementEnabled === true;
 }
 
-function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>, isMismatchedReimbursementCurrencyBetaEnabled: boolean): boolean {
-    if (!isMismatchedReimbursementCurrencyBetaEnabled || !bankAccount || !('bankCountry' in bankAccount) || !('accountData' in bankAccount)) {
+function isCorpayNonUSBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>): boolean {
+    if (!bankAccount || !('bankCountry' in bankAccount) || !('accountData' in bankAccount)) {
         return false;
     }
-    return (
-        bankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY &&
-        bankAccount.bankCountry !== CONST.COUNTRY.US &&
-        bankAccount.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN
-    );
+    return bankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY && bankAccount.bankCountry !== CONST.COUNTRY.US;
+}
+
+/**
+ * Whether this bank account can pay a workspace whose currency is different from the account currency.
+ * Only an OPEN non-US Corpay account qualifies, and only when the mismatched reimbursement currency beta is on.
+ */
+function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>, isMismatchedReimbursementCurrencyBetaEnabled: boolean): boolean {
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !bankAccount || !('bankCountry' in bankAccount)) {
+        return false;
+    }
+    return isCorpayNonUSBankAccount(bankAccount) && bankAccount.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN;
+}
+
+/**
+ * Returns the currency of the bank account linked to the workspace.
+ * Uses `achAccount.bankCurrency` first, then the linked account in `bankAccountList`. Returns undefined when neither has a currency.
+ */
+function getPolicyBankAccountCurrency(achAccount: OnyxEntry<ACHAccount>, bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): string | undefined {
+    if (achAccount?.bankCurrency) {
+        return achAccount.bankCurrency;
+    }
+    if (!achAccount?.bankAccountID) {
+        return undefined;
+    }
+    return bankAccountList?.[achAccount.bankAccountID]?.bankCurrency ?? undefined;
 }
 
 /**
@@ -285,39 +306,31 @@ function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.Ba
  * `achAccount` has no provider or country, so when the user has a copy of the linked account in `bankAccountList`, the copy must also be a non-US Corpay account.
  * Without a copy, only the state and `bankCurrency` of `achAccount` can be checked.
  */
-function getPolicyBankAccountCurrency(achAccount: OnyxEntry<ACHAccount>, bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>): string | undefined {
-    if (achAccount?.bankCurrency) {
-        return achAccount.bankCurrency;
-    }
-    if (!achAccount?.bankAccountID) {
-        return undefined;
-    }
-    const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount.bankAccountID);
-    return linkedBankAccount?.bankCurrency ?? undefined;
-}
-
 function canUseMismatchedCurrencyPolicyBankAccount(
     achAccount: OnyxEntry<ACHAccount>,
     isMismatchedReimbursementCurrencyBetaEnabled: boolean,
-    shouldAllowLockedAccount = false,
-    bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>,
+    bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
 ): boolean {
-    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList)) {
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList) || achAccount?.state !== CONST.BANK_ACCOUNT.STATE.OPEN) {
         return false;
     }
-    const isStateAllowed = achAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldAllowLockedAccount && achAccount?.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
-    if (!isStateAllowed) {
-        return false;
-    }
-    const linkedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.methodID === achAccount?.bankAccountID);
-    if (!linkedBankAccount) {
-        return true;
-    }
+    const linkedBankAccount = achAccount.bankAccountID ? bankAccountList?.[achAccount.bankAccountID] : undefined;
+    return !linkedBankAccount || isCorpayNonUSBankAccount(linkedBankAccount);
+}
+
+/**
+ * Whether the bank account linked to the workspace can pay a workspace in `currency` although the account is in a different currency.
+ * Returns false when the account currency is the same as `currency`, because no mismatch exists.
+ */
+function isPolicyBankAccountCurrencyMismatched(
+    achAccount: OnyxEntry<ACHAccount>,
+    currency: string | undefined,
+    isMismatchedReimbursementCurrencyBetaEnabled: boolean,
+    bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
+): boolean {
     return (
-        'bankCountry' in linkedBankAccount &&
-        'accountData' in linkedBankAccount &&
-        linkedBankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY &&
-        linkedBankAccount.bankCountry !== CONST.COUNTRY.US
+        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, bankAccountList) &&
+        getPolicyBankAccountCurrency(achAccount, bankAccountList) !== currency
     );
 }
 
@@ -701,6 +714,7 @@ export {
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
     getPolicyBankAccountCurrency,
+    isPolicyBankAccountCurrencyMismatched,
     PERSONAL_INFO_STEP,
 };
 export type {BankAccountConnectionStatus, KYBVerificationResponses};

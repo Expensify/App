@@ -19,6 +19,7 @@ import {
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
     getPolicyBankAccountCurrency,
+    isPolicyBankAccountCurrencyMismatched,
     isBankAccountPartiallySetup,
     isBankAccountEligibleForGlobalReimbursements,
     isGlobalReimbursementsEnabled,
@@ -1615,13 +1616,44 @@ describe('canUseMismatchedCurrencyBankAccount', () => {
     });
 });
 
+describe('isPolicyBankAccountCurrencyMismatched', () => {
+    const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
+
+    it('returns true when the beta is on and the account currency differs from the currency', () => {
+        // Given an open EUR linked account
+        // When the beta is on and the currency is USD
+        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', true, {});
+
+        // Then the account currency is a mismatch
+        expect(result).toBe(true);
+    });
+
+    it('returns false when the account currency is the same as the currency', () => {
+        // Given an open EUR linked account
+        // When the currency is also EUR
+        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'EUR', true, {});
+
+        // Then no mismatch exists
+        expect(result).toBe(false);
+    });
+
+    it('returns false when the beta is off', () => {
+        // Given an open EUR linked account
+        // When the beta is off and the currency is USD
+        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', false, {});
+
+        // Then behavior stays the same as before the beta
+        expect(result).toBe(false);
+    });
+});
+
 describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
     const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
 
     it('returns true for an open account with a currency when the beta is on', () => {
         // Given an open linked account with a bank currency
         // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, {});
 
         // Then the account is allowed
         expect(result).toBe(true);
@@ -1630,20 +1662,21 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
     it('returns false when the beta is off', () => {
         // Given an open linked account with a bank currency
         // When the beta is off
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, false);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, false, {});
 
         // Then behavior stays the same as before the beta
         expect(result).toBe(false);
     });
 
-    it('allows a locked account only when shouldAllowLockedAccount is true', () => {
+    it('returns false for a locked account', () => {
         // Given a locked linked account
         const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
 
-        // When the caller does and does not allow locked accounts
-        // Then only the caller that allows them gets true
-        expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true)).toBe(false);
-        expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true, true)).toBe(true);
+        // When the beta is on
+        const result = canUseMismatchedCurrencyPolicyBankAccount(locked, true, {});
+
+        // Then the account is not allowed, because only open accounts can pay
+        expect(result).toBe(false);
     });
 
     it('reads the currency from the linked bank account when achAccount has none', () => {
@@ -1659,7 +1692,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
         });
 
         // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, false, bankAccountList);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, bankAccountList);
 
         // Then the account is allowed, because the list supplies the currency
         expect(result).toBe(true);
@@ -1681,7 +1714,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
             const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, 'DE');
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
 
             // Then the account is allowed, the same as in the payment menu
             expect(result).toBe(true);
@@ -1692,7 +1725,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
             const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE, 'DE');
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
 
             // Then the account is rejected, because the payment menu rejects it too
             expect(result).toBe(false);
@@ -1703,7 +1736,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
             const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, CONST.COUNTRY.US);
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
 
             // Then the account is rejected, because the payment menu rejects it too
             expect(result).toBe(false);
