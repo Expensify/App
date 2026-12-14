@@ -22,6 +22,7 @@ import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import HttpUtils from '@libs/HttpUtils';
+import * as SearchNavigation from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -12269,6 +12270,83 @@ describe('actions/Report', () => {
         });
     });
 
+    describe('leaveRoom navigation from Search', () => {
+        const ROOM_REPORT_ID = '2001';
+        const PARENT_REPORT_ID = '2002';
+        const PARENT_REPORT_ACTION_ID = '3001';
+        // A query without characters that need encoding, so the backTo param round-trips unchanged.
+        const searchRoute = ROUTES.SEARCH_ROOT.getRoute({query: 'trips'});
+        const tripReport = {
+            ...createRandomReport(Number(ROOM_REPORT_ID), CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: PARENT_REPORT_ID,
+            parentReportActionID: PARENT_REPORT_ACTION_ID,
+            participants: {
+                [TEST_CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
+        };
+
+        beforeEach(async () => {
+            TestHelper.getGlobalFetchMock();
+            jest.spyOn(SearchNavigation, 'default').mockReturnValue(true);
+            jest.mocked(Navigation.getActiveRoute).mockReturnValue(ROUTES.SEARCH_REPORT.getRoute({reportID: ROOM_REPORT_ID, backTo: searchRoute}));
+            jest.mocked(Navigation.dismissModal).mockClear();
+            jest.mocked(Navigation.goBack).mockClear();
+            jest.mocked(Navigation.navigate).mockClear();
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`, tripReport);
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(() => {
+            jest.spyOn(SearchNavigation, 'default').mockRestore();
+            jest.mocked(Navigation.getActiveRoute).mockReturnValue('');
+        });
+
+        it('dismisses the trip panel without opening its parent workspace chat', async () => {
+            // Given a trip room opened directly from filtered Search results, with a parent workspace chat.
+            // When the user leaves the trip room.
+            Report.leaveRoom(tripReport, TEST_CURRENT_USER_ACCOUNT_ID, TEST_CONCIERGE_REPORT_ID, TEST_INTRO_SELECTED, undefined, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then Search stays in place and the room is hidden rather than deleted.
+            expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.LEAVE_ROOM, 1);
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}` as const);
+            expect(updatedReport?.reportID).toBe(ROOM_REPORT_ID);
+            expect(updatedReport?.participants?.[TEST_CURRENT_USER_ACCOUNT_ID]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN);
+        });
+
+        it('keeps the parent report navigation for ordinary Search threads', async () => {
+            // Given an ordinary thread opened from Search rather than a trip room.
+            const threadReport = {...tripReport, chatType: undefined};
+
+            // When the user leaves the thread.
+            Report.leaveRoom(threadReport, TEST_CURRENT_USER_ACCOUNT_ID, TEST_CONCIERGE_REPORT_ID, TEST_INTRO_SELECTED, undefined, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the parent report opens while preserving the Search back route.
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: PARENT_REPORT_ID, reportActionID: PARENT_REPORT_ACTION_ID, backTo: searchRoute}), {
+                compareParams: false,
+            });
+        });
+
+        it('keeps existing trip navigation outside Search', async () => {
+            // Given a trip room opened from its workspace chat instead of Search.
+            jest.spyOn(SearchNavigation, 'default').mockReturnValue(false);
+
+            // When the user leaves with the workspace chat as their last accessed report.
+            Report.leaveRoom(tripReport, TEST_CURRENT_USER_ACCOUNT_ID, TEST_CONCIERGE_REPORT_ID, TEST_INTRO_SELECTED, undefined, undefined, undefined, false, PARENT_REPORT_ID);
+            await waitForBatchedUpdates();
+
+            // Then the existing navigation returns to that chat rather than dismissing the panel.
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(PARENT_REPORT_ID));
+        });
+    });
+
     describe('leaveRoom dismissModal branch', () => {
         const ROOM_REPORT_ID = '2001';
 
@@ -13789,6 +13867,139 @@ describe('actions/Report', () => {
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
 
             expect(result).toBeUndefined();
+        });
+
+        describe('when an invited admin reviews workspace settings before opening Concierge', () => {
+            const OTHER_REPORT_ID = '300';
+            const INVITED_ADMIN_INTRO_SELECTED: OnyxTypes.IntroSelected = {
+                choice: CONST.ONBOARDING_CHOICES.ADMIN,
+                inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
+                isInviteOnboardingComplete: false,
+            };
+
+            afterEach(async () => {
+                // Drop what the offline test queued and go back online, so later tests get their server responses
+                PersistedRequests.clear();
+                await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+                await waitForBatchedUpdates();
+            });
+
+            const getGuidedSetupTasks = (guidedSetupData: unknown) =>
+                parseGuidedSetupData(typeof guidedSetupData === 'string' ? guidedSetupData : '[]').filter((item): item is Extract<TaskForParameters, {type: 'task'}> => item.type === 'task');
+
+            it('should create only the review task already completed', async () => {
+                // Given an invited admin whose guided setup has not run yet
+                await setupUserWithConciergeChat();
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+                await waitForBatchedUpdates();
+
+                // When the guided setup runs because the admin saved a workspace setting
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+
+                // Then the review task is created completed, while the admin's other tasks stay open because nothing did them yet
+                const tasks = getGuidedSetupTasks(result?.guidedSetupData);
+                const reviewTask = tasks.find((task) => task.task === CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
+                const otherTasks = tasks.filter((task) => task !== reviewTask);
+                expect(reviewTask?.completedTaskReportActionID).toBeDefined();
+                expect(otherTasks.length).toBeGreaterThan(0);
+                expect(otherTasks.every((task) => !task.completedTaskReportActionID)).toBe(true);
+            });
+
+            it('should let a later OpenReport send the guided setup again when this one fails', async () => {
+                // Given an invited admin whose guided setup has not run yet
+                await setupUserWithConciergeChat();
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+                await waitForBatchedUpdates();
+
+                // When the guided setup data is built
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+
+                // Then a failed request clears the flag it set up front, because a flag left on would block every retry
+                expect(result?.optimisticData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {isInviteOnboardingComplete: true}});
+                expect(result?.failureData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {isInviteOnboardingComplete: false}});
+            });
+
+            /** Queues the guided setup offline by opening a chat other than Concierge, as an invited admin would */
+            async function queueGuidedSetupFromOtherChat() {
+                await setupUserWithConciergeChat();
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+                await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+                await waitForBatchedUpdates();
+                Report.openReport({
+                    reportID: OTHER_REPORT_ID,
+                    introSelected: INVITED_ADMIN_INTRO_SELECTED,
+                    conciergeChat: CONCIERGE_CHAT,
+                    hasReportActions: false,
+                    personalDetails: undefined,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                });
+                await waitForBatchedUpdates();
+            }
+
+            /** Sends the OpenReport a workspace setting save triggers before the settings page has seen the queued guided setup */
+            async function saveWorkspaceSetting() {
+                Report.openReport({
+                    reportID: CONCIERGE_REPORT_ID,
+                    introSelected: INVITED_ADMIN_INTRO_SELECTED,
+                    conciergeChat: CONCIERGE_CHAT,
+                    hasReportActions: false,
+                    personalDetails: undefined,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                    shouldMarkAsRead: false,
+                    shouldAutoCompleteReviewWorkspaceSettingsTask: true,
+                });
+                await waitForBatchedUpdates();
+            }
+
+            function getQueuedGuidedSetupRequests() {
+                return PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && !!request.data?.guidedSetupData);
+            }
+
+            function getQueuedReviewTask() {
+                return getGuidedSetupTasks(getQueuedGuidedSetupRequests().at(0)?.data?.guidedSetupData).find((task) => task.task === CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
+            }
+
+            it('should complete the review task in a guided setup that is already queued', async () => {
+                // Given an invited admin offline, with the guided setup already queued by opening another chat
+                await queueGuidedSetupFromOtherChat();
+
+                // When a workspace setting is saved before the settings page has seen the queued guided setup
+                await saveWorkspaceSetting();
+
+                // Then the queued request creates the task completed, because a second guided setup would never be sent
+                expect(getQueuedGuidedSetupRequests()).toHaveLength(1);
+                const reviewTask = getQueuedReviewTask();
+                expect(reviewTask?.completedTaskReportActionID).toBeDefined();
+                if (!reviewTask) {
+                    throw new Error('The queued guided setup has no review task');
+                }
+
+                // And the task shows as completed while the request waits, so the admin sees it done even offline
+                const taskReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reviewTask.taskReportID}`);
+                expect(taskReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
+                expect(taskReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.APPROVED);
+
+                // And a failed request reopens the task preview in Concierge, since the preview outlives the deleted task
+                expect(getQueuedGuidedSetupRequests().at(0)?.failureData).toContainEqual({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reviewTask.parentReportID}`,
+                    value: {[reviewTask.parentReportActionID]: {childStateNum: CONST.REPORT.STATE_NUM.OPEN, childStatusNum: CONST.REPORT.STATUS_NUM.OPEN}},
+                });
+            });
+
+            it('should keep the first completion when another setting is saved while the guided setup is still queued', async () => {
+                // Given a queued guided setup that already creates the review task completed
+                await queueGuidedSetupFromOtherChat();
+                await saveWorkspaceSetting();
+                const firstCompletedTaskReportActionID = getQueuedReviewTask()?.completedTaskReportActionID;
+
+                // When the admin saves another setting before the queue is sent
+                await saveWorkspaceSetting();
+
+                // Then the task keeps its first completion, so the backend creates a single "marked as complete" action
+                expect(firstCompletedTaskReportActionID).toBeDefined();
+                expect(getQueuedReviewTask()?.completedTaskReportActionID).toBe(firstCompletedTaskReportActionID);
+            });
         });
     });
 
@@ -15593,8 +15804,33 @@ describe('actions/Report', () => {
             expect(parentActions?.[REPORT_PREVIEW_ACTION_1_ID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
             expect(parentActions?.[REPORT_PREVIEW_ACTION_2_ID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
+            // The destination report gets a pending MERGED_REPORTS action that names both source reports, since they are about to be deleted
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsAction = Object.values(destinationActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS);
+            expect(mergedReportsAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            expect(mergedReportsAction?.actorAccountID).toBe(currentUserAccountID);
+            expect(getOriginalMessage(mergedReportsAction)).toEqual({
+                sourceReports: [
+                    {reportID: SOURCE_REPORT_1_ID, reportName: sourceReport1.reportName},
+                    {reportID: SOURCE_REPORT_2_ID, reportName: sourceReport2.reportName},
+                ],
+                movedTransactionCount: 2,
+            });
+
             await mockFetch.resume();
             await waitForBatchedUpdates();
+
+            // The MERGED_REPORTS action is no longer pending once the merge succeeds
+            const destinationActionsAfterSuccess = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsActionAfterSuccess = Object.values(destinationActionsAfterSuccess ?? {}).find((action) => action?.reportActionID === mergedReportsAction?.reportActionID);
+            expect(mergedReportsActionAfterSuccess).toBeDefined();
+            expect(mergedReportsActionAfterSuccess?.pendingAction).toBeFalsy();
+
+            // The request sends the optimistic action's ID, so the server stores that action instead of creating a second one
+            const mergeReportsBody = TestHelper.getFetchMockCalls(WRITE_COMMANDS.MERGE_REPORTS).at(0)?.[1]?.body;
+            expect(mergeReportsBody instanceof FormData ? Object.fromEntries(mergeReportsBody) : {}).toEqual(
+                expect.objectContaining({mergedReportsReportActionID: mergedReportsAction?.reportActionID}),
+            );
 
             // Verify success state in Onyx
             // Source reports deleted (null)
@@ -15608,6 +15844,49 @@ describe('actions/Report', () => {
             const parentActionsAfterSuccess = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_REPORT_ID}`);
             expect(parentActionsAfterSuccess?.[REPORT_PREVIEW_ACTION_1_ID]).toBeFalsy();
             expect(parentActionsAfterSuccess?.[REPORT_PREVIEW_ACTION_2_ID]).toBeFalsy();
+        });
+
+        it('stores the copilot on the optimistic MERGED_REPORTS action', async () => {
+            // Given a copilot merging reports on behalf of the current user
+            const delegateAccountID = 999;
+            mockFetch.pause();
+
+            // When the reports are merged
+            Report.mergeReports({
+                isChatReportArchived: false,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                cardList: undefined,
+                destinationReportID: DESTINATION_REPORT_ID,
+                sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                isASAPSubmitBetaEnabled: false,
+                accountID: currentUserAccountID,
+                email: currentUserEmail,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, email: currentUserEmail},
+                policy,
+                policyTagList: {},
+                allReports,
+                allReportActions,
+                allReportsTransactions,
+                bankAccountList: undefined,
+                isTrackIntentUser: false,
+                personalPolicyOutputCurrency: undefined,
+                selfDMReportActions: undefined,
+                delegateAccountID,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                personalDetailsByLogins,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the pending action carries the copilot, so it shows the "on behalf of" attribution before the server responds
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsAction = Object.values(destinationActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS);
+            expect(mergedReportsAction?.actorAccountID).toBe(currentUserAccountID);
+            expect(mergedReportsAction?.delegateAccountID).toBe(delegateAccountID);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
         });
 
         it('handles failure case: rolls back transaction moves, restores source reports, and restores parent preview actions in Onyx', async () => {
@@ -15640,9 +15919,19 @@ describe('actions/Report', () => {
             });
             await waitForBatchedUpdates();
 
+            const destinationActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            const mergedReportsActionID = Object.values(destinationActions ?? {}).find(
+                (action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS && action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            )?.reportActionID;
+            expect(mergedReportsActionID).toBeDefined();
+
             mockFetch.fail();
             await mockFetch.resume();
             await waitForBatchedUpdates();
+
+            // A failed merge removes its optimistic MERGED_REPORTS action, because no merge happened
+            const destinationActionsAfterFailure = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DESTINATION_REPORT_ID}`);
+            expect(Object.values(destinationActionsAfterFailure ?? {}).some((action) => action?.reportActionID === mergedReportsActionID)).toBe(false);
 
             // Verify failure state in Onyx
             // Transactions rolled back to source reports

@@ -581,7 +581,7 @@
 "../../src/libs/actions/ReimbursementAccount/resetUSDBankAccount.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/replaceOptimisticReportWithActualReport.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/libs/actions/Report/index.ts"	"@typescript-eslint/no-deprecated/reportAction.originalMessage"	1
-"../../src/libs/actions/Report/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
+"../../src/libs/actions/Report/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/libs/actions/Report/index.ts"	"no-restricted-syntax"	7
 "../../src/libs/actions/Report/index.ts"	"rulesdir/no-onyx-connect"	2
 "../../src/libs/actions/Report/index.ts"	"unicorn/prefer-string-replace-all"	1
@@ -593,7 +593,7 @@
 "../../src/libs/actions/Search.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../src/libs/actions/Search.ts"	"@typescript-eslint/no-unsafe-type-assertion"	13
 "../../src/libs/actions/Session/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/libs/actions/Session/index.ts"	"no-restricted-syntax"	9
+"../../src/libs/actions/Session/index.ts"	"no-restricted-syntax"	8
 "../../src/libs/actions/StatsCounter.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/Subscription.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/actions/Subscription.ts"	"no-restricted-syntax"	1
@@ -1578,7 +1578,7 @@
 "../../tests/unit/Search/SearchQueryUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/unit/Search/SearchUIUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/Search/yourSpendApplicabilityTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
-"../../tests/unit/SearchActionsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	5
+"../../tests/unit/SearchActionsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/SearchAutocompleteListTest.tsx"	"import/no-duplicates"	1
 "../../tests/unit/SearchAutocompleteListTest.tsx"	"no-restricted-imports"	1
 "../../tests/unit/SequentialQueueTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2

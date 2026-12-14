@@ -1534,6 +1534,34 @@ const translations = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Approvers',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        handledBy: {
+            title: "Who's doing the work",
+            stageLabel: 'Stage',
+            stage: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Approve',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Submit',
+            },
+            // @context Column header naming who or what finished a workflow stage: people, an AI agent or rules.
+            sourceColumn: 'Source',
+            averageTimeColumn: 'Average time',
+            averageHoursColumn: 'Average hours',
+            source: {
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE]: 'Members',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT]: 'Agents',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES]: 'Rules',
+            },
+            agentSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Set up a custom agent to approve reports in minutes, not days.',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: "Set up a custom agent to submit reports as soon as they're ready.",
+            },
+            ruleSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Create rules to streamline your approval workflow automatically.',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Create rules to streamline your submission workflow automatically.',
+            },
+            setUp: 'Set up',
+            create: 'Create',
+            lessThanHours: (formattedHours: string) => `<${formattedHours} hours`,
+        },
         exclude: {
             title: 'Exclude',
             titleWithCount: (count: number) => `Exclude (${count})`,
@@ -1884,6 +1912,10 @@ const translations = {
         movedTransactionToAnotherReport: 'moved this expense to another report',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `moved this expense from <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'moved this expense from another report',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `merged ${reportNames} into this report`,
+            other: (count: number) => `merged ${count} reports into this report: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `moved this expense to your <a href="${reportUrl}">personal space</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -6997,6 +7029,13 @@ const translations = {
             noAccountsFound: 'No accounts found',
             noAccountsFoundDescription: 'Please add the account in NetSuite and sync the connection again',
             noVendorsFoundDescription: 'Please add vendors in NetSuite and sync the connection again',
+            exportGuestReportsTo: 'Export Guest role reports to',
+            matchEmail: 'Match email',
+            inactiveGuestEntity: 'Inactive record',
+            inactiveGuestEmployeeDescription: 'This employee is no longer active in NetSuite. Select another employee or switch to Match email.',
+            inactiveGuestVendorDescription: 'This vendor is no longer active in NetSuite. Select another vendor or switch to Match email.',
+            noEmployeesFound: 'No employees found',
+            noEmployeesFoundDescription: 'Please add employees in NetSuite and sync the connection again',
             noItemsFound: 'No invoice items found',
             noItemsFoundDescription: 'Please add invoice items in NetSuite and sync the connection again',
             noSubsidiariesFound: 'No subsidiaries found',
@@ -8448,6 +8487,9 @@ const translations = {
                 title: 'Organize',
                 subtitle: 'Group and analyze spend, record every tax paid.',
             },
+            configureSection: {
+                title: 'Configure',
+            },
             distanceRates: {
                 title: 'Distance rates',
                 subtitle: 'Add, update, and enforce rates.',
@@ -8724,6 +8766,9 @@ const translations = {
                 title: 'Time',
                 subtitle: 'Set a billable hourly rate for time tracking.',
                 defaultHourlyRate: 'Default hourly rate',
+            },
+            hr: {
+                subtitle: 'Connect HR tools and keep employee approvals in sync.',
             },
         },
         reports: {
@@ -9219,6 +9264,7 @@ const translations = {
                 willBeReadyToUse: 'This card will be ready to use immediately.',
                 willBeReadyToShip: 'This card will be ready to ship immediately.',
                 cardholder: 'Cardholder',
+                cardholderContact: 'Cardholder contact',
                 cardType: 'Card type',
                 limit: 'Limit',
                 limitType: 'Limit type',
@@ -11749,7 +11795,9 @@ const translations = {
                     return `${enabled ? 'enabled' : 'disabled'} accounting`;
                 case 'Expensify Cards':
                     return `${enabled ? 'enabled' : 'disabled'} Expensify Cards`;
+                // Workspace history from before the feature was renamed calls it 'travel invoicing'
                 case 'travel invoicing':
+                case 'consolidated travel billing':
                     return `${enabled ? 'enabled' : 'disabled'} Consolidated Travel Billing`;
                 case 'company cards':
                     return `${enabled ? 'enabled' : 'disabled'} company cards`;
@@ -12054,7 +12102,6 @@ const translations = {
             myReports: 'My reports',
             expenses: 'Expenses',
             myExpenses: 'My expenses',
-            allExpenses: 'All expenses',
             submit: 'Drafts',
             approve: 'Needs approval',
             pay: 'Ready to pay',
@@ -12340,6 +12387,7 @@ const translations = {
                 [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Violation',
                 [CONST.SEARCH.GROUP_BY.PAID_BY]: 'Paid by',
                 [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Workflow stage',
+                [CONST.SEARCH.GROUP_BY.HANDLED_BY]: 'Handled by',
             },
             feed: 'Feed',
             transactionStatus: {
@@ -12430,6 +12478,7 @@ const translations = {
             [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Violations',
             [CONST.SEARCH.GROUP_BY.PAID_BY]: 'Payers',
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Workflow stages',
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: 'Handled by',
         },
         workflowStages: {
             [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED]: 'Submitted',
