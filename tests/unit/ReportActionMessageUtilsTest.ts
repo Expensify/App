@@ -7,6 +7,9 @@ import type {Message} from '@src/types/onyx/ReportAction';
 // A room that isn't in Onyx, so its name can only come from the map passed by the caller
 const MENTIONED_ROOM_ID = '987654';
 
+// A user who isn't in Onyx, so their name can only come from the map passed by the caller
+const MENTIONED_ACCOUNT_ID = 123456;
+
 type LegacyFields = {
     message?: unknown;
     originalMessage?: unknown;
@@ -150,6 +153,17 @@ describe('getReportActionText', () => {
         expect(text).toBe('hello #admins');
     });
 
+    it('uses the passed names for users mentioned by accountID', () => {
+        // Given a server comment that mentions a user by accountID only
+        const action = buildCommentAction([buildMessageEntry(`hello <mention-user accountID="${MENTIONED_ACCOUNT_ID}"></mention-user>`)]);
+
+        // When converting it to text with the name of that user
+        const text = getReportActionText(action, undefined, {[MENTIONED_ACCOUNT_ID]: 'mentioned@expensify.com'});
+
+        // Then the user name is shown instead of @Hidden
+        expect(text).toBe('hello @mentioned@expensify.com');
+    });
+
     it('returns an empty string when there is no message', () => {
         expect(getReportActionText(buildCommentAction())).toBe('');
         expect(getReportActionText(undefined)).toBe('');
@@ -170,6 +184,17 @@ describe('getTextFromHtml', () => {
 
         // Then the room name is shown instead of #Hidden
         expect(text).toBe('hello #admins');
+    });
+
+    it('uses the passed names for users mentioned by accountID', () => {
+        // Given server HTML that mentions a user by accountID only
+        const html = `hello <mention-user accountID="${MENTIONED_ACCOUNT_ID}"></mention-user>`;
+
+        // When converting it to text with the name of that user
+        const text = getTextFromHtml(html, undefined, undefined, {[MENTIONED_ACCOUNT_ID]: 'mentioned@expensify.com'});
+
+        // Then the user name is shown instead of @Hidden
+        expect(text).toBe('hello @mentioned@expensify.com');
     });
 
     it('returns an empty string for empty or missing html', () => {

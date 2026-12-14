@@ -8216,6 +8216,23 @@ describe('ReportActionsUtils', () => {
             const result = getRequiresTagMessage(translateLocal, action);
             expect(result).toBe('disabled the expense tagging requirement');
         });
+
+        it('should resolve user mentions in the fallback text with the passed names', () => {
+            // Given an action of another type, so the message falls back to the server text, which mentions a user by accountID
+            const mentionedAccountID = 123456;
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportActionID: '1',
+                created: '',
+                message: [{html: `hello <mention-user accountID="${mentionedAccountID}"></mention-user>`, text: '', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
+            } as ReportAction;
+
+            // When building the message with the name of that user
+            const result = getRequiresTagMessage(translateLocal, action, {[mentionedAccountID]: 'mentioned@expensify.com'});
+
+            // Then the wrapper passes the names down, so the user name is shown instead of @Hidden
+            expect(result).toBe('hello @mentioned@expensify.com');
+        });
     });
 
     describe('getCurrencyConversionFeeMessage', () => {
