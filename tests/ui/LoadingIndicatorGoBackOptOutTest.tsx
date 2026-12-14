@@ -16,7 +16,6 @@ import ValidateLoginPage from '@pages/ValidateLoginPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -86,12 +85,6 @@ jest.mock('@libs/actions/Delegate', () => ({
     connect: jest.fn(() => new Promise<boolean | undefined>(() => {})),
 }));
 
-const mockIsLoadingOnyxValue = jest.fn<ReturnType<typeof isLoadingOnyxValue>, Parameters<typeof isLoadingOnyxValue>>(() => false);
-jest.mock('@src/types/utils/isLoadingOnyxValue', () => ({
-    __esModule: true,
-    default: (...args: Parameters<typeof isLoadingOnyxValue>) => mockIsLoadingOnyxValue(...args),
-}));
-
 const TIMEOUT = CONST.TIMING.ACTIVITY_INDICATOR_TIMEOUT;
 
 const PublicStack = createPlatformStackNavigator<PublicScreensParamList>();
@@ -121,7 +114,6 @@ describe('FullScreenLoadingIndicator "Go Back" opt-outs', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        mockIsLoadingOnyxValue.mockReturnValue(false);
         await act(async () => {
             await Onyx.clear();
         });

@@ -302,7 +302,7 @@ describe('RefreshCardFeedConnectionPage', () => {
             currentStep: CONST.COMPANY_CARD.STEP.BANK_CONNECTION,
             isRefreshing: true,
         });
-        mockUseCardFeeds.mockReturnValue([undefined, {status: 'loading'}, undefined, {}, 0]);
+        mockUseCardFeeds.mockReturnValue([undefined, {status: 'loaded'}, undefined, {}, 0]);
 
         const {rerender} = render(
             <RefreshCardFeedConnectionPage

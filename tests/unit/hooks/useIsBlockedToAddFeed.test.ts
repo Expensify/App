@@ -24,8 +24,7 @@ const delay = (ms: number) =>
 const mockPolicy = {...createRandomPolicy(Number(mockPolicyID), CONST.POLICY.TYPE.TEAM, 'TestPolicy'), policyID: mockPolicyID, policyAccountID: Number(mockPolicyID)};
 type UseCardFeedsResult = ReturnType<typeof useCardFeeds>;
 
-const loadedResultMetadata: UseCardFeedsResult[1] = {status: 'loaded'};
-const loadingResultMetadata: UseCardFeedsResult[1] = {status: 'loading'};
+const resultMetadata: UseCardFeedsResult[1] = {status: 'loaded'};
 const emptyCardFeedStatuses: UseCardFeedsResult[3] = {};
 const mockWorkspaceAccountID: UseCardFeedsResult[4] = Number(mockPolicyID);
 
@@ -63,20 +62,20 @@ describe('useIsBlockedToAddFeed', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${mockPolicy?.policyID}`, mockPolicy);
     });
     it('should return true if collect policy and feed already exists', () => {
-        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, loadedResultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
+        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, resultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
         const {result} = renderHook(() => useIsBlockedToAddFeed(mockPolicyID));
         expect(result?.current.isBlockedToAddNewFeeds).toBe(true);
     });
 
     it('should return isBlockedToAddNewFeeds as false if control policy', async () => {
-        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, loadedResultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
+        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, resultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${mockPolicy?.policyID}`, {...mockPolicy, type: CONST.POLICY.TYPE.CORPORATE});
         const {result} = renderHook(() => useIsBlockedToAddFeed(mockPolicyID));
         expect(result?.current.isBlockedToAddNewFeeds).toBe(false);
     });
 
     it('should return isBlockedToAddNewFeeds as false if collect policy and new feed added', async () => {
-        mockedUseCardFeeds.mockReturnValue([{}, loadedResultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
+        mockedUseCardFeeds.mockReturnValue([{}, resultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
         const {result, rerender} = renderHook(() => useIsBlockedToAddFeed(mockPolicyID));
         expect(result.current.isBlockedToAddNewFeeds).toBe(false);
         // Set initial empty state and wait for new connection to be established
@@ -90,7 +89,7 @@ describe('useIsBlockedToAddFeed', () => {
                     accountList: ['Plaid Checking 0000', 'Plaid Credit Card 3333'],
                 }),
             },
-            loadedResultMetadata,
+            resultMetadata,
             undefined,
             emptyCardFeedStatuses,
             mockWorkspaceAccountID,
@@ -103,7 +102,7 @@ describe('useIsBlockedToAddFeed', () => {
     });
 
     it('should return isBlockedToAddNewFeeds as false if collect policy and no feed added', async () => {
-        mockedUseCardFeeds.mockReturnValue([{}, loadedResultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
+        mockedUseCardFeeds.mockReturnValue([{}, resultMetadata, undefined, emptyCardFeedStatuses, mockWorkspaceAccountID]);
         const {result} = renderHook(() => useIsBlockedToAddFeed(mockPolicyID));
         expect(result.current.isBlockedToAddNewFeeds).toBe(false);
     });
@@ -117,7 +116,7 @@ describe('useIsBlockedToAddFeed', () => {
                     preferredPolicy: mockPolicyID,
                 }),
             },
-            loadedResultMetadata,
+            resultMetadata,
             undefined,
             emptyCardFeedStatuses,
             mockWorkspaceAccountID,
@@ -135,7 +134,7 @@ describe('useIsBlockedToAddFeed', () => {
                     accountList: [],
                 }),
             },
-            loadedResultMetadata,
+            resultMetadata,
             undefined,
             emptyCardFeedStatuses,
             mockWorkspaceAccountID,
@@ -160,7 +159,7 @@ describe('useIsBlockedToAddFeed', () => {
                     accountList: [],
                 }),
             },
-            loadedResultMetadata,
+            resultMetadata,
             undefined,
             emptyCardFeedStatuses,
             mockWorkspaceAccountID,
@@ -170,7 +169,7 @@ describe('useIsBlockedToAddFeed', () => {
     });
 
     it('should return isBlockedToAddNewFeeds as false when data is still loading', () => {
-        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, loadingResultMetadata, {isLoading: true, settings: {}}, emptyCardFeedStatuses, mockWorkspaceAccountID]);
+        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, resultMetadata, {isLoading: true, settings: {}}, emptyCardFeedStatuses, mockWorkspaceAccountID]);
         const {result} = renderHook(() => useIsBlockedToAddFeed(mockPolicyID));
         // Should not block while loading, even if feeds exist
         expect(result.current.isBlockedToAddNewFeeds).toBe(false);
@@ -179,11 +178,11 @@ describe('useIsBlockedToAddFeed', () => {
     });
 
     it('should transition from not blocked (loading) to blocked (loaded) when data finishes loading', async () => {
-        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, loadingResultMetadata, {isLoading: true, settings: {}}, emptyCardFeedStatuses, mockWorkspaceAccountID]);
+        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, resultMetadata, {isLoading: true, settings: {}}, emptyCardFeedStatuses, mockWorkspaceAccountID]);
         const {result, rerender} = renderHook(() => useIsBlockedToAddFeed(mockPolicyID));
         expect(result.current.isBlockedToAddNewFeeds).toBe(false);
 
-        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, loadedResultMetadata, {isLoading: false, settings: {}}, emptyCardFeedStatuses, mockWorkspaceAccountID]);
+        mockedUseCardFeeds.mockReturnValue([mockCardFeeds, resultMetadata, {isLoading: false, settings: {}}, emptyCardFeedStatuses, mockWorkspaceAccountID]);
         rerender({policyID: mockPolicyID});
         expect(result.current.isBlockedToAddNewFeeds).toBe(true);
     });
