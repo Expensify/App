@@ -21,7 +21,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import type {MeasurableFont} from './measureTextWidth/types';
 
-import {getCompanyCardDescription} from './CardUtils';
+import {formatSearchFeedLabel, getCompanyCardDescription} from './CardUtils';
 import {getCategoryGLCode, getDecodedLeafCategoryName, isCategoryMissing} from './CategoryUtils';
 import getBase62ReportID from './getBase62ReportID';
 import measureMicroStrongTextWidth from './measureTextWidth/measureMicroStrongTextWidth';
@@ -293,7 +293,7 @@ function getTransactionColumnContentToMeasure(
         case CONST.SEARCH.TABLE_COLUMNS.CARD:
             return [{text: getCompanyCardDescription(translate, item.cardName, item.cardID, context.nonPersonalAndWorkspaceCards, item.feedCountry)}];
         case CONST.SEARCH.TABLE_COLUMNS.FEED:
-            return [{text: item.feedName ?? ''}];
+            return [{text: formatSearchFeedLabel(translate, item.feedLabel, item.feedName)}];
         default:
             return [];
     }

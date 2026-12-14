@@ -26,6 +26,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {formatSearchFeedLabel} from '@libs/CardUtils';
 import getBase62ReportID from '@libs/getBase62ReportID';
 import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
@@ -542,7 +543,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={columnStyle}
                     >
-                        <TextCell text={transactionItem.feedName ?? ''} />
+                        <TextCell text={formatSearchFeedLabel(translate, transactionItem.feedLabel, transactionItem.feedName)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.ATTENDEES:

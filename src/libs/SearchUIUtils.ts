@@ -100,6 +100,7 @@ import type {
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
+    SearchTransaction,
     SearchTransactionAction,
     SearchWeekGroup,
     SearchWithdrawalIDGroup,
@@ -132,7 +133,7 @@ import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThrea
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
+import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
@@ -373,6 +374,7 @@ type GetTransactionSectionsParams = {
     isAttendeesEnabledForMovingPolicy?: boolean;
     optimisticTransactionID?: string;
     cardList?: OnyxEntry<OnyxTypes.CardList>;
+    cardFeeds?: OnyxCollection<OnyxTypes.CardFeeds>;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
 };
 
@@ -2032,6 +2034,7 @@ function getTransactionsSections({
     isAttendeesEnabledForMovingPolicy,
     optimisticTransactionID,
     cardList,
+    cardFeeds,
     onyxPersonalDetailsList,
 }: GetTransactionSectionsParams): [TransactionListItemType[], number, boolean] {
     const {
@@ -2150,6 +2153,7 @@ function getTransactionsSections({
 
             const transactionSection: TransactionListItemType = {
                 ...transactionItem,
+                ...(transactionItem.feedLabel ? {feedLabel: getSearchFeedLabelWithLiveNickname(transactionItem.feedLabel, transactionItem.bank, cardFeeds)} : {}),
                 ...(transactionPendingAction ? {pendingAction: transactionPendingAction} : {}),
                 ...(transactionAttendees.length > 0
                     ? {
@@ -3793,6 +3797,21 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
 }
 
+function getSearchFeedLabelWithLiveNickname(
+    label: SearchTransaction['feedLabel'],
+    bank: string | undefined,
+    cardFeeds: OnyxCollection<OnyxTypes.CardFeeds> | undefined,
+): SearchTransaction['feedLabel'] {
+    if (!bank || (label?.type !== 'default' && label?.type !== 'literal') || !label.ownerAccountID) {
+        return label;
+    }
+
+    const nicknames: Readonly<Record<string, string | undefined>> | undefined =
+        cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${label.ownerAccountID}`]?.settings?.companyCardNicknames;
+    const nickname = nicknames?.[bank.toLowerCase()] || nicknames?.[bank];
+    return typeof nickname === 'string' && nickname && (label.type === 'default' || nickname !== label.name) ? {...label, type: 'literal', name: nickname} : label;
+}
+
 /**
  * @private
  * Organizes data into List Sections grouped by card for display, for the TransactionGroupListItemType of Search Results.
@@ -3841,15 +3860,20 @@ function getCardSections(
                 formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
-            const card = cardList?.[cardGroup.cardID];
-            // Read by the group's raw bank, which can be a Plaid feed (plaid.ins_123) outside the typed nickname keys
-            const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
-                ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
-                : undefined;
-            // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
-            // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
-            // there means the card is definitively NOT personal.
-            const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+            let formattedFeedName: string;
+            if (cardGroup.feedLabel !== undefined) {
+                formattedFeedName = formatSearchFeedLabel(translate, getSearchFeedLabelWithLiveNickname(cardGroup.feedLabel, cardGroup.bank, cardFeeds));
+            } else {
+                // Older snapshots need the local card lists to distinguish workspace-feed cards from personal cards.
+                const card = cardList?.[cardGroup.cardID];
+                const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
+                    ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
+                    : undefined;
+                const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+                formattedFeedName = isPersonal
+                    ? translate('cardTransactions.personalCard')
+                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup.feedCountry);
+            }
             cardSections[key] = {
                 groupedBy: CONST.SEARCH.GROUP_BY.CARD,
                 transactions: [],
@@ -3857,9 +3881,7 @@ function getCardSections(
                 ...personalDetails,
                 ...cardGroup,
                 formattedCardName,
-                formattedFeedName: isPersonal
-                    ? translate('cardTransactions.personalCard')
-                    : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup?.feedCountry),
+                formattedFeedName,
                 keyForList: key,
             };
         }
@@ -4416,6 +4438,7 @@ function getSections({
         isAttendeesEnabledForMovingPolicy,
         optimisticTransactionID,
         cardList,
+        cardFeeds,
         onyxPersonalDetailsList,
     });
 }

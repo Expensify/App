@@ -4,6 +4,7 @@ import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasu
 import type {SearchColumnMeasurementContext} from '@libs/getSearchColumnContentToMeasure';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import createRandomPolicy from '../../utils/collections/policies';
@@ -63,6 +64,18 @@ function buildTransactionItem(overrides: Partial<TransactionListItemType> = {}):
 }
 
 describe('getSearchColumnContentToMeasure', () => {
+    it('measures the localized personal card label instead of the legacy feed key', async () => {
+        // Given an expense from a personal Plaid card with server-provided label data.
+        await IntlStore.load('en');
+        const item = buildTransactionItem({feedName: 'plaid.ins_109508', feedLabel: {type: 'personal'}});
+
+        // When Search measures the Feed column.
+        const result = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.FEED, item, translateLocal);
+
+        // Then it uses the same label that renders in the cell.
+        expect(result).toEqual([{text: 'Personal card'}]);
+    });
+
     describe('Category GL code', () => {
         it('measures an unreported row with no report or policy against the fallback policy', () => {
             // Given an unreported row that carries neither a report nor a policy

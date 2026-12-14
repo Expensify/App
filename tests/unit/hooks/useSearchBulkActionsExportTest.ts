@@ -136,12 +136,15 @@ jest.mock('@hooks/useLocalize', () => {
     return {
         __esModule: true,
         default: () => ({
-            translate: (key: string) => {
+            translate: (key: string, name?: string) => {
                 if (key === 'workspace.accounting.qbo') {
                     return actualCONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.quickbooksOnline;
                 }
                 if (key === 'workspace.accounting.intuitEnterpriseSuite') {
                     return actualCONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
+                }
+                if (key === 'workspace.companyCards.feedName') {
+                    return `Cards: ${name}`;
                 }
                 return key;
             },
@@ -591,6 +594,31 @@ describe('useSearchBulkActions - export options', () => {
 
     afterEach(async () => {
         await Onyx.clear();
+    });
+
+    it.each([
+        {selectAll: false, exportAction: exportSearchItemsToCSV},
+        {selectAll: true, exportAction: queueExportSearchItemsToCSV},
+    ])('sends feed label translations for Current view (select all: $selectAll)', async ({selectAll, exportAction}) => {
+        // Given an Expenses selection with Feed visible.
+        const queryJSON = buildSearchQueryJSON('type:expense');
+        await Onyx.merge(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {columns: [CONST.SEARCH.TABLE_COLUMNS.FEED]});
+        mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+        mockAreAllMatchingItemsSelected = selectAll;
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user exports Current view.
+        await waitFor(() => {
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+        });
+        getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+
+        // Then the direct and queued exports both send the label format used by the table.
+        const mockExportAction = jest.mocked(exportAction);
+        await waitFor(() => expect(mockExportAction).toHaveBeenCalled());
+        const query: unknown = JSON.parse(mockExportAction.mock.calls.at(-1)?.[0]?.jsonQuery ?? '{}');
+        expect(query).toHaveProperty('columns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.FEED]));
+        expect(query).toHaveProperty('feedLabelTranslations.default', 'Cards: {feedName}');
     });
 
     it('offers the integration export options when the report is only in the search snapshot (fresh load)', async () => {

@@ -74,6 +74,9 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
 
     /** The feed name provided on search transactions */
     feedName?: SearchTransaction['feedName'];
+
+    /** Feed label provided on search transactions */
+    feedLabel?: SearchTransaction['feedLabel'];
 };
 
 /**

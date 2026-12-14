@@ -200,6 +200,9 @@ type SearchMemberGroup = SearchGroupBase & {
     averageDuration?: number | null;
 };
 
+/** Data used to localize a card feed label in Search. */
+type SearchFeedLabel = {type: 'literal' | 'default'; name: string; ownerAccountID?: number} | {type: 'personal' | 'deleted' | 'travel'};
+
 /** Model of card grouped search result */
 type SearchCardGroup = SearchGroupBase & {
     /** Cardholder account ID */
@@ -219,6 +222,9 @@ type SearchCardGroup = SearchGroupBase & {
 
     /** Expensify Card program (e.g. `TRAVEL_US`) */
     feedCountry?: string;
+
+    /** Feed label resolved from the card's feed owner. */
+    feedLabel?: SearchFeedLabel | null;
 };
 
 /** Model of withdrawal ID grouped search result */
@@ -391,8 +397,11 @@ type SearchTransaction = Transaction & {
     /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
 
-    /** The display name of the feed that imported the expense, if any */
+    /** Fallback feed name from older Search snapshots. */
     feedName?: string;
+
+    /** Feed label resolved from the card's feed owner. */
+    feedLabel?: SearchFeedLabel | null;
 };
 
 /** Model of a report in the search results */
@@ -451,6 +460,7 @@ export type {
     SearchGroup,
     SearchMemberGroup,
     SearchCardGroup,
+    SearchFeedLabel,
     SearchWithdrawalIDGroup,
     SearchCategoryGroup,
     SearchMerchantGroup,

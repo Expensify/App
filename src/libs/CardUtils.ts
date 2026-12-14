@@ -47,6 +47,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
 import type {Connections} from '@src/types/onyx/Policy';
 import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
+import type {SearchFeedLabel} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -1221,6 +1222,23 @@ function getFeedNameForDisplay(
     const customName = customFeedName ?? getCustomFeedNameFromFeeds(cardFeeds, feed);
 
     return getCustomOrFormattedFeedName(translate, feed, customName, shouldAddCardsSuffix) ?? '';
+}
+
+function formatSearchFeedLabel(translate: LocalizedTranslate, label: SearchFeedLabel | null | undefined, fallbackName = ''): string {
+    switch (label?.type) {
+        case 'personal':
+            return translate('cardTransactions.personalCard');
+        case 'deleted':
+            return translate('workspace.companyCards.deletedFeed');
+        case 'travel':
+            return translate('search.filters.card.travelBilling');
+        case 'default':
+            return translate('workspace.companyCards.feedName', label.name);
+        case 'literal':
+            return label.name;
+        default:
+            return label === null ? '' : fallbackName;
+    }
 }
 
 function getPlaidInstitutionIconUrl(feedName?: CardFeedWithNumber | CardFeedWithDomainID) {
@@ -2767,6 +2785,7 @@ export {
     doesCardFeedExist,
     getCustomFeedNameFromFeeds,
     getFeedNameForDisplay,
+    formatSearchFeedLabel,
     isCardClosed,
     isPlaidSupportedCountry,
     filterAmexDirectParentCard,
