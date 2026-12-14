@@ -1786,7 +1786,7 @@ describe('ReportActionsUtils', () => {
             // Given a header with a single well-known NetSuite field name
             // When the field names are parsed
             // Then the mapped display label and a count of 1 are returned
-            expect(ReportActionsUtils.parseDroppedFieldNames('Unknown field name isBillable. The field does not exist on this record instance.')).toEqual({
+            expect(ReportActionsUtils.parseDroppedFieldNames(translateLocal, 'Unknown field name isBillable. The field does not exist on this record instance.')).toEqual({
                 names: 'Billable',
                 count: 1,
             });
@@ -1796,7 +1796,7 @@ describe('ReportActionsUtils', () => {
             // Given a header with a custom body segment field name
             // When the field names are parsed
             // Then the raw field ID and a count of 1 are returned
-            expect(ReportActionsUtils.parseDroppedFieldNames('Unknown field name custbody_qa_project. The field does not exist on this record instance.')).toEqual({
+            expect(ReportActionsUtils.parseDroppedFieldNames(translateLocal, 'Unknown field name custbody_qa_project. The field does not exist on this record instance.')).toEqual({
                 names: 'custbody_qa_project',
                 count: 1,
             });
@@ -1808,6 +1808,7 @@ describe('ReportActionsUtils', () => {
             // Then both display names are returned joined by ", " and count is 2
             expect(
                 ReportActionsUtils.parseDroppedFieldNames(
+                    translateLocal,
                     'Unknown field name isBillable. The field does not exist on this record instance. Unknown field name location. The field does not exist on this record instance.',
                 ),
             ).toEqual({names: 'Billable, Location', count: 2});
@@ -1819,7 +1820,7 @@ describe('ReportActionsUtils', () => {
 
             // When the field names are parsed
             // Then the raw string is returned with a count of zero
-            expect(ReportActionsUtils.parseDroppedFieldNames(raw)).toEqual({names: raw, count: 0});
+            expect(ReportActionsUtils.parseDroppedFieldNames(translateLocal, raw)).toEqual({names: raw, count: 0});
         });
     });
 

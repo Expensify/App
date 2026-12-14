@@ -589,6 +589,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: '金额',
         submitter: '提交人',
+        location: '位置',
+        department: '部门',
+        class: '类别',
+        customer: '客户',
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -11184,8 +11188,8 @@ ${reportName}`,
                     pending: (label: string) => `已开始将此报表导出到 ${label}…`,
                     travelCardLink: '差旅卡费用',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite 忽略了此字段，因为它不在您的交易表单中：${fields}。`,
-                        other: `NetSuite 忽略了这些字段，因为它们不在您的交易表单中：${fields}。`,
+                        one: `NetSuite 忽略了此字段，因为它不在你的交易表单上：${fields}。`,
+                        other: `由于这些字段未出现在您的交易表单中，NetSuite 已忽略它们：${fields}。`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

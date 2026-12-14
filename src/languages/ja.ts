@@ -593,6 +593,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: '金額',
         submitter: '申請者',
+        location: '場所',
+        department: '部署',
+        class: 'クラス',
+        customer: '顧客',
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -11482,7 +11486,7 @@ ${reportName}`,
                     travelCardLink: 'トラベルカード経費',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
                         one: `NetSuite は、このフィールドが取引フォームに含まれていないため無視しました: ${fields}`,
-                        other: `NetSuite は、これらの項目が取引フォームに含まれていないため、無視しました：${fields}`,
+                        other: `NetSuite は、これらの項目が取引フォームに存在しないため、無視しました: ${fields}`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

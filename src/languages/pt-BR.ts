@@ -593,6 +593,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Valor',
         submitter: 'Remetente',
+        location: 'Localização',
+        department: 'Departamento',
+        class: 'Classe',
+        customer: 'Cliente',
     },
     socials: {
         podcast: 'Siga-nos no Podcast',

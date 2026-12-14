@@ -605,6 +605,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Kwota',
         submitter: 'Zgłaszający',
+        location: 'Lokalizacja',
+        department: 'Dział',
+        class: 'Klasa',
+        customer: 'Klient',
     },
     socials: {
         podcast: 'Śledź nas na Podcast',

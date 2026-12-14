@@ -594,6 +594,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Montant',
         submitter: 'Déclarant',
+        location: 'Emplacement',
+        department: 'Service',
+        class: 'Classe',
+        customer: 'Client',
     },
     socials: {
         podcast: 'Suivez-nous sur Podcast',
@@ -11758,8 +11762,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     pending: (label: string) => `a commencé à exporter cette note de frais vers ${label}...`,
                     travelCardLink: 'dépenses par carte de voyage',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite a ignoré ce champ car il ne figure pas sur votre formulaire de transaction : ${fields}.`,
-                        other: `NetSuite a ignoré ces champs car ils ne figurent pas sur votre formulaire de transaction : ${fields}.`,
+                        one: `NetSuite a ignoré ce champ, car il ne figure pas sur votre formulaire de transaction : ${fields}.`,
+                        other: `NetSuite a ignoré ces champs, car ils ne figurent pas sur votre formulaire de transaction : ${fields}.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

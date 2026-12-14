@@ -595,6 +595,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Betrag',
         submitter: 'Einreicher',
+        location: 'Standort',
+        department: 'Abteilung',
+        class: 'Klasse',
+        customer: 'Kunde',
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -11730,7 +11734,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     travelCardLink: 'Reisespesen mit Firmenkarte',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
                         one: `NetSuite hat dieses Feld ignoriert, weil es nicht auf Ihrem Transaktionsformular vorhanden ist: ${fields}.`,
-                        other: `NetSuite hat diese Felder ignoriert, weil sie nicht auf Ihrem Transaktionsformular vorhanden sind: ${fields}.`,
+                        other: `NetSuite hat diese Felder ignoriert, weil sie nicht in Ihrem Transaktionsformular enthalten sind: ${fields}.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

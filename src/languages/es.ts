@@ -578,6 +578,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Importe',
         submitter: 'Remitente',
+        location: 'Ubicación',
+        department: 'Departamento',
+        class: 'Clase',
+        customer: 'Cliente',
     },
     socials: {
         podcast: 'Síguenos en Podcast',

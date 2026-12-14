@@ -591,6 +591,10 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Ποσό',
         submitter: 'Υποβάλλων',
+        location: 'Τοποθεσία',
+        department: 'Τμήμα',
+        class: 'Κατηγορία',
+        customer: 'Πελάτης',
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
@@ -11924,7 +11928,7 @@ ${reportName}`,
                     pending: (label: string) => `ξεκίνησε την εξαγωγή αυτής της αναφοράς στο ${label}...`,
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
                         one: `Το NetSuite αγνόησε αυτό το πεδίο επειδή δεν υπάρχει στη φόρμα συναλλαγής σας: ${fields}.`,
-                        other: `Το NetSuite αγνόησε αυτά τα πεδία επειδή δεν υπάρχουν στη φόρμα συναλλαγής σας: ${fields}.`,
+                        other: `Το NetSuite αγνόησε αυτά τα πεδία, επειδή δεν υπάρχουν στη φόρμα συναλλαγής σας: ${fields}.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

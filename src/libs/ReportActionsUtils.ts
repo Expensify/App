@@ -3614,31 +3614,36 @@ function getExportIntegrationLastMessageText(translate: LocalizedTranslate, repo
     return fragments.reduce((acc, fragment) => `${acc} ${fragment.text}`, '');
 }
 
-const NETSUITE_FIELD_DISPLAY_NAMES: Record<string, string> = {
-    location: 'Location',
-    department: 'Department',
-    class: 'Class',
-    isBillable: 'Billable',
-    memo: 'Description',
-    customer: 'Customer',
-    subsidiary: 'Subsidiary',
-    currency: 'Currency',
-};
+const NETSUITE_FIELD_TRANSLATION_KEYS = {
+    location: 'common.location',
+    department: 'common.department',
+    class: 'common.class',
+    isBillable: 'common.billable',
+    memo: 'common.description',
+    customer: 'common.customer',
+    subsidiary: 'workspace.netsuite.subsidiary',
+    currency: 'common.currency',
+} as const satisfies Record<string, TranslationPaths>;
 
 /**
  * Extracts field names from a NetSuite X-NetSuite-PropertyValidation header value.
  * The header repeats "Unknown field name X. The field does not exist on this record instance."
- * for each dropped field. Known internal field names are mapped to their Expensify display
- * label. Custom segment names (custbody_*, custcol_*) and any unrecognised name are shown
- * as-is. Returns the raw string when no names can be parsed, with a count of zero.
+ * for each dropped field. Known internal field names are resolved through translate() so labels
+ * are localised. Custom segment names (custbody_*, custcol_*) and any unrecognised name are
+ * shown as-is. Returns the raw string when no names can be parsed, with a count of zero.
  */
-function parseDroppedFieldNames(raw: string): {names: string; count: number} {
+function parseDroppedFieldNames(translate: LocalizedTranslate, raw: string): {names: string; count: number} {
     const matches = [...raw.matchAll(/Unknown field name (\S+?)\./g)];
     if (matches.length === 0) {
         return {names: raw, count: 0};
     }
     return {
-        names: matches.map((m) => NETSUITE_FIELD_DISPLAY_NAMES[m[1]] ?? m[1]).join(', '),
+        names: matches
+            .map((m) => {
+                const key = NETSUITE_FIELD_TRANSLATION_KEYS[m[1] as keyof typeof NETSUITE_FIELD_TRANSLATION_KEYS];
+                return key ? translate(key) : m[1];
+            })
+            .join(', '),
         count: matches.length,
     };
 }
@@ -3798,7 +3803,7 @@ function getExportIntegrationActionFragments(
 
     const droppedFields = originalMessage.droppedFields;
     if (!isPending && droppedFields && label === CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite) {
-        const {names, count} = parseDroppedFieldNames(droppedFields);
+        const {names, count} = parseDroppedFieldNames(translate, droppedFields);
         result.push({
             text: translate('report.actions.type.exportedToIntegration.droppedFields', {count, fields: names}),
             url: '',
