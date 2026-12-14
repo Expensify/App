@@ -287,6 +287,9 @@ type CompleteSplitBillActionParams = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
     accountIDToName?: Record<string, string>;
+
+    /** Needed in full because each participant's workspace chat and IOU report are looked up by IDs only known inside the loop */
+    allReports: OnyxCollection<OnyxTypes.Report>;
 };
 
 type SplitBillActionsParams = {
@@ -998,6 +1001,7 @@ function completeSplitBill({
     rules,
     personalDetailsByLogins,
     accountIDToName,
+    allReports,
 }: CompleteSplitBillActionParams) {
     if (!reportAction) {
         return;
@@ -1116,7 +1120,7 @@ function completeSplitBill({
         let isNewOneOnOneChatReport = false;
         if (isPolicyExpenseChat) {
             // The expense chat reportID is saved in the splits array when starting a split expense with a workspace
-            oneOnOneChatReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.chatReportID}`];
+            oneOnOneChatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.chatReportID}`];
         } else {
             const existingChatReport = getExistingOneOnOneChat(participant.accountID ? [participant.accountID, sessionAccountID] : []);
             isNewOneOnOneChatReport = !existingChatReport;
@@ -1128,7 +1132,7 @@ function completeSplitBill({
                 });
         }
 
-        let oneOnOneIOUReport: OneOnOneIOUReport = oneOnOneChatReport?.iouReportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReport.iouReportID}`] : null;
+        let oneOnOneIOUReport: OneOnOneIOUReport = oneOnOneChatReport?.iouReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReport.iouReportID}`] : null;
         const shouldCreateNewOneOnOneIOUReport = shouldCreateNewMoneyRequestReportReportUtils(oneOnOneIOUReport, oneOnOneChatReport, false, isASAPSubmitBetaEnabled, rules);
 
         // Generate IDs upfront so we can pass them to buildOptimisticExpenseReport for formula computation

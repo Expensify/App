@@ -142,10 +142,11 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const completeSplit = async () => {
         setIsConfirmed(true);
-        const [quickAction, introSelected, reportTransactionsAndViolations] = await Onyx.multiGet([
+        const [quickAction, introSelected, reportTransactionsAndViolations, allReports] = await Onyx.multiGet([
             ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
+            ONYXKEYS.COLLECTION.REPORT,
         ]);
         const hasChatReportTransactions = Object.values((reportID ? reportTransactionsAndViolations?.[reportID]?.transactions : undefined) ?? {}).some(Boolean);
         completeSplitBill({
@@ -166,6 +167,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             accountIDToName,
+            allReports,
         });
         cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
         dismissModalAndOpenReportInInboxTab(reportID, undefined, hasChatReportTransactions);
