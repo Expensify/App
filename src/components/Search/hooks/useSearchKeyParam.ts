@@ -3,16 +3,15 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import useCanSendInvoice from '@hooks/useCanSendInvoice';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import Navigation, {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON, doesQueryMatchSearchContext, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, doesQueryMatchSearchContext, haveSameFromFilter, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-import {getLastSearchQuery, isFlatNavOnlySearchKey} from '@libs/SearchUIUtils';
+import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -20,6 +19,7 @@ import SCREENS from '@src/SCREENS';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {NavigationState} from '@react-navigation/native';
+import type {TupleToUnion} from 'type-fest';
 
 import {useNavigation} from '@react-navigation/native';
 import {useEffect} from 'react';
@@ -27,6 +27,14 @@ import {useEffect} from 'react';
 // `usePreviousDefined` keeps the last non-nullish value, so the focused-but-keyless case needs a value of its
 // own that isn't `undefined`. An empty string is never a valid search key, so `isExistingSearchKey` rejects it.
 const NO_SEARCH_KEY = '';
+
+/** Searches named after their submitter, which only the From filter tells from the search of their whole type */
+const OWN_SEARCH_KEYS = [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS] as const;
+type OwnSearchKey = TupleToUnion<typeof OWN_SEARCH_KEYS>;
+
+function isOwnSearchKey(searchKey: SearchKey): searchKey is OwnSearchKey {
+    return OWN_SEARCH_KEYS.some((ownSearchKey) => ownSearchKey === searchKey);
+}
 
 /**
  * The `searchKey` route param of the focused search screen, or `NO_SEARCH_KEY` when the screen is focused
@@ -49,7 +57,11 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
  * Owns the search key of the current search: resolves it from the `searchKey` route param (or from the query
  * itself when the param can't be trusted), and writes the resolved key back onto the focused search screen.
  */
-function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, suggestedSearches: Record<SearchKey, SearchTypeMenuItem>) {
+function useSearchKeyParam(
+    currentSearchQueryJSON: SearchQueryJSON | undefined,
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
+    {shouldResolveMyExpensesFromQuery = true}: {shouldResolveMyExpensesFromQuery?: boolean} = {},
+) {
     const navigation = useNavigation();
     const {accountID} = useCurrentUserPersonalDetails();
     const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
@@ -59,27 +71,42 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
-    const {isBetaEnabled} = usePermissions();
     const canSendInvoices = useCanSendInvoice();
-    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
 
-    // Some searches, like Invoices, exist only for the flatNav beta, and Invoices only for users who see its section. Without
-    // them such a search stays keyless, as it was before, so its last query and column widths are not stored under a search
-    // the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => {
-        if (!isFlatNavOnlySearchKey(searchKey)) {
-            return true;
-        }
-        return isFlatNavEnabled && (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
-    });
+    // The provider already leaves out the searches that exist only for the flatNav beta. Invoices is also only for users who see
+    // its section. Without it such a search stays keyless, as it was before, so its last query and column widths are not stored
+    // under a search the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
+    // Whether the query is the default of the search, or the one the user last left it with, ignoring what its filters hold
+    const hasSameSimilarSearchHashAsSearch = (searchKey: SearchKey, queryJSON: SearchQueryJSON | undefined) => {
+        const lastSearchFilterQuery = getLastSearchQuery(searchFilters, searchKey);
+        const lastSearchFilter = lastSearchFilterQuery ? buildSearchQueryJSON(lastSearchFilterQuery) : undefined;
+        return suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
+    };
+
+    // Their similarSearchHash ignores whose expenses or reports the From filter holds, so a plain hash match would take another person's for the user's own.
+    // They are also tested before the other searches, because an Expenses or Reports last query with a From filter has the same hash.
+    // When the caller isn't sure the user has My expenses, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
+    const isOwnSearchQuery = (searchKey: OwnSearchKey, queryJSON: SearchQueryJSON | undefined) => {
+        if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES && !shouldResolveMyExpensesFromQuery) {
+            return false;
+        }
+        const ownSearch = suggestedSearches[searchKey];
+        if (!ownSearch || !queryJSON) {
+            return false;
+        }
+        return hasSameSimilarSearchHashAsSearch(searchKey, queryJSON) && haveSameFromFilter(queryJSON, ownSearch.searchQueryJSON);
+    };
+
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
-        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => {
-            const lastSearchFilterQuery = getLastSearchQuery(searchFilters, searchKey);
-            const lastSearchFilter = lastSearchFilterQuery ? buildSearchQueryJSON(lastSearchFilterQuery) : undefined;
-            return suggestedSearches[searchKey]?.similarSearchHash === queryJSON?.similarSearchHash || lastSearchFilter?.similarSearchHash === queryJSON?.similarSearchHash;
-        });
+        const ownSearchKey = OWN_SEARCH_KEYS.find((searchKey) => isOwnSearchQuery(searchKey, queryJSON));
+        if (ownSearchKey) {
+            return ownSearchKey;
+        }
+
+        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => !isOwnSearchKey(searchKey) && hasSameSimilarSearchHashAsSearch(searchKey, queryJSON));
         if (suggestedSearchKey) {
             return suggestedSearchKey;
         }
