@@ -1,4 +1,4 @@
-import {calculateDiffAmount, getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
+import {calculateDiffAmount, getReportPreviewReportAction, getUpdatedMoneyRequestReportData} from '@libs/actions/IOU/MoneyRequestBuilder';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import '@libs/actions/IOU/MoneyRequest';
 import type * as PolicyUtils from '@libs/PolicyUtils';
@@ -16,10 +16,11 @@ import type {OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import currencyList from '../../unit/currencyList.json';
+import createRandomPolicy from '../../utils/collections/policies';
 import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
-import {getGlobalFetchMock} from '../../utils/TestHelper';
+import {getCurrencyDecimalsLocal, getGlobalFetchMock} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const topMostReportID = '23423423';
@@ -254,6 +255,95 @@ describe('actions/IOU', () => {
             };
 
             expect(calculateDiffAmount(fakeReport, updatedTransaction, fakeTransaction)).toBeNull();
+        });
+    });
+
+    describe('getUpdatedMoneyRequestReportData formula title', () => {
+        const titleField = {
+            fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+            name: 'Title',
+            type: CONST.REPORT_FIELD_TYPES.FORMULA,
+            defaultValue: '{report:startdate} - {report:total}',
+            deletable: false,
+            target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+            values: [],
+            keys: [],
+            externalIDs: [],
+            disabledOptions: [],
+            orderWeight: 1,
+            isTax: false,
+        };
+        const policy: Policy = {
+            ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+            fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField},
+        };
+        const report: Report = {
+            ...createRandomReport(1, undefined),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: policy.id,
+            reportName: '2026-12-09 - S/.17.57',
+            total: -1757,
+            currency: 'PEN',
+        };
+        const transaction: Transaction = {
+            transactionID: 'formulaTitleTransaction',
+            reportID: report.reportID,
+            amount: -1757,
+            currency: 'PEN',
+            merchant: 'Merchant',
+            created: '2026-12-09',
+        };
+
+        it.each([{category: 'Meals', tag: 'Trip'}, {category: '', tag: '', billable: false}, {comment: ''}, {attendees: []}, {taxAmount: 100, taxCode: 'tax', taxValue: '10%'}])(
+            'preserves the exact server title for non-formula edits %j',
+            (transactionChanges) => {
+                // Given a server-formatted PEN title that differs from the client formatter
+                // When all changed fields are unrelated to formula inputs
+                const {updatedMoneyRequestReport} = getUpdatedMoneyRequestReportData(
+                    report,
+                    transaction,
+                    transaction,
+                    false,
+                    policy,
+                    getCurrencyDecimalsLocal,
+                    undefined,
+                    transactionChanges,
+                    {},
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- RNVP uses the server's field name.
+                    {expensify_text_title: titleField},
+                );
+
+                // Then no optimistic currency-format change replaces the server title
+                expect(updatedMoneyRequestReport?.reportName).toBe(report.reportName);
+            },
+        );
+
+        it.each([
+            {name: 'amount with category', changes: {category: 'Meals', amount: -2000}, updatedFields: {amount: -2000}},
+            {name: 'date with tag', changes: {tag: 'Trip', created: '2026-12-10'}, updatedFields: {created: '2026-12-10'}},
+            {name: 'distance without amount', changes: {distance: 20}, updatedFields: {amount: -2000}},
+            {name: 'waypoints without amount', changes: {waypoints: {}}, updatedFields: {amount: -2000}},
+            {name: 'unknown key with category', changes: {category: 'Meals', futureFormulaInput: undefined}, updatedFields: {}},
+            {name: 'merchant', changes: {merchant: 'New merchant'}, updatedFields: {merchant: 'New merchant'}},
+        ])('still recalculates for $name', ({changes, updatedFields}) => {
+            // Given a report with a loaded formula title and an expense whose inputs may change
+            // When any changed key is outside the explicitly safe set, including indirect total inputs
+            const {updatedMoneyRequestReport} = getUpdatedMoneyRequestReportData(
+                report,
+                {...transaction, ...updatedFields},
+                transaction,
+                false,
+                policy,
+                getCurrencyDecimalsLocal,
+                undefined,
+                changes,
+                {},
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- RNVP uses the server's field name.
+                {expensify_text_title: titleField},
+            );
+
+            // Then the formula still runs instead of preserving a potentially stale title
+            expect(updatedMoneyRequestReport?.reportName).not.toBe(report.reportName);
         });
     });
 
