@@ -1,5 +1,7 @@
+import {shouldReplaceLoginMatch} from '@libs/PersonalDetailsStore';
+
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList} from '@src/types/onyx';
+import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -12,12 +14,13 @@ const accountIDByLoginSelector = (lowerEmail: string | undefined) => (personalDe
     if (!lowerEmail || !personalDetails) {
         return undefined;
     }
+    let match: PersonalDetails | undefined;
     for (const detail of Object.values(personalDetails)) {
-        if (detail?.login?.toLowerCase() === lowerEmail) {
-            return detail.accountID;
+        if (detail?.login?.toLowerCase() === lowerEmail && shouldReplaceLoginMatch(match)) {
+            match = detail;
         }
     }
-    return undefined;
+    return match?.accountID;
 };
 
 function useDelegateAccountID(): number | undefined {
