@@ -26,8 +26,6 @@ import InteractiveTooltipPortal from './InteractiveTooltipPortal';
 
 // Bridges the pointer or focus gap when moving between the trigger and the tooltip body.
 const TOOLTIP_INTERACTION_CLOSE_DELAY_MS = 150;
-// Native rotation animations can finish laying out lists and safe-area insets after the initial resize debounce.
-const ORIENTATION_SETTLE_DELAY_MS = 400;
 const DEFAULT_TOOLTIP_MAX_WIDTH = variables.sideBarWidth - 2 * variables.uploadViewMargin;
 const INITIAL_BOUNDS: LayoutRectangle = {x: 0, y: 0, width: 0, height: 0};
 
@@ -189,7 +187,7 @@ function InteractiveTooltipRoot({
         // Native lists, tables, and safe-area paddings can finish laying out after window dimensions update, so measure now and again after layout settles.
         onWindowResize();
         const debounceTimer = setTimeout(onWindowResize, CONST.TIMING.RESIZE_DEBOUNCE_TIME);
-        const orientationSettleTimer = setTimeout(onWindowResize, ORIENTATION_SETTLE_DELAY_MS);
+        const orientationSettleTimer = setTimeout(onWindowResize, CONST.TIMING.ORIENTATION_SETTLE_DELAY_MS);
         return () => {
             clearTimeout(debounceTimer);
             clearTimeout(orientationSettleTimer);

@@ -20,9 +20,6 @@ import {PixelRatio, View} from 'react-native';
 
 import type InteractiveTooltipPortalProps from './types';
 
-// Native rotation animations can finish updating safe-area insets after the initial resize debounce.
-const ORIENTATION_SETTLE_DELAY_MS = 400;
-
 function InteractiveTooltipPortal({
     children,
     anchorBounds,
@@ -109,7 +106,7 @@ function InteractiveTooltipPortal({
     useEffect(() => {
         onViewportMetricsChange();
         const debounceTimer = setTimeout(onViewportMetricsChange, CONST.TIMING.RESIZE_DEBOUNCE_TIME);
-        const orientationSettleTimer = setTimeout(onViewportMetricsChange, ORIENTATION_SETTLE_DELAY_MS);
+        const orientationSettleTimer = setTimeout(onViewportMetricsChange, CONST.TIMING.ORIENTATION_SETTLE_DELAY_MS);
         return () => {
             clearTimeout(debounceTimer);
             clearTimeout(orientationSettleTimer);
