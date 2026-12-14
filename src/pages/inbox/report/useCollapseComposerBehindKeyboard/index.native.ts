@@ -140,4 +140,4 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
 };
 
 export default useCollapseComposerBehindKeyboard;
-export {composerTags};
+export {composerTags, getComposerTags};

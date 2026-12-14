@@ -13,6 +13,7 @@ import {getReportLastVisibleActionCreated, shouldReportAlignToTop} from '@libs/R
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
 import {useActionListContext} from '@pages/inbox/ActionListContext';
+import useIsKeyboardOpenForOtherInput from '@pages/inbox/report/useIsKeyboardOpenForOtherInput';
 import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActionsNewActionLiveTail';
 import useReportUnreadMessageScrollTracking from '@pages/inbox/report/useReportUnreadMessageScrollTracking';
 
@@ -215,12 +216,18 @@ function useReportActionsScroll({
     const [shouldAutoscrollToBottom, setShouldAutoscrollToBottom] = useState(shouldFocusToTopOnMount);
     const [shouldDisablePillTracking, setShouldDisablePillTracking] = useState(!!initialScrollKey);
 
+    // Once the mount autoscroll is released the threshold stays at 0, which still scrolls a list that sits at its very
+    // top back there whenever its size or content changes. While the keyboard opens for an input in the list on
+    // Android, though, the list shrinks on every frame and its content moves up with the keyboard, so each of those
+    // late scrolls would throw the content back down. Without a threshold the content is left to move.
+    const isKeyboardOpenForOtherInput = useIsKeyboardOpenForOtherInput();
+    const releasedAutoscrollThreshold = isKeyboardOpenForOtherInput ? undefined : 0;
+
     const maintainVisibleContentPosition = {
         disabled: !shouldMaintainVisibleContentPosition,
-        // Focus-to-top mode: once autoscroll is released, keep the threshold at 0 rather than
-        // removing it — FlashList only clears its pending-autoscroll flag while threshold >= 0,
-        // otherwise the next content change (e.g. mark-as-unread) scrolls back to top.
-        ...(shouldFocusToTopOnMount ? {autoscrollToBottomThreshold: shouldAutoscrollToBottom ? CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD : 0, animateAutoScrollToBottom: false} : {}),
+        ...(shouldFocusToTopOnMount
+            ? {autoscrollToBottomThreshold: shouldAutoscrollToBottom ? CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD : releasedAutoscrollThreshold, animateAutoScrollToBottom: false}
+            : {}),
     };
 
     const {
