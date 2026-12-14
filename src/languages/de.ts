@@ -7557,6 +7557,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Keine Kartenfeeds verfügbar',
             noCardFeedsAvailableDescription: 'Für diesen Workspace sind keine Kartenfeeds verfügbar.',
+            addCardFeed: 'Kartendatenfeed hinzufügen',
+            shareCardFeedPrompt: 'Bestätigen Sie, dass Sie diesen Kartenfeed und die Transaktionen mit den Administratoren dieses Workspace teilen möchten.',
         },
         categories: {
             deleteCategories: 'Kategorien löschen',
@@ -7643,6 +7645,9 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             organizeSection: {
                 title: 'Organisieren',
                 subtitle: 'Ausgaben gruppieren und analysieren, jede gezahlte Steuer erfassen.',
+            },
+            configureSection: {
+                title: 'Konfigurieren',
             },
             distanceRates: {
                 title: 'Kilometersätze',
@@ -7907,6 +7912,9 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 title: 'Zeit',
                 subtitle: 'Legen Sie einen abrechnungsfähigen Stundensatz für die Zeiterfassung fest.',
                 defaultHourlyRate: 'Standardstundensatz',
+            },
+            hr: {
+                subtitle: 'Verbinden Sie HR-Tools und halten Sie Mitarbeitergenehmigungen synchron.',
             },
             vendors: {
                 title: 'Lieferanten',
