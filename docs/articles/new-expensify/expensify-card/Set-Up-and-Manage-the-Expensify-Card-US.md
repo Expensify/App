@@ -94,6 +94,9 @@ When issuing a card, you can also apply an existing Spend Rule or create a new o
    - Limit type
    - Card name
    - Deactivation
+
+   For both physical and virtual cards, **Cardholder contact** shows the cardholder's email address or phone number. This information is read-only.
+
 4. On the web, you can also hover over a card's **Name**, **Limit type**, or **Limit** in the list and click the pencil icon that appears to edit it inline.
 5. To change the linked bank account, update settlement frequency, or manage cash back settings, click **Settings**.
 
