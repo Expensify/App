@@ -158,6 +158,7 @@ import EmailAddress from '@assets/images/simple-illustrations/simple-illustratio
 import EmptyShelves from '@assets/images/simple-illustrations/simple-illustration__empty-shelves.svg';
 import Encryption from '@assets/images/simple-illustrations/simple-illustration__encryption.svg';
 import EnvelopeReceipt from '@assets/images/simple-illustrations/simple-illustration__envelopereceipt.svg';
+import ExpensifyCardX from '@assets/images/simple-illustrations/simple-illustration__expensifycard-x.svg';
 import F1Flags from '@assets/images/simple-illustrations/simple-illustration__f1-flags.svg';
 import FastMoney from '@assets/images/simple-illustrations/simple-illustration__fastmoney.svg';
 import Filters from '@assets/images/simple-illustrations/simple-illustration__filters.svg';
@@ -373,6 +374,7 @@ const Illustrations = {
     BankX,
     Coins,
     CardDenied,
+    ExpensifyCardX,
     CardIntoWallet,
     CreditCardsNew,
     FolderOpen,
