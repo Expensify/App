@@ -205,7 +205,7 @@ function TransferBalancePage() {
                                 key={paymentType.key}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.TRANSFER_PAYMENT_TYPE}
                                 style={[styles.mt3, styles.pv4, styles.transferBalancePayment, selectedPaymentType === paymentType.key && styles.transferBalanceSelectedPayment]}
-                                onPress={callIfAuthenticated(() => navigateToChooseTransferAccount(paymentType.type), session)}
+                                onPress={() => navigateToChooseTransferAccount(paymentType.type)}
                             >
                                 <MenuItem.Row>
                                     <MenuItem.Leading>
