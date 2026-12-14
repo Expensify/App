@@ -63,6 +63,12 @@ const MFA_TEST_REGISTRATION_REQUIRED_ERROR = createMFAErrorFromApiResponse(
     CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED,
     'Graph-traversal registration required',
 );
+// The server no longer holds the registration challenge the key was made for, which sends the flow back for a new one once.
+const MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR = createMFAErrorFromApiResponse(
+    401,
+    CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE,
+    'Graph-traversal no pending registration challenge',
+);
 const MFA_TEST_CANCEL_ERROR = createLocalMFAError(CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.CANCELED, 'Graph-traversal cancellation');
 const MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN: FinalizeOutcomeOutput = {callbackResponse: CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN};
 // The Provider's pre-INIT snapshot, carried only for the outcome telemetry's start/end comparison - no
@@ -96,6 +102,7 @@ export {
     MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN,
     MFA_TEST_INVALID_CODE_ERROR,
     MFA_TEST_KEY_INFO,
+    MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR,
     MFA_TEST_REGISTRATION_CHALLENGE,
     MFA_TEST_REGISTRATION_STATE_AT_START,
     MFA_TEST_REGISTRATION_REQUIRED_ERROR,

@@ -109,7 +109,10 @@ type MfaContext = {
 };
 
 /** The steps whose failure a fresh key registration can fix. */
-type RecoverableStep = typeof CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE.SIGNING_CHALLENGE | typeof CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE.EXECUTING_SCENARIO_ACTION;
+type RecoverableStep =
+    | typeof CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE.REGISTERING_KEY
+    | typeof CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE.SIGNING_CHALLENGE
+    | typeof CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE.EXECUTING_SCENARIO_ACTION;
 
 /** See `MfaContext.recoveredFrom`. */
 type RecoveredFrom = {reason: MultifactorAuthenticationReason; step: RecoverableStep};
@@ -156,7 +159,9 @@ type MfaEvent =
     | {type: 'VALIDATE_CODE_CHANGED'}
     | {type: 'REQUEST_CANCEL'}
     | {type: 'DISMISS_CANCEL'}
-    | {type: 'CONFIRM_CANCEL'};
+    | {type: 'CONFIRM_CANCEL'}
+    | {type: 'NETWORK_OFFLINE'}
+    | {type: 'NETWORK_ONLINE'};
 
 /** Describes the input the machine passes to the device-check actor. */
 type ValidateDeviceInput = {allowedAuthenticationMethods: AllowedAuthenticationMethods};

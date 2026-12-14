@@ -71,12 +71,6 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
             return;
         }
 
-        // Every step of the flow needs the network, so an offline start would only end on a failure screen.
-        if (isOffline) {
-            addMFABreadcrumb('Flow start blocked - offline', {scenario: scenarioName}, 'warning');
-            return;
-        }
-
         const flowAccountID = accountID;
         const startRegistrationState = await captureRegistrationState(flowAccountID);
 

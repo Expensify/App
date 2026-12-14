@@ -28,6 +28,14 @@ describe('MultifactorAuthentication shared helpers', () => {
             expect(result.reason).toBe(VALUES.REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED);
         });
 
+        it('should map a registration the server holds no challenge for to its own reason', () => {
+            const responseMap = VALUES.API_RESPONSE_MAP.REGISTER_AUTHENTICATION_KEY;
+            const result = parseHttpResponse(401, responseMap, 'No pending registration challenge');
+
+            expect(result.httpStatusCode).toBe(401);
+            expect(result.reason).toBe(VALUES.REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE);
+        });
+
         it('should return LOCAL_ERROR for an unmapped HTTP code', () => {
             const responseMap = VALUES.API_RESPONSE_MAP.REQUEST_AUTHENTICATION_CHALLENGE;
             const result = parseHttpResponse(999, responseMap, 'Something is needed');

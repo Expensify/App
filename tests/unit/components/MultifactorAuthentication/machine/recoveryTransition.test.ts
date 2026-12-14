@@ -27,6 +27,7 @@ import createInitEvent, {
     MFA_TEST_CANCEL_ERROR,
     MFA_TEST_FINALIZE_OUTCOME_SHOW_SCREEN,
     MFA_TEST_KEY_INFO,
+    MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR,
     MFA_TEST_REGISTRATION_CHALLENGE,
     MFA_TEST_REGISTRATION_REQUIRED_ERROR,
     MFA_TEST_SIGNED_CHALLENGE,
@@ -71,6 +72,7 @@ const WEBAUTHN_NO_MATCHING_ERROR = createLocalMFAError(REASON.LOCAL_ERRORS.WEBAU
 const AWAITING_CODE_INPUT = {[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: {[MFA_STATE.AWAITING_VALIDATE_CODE]: MFA_STATE.AWAITING_INPUT}}}};
 const CANCEL_CONFIRM_VISIBLE = {[MFA_STATE.OPEN]: {[MFA_STATE.CANCEL_CONFIRM]: MFA_STATE.CANCEL_CONFIRM_VISIBLE}};
 const CANCELLING = {[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: MFA_STATE.CANCELLING}};
+const OFFLINE = {[MFA_STATE.OPEN]: {[MFA_STATE.NETWORK]: MFA_STATE.OFFLINE}};
 const CANCEL_PAYLOAD = {transactionID: 'recovery-spec-transaction'};
 const OUTCOME = {[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: MFA_STATE.OUTCOME}};
 
@@ -110,7 +112,16 @@ const EXECUTING_SCENARIO_ACTION_STEP: RecoverableStep = {
 
 const RECOVERABLE_STEPS = [SIGNING_CHALLENGE_STEP, EXECUTING_SCENARIO_ACTION_STEP];
 
-// The server never answers these steps with `Registration required`, so they don't recover.
+// Registering has no key the server could have forgotten; it recovers only when the server dropped its registration challenge.
+const REGISTERING_KEY_STEP: FlowStep = {
+    description: 'registering the key',
+    name: MFA_STATE.REGISTERING_KEY,
+    flow: {[MFA_STATE.PROMPT]: {[MFA_STATE.CREATING_CREDENTIAL]: MFA_STATE.REGISTERING_KEY}},
+    context: {registrationChallenge: MFA_TEST_REGISTRATION_CHALLENGE, registrationKeyInfo: MFA_TEST_KEY_INFO, softPromptApproved: true},
+    sendFailure: (actor, error) => sendRegisterCredentialDone(actor, {success: false, error}),
+};
+
+// The server never answers these steps with `Registration required`, so they don't recover from it.
 const NON_RECOVERABLE_STEPS: FlowStep[] = [
     {
         description: 'requesting the registration challenge',
@@ -119,13 +130,7 @@ const NON_RECOVERABLE_STEPS: FlowStep[] = [
         context: {validateCode: MFA_TEST_VALIDATE_CODE},
         sendFailure: (actor, error) => sendRequestRegistrationChallengeDone(actor, {success: false, error}),
     },
-    {
-        description: 'registering the key',
-        name: MFA_STATE.REGISTERING_KEY,
-        flow: {[MFA_STATE.PROMPT]: {[MFA_STATE.CREATING_CREDENTIAL]: MFA_STATE.REGISTERING_KEY}},
-        context: {registrationChallenge: MFA_TEST_REGISTRATION_CHALLENGE, registrationKeyInfo: MFA_TEST_KEY_INFO, softPromptApproved: true},
-        sendFailure: (actor, error) => sendRegisterCredentialDone(actor, {success: false, error}),
-    },
+    REGISTERING_KEY_STEP,
 ];
 
 /**
@@ -210,6 +215,24 @@ describe('MFA recovery', () => {
 
         // Then the telemetry fields still say so, since the outcome reports what happened in the whole flow
         expect(actor.getSnapshot().context).toMatchObject({isRegistrationComplete: true, softPromptApproved: true});
+
+        actor.stop();
+    });
+
+    it.each([MFA_TEST_REGISTRATION_REQUIRED_ERROR, KEY_ACCESS_FAILED_ERROR])('recovers after $reason while signing the challenge offline', (error) => {
+        // Given the flow is signing the challenge and the device went offline meanwhile
+        const actor = createActorAtState({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: SIGNING_CHALLENGE_STEP.flow, [MFA_STATE.NETWORK]: MFA_STATE.OFFLINE}}, SIGNING_CHALLENGE_STEP.context);
+        actor.start();
+
+        // When signing fails in a way a fresh registration can fix
+        SIGNING_CHALLENGE_STEP.sendFailure(actor, error);
+
+        // Then recovery starts as it would online, because the new code is requested with a write that waits for the network itself
+        const result = actor.getSnapshot();
+        expect(result.matches(AWAITING_CODE_INPUT)).toBe(true);
+        expect(result.matches(OFFLINE)).toBe(true);
+        expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
+        expect(result.context).toMatchObject({recoveryAttempts: 1, recoveredFrom: {reason: error.reason, step: MFA_STATE.SIGNING_CHALLENGE}});
 
         actor.stop();
     });
@@ -299,6 +322,98 @@ describe('MFA recovery', () => {
         expect(clearLocalMFAPublicKeyListMock).not.toHaveBeenCalled();
 
         actor.stop();
+    });
+
+    describe('a registration challenge the server no longer holds', () => {
+        const recoveredFrom = {reason: REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE, step: MFA_STATE.REGISTERING_KEY};
+
+        it('goes back to the validate-code screen for a new challenge and drops the key made for the old one', () => {
+            // Given the flow is registering the key it created
+            const actor = startAt(REGISTERING_KEY_STEP);
+
+            // When the server answers that it has no pending registration challenge
+            REGISTERING_KEY_STEP.sendFailure(actor, MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
+
+            // Then the flow asks for a new code, and the challenge and the key made for it are gone
+            const result = actor.getSnapshot();
+            expect(result.matches(AWAITING_CODE_INPUT)).toBe(true);
+            expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
+            expect(recoveryBreadcrumbs()).toEqual([['Recovery started', recoveredFrom, 'warning']]);
+            expect(result.context).toMatchObject({registrationChallenge: undefined, registrationKeyInfo: undefined, recoveryAttempts: 1, recoveredFrom});
+
+            // And the server key list stays, because the key never got registered
+            expect(clearLocalMFAPublicKeyListMock).not.toHaveBeenCalled();
+
+            actor.stop();
+        });
+
+        it('recovers when the challenge ran out while the created key waited offline', () => {
+            // Given the flow holds a created key because the device is offline
+            const actor = createActorAtState(
+                {[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: {[MFA_STATE.CREATING_CREDENTIAL]: MFA_STATE.READY_TO_REGISTER}}, [MFA_STATE.NETWORK]: MFA_STATE.OFFLINE}},
+                REGISTERING_KEY_STEP.context,
+            );
+            actor.start();
+
+            // When the device comes back online and the server has dropped the challenge meanwhile
+            actor.send({type: 'NETWORK_ONLINE'});
+            REGISTERING_KEY_STEP.sendFailure(actor, MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
+
+            // Then the flow asks for a new code instead of failing
+            expect(actor.getSnapshot().matches(AWAITING_CODE_INPUT)).toBe(true);
+            expect(actor.getSnapshot().context).toMatchObject({recoveryAttempts: 1, recoveredFrom});
+
+            actor.stop();
+        });
+
+        it('lands on the outcome once the flow is out of recoveries', () => {
+            // Given the flow already used all its recoveries
+            const firstRecovery = {reason: REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED, step: MFA_STATE.SIGNING_CHALLENGE};
+            const actor = startAt(REGISTERING_KEY_STEP, {recoveryAttempts: MAX_RECOVERY_ATTEMPTS, recoveredFrom: firstRecovery});
+
+            // When the server answers that it has no pending registration challenge
+            REGISTERING_KEY_STEP.sendFailure(actor, MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
+
+            // Then the flow ends with this failure and keeps the first one for the telemetry
+            const result = actor.getSnapshot();
+            expect(result.matches(OUTCOME)).toBe(true);
+            expect(result.context.error).toBe(MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
+            expect(result.context.recoveredFrom).toBe(firstRecovery);
+            expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
+
+            actor.stop();
+        });
+
+        it.each(RECOVERABLE_STEPS)('does not recover while $description, which sends no registration challenge', (step) => {
+            // Given a step that runs after the key is registered
+            const actor = startAt(step);
+
+            // When it fails that way anyway
+            step.sendFailure(actor, MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
+
+            // Then the flow ends with that error instead of spending its recovery
+            const result = actor.getSnapshot();
+            expect(result.matches(OUTCOME)).toBe(true);
+            expect(result.context.error).toBe(MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
+            expect(result.context.recoveryAttempts).toBe(0);
+
+            actor.stop();
+        });
+
+        it('recovers behind the open cancel dialog', () => {
+            // Given the cancel dialog is open while the key is being registered
+            const {actor, onCancel} = startWithDialog(REGISTERING_KEY_STEP);
+
+            // When the server answers that it has no pending registration challenge
+            REGISTERING_KEY_STEP.sendFailure(actor, MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
+
+            // Then recovery runs behind the dialog, because opening the dialog never stops a registration
+            expect(actor.getSnapshot().matches(AWAITING_CODE_INPUT)).toBe(true);
+            expect(actor.getSnapshot().matches(CANCEL_CONFIRM_VISIBLE)).toBe(true);
+            expect(onCancel).not.toHaveBeenCalled();
+
+            actor.stop();
+        });
     });
 
     describe('the once-per-flow limit', () => {

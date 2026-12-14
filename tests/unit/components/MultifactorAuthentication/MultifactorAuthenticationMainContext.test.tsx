@@ -11,6 +11,7 @@ import {requestValidateCodeAction} from '@libs/actions/User';
 import * as API from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
+import {setForceOffline} from '@libs/NetworkState';
 import {handleAddCardToWallet} from '@libs/Wallet';
 import {handleAddCardToWallet as addAndroid} from '@libs/Wallet/index.android';
 
@@ -166,6 +167,12 @@ async function closeModal() {
     await act(async () => internal.notifyModalClosed());
     expect(internal.state.modalState).toBe(MFA_STATE.CLOSED);
 }
+/** Flips the network for the provider's hook and for the machine's own watcher. */
+async function setOffline(view: ReturnType<typeof render>, isOffline: boolean) {
+    mockIsOffline = isOffline;
+    await act(async () => setForceOffline(isOffline));
+    view.rerender(renderTree());
+}
 async function waitForFlowEnd() {
     await waitFor(() => expect(internal.state.modalState).toBe(MFA_STATE.CLOSING));
 }
@@ -174,6 +181,7 @@ describe('Wallet MFA provider', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockIsOffline = false;
+        setForceOffline(false);
         mockRegistrationState = ENROLLED;
         mockOperations.deviceVerificationType = 'BIOMETRICS_HSM';
         mockOperations.doesDeviceSupportAuthenticationMethod.mockResolvedValue(true);
@@ -239,38 +247,37 @@ describe('Wallet MFA provider', () => {
         await waitFor(() => expect(handleAddCardToWallet).toHaveBeenCalled());
 
         // When the connection drops before the wallet reports success.
-        mockIsOffline = true;
-        view.rerender(renderTree());
+        await setOffline(view, true);
         await act(async () => finishWallet('success'));
 
         // Then the flow finishes once without waiting for the network, so a later MFA attempt is not blocked by the old scenario.
         await waitForFlowEnd();
-        mockIsOffline = false;
-        view.rerender(renderTree());
+        await setOffline(view, false);
         expect(getPaymentMethods).toHaveBeenCalledTimes(1);
         expect(mockOperations.authorize).toHaveBeenCalledTimes(1);
         expect(handleAddCardToWallet).toHaveBeenCalledTimes(1);
     });
 
-    it('does not open the modal when the flow starts offline, so a start after reconnect still works', async () => {
+    it('holds a flow started offline before signing and runs it once the device is back online', async () => {
         // Given the device is offline.
-        mockIsOffline = true;
         const view = render(renderTree());
+        await setOffline(view, true);
 
         // When the user starts the wallet scenario offline.
         await startWalletScenario();
 
-        // Then no modal blocks the app.
-        expect(internal.state.modalState).toBe(MFA_STATE.CLOSED);
-        expect(internal.state.scenario).toBeUndefined();
+        // Then the modal opens and waits, with nothing signed or sent.
+        expect(internal.state.modalState).toBe(MFA_STATE.OPEN);
+        expect(mockOperations.authorize).not.toHaveBeenCalled();
+        expect(handleAddCardToWallet).not.toHaveBeenCalled();
 
-        // When the device reconnects and the user starts the scenario again.
-        mockIsOffline = false;
-        view.rerender(renderTree());
-        await startWalletScenario();
+        // When the device reconnects.
+        await setOffline(view, false);
 
-        // Then the flow runs as usual.
+        // Then the same flow signs and runs the action once.
         await waitFor(() => expect(handleAddCardToWallet).toHaveBeenCalledTimes(1));
+        expect(mockOperations.authorize).toHaveBeenCalledTimes(1);
+        await waitForFlowEnd();
     });
 
     it('runs the scenario callback once when the connection flaps while the flow is finalizing', async () => {
@@ -280,10 +287,8 @@ describe('Wallet MFA provider', () => {
         await waitFor(() => expect(getPaymentMethods).toHaveBeenCalledTimes(1));
 
         // When the connection drops and returns.
-        mockIsOffline = true;
-        view.rerender(renderTree());
-        mockIsOffline = false;
-        view.rerender(renderTree());
+        await setOffline(view, true);
+        await setOffline(view, false);
 
         // Then nothing finalizes again, so the callback runs exactly once.
         await waitForFlowEnd();

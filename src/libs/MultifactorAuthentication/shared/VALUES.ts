@@ -9,6 +9,7 @@ import {PROMPT_NAMES, SCENARIO_NAMES} from '@components/MultifactorAuthenticatio
  */
 const BACKEND_MESSAGE = {
     REGISTRATION_REQUIRED: 'Registration required',
+    NO_PENDING_REGISTRATION_CHALLENGE: 'No pending registration challenge',
     INVALID_VALIDATE_CODE: 'Invalid validateCode',
     TRANSACTION_EXPIRED: 'Transaction review period expired',
     TRANSACTION_ALREADY_APPROVED: 'Transaction already approved',
@@ -41,6 +42,7 @@ const REASON = {
     /** HTTP 4xx errors from the backend (not front-end errors despite the "Client" prefix). */
     CLIENT_ERRORS: {
         REGISTRATION_REQUIRED: 'Client: Registration required',
+        NO_PENDING_REGISTRATION_CHALLENGE: 'Client: No pending registration challenge',
         INVALID_VALIDATE_CODE: 'Client: Invalid validate code',
         TRANSACTION_EXPIRED: 'Client: Transaction review period has expired',
         ALREADY_APPROVED_APPROVE_ATTEMPTED: 'Client: Already approved, approve attempted',
@@ -126,6 +128,7 @@ const API_RESPONSE_MAP = {
         [HTTP_STATUS.CLIENT_ERROR]: {
             [BACKEND_MESSAGE.INVALID_VALIDATE_CODE]: REASON.CLIENT_ERRORS.INVALID_VALIDATE_CODE,
             [BACKEND_MESSAGE.REGISTRATION_REQUIRED]: REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED,
+            [BACKEND_MESSAGE.NO_PENDING_REGISTRATION_CHALLENGE]: REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE,
         },
     },
     TROUBLESHOOT_MULTIFACTOR_AUTHENTICATION: {
@@ -237,12 +240,13 @@ const CREDENTIAL_FAILURES_REQUIRING_LOCAL_DELETION = new Set<ReasonValue>([
     REASON.LOCAL_ERRORS.WEBAUTHN.NO_MATCHING_LOCAL_CREDENTIAL,
 ]);
 
-/** How many times one flow may go back to re-registration after a recoverable credential failure. */
+/** How many times one flow may go back to re-registration after a failure a fresh registration can fix. */
 const MAX_RECOVERY_ATTEMPTS = 1;
 
 /** Known errors that should rarely happen and may indicate a bug or unexpected state. Logged at 'error' level. Any reason not in either set is treated as UNCLASSIFIED (e.g. missing reason). */
 const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED,
+    REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE,
     REASON.CLIENT_ERRORS.UNRECOGNIZED,
     REASON.SERVER_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.UNHANDLED_API_RESPONSE,
@@ -278,6 +282,9 @@ const MFA_STATE = {
     CANCEL_CONFIRM_HIDDEN: 'hidden',
     CANCEL_CONFIRM_VISIBLE: 'visible',
     CANCELLING: 'cancelling',
+    NETWORK: 'network',
+    ONLINE: 'online',
+    OFFLINE: 'offline',
     PREPARING: 'preparing',
     VALIDATING_DEVICE: 'validatingDevice',
     DECIDING_REGISTRATION: 'decidingRegistration',
@@ -291,6 +298,7 @@ const MFA_STATE = {
     CREATING_CREDENTIAL: 'creatingCredential',
     WAITING_TO_CREATE: 'waitingToCreate',
     CREATING_KEY: 'creatingKey',
+    READY_TO_REGISTER: 'readyToRegister',
     REGISTERING_KEY: 'registeringKey',
     AUTHORIZING: 'authorizing',
     WAITING_TO_SIGN: 'waitingToSign',

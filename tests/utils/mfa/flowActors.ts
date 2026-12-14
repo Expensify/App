@@ -2,12 +2,24 @@ import type {MfaActorOutput} from '@components/MultifactorAuthentication/machine
 import mfaMachine from '@components/MultifactorAuthentication/machine/mfaMachine';
 import type {MfaContext} from '@components/MultifactorAuthentication/machine/types';
 
+import CONST from '@src/CONST';
+
 import type {StateValue} from 'xstate';
 
 import {createActor} from 'xstate';
 
 import createInitEvent from './flowFixtures';
 import {createActorDoneEvent, mfaMachineWithLifecycleEvents} from './flowPaths';
+
+const MFA_STATE = CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE;
+
+type CancelConfirmState = typeof MFA_STATE.CANCEL_CONFIRM_HIDDEN | typeof MFA_STATE.CANCEL_CONFIRM_VISIBLE;
+type NetworkRegionState = typeof MFA_STATE.ONLINE | typeof MFA_STATE.OFFLINE;
+
+/** Builds an `open` state value with every region pinned: the flow step, the dialog and the network. */
+function openAt(flow: StateValue, cancelConfirm: CancelConfirmState = MFA_STATE.CANCEL_CONFIRM_HIDDEN, network: NetworkRegionState = MFA_STATE.ONLINE): StateValue {
+    return {[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: flow, [MFA_STATE.CANCEL_CONFIRM]: cancelConfirm, [MFA_STATE.NETWORK]: network}};
+}
 
 /**
  * Builds the context a flow carries right after INIT seeds it. Overrides express a spec's starting
@@ -104,6 +116,7 @@ function sendFinalizeOutcomeDone(actor: ReturnType<typeof createActorAtState>, o
 export {
     createActorAtState,
     createFlowContext,
+    openAt,
     sendAuthorizeDone,
     sendCreateCredentialDone,
     sendRegisterCredentialDone,
