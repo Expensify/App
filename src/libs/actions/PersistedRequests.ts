@@ -9,7 +9,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Request} from '@src/types/onyx';
 import type {AnyRequest} from '@src/types/onyx/Request';
 
-import type {OnyxKey} from 'react-native-onyx';
+import type {Connection, OnyxKey} from 'react-native-onyx';
 
 import {deepEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
@@ -24,7 +24,13 @@ let isInitialized = false;
 const knownRequestIDs = new Set<number>();
 const knownOngoingRequestIDs = new Set<number>();
 const ownRequestIDs = new Set<number>();
-const reportIDsTakenByLeader = new Set<string>();
+type ReportLoadTakenByLeader = {
+    linkedReportActionID?: string;
+    isAnswered: boolean;
+    hasLinkedActionData: boolean;
+    reportActionsConnection?: Connection;
+};
+const reportLoadsTakenByLeader = new Map<string, ReportLoadTakenByLeader>();
 // The follower's in-memory queue never gets back a request the leader rolled back for a retry, so read the stored one
 let storedRequests: AnyRequest[] = [];
 let crossTabRequestsCallback: (() => void) | undefined;
@@ -64,6 +70,11 @@ function onCrossTabRequestsMerged(callbackFunction: () => void) {
     crossTabRequestsCallback = callbackFunction;
 }
 
+function getLinkedReportActionID(request: AnyRequest): string | undefined {
+    const reportActionID = request.data?.reportActionID;
+    return typeof reportActionID === 'string' && reportActionID ? reportActionID : undefined;
+}
+
 function getOpenReportID(request: AnyRequest): string | undefined {
     if (request.command !== WRITE_COMMANDS.OPEN_REPORT || typeof request.data?.reportID !== 'string' || !request.data.reportID) {
         return undefined;
@@ -75,25 +86,69 @@ function trackOpenReportsTakenByLeader(removedRequests: AnyRequest[]) {
     for (const removedRequest of removedRequests) {
         const requestIndex = getClientRequestIndex(removedRequest);
         const reportID = getOpenReportID(removedRequest);
-        if (reportID && requestIndex != null && ownRequestIDs.has(requestIndex)) {
-            reportIDsTakenByLeader.add(reportID);
+        if (!reportID || requestIndex == null || !ownRequestIDs.has(requestIndex)) {
+            continue;
         }
+        const existingLoad = reportLoadsTakenByLeader.get(reportID);
+        if (existingLoad) {
+            existingLoad.isAnswered = false;
+            continue;
+        }
+        const linkedReportActionID = getLinkedReportActionID(removedRequest);
+        reportLoadsTakenByLeader.set(reportID, {
+            linkedReportActionID,
+            isAnswered: false,
+            hasLinkedActionData: false,
+            reportActionsConnection: linkedReportActionID ? watchLinkedActionData(reportID, linkedReportActionID) : undefined,
+        });
     }
+}
+
+/**
+ * Other tabs can get the leader's "request done" before its report actions, so ending the load then makes the linked action look missing.
+ * Wait until the linked action is here or the report actions change, which is the response landing even when the action was deleted.
+ */
+function watchLinkedActionData(reportID: string, linkedReportActionID: string): Connection {
+    let isInitialValue = true;
+    // We have opted for connectWithoutView here as this module is strictly non-UI
+    return Onyx.connectWithoutView({
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+        callback: (reportActions) => {
+            const load = reportLoadsTakenByLeader.get(reportID);
+            if (load && (!isInitialValue || !!reportActions?.[linkedReportActionID])) {
+                load.hasLinkedActionData = true;
+            }
+            isInitialValue = false;
+            endReportLoadIfDone(reportID);
+        },
+    });
+}
+
+function endReportLoadIfDone(reportID: string) {
+    const load = reportLoadsTakenByLeader.get(reportID);
+    if (!load?.isAnswered || (load.linkedReportActionID && !load.hasLinkedActionData)) {
+        return;
+    }
+    if (load.reportActionsConnection) {
+        load.reportActionsConnection.unsubscribe();
+    }
+    reportLoadsTakenByLeader.delete(reportID);
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
 }
 
 /** Memory-only keys don't sync between tabs, so the leader's answer never clears this tab's loading flag. We don't know if it succeeded, so write only what failureData writes. */
 function endInitialReportLoadsAnsweredByLeader() {
-    if (reportIDsTakenByLeader.size === 0) {
+    if (reportLoadsTakenByLeader.size === 0) {
         return;
     }
     const inFlightRequests = ongoingRequest ? [...storedRequests, ongoingRequest] : storedRequests;
     const inFlightReportIDs = new Set(inFlightRequests.map(getOpenReportID));
-    for (const reportID of reportIDsTakenByLeader) {
+    for (const [reportID, load] of reportLoadsTakenByLeader) {
         if (inFlightReportIDs.has(reportID)) {
             continue;
         }
-        reportIDsTakenByLeader.delete(reportID);
-        Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
+        load.isAnswered = true;
+        endReportLoadIfDone(reportID);
     }
 }
 
@@ -275,7 +330,12 @@ function clear() {
     knownRequestIDs.clear();
     knownOngoingRequestIDs.clear();
     ownRequestIDs.clear();
-    reportIDsTakenByLeader.clear();
+    for (const load of reportLoadsTakenByLeader.values()) {
+        if (load.reportActionsConnection) {
+            load.reportActionsConnection.unsubscribe();
+        }
+    }
+    reportLoadsTakenByLeader.clear();
     storedRequests = [];
     Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
     return trackOnyxWrite(Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));

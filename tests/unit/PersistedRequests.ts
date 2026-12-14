@@ -454,6 +454,66 @@ describe('PersistedRequests persistence guarantees', () => {
         expect(loadingStateAfterResponse?.isLoadingInitialReportActions).toBe(false);
     });
 
+    it('Follower tab should keep waiting for a linked action until the leader response reaches it', async () => {
+        // Given a follower tab that opened a report on a linked action it doesn't have, and the leader took that OpenReport
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        const linkedReportActionID = '500';
+        const openReportRequest: Request<'reportMetadata_1'> = {command: 'OpenReport', data: {reportID: '99', reportActionID: linkedReportActionID}, requestIndex: 55};
+        PersistedRequests.save(openReportRequest);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: openReportRequest});
+        await waitForBatchedUpdates();
+
+        // When the leader's "request done" reaches this tab before its report actions, which cross-tab sync doesn't order
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then the report still counts as loading, so the linked action isn't treated as missing and dropped
+        const loadingStateBeforeActions = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingStateBeforeActions?.isLoadingInitialReportActions).toBe(true);
+
+        // When the report actions with the linked action arrive
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}99`, {
+            [linkedReportActionID]: {reportActionID: linkedReportActionID, actionName: 'ADDCOMMENT', created: '2026-12-01 00:00:00.000'},
+        });
+        await waitForBatchedUpdates();
+
+        // Then the follower ends the load, so the report opens on the linked action
+        const loadingStateAfterActions = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
+        expect(loadingStateAfterActions?.isLoadingInitialReportActions).toBe(false);
+    });
+
+    it('Follower tab should end the load at once when the linked action arrived before the leader said the request is done', async () => {
+        // Given a follower tab waiting on a linked action whose OpenReport the leader took
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        const linkedReportActionID = '600';
+        const openReportRequest: Request<'reportMetadata_1'> = {command: 'OpenReport', data: {reportID: '98', reportActionID: linkedReportActionID}, requestIndex: 56};
+        PersistedRequests.save(openReportRequest);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}98`, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+        await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: openReportRequest});
+        await waitForBatchedUpdates();
+
+        // When the report actions reach this tab first and the "request done" comes after
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}98`, {
+            [linkedReportActionID]: {reportActionID: linkedReportActionID, actionName: 'ADDCOMMENT', created: '2026-12-01 00:00:00.000'},
+        });
+        await waitForBatchedUpdates();
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then the follower ends the load without waiting for another change
+        const loadingState = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}98`);
+        expect(loadingState?.isLoadingInitialReportActions).toBe(false);
+    });
+
     it('Follower tab should keep waiting while another OpenReport for the same report is still queued', async () => {
         // Given a follower tab with two queued OpenReport requests for the same report
         await registerAsFollowerTab();
