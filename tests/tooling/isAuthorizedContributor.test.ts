@@ -35,7 +35,7 @@ let mockIssuesGet: Mock<IssuesGet>;
 beforeEach(() => {
     jest.clearAllMocks();
 
-    GithubUtils.initOctokitWithToken('test-token');
+    const internalOctokit = GithubUtils.initOctokitWithToken('test-token');
     const mockOctokit = GithubUtils.octokit;
     mockOctokit.teams = materializeOctokitNamespace(mockOctokit.teams);
     mockOctokit.pulls = materializeOctokitNamespace(mockOctokit.pulls);
@@ -46,7 +46,7 @@ beforeEach(() => {
 
     // `octokit` is a getter over `internalOctokit.rest`, already populated by initOctokitWithToken above, so it
     // resolves to mockOctokit without being stubbed. Bun's spyOn cannot wrap accessor properties in any case.
-    jest.spyOn(GithubUtils, 'initOctokitWithToken').mockImplementation(() => {});
+    jest.spyOn(GithubUtils, 'initOctokitWithToken').mockImplementation(() => internalOctokit);
 });
 
 afterEach(() => {

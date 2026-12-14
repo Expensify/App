@@ -77,6 +77,7 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['EnvelopeReceipt', 'Gears', 'Profile']);
     const [onboardingValues] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
+    const hasOnboardingValues = !!onboardingValues;
     const hasCompletedGuidedSetupFlow = hasCompletedGuidedSetupFlowSelector(onboardingValues);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const sessionEmail = session?.email;
@@ -128,17 +129,22 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     const isCurrentPrimaryPublicDomain = PUBLIC_DOMAINS_SET.has(sessionEmail?.split('@').at(1)?.toLowerCase() ?? '');
 
     useEffect(() => {
-        // The blocking view picks its explanation from this error, so reopening a blocked task must keep it.
-        if (onboardingValues?.isMergingAccountBlocked) {
+        // The blocking view needs this explanation, so wait for onboarding to load before deciding it can be cleared.
+        if (!hasOnboardingValues || onboardingValues?.isMergingAccountBlocked) {
             return;
         }
         if (isConciergeTaskFlow) {
             clearWorkEmailFormErrors();
         }
         setOnboardingErrorMessage(null);
-    }, [isConciergeTaskFlow, onboardingValues?.isMergingAccountBlocked]);
+    }, [hasOnboardingValues, isConciergeTaskFlow, onboardingValues?.isMergingAccountBlocked]);
 
     useEffect(() => {
+        // A blocked merge must keep its explanation until the user confirms, even if the step is completed.
+        if (!hasOnboardingValues || onboardingValues?.isMergingAccountBlocked) {
+            return;
+        }
+
         const navigateToNextStep = () => {
             if (isVsb || isSmb) {
                 Navigation.navigate(ROUTES.ONBOARDING_EMPLOYEES.getRoute(), {
@@ -237,6 +243,7 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
         onboardingValues?.isMergeAccountStepCompleted,
         onboardingValues?.isMergeAccountStepSkipped,
         onboardingValues?.isMergingAccountBlocked,
+        hasOnboardingValues,
     ]);
 
     const submitWorkEmail = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM>) => {
