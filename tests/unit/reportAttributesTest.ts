@@ -1260,5 +1260,24 @@ describe('reportAttributes compute — policy change code flow', () => {
             expect(generateReportAttributes).toHaveBeenCalledTimes(1);
             expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({report: childFraudReport}));
         });
+
+        it('keeps the cached parent chat name when a child changes alongside a card fraud update for the chat', () => {
+            // Given a chat holding a fraud alert and a child report under that chat.
+            const childReport = {...otherChatReport, chatReportID: FRAUD_REPORT_ID};
+            const childReportUpdates = {[`${ONYXKEYS.COLLECTION.REPORT}${OTHER_REPORT_ID}`]: childReport};
+            const args = buildArgs(policies, {...cardReports, ...childReportUpdates});
+            args[16] = {[CARD_ID]: cardWithFraud};
+
+            // When the child and the card queue the chat in the same pass.
+            const result = config.compute(args, {
+                currentValue: seededValue,
+                sourceValues: {[ONYXKEYS.COLLECTION.REPORT]: childReportUpdates},
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.CARD_LIST]),
+            });
+
+            // Then the child gets a fresh name and the chat keeps its cached name.
+            expect(result.reports[OTHER_REPORT_ID]?.reportName).toBe('Test Report');
+            expect(result.reports[FRAUD_REPORT_ID]?.reportName).toBe(seededValue.reports[FRAUD_REPORT_ID]?.reportName);
+        });
     });
 });

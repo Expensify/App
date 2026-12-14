@@ -74,18 +74,11 @@ let previousChatReportIDByChildReportID: Map<string, string> | undefined;
 
 const RECOMPUTE_ALL = 'all' as const;
 
-const prepareReportKeys = (keys: string[]) => {
-    const reportKeys = new Set<string>();
-    for (const key of keys) {
-        reportKeys.add(
-            key
-                .replace(ONYXKEYS.COLLECTION.REPORT_METADATA, ONYXKEYS.COLLECTION.REPORT)
-                .replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.COLLECTION.REPORT)
-                .replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.REPORT),
-        );
-    }
-    return reportKeys;
-};
+const getReportKey = (key: string) =>
+    key
+        .replace(ONYXKEYS.COLLECTION.REPORT_METADATA, ONYXKEYS.COLLECTION.REPORT)
+        .replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.COLLECTION.REPORT)
+        .replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.REPORT);
 
 const hasPolicyRelevantFieldChanged = (prev: Policy | null | undefined, next: Policy | null | undefined): boolean => {
     if (!prev && !next) {
@@ -443,12 +436,42 @@ function computeReportAttributes(
         // the list arrived (or with a stale list) must all be redone. This loads roughly once per session.
         hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys);
 
-    const policyChangedReportKeys: string[] = [];
-    // Reports whose policy change touched only fields that don't feed the report name (type, approvalMode,
-    // role, etc.) — their name can't have changed, so they skip computeReportName and reuse the cached one.
-    const nameSkipPolicyReportKeys: string[] = [];
+    // Use a full scan when there are no cached attributes to update.
+    const useIncrementalUpdates = !!currentValue?.reports && Object.keys(currentValue.reports).length > 0 && !needsFullRecompute;
+    // A queued report always needs its attributes recomputed. The boolean tracks whether its name needs recomputing too.
+    const reportKeysToRecompute = new Map<string, boolean>();
+    if (useIncrementalUpdates && reports) {
+        const reportUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT] ?? {};
+        const reportMetadataUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_METADATA] ?? {};
+        const reportActionsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_ACTIONS] ?? {};
+        const reportNameValuePairsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS] ?? {};
+        for (const collection of [reportUpdates, reportMetadataUpdates, reportActionsUpdates, reportNameValuePairsUpdates]) {
+            for (const key of Object.keys(collection)) {
+                reportKeysToRecompute.set(getReportKey(key), true);
+            }
+        }
+
+        for (const actions of Object.values(reportActionsUpdates)) {
+            for (const reportAction of Object.values(actions ?? {})) {
+                if (reportAction?.childReportID) {
+                    reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, true);
+                }
+            }
+        }
+
+        // A display name change only affects the reports that reference the account.
+        if (displayNameChanges instanceof Set) {
+            for (const reportKey of Object.keys(reports)) {
+                const report = reports[reportKey];
+                if (report && reportReferencesAccountIDs(report, displayNameChanges)) {
+                    reportKeysToRecompute.set(reportKey, true);
+                }
+            }
+        }
+    }
+
     if (hasKeyTriggeredCompute(ONYXKEYS.COLLECTION.POLICY, triggeredKeys)) {
-        if (!needsFullRecompute) {
+        if (useIncrementalUpdates && reports) {
             // Policy updated — only recompute reports whose relevant fields actually changed
             const changedPolicyIDs = new Set<string>();
             const nameChangedPolicyIDs = new Set<string>();
@@ -462,9 +485,7 @@ function computeReportAttributes(
                 const nameChanged = prevPolicy?.name !== nextPolicy?.name || prevPolicy?.achAccount?.accountNumber !== nextPolicy?.achAccount?.accountNumber;
                 // `approvalMode`/`role` feed only thread names (shouldShowMarkAsDone, isPolicyAdmin) and
                 // `fieldList` emptiness only empty-named money-request reports (getMoneyRequestReportName).
-                // They must not disqualify the whole policy — mass flushes (e.g. the first OpenSearchPage
-                // delivers `fieldList` for every policy) would recompute every name again. The report loop
-                // below drops the skip only for the shapes that read them.
+                // Limit name recomputes to the reports that read these fields, since a single update can deliver `fieldList` for every policy.
                 const threadNameChanged = prevPolicy?.approvalMode !== nextPolicy?.approvalMode || prevPolicy?.role !== nextPolicy?.role;
                 const emptyNameChanged = isPolicyFieldListEmpty(prevPolicy ?? undefined) !== isPolicyFieldListEmpty(nextPolicy ?? undefined);
                 if (!hasPolicyRelevantFieldChanged(prevPolicy, nextPolicy) && !nameChanged && !emptyNameChanged) {
@@ -483,8 +504,8 @@ function computeReportAttributes(
                 }
             }
             if (changedPolicyIDs.size > 0) {
-                for (const reportKey of Object.keys(reports ?? {})) {
-                    const report = reports?.[reportKey];
+                for (const reportKey of Object.keys(reports)) {
+                    const report = reports[reportKey];
                     if (!report) {
                         continue;
                     }
@@ -499,20 +520,17 @@ function computeReportAttributes(
 
                     // The report's own policy — the sender workspace for an invoice.
                     if (report.policyID && changedPolicyIDs.has(report.policyID)) {
-                        policyChangedReportKeys.push(reportKey);
-                        // Reuse the cached name only when nothing the report's name reads has changed:
-                        // receiver policy (invoices), `approvalMode`/`role` (threads), `fieldList`
-                        // emptiness (empty-named money-request reports).
                         const isThreadNameAffected = threadNameChangedPolicyIDs.has(report.policyID) && !!report.parentReportActionID;
                         const isEmptyNameAffected =
                             emptyNameChangedPolicyIDs.has(report.policyID) && !report.reportName && (report.type === CONST.REPORT.TYPE.EXPENSE || report.type === CONST.REPORT.TYPE.IOU);
-                        if (!nameChangedPolicyIDs.has(report.policyID) && !receiverPolicyChanged && !isThreadNameAffected && !isEmptyNameAffected) {
-                            nameSkipPolicyReportKeys.push(reportKey);
+                        const needsNameRecompute = nameChangedPolicyIDs.has(report.policyID) || receiverPolicyChanged || isThreadNameAffected || isEmptyNameAffected;
+                        if (needsNameRecompute || !reportKeysToRecompute.has(reportKey)) {
+                            reportKeysToRecompute.set(reportKey, needsNameRecompute);
                         }
                         continue;
                     }
                     if (receiverPolicyChanged) {
-                        policyChangedReportKeys.push(reportKey);
+                        reportKeysToRecompute.set(reportKey, true);
                     }
                 }
             }
@@ -539,166 +557,105 @@ function computeReportAttributes(
         previousCardList = cardList;
     }
 
-    // Use incremental updates when currentValue is already populated and no full recompute is required.
-    // If currentValue has no reports (fresh install or cleared storage), fall back to a full scan.
-    const useIncrementalUpdates = !!currentValue?.reports && Object.keys(currentValue.reports).length > 0 && !needsFullRecompute;
-
-    // if we already computed the report attributes and there is no new reports data, return the current value
-    if ((useIncrementalUpdates && !sourceValues && cardChangedReportKeys.length === 0 && !(displayNameChanges instanceof Set)) || !reports) {
+    if (!reports) {
         return currentValue ?? {reports: {}, locale: null};
     }
 
-    const reportUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT] ?? {};
-    const reportMetadataUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_METADATA] ?? {};
-    const reportActionsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_ACTIONS] ?? {};
-    const reportNameValuePairsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS] ?? {};
     const transactionsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.TRANSACTION];
     const transactionViolationsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS];
     const policyTagsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.POLICY_TAGS];
 
-    const reportUpdatesRelatedToReportActions = new Set<string>();
-
-    for (const actions of Object.values(reportActionsUpdates)) {
-        if (!actions) {
-            continue;
-        }
-
-        for (const reportAction of Object.values(actions)) {
-            if (reportAction?.childReportID) {
-                reportUpdatesRelatedToReportActions.add(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`);
-            }
-        }
-    }
-
-    // When only some accounts changed their name, refresh just the reports that use those accounts
-    // Skipped when we're already refreshing everything (first load or a
-    // locale change); in that case useIncrementalUpdates is false and the full scan below handles it.
-    const personalDetailsChangedReportKeys: string[] = [];
-    if (displayNameChanges instanceof Set && useIncrementalUpdates) {
-        for (const reportKey of Object.keys(reports)) {
-            const report = reports[reportKey];
-            if (report && reportReferencesAccountIDs(report, displayNameChanges)) {
-                personalDetailsChangedReportKeys.push(reportKey);
-            }
-        }
-    }
-
-    // Sources that can move a report's name. A report pulled in purely by a name-irrelevant policy change is
-    // absent here, so it keeps its cached name and skips the expensive computeReportName.
-    const nonPolicyUpdates = [
-        ...Object.keys(reportUpdates),
-        ...Object.keys(reportMetadataUpdates),
-        ...Object.keys(reportActionsUpdates),
-        ...Object.keys(reportNameValuePairsUpdates),
-        ...Array.from(reportUpdatesRelatedToReportActions),
-        ...personalDetailsChangedReportKeys,
-    ];
-
-    const nameAndParentUpdates = [...nonPolicyUpdates, ...policyChangedReportKeys];
-    const updates = [...nameAndParentUpdates, ...cardChangedReportKeys];
-
-    // Keys that reuse their cached name. Starts as the name-irrelevant policy and card reports; every other change
-    // source (report/action/nvp/personal-details updates here, transactions and policy tags below) deletes
-    // its keys, so a report skips computeReportName only when a name-irrelevant change is its sole
-    // reason to be here. Parent-chat enqueues don't delete: a child update never feeds the parent chat's own name.
-    const nameRelevantPolicyReportKeys = new Set(policyChangedReportKeys);
-    for (const key of nameSkipPolicyReportKeys) {
-        nameRelevantPolicyReportKeys.delete(key);
-    }
-    const nameSkipKeys = prepareReportKeys([...nameSkipPolicyReportKeys, ...(useIncrementalUpdates ? cardChangedReportKeys.filter((key) => !nameRelevantPolicyReportKeys.has(key)) : [])]);
-    for (const key of prepareReportKeys(nonPolicyUpdates)) {
-        nameSkipKeys.delete(key);
-    }
-
-    let dataToIterate: Iterable<string>;
     if (useIncrementalUpdates) {
-        // if there are report-related updates, iterate over the updates
-        if (updates.length > 0 || !!transactionsUpdates || !!transactionViolationsUpdates || !!policyTagsUpdates) {
-            const updatedReportKeys = prepareReportKeys(updates);
-            dataToIterate = updatedReportKeys;
-            if (updates.length > 0) {
-                // When an IOU report changes, we need to re-evaluate its parent chat report as well.
-                // A card's fraud alert dot only affects the report holding the alert, so card changes don't enqueue parents.
-                for (const reportKey of prepareReportKeys(nameAndParentUpdates)) {
-                    const report = reports[reportKey];
-                    if (report?.chatReportID && report.reportID !== report.chatReportID) {
-                        updatedReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
+        // Collect parents before adding card reports because a card-only change doesn't affect the parent chat.
+        const parentChatReportKeys = new Set<string>();
+        for (const reportKey of reportKeysToRecompute.keys()) {
+            const report = reports[reportKey];
+            if (report?.chatReportID && report.reportID !== report.chatReportID) {
+                parentChatReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
+            }
+        }
+        for (const reportKey of cardChangedReportKeys) {
+            if (!reportKeysToRecompute.has(reportKey)) {
+                reportKeysToRecompute.set(reportKey, false);
+            }
+        }
+        // Queue parents after card reports so a chat already queued for a fraud alert can still reuse its name.
+        for (const reportKey of parentChatReportKeys) {
+            if (!reportKeysToRecompute.has(reportKey)) {
+                reportKeysToRecompute.set(reportKey, true);
+            }
+        }
+
+        if (reportKeysToRecompute.size === 0 && !transactionsUpdates && !transactionViolationsUpdates && !policyTagsUpdates) {
+            return currentValue ?? {reports: {}, locale: null};
+        }
+
+        if (!!transactionsUpdates || !!transactionViolationsUpdates) {
+            let transactionReportIDs: string[] = [];
+            if (transactionsUpdates) {
+                for (const transaction of Object.values(transactionsUpdates)) {
+                    if (transaction?.reportID) {
+                        transactionReportIDs.push(`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`);
                     }
                 }
-            }
-            if (!!transactionsUpdates || !!transactionViolationsUpdates) {
-                let transactionReportIDs: string[] = [];
-                if (transactionsUpdates) {
-                    transactionReportIDs = Object.values(transactionsUpdates).map((transaction) => `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
 
-                    const updatedTransactionIDs = new Set(Object.keys(transactionsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.TRANSACTION, '')));
-                    if (updatedTransactionIDs.size > 0) {
-                        for (const report of Object.values(reports)) {
-                            if (!report?.reportID || !report.parentReportID || !report.parentReportActionID) {
-                                continue;
-                            }
+                const updatedTransactionIDs = new Set(Object.keys(transactionsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.TRANSACTION, '')));
+                if (updatedTransactionIDs.size > 0) {
+                    for (const report of Object.values(reports)) {
+                        if (!report?.reportID || !report.parentReportID || !report.parentReportActionID) {
+                            continue;
+                        }
 
-                            const parentReportAction = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID];
-                            const linkedTransactionID = getLinkedTransactionID(parentReportAction);
-                            if (linkedTransactionID && updatedTransactionIDs.has(linkedTransactionID)) {
-                                transactionReportIDs.push(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
-                            }
+                        const parentReportAction = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID];
+                        const linkedTransactionID = getLinkedTransactionID(parentReportAction);
+                        if (linkedTransactionID && updatedTransactionIDs.has(linkedTransactionID)) {
+                            transactionReportIDs.push(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
                         }
                     }
                 }
-                // Also handle transaction violations updates by extracting transaction IDs and finding their reports
-                if (transactionViolationsUpdates) {
-                    const violationTransactionIDs = Object.keys(transactionViolationsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, ''));
-                    const violationReportIDs = violationTransactionIDs
-                        .map((transactionID) => transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID)
-                        .filter(Boolean)
-                        .map((reportID) => `${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            }
+            // Also handle transaction violations updates by extracting transaction IDs and finding their reports
+            if (transactionViolationsUpdates) {
+                const violationTransactionIDs = Object.keys(transactionViolationsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, ''));
+                const violationReportIDs = violationTransactionIDs
+                    .map((transactionID) => transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID)
+                    .filter(Boolean)
+                    .map((reportID) => `${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
-                    // Also include chat reports for expense reports that have violations
-                    const chatReportIDs = violationReportIDs
-                        .map((reportKey) => reports?.[reportKey]?.chatReportID)
-                        .filter(Boolean)
-                        .map((chatReportID) => `${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
-
-                    transactionReportIDs = [...transactionReportIDs, ...violationReportIDs, ...chatReportIDs];
-                }
-
-                // A transaction change (e.g. a card expense going from pending to posted) can flip whether its
-                // expense report requires attention, but the to-do/GBR render on the parent workspace chat.
-                // Enqueue those parent chats too so their attributes don't stay stale after the transaction updates.
-                const transactionParentChatReportIDs = transactionReportIDs
+                // Also include chat reports for expense reports that have violations
+                const chatReportIDs = violationReportIDs
                     .map((reportKey) => reports?.[reportKey]?.chatReportID)
                     .filter(Boolean)
                     .map((chatReportID) => `${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
 
-                // Transactions feed thread/expense report names, so these keys must not skip the name recompute.
-                for (const key of prepareReportKeys([...transactionReportIDs, ...transactionParentChatReportIDs])) {
-                    updatedReportKeys.add(key);
-                    nameSkipKeys.delete(key);
-                }
+                transactionReportIDs = [...transactionReportIDs, ...violationReportIDs, ...chatReportIDs];
             }
-            if (policyTagsUpdates) {
-                const changedPolicyIDs = new Set(Object.keys(policyTagsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.POLICY_TAGS, '')));
-                const affectedReportKeys: string[] = [];
-                for (const report of Object.values(reports)) {
-                    if (!report?.policyID || !changedPolicyIDs.has(report.policyID)) {
-                        continue;
-                    }
-                    affectedReportKeys.push(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
-                }
-                // Policy tags feed thread names (computeReportName reads allPolicyTags), so no name skip here.
-                for (const key of prepareReportKeys(affectedReportKeys)) {
-                    updatedReportKeys.add(key);
-                    nameSkipKeys.delete(key);
-                }
+
+            // A transaction change (e.g. a card expense going from pending to posted) can flip whether its
+            // expense report requires attention, but the to-do/GBR render on the parent workspace chat.
+            // Enqueue those parent chats too so their attributes don't stay stale after the transaction updates.
+            const transactionParentChatReportIDs = transactionReportIDs
+                .map((reportKey) => reports?.[reportKey]?.chatReportID)
+                .filter(Boolean)
+                .map((chatReportID) => `${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
+
+            // Transactions feed thread/expense report names, so these keys must not skip the name recompute.
+            for (const key of [...transactionReportIDs, ...transactionParentChatReportIDs]) {
+                reportKeysToRecompute.set(key, true);
             }
-        } else {
-            // No updates to process, return current value to prevent unnecessary computation
-            return currentValue ?? {reports: {}, locale: null};
         }
-    } else {
-        dataToIterate = Object.keys(reports);
+        if (policyTagsUpdates) {
+            const changedPolicyIDs = new Set(Object.keys(policyTagsUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.POLICY_TAGS, '')));
+            for (const report of Object.values(reports)) {
+                if (!report?.policyID || !changedPolicyIDs.has(report.policyID)) {
+                    continue;
+                }
+                // Policy tags feed thread names.
+                reportKeysToRecompute.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, true);
+            }
+        }
     }
+    const getReportKeysToIterate = () => (useIncrementalUpdates ? reportKeysToRecompute.keys() : Object.keys(reports));
     // Only regroup transactions by reportID when the TRANSACTION collection itself changed - this rebuild
     // otherwise re-runs over every transaction on every recompute (e.g. a REPORT_ACTIONS-only update),
     // even though the grouping it produces couldn't have changed. `!sourceValues` also forces a rebuild:
@@ -710,7 +667,7 @@ function computeReportAttributes(
     const reportsTransactions = previousReportsTransactions;
 
     const reportAttributes: ReportAttributesDerivedValue['reports'] = currentValue?.reports ? {...currentValue.reports} : {};
-    for (const key of dataToIterate) {
+    for (const key of getReportKeysToIterate()) {
         // source value sends partial data, so we need an entire report object to do computations
         const report = reports[key];
 
@@ -811,9 +768,8 @@ function computeReportAttributes(
         }
 
         const pendingDeleteMemberAccountIDs = getPendingDeleteMemberAccountIDs(reportReportMetadata?.pendingChatMembers);
-        // Skip computeReportName when the name can't have changed (see nameSkipKeys).
         const cachedName = currentValue?.reports?.[report.reportID]?.reportName;
-        const canReuseCachedName = cachedName !== undefined && nameSkipKeys.has(key);
+        const canReuseCachedName = cachedName !== undefined && reportKeysToRecompute.get(key) === false;
 
         reportAttributes[report.reportID] = {
             reportName: canReuseCachedName
@@ -868,7 +824,7 @@ function computeReportAttributes(
             }
         }
     } else {
-        for (const key of dataToIterate) {
+        for (const key of getReportKeysToIterate()) {
             const reportID = key.replace(ONYXKEYS.COLLECTION.REPORT, '');
             if (needsErrorOnParentChat(reports[key], reportAttributes[reportID])) {
                 childReportIDsWithError.add(reportID);
@@ -923,7 +879,7 @@ function computeReportAttributes(
         childReportIDs.add(reportID);
         childReportIDsByChat.set(chatReportID, childReportIDs);
     };
-    for (const key of childReportIDsByChat ? dataToIterate : []) {
+    for (const key of childReportIDsByChat ? getReportKeysToIterate() : []) {
         setParentChat(key.replace(ONYXKEYS.COLLECTION.REPORT, ''), getParentChatReportID(reports[key]));
     }
     const getChildReportIDs = (chatReportID: string) => {
