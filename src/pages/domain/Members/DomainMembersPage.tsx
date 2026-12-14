@@ -73,7 +73,7 @@ import Onyx from 'react-native-onyx';
 
 type DomainMembersPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS>;
 
-// Denials in flight, keyed by `${domainAccountID}-${requestID}`. The optimistic pendingAction that normally blocks a re-tap only lands on the next render, so this guards two presses in the same tick. Kept at module scope so reading it inside the row handlers does not opt the page out of React Compiler memoization.
+// Guards double-tap denials in the same tick, before the optimistic pendingAction lands.
 const submittingDenials = new Set<string>();
 
 function DomainMembersPage({route}: DomainMembersPageProps) {

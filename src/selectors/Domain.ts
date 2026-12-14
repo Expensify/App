@@ -268,7 +268,7 @@ function pendingAdminRequesterAccountIDsSelector(domain: OnyxEntry<Domain>): num
 
 const adminshipRequesterPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.adminshipRequester ?? {};
 
-const accountMergeRequestDeniedSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenied;
+const accountMergeRequestDeniedSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenied ?? {};
 
 type PendingDomainAdminRequests = {
     /** Total pending domain adminship requests across every domain the current user administers */
@@ -341,7 +341,7 @@ function getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain: OnyxCo
             continue;
         }
 
-        const domainCount = Object.values(domainRequests).filter((request) => !!request).length;
+        const domainCount = Object.values(domainRequests).filter((request) => !!request && request.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
         if (domainCount === 0) {
             continue;
         }
