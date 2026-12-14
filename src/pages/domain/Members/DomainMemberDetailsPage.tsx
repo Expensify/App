@@ -9,6 +9,7 @@ import VacationDelegateMenuItem from '@components/VacationDelegateMenuItem';
 import useCloseDomainAccountModal from '@hooks/useCloseDomainAccountModal';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -17,6 +18,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useSignOutAllDevicesConfirmation from '@hooks/useSignOutAllDevicesConfirmation';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {showSupportalPermissionDenied} from '@libs/actions/App';
 import {
     clearChangeDomainSecurityGroupError,
     clearTwoFactorAuthExemptEmailsErrors,
@@ -27,6 +29,7 @@ import {
 } from '@libs/actions/Domain';
 import {clearDraftValues} from '@libs/actions/FormActions';
 import {clearUnlockAccountError, requestUnlockAccount} from '@libs/actions/User';
+import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import {getLatestError} from '@libs/ErrorUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -76,6 +79,7 @@ function DomainMemberDetailsPage({route}: DomainMemberDetailsPageProps) {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {isActingAsDelegate} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const isSupportalSession = useIsSupportalSession();
 
     const securityGroupSelector = (domain: OnyxEntry<Domain>) => selectSecurityGroupForAccount(accountID)(domain);
     const [userSecurityGroup] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
@@ -133,9 +137,13 @@ function DomainMemberDetailsPage({route}: DomainMemberDetailsPageProps) {
     // An admin who picks their own account signs themselves out too, so they see the self-service copy.
     const isCurrentUser = accountID === currentUserAccountID;
     const signOutMemberOnAllDevices = () => {
-        // The server only accepts this from the admin's own session, so a copilot would get an error they can't resolve by retrying.
+        // The server only accepts this from the admin's own session, so a copilot or a support agent would get an error they can't resolve by retrying.
         if (isActingAsDelegate) {
             showDelegateNoAccessModal();
+            return;
+        }
+        if (isSupportalSession) {
+            showSupportalPermissionDenied({command: SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS});
             return;
         }
         confirmSignOutAllDevices({

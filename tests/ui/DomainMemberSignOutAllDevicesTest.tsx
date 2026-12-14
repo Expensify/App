@@ -11,6 +11,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import * as API from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import Growl from '@libs/Growl';
+import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import * as NetworkState from '@libs/NetworkState';
@@ -22,10 +23,12 @@ import redirectToSignIn from '@userActions/SignInRedirect';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import type {View as NativeView} from 'react-native';
 
+import {findFocusedRoute} from '@react-navigation/core';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -95,10 +98,13 @@ type DomainMemberDetailsPageProps = PlatformStackScreenProps<SettingsNavigatorPa
 const navigation = {} as DomainMemberDetailsPageProps['navigation'];
 
 function renderPage(accountID = MEMBER_ACCOUNT_ID) {
+    // Read the params from the URL the way a member row opens the page, so they arrive typed as the linking config parses them.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    const params = findFocusedRoute(getStateFromPath(ROUTES.DOMAIN_MEMBER_DETAILS.getRoute(DOMAIN_ACCOUNT_ID, accountID)))?.params as DomainMemberDetailsPageProps['route']['params'];
     render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, ModalProvider, DelegateNoAccessModalProvider]}>
             <DomainMemberDetailsPage
-                route={{key: 'domain-member-details', name: SCREENS.DOMAIN.MEMBER_DETAILS, params: {domainAccountID: DOMAIN_ACCOUNT_ID, accountID}}}
+                route={{key: 'domain-member-details', name: SCREENS.DOMAIN.MEMBER_DETAILS, params}}
                 navigation={navigation}
             />
         </ComposeProviders>,
@@ -179,6 +185,23 @@ describe('Domain member sign out on all devices', () => {
         // Then they see Not Found instead of the admin action
         expect(screen.getByText('Not found')).toBeOnTheScreen();
         expect(screen.queryByText(SIGN_OUT_TEXT)).not.toBeOnTheScreen();
+    });
+
+    it('shows the supportal no-access modal instead of a confirmation the server would reject', async () => {
+        // Given a support agent is signed in to the admin's account, whose session the server refuses for this action
+        await setUpDomain();
+        await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the support agent presses the action
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: SIGN_OUT_TEXT}), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the supportal no-access modal is requested for this command, and no confirmation opens or request is sent
+        expect(await Onyx.get(ONYXKEYS.SUPPORTAL_PERMISSION_DENIED)).toEqual({command: SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS});
+        expect(screen.queryByTestId('confirmation')).not.toBeOnTheScreen();
+        expect(mockAPI.makeRequestWithSideEffects).not.toHaveBeenCalled();
     });
 
     it('shows the copilot no-access modal instead of a confirmation the server would reject', async () => {
