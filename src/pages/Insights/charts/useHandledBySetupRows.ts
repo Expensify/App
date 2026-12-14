@@ -1,8 +1,13 @@
 /** Reads the workspace the Handled by setup rows change and works out which of them to offer. */
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import usePolicy from '@hooks/usePolicy';
+import useOnyx from '@hooks/useOnyx';
+
+import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 
 import type {InsightsHandledByStage} from '@pages/Insights/dashboardSpecs';
+
+import ONYXKEYS from '@src/ONYXKEYS';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {HandledBySetupRow} from './getHandledBySetupRows';
 
@@ -19,8 +24,9 @@ function useHandledBySetupRows(policyIDs: string[], stage: InsightsHandledByStag
     const {login} = useCurrentUserPersonalDetails();
     // Setup rows change one workspace, so only the workspace picked alone is read
     const setupPolicyID = policyIDs.length === 1 ? policyIDs.at(0) : undefined;
-    const setupPolicy = usePolicy(setupPolicyID);
-    const setupRows = getHandledBySetupRows({policyIDs, policy: setupPolicy, login, stage});
+    const [setupRows = getEmptyArray<HandledBySetupRow>()] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(setupPolicyID)}`, {
+        selector: (policy) => getHandledBySetupRows({policyIDs, policy, login, stage}),
+    });
     return {setupRows, setupPolicyID};
 }
 
