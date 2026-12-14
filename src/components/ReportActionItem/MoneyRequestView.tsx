@@ -697,7 +697,7 @@ function MoneyRequestView({
     const {odometerStart, odometerEnd} = (transactionBackup ?? transaction)?.comment ?? {};
     const odometerReadingsHintText =
         isOdometerDistanceRequest && odometerStart !== undefined && odometerEnd !== undefined
-            ? translate('distance.odometer.startAndEndReadings', {startReading: numberFormat(odometerStart), endReading: numberFormat(odometerEnd)})
+            ? translate('distance.odometer.startAndEndReadings', numberFormat(odometerStart), numberFormat(odometerEnd))
             : undefined;
 
     let merchantTitle = isEmptyMerchant ? '' : transactionMerchant;

@@ -12899,7 +12899,7 @@ ${reportName}`,
         odometer: {
             startReading: 'Lectura inicial',
             endReading: 'Lectura final',
-            startAndEndReadings: ({startReading, endReading}: {startReading: string; endReading: string}) => `Inicio del cuentakilómetros: ${startReading}, fin: ${endReading}`,
+            startAndEndReadings: (startReading: string, endReading: string) => `Inicio del cuentakilómetros: ${startReading}, fin: ${endReading}`,
             saveForLater: 'Guardar para después',
             totalDistance: 'Distancia total',
             startTitle: 'Foto inicial del odómetro',
