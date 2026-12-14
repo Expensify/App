@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import PressableWithDelayToggle from '@components/Pressable/PressableWithDelayToggle';
 import RenderHTML from '@components/RenderHTML';
 import ScrollView from '@components/ScrollView';
@@ -8,6 +9,7 @@ import Section from '@components/Section';
 import Text from '@components/Text';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useEnteredSecurityCode from '@hooks/useEnteredSecurityCode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -23,7 +25,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {TwoFactorAuthNavigatorParamList} from '@libs/Navigation/types';
 
 import {toggleTwoFactorAuth} from '@userActions/Session';
-import {getEnteredSecurityCode, quitAndNavigateBack, setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
+import {quitAndNavigateBack, setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,11 +33,9 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {CommonActions, useIsFocused} from '@react-navigation/native';
-import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import TwoFactorAuthSecurityCodeStep from './TwoFactorAuthSecurityCodeStep';
 import TwoFactorAuthWrapper from './TwoFactorAuthWrapper';
 
 const TWO_FACTOR_AUTH_RECOVERY_CODES_FILENAME = 'DO-NOT-DELETE_Expensify-2FA-RecoveryCodes.txt';
@@ -64,10 +64,7 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
     };
 
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-
-    // Kept when the user comes back to this page from the verify step, so they don't have to enter the code again
-    const [securityCode, setSecurityCode] = useState(() => getEnteredSecurityCode(accountID));
+    const {securityCode} = useEnteredSecurityCode();
 
     // EnableTwoFactorAuth mints a new secret on every call. Guard the in-flight request so a focus
     // flicker before recovery codes land cannot send a second Toggle and invalidate the first QR code.
@@ -146,6 +143,25 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
             return;
         }
 
+        // The server only turns on 2FA when it also gets a security code emailed to the account, so someone with a stolen session
+        // can't lock the owner out. It is asked for first, on its own step, because the authenticator code expires within a minute
+        // and checking email can take longer. Without the code, for example after a reload, go to that step before creating or
+        // showing the recovery codes.
+        if (isFocused && !is2FAEnabled && !securityCode) {
+            // Cancelled on cleanup, so a run that React undoes before navigation is ready doesn't open the step twice, which
+            // would email a second code
+            let isCancelled = false;
+            Navigation.isNavigationReady().then(() => {
+                if (isCancelled) {
+                    return;
+                }
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SECURITY_CODE.path, backPath), {forceReplace: true});
+            });
+            return () => {
+                isCancelled = true;
+            };
+        }
+
         // toggleTwoFactorAuth(true) is a mutation (ENABLE_TWO_FACTOR_AUTH), not a fetch, so it must never run once 2FA
         // is enabled. The forced-onboarding post-verify handoff has 2FA enabled, setup still in progress and no codes
         // (the Onyx reset after validation drops them), and enabling again there would rotate the recovery codes.
@@ -154,11 +170,6 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
         }
 
         if (!isFocused) {
-            return;
-        }
-
-        // Don't create the secret and recovery codes until the user has entered the emailed security code
-        if (!securityCode) {
             return;
         }
 
@@ -175,22 +186,9 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
         // eslint-disable-next-line react-hooks/exhaustive-deps -- We want to run this when component mounts
     }, [isUserValidated, isFocused, is2FAEnabled, is2FASetupInProgress, recoveryCodes, securityCode]);
 
-    // The server only turns on 2FA when it also gets a security code emailed to the account, so someone with a stolen session
-    // can't lock the owner out. The server checks this code on the verify step, together with the authenticator code. It is
-    // asked for first because the authenticator code expires within a minute and checking email can take longer.
+    // The effect above opens the security code step in place of this page, so the recovery codes don't show without the code
     if (isUserValidated && !is2FAEnabled && !securityCode) {
-        return (
-            <TwoFactorAuthSecurityCodeStep
-                stepName={CONST.TWO_FACTOR_AUTH_STEPS.COPY_CODES}
-                stepCounter={{
-                    step: 1,
-                    text: translate('common.securityCode'),
-                    total: 3,
-                }}
-                onBackButtonPress={() => quitAndNavigateBack(is2FAEnabled, backPath)}
-                onSubmit={setSecurityCode}
-            />
-        );
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
 
     return (

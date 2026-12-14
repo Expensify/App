@@ -277,6 +277,7 @@ const SCREENS = {
     },
     TWO_FACTOR_AUTH: {
         DYNAMIC_ROOT: 'Dynamic_Settings_TwoFactorAuth_Root',
+        DYNAMIC_SECURITY_CODE: 'Dynamic_Settings_TwoFactorAuth_Security_Code',
         DYNAMIC_VERIFY: 'Dynamic_Settings_TwoFactorAuth_Verify',
         DYNAMIC_VERIFY_ACCOUNT: 'Dynamic_Settings_TwoFactorAuth_Verify_Account',
         DYNAMIC_SUCCESS: 'Dynamic_Settings_TwoFactorAuth_Success',

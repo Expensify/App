@@ -1752,7 +1752,7 @@ function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boole
     const params: ValidateTwoFactorAuthParams = {twoFactorAuthCode, validateCode: options.validateCode};
 
     // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.TWO_FACTOR_AUTH_VALIDATE, params, {optimisticData, successData, failureData}).then((response) => {
+    API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.TWO_FACTOR_AUTH_VALIDATE, params, {optimisticData, successData, failureData}).then(async (response) => {
         // The server checks the authenticator code before the security code, so this error means only the security code needs
         // replacing. The authenticator code was right, so the user's app already has this secret: keep the recovery codes, or
         // going back to the codes step would create a new secret that the user has to add to their app again.
@@ -1813,9 +1813,9 @@ function validateTwoFactorAuth(twoFactorAuthCode: string, shouldClearData: boole
             // hasn't received yet, the app holds the response in ONYX_UPDATES_FROM_SERVER until it fetches the missing updates,
             // and the clear erases it. The secret only exists on this device, so nothing from the server removes it later, and
             // the verify page waits for it to go before showing the success screen. Apply the account changes before clearing.
-            Onyx.merge(ONYXKEYS.ACCOUNT, accountAfterValidation)
-                .then(() => clearOnyxAndSeedFullReconnect(keysToPreserveWithPrivatePersonalDetails))
-                .then(() => updateAuthTokenAndOpenApp(response.authToken, response.encryptedAuthToken));
+            await Onyx.merge(ONYXKEYS.ACCOUNT, accountAfterValidation);
+            await clearOnyxAndSeedFullReconnect(keysToPreserveWithPrivatePersonalDetails);
+            updateAuthTokenAndOpenApp(response.authToken, response.encryptedAuthToken);
             return;
         }
 

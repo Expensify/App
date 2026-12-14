@@ -182,6 +182,10 @@ const DYNAMIC_ROUTES = {
         path: 'two-factor-auth',
         entryScreens: ['*'],
     },
+    TWO_FACTOR_AUTH_SECURITY_CODE: {
+        path: 'two-factor-auth/security-code',
+        entryScreens: ['*'],
+    },
     TWO_FACTOR_AUTH_VERIFY: {
         path: 'two-factor-auth/verify',
         entryScreens: ['*'],

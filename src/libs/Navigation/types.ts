@@ -84,6 +84,7 @@ type DomainCardNavigatorParamList = {
 
 type TwoFactorAuthNavigatorParamList = {
     [SCREENS.TWO_FACTOR_AUTH.DYNAMIC_ROOT]: undefined;
+    [SCREENS.TWO_FACTOR_AUTH.DYNAMIC_SECURITY_CODE]: undefined;
     [SCREENS.TWO_FACTOR_AUTH.DYNAMIC_VERIFY_ACCOUNT]: undefined;
     [SCREENS.TWO_FACTOR_AUTH.DYNAMIC_VERIFY]: undefined;
     [SCREENS.TWO_FACTOR_AUTH.DYNAMIC_SUCCESS]: {policyID?: string; forceSetup?: string};

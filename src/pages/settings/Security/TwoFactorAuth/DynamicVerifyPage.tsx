@@ -2,6 +2,7 @@ import expensifyLogo from '@assets/images/expensify-logo-round-transparent.png';
 
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import PressableWithDelayToggle from '@components/Pressable/PressableWithDelayToggle';
 import QRCode from '@components/QRCode';
 import ScrollView from '@components/ScrollView';
@@ -10,6 +11,7 @@ import TextLink from '@components/TextLink';
 import type {BaseTwoFactorAuthFormRef} from '@components/TwoFactorAuthForm/types';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useEnteredSecurityCode from '@hooks/useEnteredSecurityCode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -22,7 +24,7 @@ import {getContactMethod} from '@libs/UserUtils';
 import createDynamicRoute from '@navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 
 import {clearAccountMessages} from '@userActions/Session';
-import {clearEnteredSecurityCode, getEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
+import {rejectEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -32,11 +34,10 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView} from 'react-native';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import ToggleTwoFactorAuthForm from './ToggleTwoFactorAuthForm';
-import TwoFactorAuthSecurityCodeStep from './TwoFactorAuthSecurityCodeStep';
 import TwoFactorAuthWrapper from './TwoFactorAuthWrapper';
 
 const TROUBLESHOOTING_LINK = 'https://help.expensify.com/articles/new-expensify/settings/Enable-Two-Factor-Authentication';
@@ -47,8 +48,7 @@ function DynamicVerifyPage() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const icons = useMemoizedLazyExpensifyIcons(['Copy']);
-    const [validateCode, setValidateCode] = useState(() => getEnteredSecurityCode(session?.accountID));
-    const [isValidateCodeRejected, setIsValidateCodeRejected] = useState(false);
+    const {securityCode: validateCode} = useEnteredSecurityCode();
     const contactMethod = getContactMethod(account?.primaryLogin, session?.email);
     const formRef = useRef<BaseTwoFactorAuthFormRef>(null);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_VERIFY.path);
@@ -58,6 +58,29 @@ function DynamicVerifyPage() {
         return () => {
             clearAccountMessages();
         };
+    }, []);
+
+    const openSecurityCodeStep = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SECURITY_CODE.path, backPath), {forceReplace: true});
+
+    // The security code is only kept in memory, so it is gone when this page opens after a reload. The security code step
+    // emails a new one and brings the user back here.
+    useEffect(() => {
+        if (validateCode) {
+            return;
+        }
+
+        // Cancelled on cleanup, so a mount that React undoes before navigation is ready doesn't navigate a second time
+        let isCancelled = false;
+        Navigation.isNavigationReady().then(() => {
+            if (isCancelled) {
+                return;
+            }
+            openSecurityCodeStep();
+        });
+        return () => {
+            isCancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- Only the code this page opened with matters, a rejected code opens the step from its own handler
     }, []);
 
     useEffect(() => {
@@ -93,36 +116,21 @@ function DynamicVerifyPage() {
         });
     };
 
-    const goBackToRecoveryCodes = () => Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path, backPath));
-    const stepCounter = {
-        step: 3,
-        text: translate('twoFactorAuth.stepVerify'),
-        total: 3,
-    };
-
-    // The user enters the security code on the first step. This page asks for it again when the server rejected it, or when
-    // the app reloaded and the code from the first step is gone.
+    // The effect above opens the security code step in place of this page
     if (!validateCode) {
-        return (
-            <TwoFactorAuthSecurityCodeStep
-                stepName={CONST.TWO_FACTOR_AUTH_STEPS.VERIFY}
-                stepCounter={stepCounter}
-                onBackButtonPress={goBackToRecoveryCodes}
-                initialValidateCodeError={isValidateCodeRejected ? 'twoFactorAuth.securityCodeRejected' : undefined}
-                onSubmit={(code) => {
-                    setIsValidateCodeRejected(false);
-                    setValidateCode(code);
-                }}
-            />
-        );
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
 
     return (
         <TwoFactorAuthWrapper
             stepName={CONST.TWO_FACTOR_AUTH_STEPS.VERIFY}
             title={translate('twoFactorAuth.headerTitle')}
-            stepCounter={stepCounter}
-            onBackButtonPress={goBackToRecoveryCodes}
+            stepCounter={{
+                step: 3,
+                text: translate('twoFactorAuth.stepVerify'),
+                total: 3,
+            }}
+            onBackButtonPress={() => Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path, backPath))}
             shouldEnableMaxHeight={false}
         >
             <ScrollView
@@ -177,10 +185,9 @@ function DynamicVerifyPage() {
                         ref={formRef}
                         validateCode={validateCode}
                         onInvalidValidateCode={() => {
-                            // Showing the security code form again emails a new code, since the rejected one may have expired
-                            setIsValidateCodeRejected(true);
-                            clearEnteredSecurityCode();
-                            setValidateCode(undefined);
+                            // The security code step emails a new code, since the rejected one may have expired
+                            rejectEnteredSecurityCode();
+                            openSecurityCodeStep();
                         }}
                         shouldAutoFocusOnMobile={false}
                         onFocus={handleInputFocus}

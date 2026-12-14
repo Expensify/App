@@ -26,6 +26,8 @@ const canSupportLoginSelector = (account: OnyxEntry<Account>) => !!account?.canS
 
 const canDowngradeSelector = (account: OnyxEntry<Account>) => !!account?.canDowngrade;
 
+const codesAreCopiedSelector = (account: OnyxEntry<Account>) => !!account?.codesAreCopied;
+
 export {
     isActingAsDelegateSelector,
     canSwitchAccountsSelector,
@@ -39,4 +41,5 @@ export {
     isFromInternalDomainSelector,
     canDowngradeSelector,
     canSupportLoginSelector,
+    codesAreCopiedSelector,
 };

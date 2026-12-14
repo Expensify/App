@@ -59,6 +59,7 @@ function TwoFactorAuthWrapper({stepName, title, stepCounter, onBackButtonPress, 
             case CONST.TWO_FACTOR_AUTH_STEPS.SUCCESS:
                 shouldShowNotFound = !is2FAEnabled;
                 break;
+            case CONST.TWO_FACTOR_AUTH_STEPS.SECURITY_CODE:
             case CONST.TWO_FACTOR_AUTH_STEPS.DISABLED:
                 shouldShowNotFound = is2FAEnabled;
                 break;
