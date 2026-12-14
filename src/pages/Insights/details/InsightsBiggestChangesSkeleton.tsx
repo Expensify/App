@@ -27,7 +27,7 @@ function InsightsBiggestChangesSkeleton() {
     return Array.from({length: CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT}, (_, index) => (
         <View
             key={index}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.p4, index < CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT - 1 && styles.borderBottom]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.ph4, styles.pv3, index < CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT - 1 && styles.borderBottom]}
         >
             <View
                 style={[

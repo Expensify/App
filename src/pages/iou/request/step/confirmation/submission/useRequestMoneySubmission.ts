@@ -327,6 +327,7 @@ function useRequestMoneySubmission({
                 formatPhoneNumber,
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                currentUserPersonalDetails,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan, writeBarrier);
