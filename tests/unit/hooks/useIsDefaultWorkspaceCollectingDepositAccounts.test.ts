@@ -19,11 +19,9 @@ describe('useIsDefaultWorkspaceCollectingDepositAccounts', () => {
 
     beforeEach(async () => {
         await Onyx.clear();
-        await Onyx.multiSet({
-            [ONYXKEYS.NVP_ACTIVE_POLICY_ID]: DEFAULT_POLICY_ID,
-            [`${ONYXKEYS.COLLECTION.POLICY}${DEFAULT_POLICY_ID}`]: {id: DEFAULT_POLICY_ID, isCollectDepositAccountsEnabled: false},
-            [`${ONYXKEYS.COLLECTION.POLICY}${OTHER_POLICY_ID}`]: {id: OTHER_POLICY_ID, isCollectDepositAccountsEnabled: true},
-        });
+        await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, DEFAULT_POLICY_ID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${DEFAULT_POLICY_ID}`, {id: DEFAULT_POLICY_ID, isCollectDepositAccountsEnabled: false});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${OTHER_POLICY_ID}`, {id: OTHER_POLICY_ID, isCollectDepositAccountsEnabled: true});
         await waitForBatchedUpdates();
     });
 
