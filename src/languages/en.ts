@@ -1884,6 +1884,10 @@ const translations = {
         movedTransactionToAnotherReport: 'moved this expense to another report',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `moved this expense from <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'moved this expense from another report',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `merged ${reportNames} into this report`,
+            other: (count: number) => `merged ${count} reports into this report: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `moved this expense to your <a href="${reportUrl}">personal space</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -9225,6 +9229,7 @@ const translations = {
                 willBeReadyToUse: 'This card will be ready to use immediately.',
                 willBeReadyToShip: 'This card will be ready to ship immediately.',
                 cardholder: 'Cardholder',
+                cardholderContact: 'Cardholder contact',
                 cardType: 'Card type',
                 limit: 'Limit',
                 limitType: 'Limit type',
@@ -12062,7 +12067,6 @@ const translations = {
             myReports: 'My reports',
             expenses: 'Expenses',
             myExpenses: 'My expenses',
-            allExpenses: 'All expenses',
             submit: 'Drafts',
             approve: 'Needs approval',
             pay: 'Ready to pay',
