@@ -114,16 +114,14 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
 
     const shouldShowNotFoundView = isApprovalWorkflowLockedByIntegration(policy) || shouldHideDynamicExternalWorkflowPeople(policy);
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
-    const unsafeLegacyFirstApprovers =
+    const unsafeApprovers =
         isMemberFirstApprover && !shouldUseApprovalWorkflowRules
             ? getUnsafeLegacyMemberWorkflowFirstApprovers(policy, approvalWorkflow.memberWorkflow?.member.email ?? '')
             : new Set<string>();
     // Joining an existing destination loads its full chain instead of clearing onward routing.
-    if (unsafeLegacyFirstApprovers.size > 0) {
-        for (const workflow of eligibleWorkflows) {
-            unsafeLegacyFirstApprovers.delete(workflow.approvers.at(0)?.email ?? '');
-        }
-    }
+    // Build a separate lookup so the compiler can cache the approver options without a captured Set being mutated.
+    const eligibleFirstApproverEmails = new Set(eligibleWorkflows.map((workflow) => workflow.approvers.at(0)?.email ?? ''));
+    const unsafeLegacyFirstApprovers = new Set(Array.from(unsafeApprovers).filter((email) => !eligibleFirstApproverEmails.has(email)));
 
     let allApprovers: SelectionListApprover[];
     if (!employeeList) {
