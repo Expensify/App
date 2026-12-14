@@ -3,6 +3,7 @@ import {
     getPolicyRequireFieldRules,
     getRequireFieldRuleAmountThreshold,
     getRequireFieldRuleCategories,
+    getRequireFieldRuleCategoryGroups,
     getRequireFieldRuleFields,
 } from '@libs/RequireFieldRuleUtils';
 import {isApprovalWorkflowRule, isExpenseDefaultRule, isRequireFieldRule, toIndexMap} from '@libs/RuleUtils';
@@ -258,6 +259,58 @@ describe('RequireFieldRuleUtils', () => {
             // When the requirements are read with no category to scope them to
             // Then nothing comes back
             expect(getCategoryRequireFieldRules(collection, POLICY_ID, undefined)).toEqual([]);
+        });
+    });
+    describe('getRequireFieldRuleCategoryGroups', () => {
+        it("puts a category's rules in one group", () => {
+            // Given two requirements on one category and one on another, which is how the spec splits them up
+            const collection = {
+                [`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT)),
+                [`${ONYXKEYS.COLLECTION.RULE}2`]: asStoredRule(buildCategoryRule(FIELD.ATTENDEES)),
+                [`${ONYXKEYS.COLLECTION.RULE}3`]: asStoredRule({...buildCategoryRule(FIELD.COMMENT), filters: {left: CATEGORY, operator: EQUAL_TO, right: 'Travel'}}),
+            };
+
+            // When the rules are grouped
+            const groups = getRequireFieldRuleCategoryGroups(collection, POLICY_ID);
+
+            // Then each category gets one group holding every requirement that applies to it
+            expect(groups.map(({categoryName}) => categoryName)).toEqual(['Car', 'Travel']);
+            expect(groups.at(0)?.rules.map(({ruleID}) => ruleID)).toEqual(['1', '2']);
+            expect(groups.at(1)?.rules.map(({ruleID}) => ruleID)).toEqual(['3']);
+        });
+
+        it('puts a rule naming several categories in each of their groups', () => {
+            // Given one rule whose category comparison lists two categories, which the engine reads as alternatives
+            const collection = {
+                [`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule({...buildCategoryRule(FIELD.COMMENT), filters: {left: CATEGORY, operator: EQUAL_TO, right: ['Car', 'Travel']}}),
+            };
+
+            // When the rules are grouped
+            const groups = getRequireFieldRuleCategoryGroups(collection, POLICY_ID);
+
+            // Then both categories list it, since the requirement applies to each of them
+            expect(groups.map(({categoryName}) => categoryName)).toEqual(['Car', 'Travel']);
+            expect(groups.every(({rules}) => rules.length === 1)).toBe(true);
+        });
+
+        it('groups a rule naming no category under an empty name', () => {
+            // Given a requirement with no category comparison, so it applies to every expense on the workspace
+            const collection = {
+                [`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildRuleWithOverrides({filters: {left: AMOUNT, operator: GREATER_THAN_OR_EQUAL_TO, right: '25.00 USD'}})),
+            };
+
+            // When the rules are grouped
+            // Then it lands under the empty name, which the table uses to leave it out of the per-category rows
+            expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID).map(({categoryName}) => categoryName)).toEqual(['']);
+        });
+
+        it("leaves out another policy's rules", () => {
+            // Given a requirement belonging to a different workspace
+            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT), OTHER_POLICY_ID)};
+
+            // When this policy's rules are grouped
+            // Then nothing comes back
+            expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID)).toEqual([]);
         });
     });
 });
