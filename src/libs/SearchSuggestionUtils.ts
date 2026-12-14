@@ -182,6 +182,11 @@ function createTopSearchMenuItem(
     };
 }
 
+/** The query of My reports, the expense reports the user submitted */
+function buildMyReportsSearchQuery(accountID: number) {
+    return buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: [`${accountID}`]});
+}
+
 /**
  * Returns a list of all possible searches in the LHN, along with their query & hash.
  * *NOTE* When rendering the LHN, you should use the "createTypeMenuSections" method, which
@@ -271,10 +276,7 @@ function getSuggestedSearches(
             translationPath: 'search.tabs.myReports',
             type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
             icon: 'Document',
-            searchQuery: buildQueryStringFromFilterFormValues({
-                type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
-                from: [`${accountID}`],
-            }),
+            searchQuery: buildMyReportsSearchQuery(accountID),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);
             },
@@ -801,5 +803,5 @@ function isEligibleForStatus(currentQueryJSON: SearchQueryJSON | undefined, repo
     return validStatuses.some((expenseStatus) => expenseStatusActionMapping[expenseStatus](report, transactionItemReportID));
 }
 
-export {SEARCH_TYPE_MENU_ICON_NAMES, expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus};
+export {SEARCH_TYPE_MENU_ICON_NAMES, buildMyReportsSearchQuery, expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus};
 export type {SearchTypeMenuItem};
