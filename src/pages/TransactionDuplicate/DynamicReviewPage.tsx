@@ -158,6 +158,9 @@ function DynamicReviewPage() {
     });
     const hasLoadedThreadReportActions = hasLoadedReportActions(reportLoadingState, isOffline);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
+    // When an admin opens the review without having opened the expense, only a thread stub (reportID, no parentReportID) is in Onyx.
+    // Treat the missing parent as deleted only once the thread's own actions have loaded; until then wait for the fetch instead of showing not-found.
+    const isThreadStub = !!report?.reportID && !report?.parentReportID;
     const {hasLoadedParentReportActions, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
         parentReportActionID: report?.parentReportActionID,
@@ -165,7 +168,7 @@ function DynamicReviewPage() {
         parentReportLoadingState,
         isOffline,
         shouldRequireParentReportActionID: false,
-        shouldTreatMissingParentReportAsDeleted: true,
+        shouldTreatMissingParentReportAsDeleted: !isThreadStub || hasLoadedThreadReportActions,
     });
     const wasTransactionDeleted = isThreadReportDeletedForReview || wasParentActionDeleted;
     const isLoadingPage =
@@ -177,7 +180,7 @@ function DynamicReviewPage() {
     const shouldShowNotFound = !isNavigatingBackToDeletedReview && (wasTransactionDeleted || (!isLoadingPage && !transactionID));
 
     useEffect(() => {
-        if (!route.params.reportID || report?.reportID) {
+        if (!route.params.reportID || (report?.reportID && report?.parentReportID)) {
             return;
         }
         openReport({
@@ -191,6 +194,7 @@ function DynamicReviewPage() {
         });
     }, [
         report?.reportID,
+        report?.parentReportID,
         route.params.reportID,
         introSelected,
         conciergeChat,
