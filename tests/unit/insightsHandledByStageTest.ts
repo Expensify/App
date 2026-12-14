@@ -21,15 +21,15 @@ function buildPolicy(id: string, approvalMode: ValueOf<typeof CONST.POLICY.APPRO
 }
 
 describe('getHandledByStageOptions', () => {
-    it('offers Approve first when a workspace in scope has approvals on', () => {
+    it('offers Submit first, then Approve, when a workspace in scope has approvals on', () => {
         // Given one workspace with approvals on and one with them off
         const policies = [buildPolicy('A1', CONST.POLICY.APPROVAL_MODE.BASIC), buildPolicy('B2', CONST.POLICY.APPROVAL_MODE.OPTIONAL)];
 
         // When the stages the table can show are worked out
         const options = getHandledByStageOptions(policies, LOGIN);
 
-        // Then both stages are offered, with Approve first since it's the default
-        expect(options).toEqual([APPROVE, SUBMIT]);
+        // Then both stages are offered, with Submit first since it's the default
+        expect(options).toEqual([SUBMIT, APPROVE]);
     });
 
     it('offers only Submit when no workspace the dashboard reports on has approvals on', () => {
@@ -49,29 +49,29 @@ describe('getHandledByStageOptions', () => {
 
 describe('getHandledByStage', () => {
     it("keeps the user's pick while the workspaces in scope offer it", () => {
-        // Given a user who picked Submit on a dashboard that offers both stages
+        // Given a user who picked Approve on a dashboard that offers both stages
         // When the table's stage is worked out
-        const stage = getHandledByStage(HANDLED_BY_CHART, {[CONST.INSIGHTS.GRAPH.HANDLED_BY]: SUBMIT}, [APPROVE, SUBMIT]);
+        const stage = getHandledByStage(HANDLED_BY_CHART, {[CONST.INSIGHTS.GRAPH.HANDLED_BY]: APPROVE}, [SUBMIT, APPROVE]);
 
-        // Then the pick is shown
-        expect(stage).toBe(SUBMIT);
+        // Then the pick is shown rather than the default
+        expect(stage).toBe(APPROVE);
     });
 
     it('falls back to the first offered stage when the pick is no longer offered or nothing is picked', () => {
         // Given a user who picked Approve and then filtered to workspaces without approvals, and a user who picked nothing
         // When the table's stage is worked out
         const afterFiltering = getHandledByStage(HANDLED_BY_CHART, {[CONST.INSIGHTS.GRAPH.HANDLED_BY]: APPROVE}, [SUBMIT]);
-        const withoutPick = getHandledByStage(HANDLED_BY_CHART, {}, [APPROVE, SUBMIT]);
+        const withoutPick = getHandledByStage(HANDLED_BY_CHART, {}, [SUBMIT, APPROVE]);
 
         // Then the table shows a stage it has data for, rather than requesting one the workspaces can't have
         expect(afterFiltering).toBe(SUBMIT);
-        expect(withoutPick).toBe(APPROVE);
+        expect(withoutPick).toBe(SUBMIT);
     });
 
     it('gives a chart that is not grouped by Handled by no stage', () => {
         // Given the dashboard's headline chart, which has no stage control
         // When its stage is worked out
-        const stage = getHandledByStage(HEADLINE_CHART, {[HEADLINE_CHART.graphKey]: SUBMIT}, [APPROVE, SUBMIT]);
+        const stage = getHandledByStage(HEADLINE_CHART, {[HEADLINE_CHART.graphKey]: APPROVE}, [SUBMIT, APPROVE]);
 
         // Then it has none, so no stage is sent to the backend for it
         expect(stage).toBeUndefined();
@@ -79,16 +79,16 @@ describe('getHandledByStage', () => {
 });
 
 describe('applyHandledByStage', () => {
-    it('points the Handled by chart at the submit stage', () => {
-        // Given the Handled by chart, which is declared at the approve stage
-        // When it is pointed at the submit stage
-        const chart = applyHandledByStage(HANDLED_BY_CHART, SUBMIT);
+    it('points the Handled by chart at the approve stage', () => {
+        // Given the Handled by chart, which is declared at the submit stage
+        // When it is pointed at the approve stage
+        const chart = applyHandledByStage(HANDLED_BY_CHART, APPROVE);
 
-        // Then its query counts submissions by their submission date, and its empty state names submitted reports
+        // Then its query counts approvals by their approval date, and its empty state names approved reports
         expect(chart).toMatchObject({
-            workflowStage: CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED,
-            dateFilterKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
-            emptyTitleKey: 'insightsPage.chartEmptyState.noSubmittedReports',
+            workflowStage: CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED,
+            dateFilterKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
+            emptyTitleKey: 'insightsPage.chartEmptyState.noApprovedReports',
         });
     });
 

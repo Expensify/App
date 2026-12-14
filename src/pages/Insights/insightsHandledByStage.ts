@@ -28,10 +28,10 @@ const HANDLED_BY_STAGE_FILTERS: Record<InsightsHandledByStage, Required<Pick<Ins
     },
 };
 
-/** Returns the Handled by stages the workspaces in scope can show. Approve needs a workspace the dashboard reports on with approvals on, and comes first since it's the default. */
+/** Returns the Handled by stages the workspaces in scope can show. Submit comes first since it's the default, and Approve needs a workspace the dashboard reports on with approvals on. */
 function getHandledByStageOptions(policiesInScope: Policy[], login: string | undefined, isDashboardPolicyEligible?: PolicyEligibilityCheck): InsightsHandledByStage[] {
     const canApprove = policiesInScope.some((policy) => areApprovalsEnabled(policy) && (!isDashboardPolicyEligible || isDashboardPolicyEligible(policy, login)));
-    return canApprove ? [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE, CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT] : [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT];
+    return canApprove ? [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT, CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE] : [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT];
 }
 
 /** Returns the stage a Handled by chart counts: the user's pick while the workspaces in scope offer it, otherwise the first stage they offer. Other charts have none. */

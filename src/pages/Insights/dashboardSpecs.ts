@@ -315,7 +315,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             {
                 graphKey: CONST.INSIGHTS.GRAPH.HANDLED_BY,
                 titleKey: 'insightsPage.handledBy.title',
-                ...HANDLED_BY_STAGE_FILTERS[CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE],
+                ...HANDLED_BY_STAGE_FILTERS[CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT],
                 view: CONST.SEARCH.VIEW.TABLE,
                 table: {
                     groupColumnTitleKey: 'insightsPage.handledBy.sourceColumn',

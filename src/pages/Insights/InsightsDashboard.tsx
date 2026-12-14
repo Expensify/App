@@ -379,7 +379,7 @@ function InsightsDashboardContent({
             {chart.groupBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && handledByStageOptions.length > 1 && (
                 <InsightsChartWidget.Controls>
                     <InsightsHandledByStageControl
-                        stage={handledByStages[chart.graphKey] ?? CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE}
+                        stage={handledByStages[chart.graphKey] ?? CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT}
                         options={handledByStageOptions}
                         onChange={(stage) => onHandledByStageChange(chart.graphKey, stage)}
                     />
