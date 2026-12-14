@@ -381,10 +381,8 @@ export default {
     sliderKnobSize: 26,
     checkboxSize,
     checkboxCaretSize: 12,
-    // Pads the box out to the 40px square a table checkbox reacts to, filling the row padding and column gap around it
+    // Pads the box out to the 40px wide column a table checkbox reacts to, filling the row padding and column gap beside it
     checkboxTableHitAreaInset: (40 - checkboxSize) / 2,
-    // Pads the box out to the height of a 36px table header
-    checkboxTableHeaderHitAreaInsetVertical: (36 - checkboxSize) / 2,
     radioButtonSize: 20,
     radioButtonCaretSize: 14,
     checkboxLabelActiveOpacity: 0.7,

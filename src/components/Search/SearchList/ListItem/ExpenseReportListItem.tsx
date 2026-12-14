@@ -321,6 +321,10 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
         onSelectionButtonPress?.(item, undefined, shiftKey);
     };
 
+    const largeScreenRowPressableStyle = StyleUtils.getSearchTableRowPressableStyle(!!isLastItem, isSelected, {
+        vertical: variables.tableRowPaddingVertical,
+    });
+
     const listItemPressableStyle = [
         styles.selectionListPressableItemWrapper,
         isLargeScreenWidth && styles.pv3,
@@ -330,11 +334,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
         isSelected && styles.activeComponentBG,
         styles.mh0,
         isPendingDelete && styles.cursorDisabled,
-        isLargeScreenWidth
-            ? StyleUtils.getSearchTableRowPressableStyle(!!isLastItem, isSelected, {
-                  vertical: variables.tableRowPaddingVertical,
-              })
-            : styles.noBorderRadius,
+        isLargeScreenWidth ? largeScreenRowPressableStyle : styles.noBorderRadius,
         !isLargeScreenWidth && isFirstItem && [styles.tableTopRadius, styles.overflowHidden],
         !isLargeScreenWidth && isLastItem && [styles.tableBottomRadius, styles.overflowHidden],
     ];
@@ -445,7 +445,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
             isDisabled={isPendingDelete}
             shouldDisableHoverStyle={isPendingDelete}
         >
-            <View style={[styles.flex1, styles.userSelectNone]}>
+            <View style={[styles.flex1, styles.userSelectNone, isLargeScreenWidth && styles.alignSelfStretch]}>
                 {!isLargeScreenWidth && (
                     <UserInfoAndActionButtonRow
                         item={liveReportItem}
@@ -473,6 +473,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
                         isDisabledCheckbox={isDisabledCheckbox}
                         shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
                         shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+                        rowPaddingStyle={largeScreenRowPressableStyle}
                     />
                 </AvatarTooltipsProvider>
                 {getDescription}

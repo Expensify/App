@@ -68,8 +68,9 @@ function SelectionTopBar({
     const shouldPinCheckbox = useShouldHoldPins() && isTableHeader;
 
     const selectAllCheckbox = canSelectMultiple && (
-        // Raised above the column headings, whose left padding the checkbox's click area reaches into.
-        <View style={[styles.flexRow, styles.alignItemsCenter, isTableHeader && [styles.pv2, styles.zIndex1]]}>
+        // In a table header it fills the header's height, and is raised above the column headings, whose left padding the
+        // checkbox's click area reaches into.
+        <View style={[styles.flexRow, styles.alignItemsCenter, isTableHeader && [styles.pv2, styles.alignSelfStretch, styles.zIndex1]]}>
             <SearchSelectAllMenu
                 isSelectAllChecked={isSelectAllChecked}
                 isIndeterminate={selectedItemsLength > 0 && (selectedItemsLength !== totalItems || !hasLoadedAllTransactions)}
@@ -77,7 +78,7 @@ function SelectionTopBar({
                 totalItems={totalItems}
                 shouldShowTextButton={selectAllButtonVisible}
                 onAllCheckboxPress={onAllCheckboxPress}
-                checkboxStyle={isTableHeader && styles.checkboxTableHeaderHitArea}
+                tableHeaderPaddingStyle={isTableHeader ? styles.pv2 : undefined}
             />
         </View>
     );

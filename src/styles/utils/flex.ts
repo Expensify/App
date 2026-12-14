@@ -101,6 +101,10 @@ export default {
         alignContent: 'center',
     },
 
+    alignContentStretch: {
+        alignContent: 'stretch',
+    },
+
     alignItemsEnd: {
         alignItems: 'flex-end',
     },

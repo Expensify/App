@@ -3719,23 +3719,23 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.checkBox,
         },
 
+        tableGroupRowMinHeight: {
+            minHeight: variables.tableGroupRowHeight,
+        },
+
         checkboxContainer: {
             borderWidth: 1,
             borderColor: theme.buttonHoveredBG,
         },
 
         // The negative margins keep the box where it was, so the padding takes over the row padding and column gap
-        // around it instead of pushing the columns over.
+        // around it instead of pushing the columns over. The box is centered in whatever height the wrapper gets
+        // from `getCheckboxTableHitAreaWrapperStyle`.
         checkboxTableHitArea: {
-            padding: variables.checkboxTableHitAreaInset,
-            margin: -variables.checkboxTableHitAreaInset,
-        },
-
-        checkboxTableHeaderHitArea: {
+            flex: 1,
+            justifyContent: 'center',
             paddingHorizontal: variables.checkboxTableHitAreaInset,
             marginHorizontal: -variables.checkboxTableHitAreaInset,
-            paddingVertical: variables.checkboxTableHeaderHitAreaInsetVertical,
-            marginVertical: -variables.checkboxTableHeaderHitAreaInsetVertical,
         },
 
         validateCodeInputContainer: {

@@ -26,6 +26,7 @@ function ExpenseReportListItemRow(props: ExpenseReportListItemRowProps) {
                 shouldDisableActionPointerEvents={props.shouldDisableActionPointerEvents}
                 columns={props.columns}
                 shouldShowMarkAsDoneCopy={props.shouldShowMarkAsDoneCopy}
+                rowPaddingStyle={props.rowPaddingStyle}
             />
         );
     }

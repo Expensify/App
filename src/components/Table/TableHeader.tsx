@@ -30,6 +30,7 @@ import ColumnResizeHandle from './columnResize/ColumnResizeHandle';
 import {TABLE_ROW_DATA_SET} from './columnResize/columnWidthExpressions';
 import getGridTemplateColumns from './getGridTemplateColumns';
 import {getColumnHeaderAccessibilityProps, getRowAccessibilityProps, shouldUseTableSemantics} from './tableAccessibility';
+import TableCheckbox from './TableCheckbox';
 import {useTableContext} from './TableContext';
 
 /**
@@ -200,10 +201,10 @@ function TableHeader<DataType extends TableData, ColumnKey extends string = stri
                         // column count matches the data rows, which include the selection checkbox cell. The
                         // accessibility props are empty otherwise, leaving the checkbox's layout unchanged.
                         <View
-                            style={[styles.justifyContentCenter, isTableSemanticsEnabled && styles.pv2]}
+                            style={[styles.flexRow, styles.alignItemsCenter, isTableSemanticsEnabled && styles.pv2]}
                             {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, 1)}
                         >
-                            <Checkbox
+                            <TableCheckbox
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.SELECT_ALL_CHECKBOX}
                                 disabled={isAccessibilityHidden || !hasSelectableRows}
                                 isChecked={isEverySelectableRowSelected}
@@ -211,8 +212,7 @@ function TableHeader<DataType extends TableData, ColumnKey extends string = stri
                                 onPress={tableMethods.handleSelectAll}
                                 accessibilityLabel={translate('workspace.common.selectAll')}
                                 tabIndex={isAccessibilityHidden ? -1 : undefined}
-                                containerStyle={styles.m0}
-                                style={styles.checkboxTableHeaderHitArea}
+                                rowPaddingStyle={isTableSemanticsEnabled ? styles.pv2 : undefined}
                             />
                         </View>
                     )}

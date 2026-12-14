@@ -1,4 +1,3 @@
-import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import {ReportSubmitToPopoverMeasurableAnchor} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
@@ -13,6 +12,7 @@ import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell'
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
+import TableCheckbox from '@components/Table/TableCheckbox';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
@@ -47,6 +47,7 @@ function ExpenseReportListItemRowWide({
     columns = [],
     shouldDisableActionPointerEvents = false,
     shouldShowMarkAsDoneCopy,
+    rowPaddingStyle,
 }: ExpenseReportListItemRowWideProps) {
     const getSearchColumnStyles = useSearchColumnStyles();
     const styles = useThemeStyles();
@@ -369,17 +370,17 @@ function ExpenseReportListItemRowWide({
 
     return (
         <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
-            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.alignSelfStretch, styles.gap3]}>
                 {!!canSelectMultiple && (
-                    <Checkbox
+                    <TableCheckbox
                         onPress={(event) => onCheckboxPress(getShiftKeyFromEvent(event))}
                         isChecked={isSelectAllChecked}
                         isIndeterminate={isIndeterminate}
-                        containerStyle={styles.m0}
                         disabled={isDisabledCheckbox}
                         accessibilityLabel={item.reportName ?? ''}
                         shouldStopMouseDownPropagation
-                        style={[styles.checkboxTableHitArea, styles.cursorUnset, isDisabledCheckbox && styles.cursorDisabled]}
+                        rowPaddingStyle={rowPaddingStyle}
+                        style={[styles.cursorUnset, isDisabledCheckbox && styles.cursorDisabled]}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPENSE_REPORT_CHECKBOX}
                     />
                 )}

@@ -1,9 +1,9 @@
-import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import RenderHTML from '@components/RenderHTML';
 import type {SearchColumnType} from '@components/Search/types';
 import StatusBadge from '@components/StatusBadge';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import useEnvironment from '@hooks/useEnvironment';
@@ -212,19 +212,19 @@ function WithdrawalIDListItemHeader({
     };
 
     return (
-        <View>
-            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.pv1, styles.gap3] : [styles.p4, styles.gap3]]}>
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3]}>
+        // On wide screens the header fills the table row's height, so the checkbox's click area can too
+        <View style={isLargeScreenWidth && styles.flex1}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.pv1, styles.gap3, styles.flex1] : [styles.p4, styles.gap3]]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3, isLargeScreenWidth && styles.alignSelfStretch]}>
                     {!!canSelectMultiple && (
-                        <Checkbox
+                        <TableCheckbox
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SELECT_ALL_CHECKBOX}
                             onPress={() => onCheckboxPress?.(withdrawalIDItem)}
                             isChecked={isSelectAllChecked}
                             disabled={!!isDisabled || withdrawalIDItem.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
                             isIndeterminate={isIndeterminate}
-                            containerStyle={styles.m0}
-                            style={styles.checkboxTableHitArea}
+                            rowPaddingStyle={isLargeScreenWidth ? styles.pv1 : undefined}
                         />
                     )}
                     {!isLargeScreenWidth && (

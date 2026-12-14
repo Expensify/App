@@ -1,6 +1,6 @@
 import AccountAvatarWithCardFeed from '@components/Avatar/connected/AccountAvatarWithCardFeed';
-import Checkbox from '@components/Checkbox';
 import type {SearchColumnType} from '@components/Search/types';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import TextWithTooltip from '@components/TextWithTooltip';
 import UserDetailsTooltip from '@components/UserDetailsTooltip';
 
@@ -140,19 +140,19 @@ function CardListItemHeader({
     };
 
     return (
-        <View>
-            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.pv1, styles.gap3] : [styles.p4, styles.gap3]]}>
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3]}>
+        // On wide screens the header fills the table row's height, so the checkbox's click area can too
+        <View style={isLargeScreenWidth && styles.flex1}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.pv1, styles.gap3, styles.flex1] : [styles.p4, styles.gap3]]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3, isLargeScreenWidth && styles.alignSelfStretch]}>
                     {!!canSelectMultiple && (
-                        <Checkbox
+                        <TableCheckbox
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SELECT_ALL_CHECKBOX}
                             onPress={() => onCheckboxPress?.(cardItem)}
                             isChecked={isSelectAllChecked}
                             isIndeterminate={isIndeterminate}
                             disabled={!!isDisabled || cardItem.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
-                            containerStyle={styles.m0}
-                            style={styles.checkboxTableHitArea}
+                            rowPaddingStyle={isLargeScreenWidth ? styles.pv1 : undefined}
                         />
                     )}
                     {!isLargeScreenWidth && (

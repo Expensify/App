@@ -1,4 +1,3 @@
-import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import {PressableWithFeedback} from '@components/Pressable';
@@ -17,6 +16,7 @@ import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import type {SearchColumnType} from '@components/Search/types';
+import TableCheckbox from '@components/Table/TableCheckbox';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -826,16 +826,13 @@ function TransactionItemRowWide({
                         style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
                     >
                         {!shouldShowRadioButton && (
-                            <Checkbox
+                            <TableCheckbox
                                 disabled={isDisabled}
                                 onPress={(event) => {
                                     onCheckboxPress(transactionItem.transactionID, getShiftKeyFromEvent(event));
                                 }}
                                 accessibilityLabel={selectionAccessibilityLabel}
                                 isChecked={isSelected}
-                                containerStyle={styles.m0}
-                                wrapperStyle={styles.justifyContentCenter}
-                                style={styles.checkboxTableHitArea}
                                 sentryLabel={checkboxSentryLabel}
                             />
                         )}

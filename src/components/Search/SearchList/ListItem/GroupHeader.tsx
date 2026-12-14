@@ -465,7 +465,7 @@ function GroupHeader({
                 {({hovered}) => (
                     <View style={styles.flex1}>
                         <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth && styles.tableRowHeight]}>
-                            <View style={styles.flex1}>{renderHeader(hovered)}</View>
+                            <View style={[styles.flex1, isLargeScreenWidth && styles.alignSelfStretch]}>{renderHeader(hovered)}</View>
                             {isLargeScreenWidth &&
                                 (isCashBackWithdrawal ? (
                                     // Reserves the toggle's footprint so the Total column stays aligned with the settlement rows.
