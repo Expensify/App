@@ -339,6 +339,15 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         goBack();
     };
 
+    const goBackToApproverList = () => {
+        setChoosingApprover(undefined);
+        if (!approvalWorkflow?.memberWorkflow?.chooserApprover) {
+            return;
+        }
+        // Leaving the chooser must also let the retained editor leave, rather than reopen it on every Back.
+        setApprovalWorkflow({...approvalWorkflow, memberWorkflow: {...approvalWorkflow.memberWorkflow, chooserApprover: undefined}});
+    };
+
     const selectedMemberApprover = isMemberFirstApprover ? allApprovers.find((approver) => approver.login === visibleSelectedApproverEmail) : undefined;
     const selectedMemberEmployee = visibleSelectedApproverEmail ? employeeList?.[visibleSelectedApproverEmail] : undefined;
     const canConfirmMemberApprover =
@@ -394,7 +403,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
                     approverName={choosingApprover.displayName}
                     memberName={approvalWorkflow?.memberWorkflow?.member.displayName ?? ''}
                     onSelect={(workflow) => selectDestination(choosingApprover, workflow, true)}
-                    onBack={() => setChoosingApprover(undefined)}
+                    onBack={goBackToApproverList}
                 />
             ) : (
                 <ApproverSelectionList

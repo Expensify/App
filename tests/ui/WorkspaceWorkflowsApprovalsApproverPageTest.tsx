@@ -620,6 +620,11 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].matches).toHaveLength(2);
         expect(jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0]).toEqual(expect.objectContaining({approverName: 'bob User', memberName: 'dave'}));
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.isConfirmed).toBe(false);
+        // When the initial chooser is cancelled, the unconfirmed preview is not changed
+        const preview = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onBack());
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(preview);
+        await confirmMemberSelection();
         await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onSelect(joinExisting ? destinations[1] : undefined));
         await waitForBatchedUpdatesWithAct();
         // Then the chosen destination determines both the chain and everyone affected by Save
@@ -669,12 +674,17 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         const pickedDraft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onBack());
 
-        // Then chooser Back only reveals the list, and list Back pops to the retained editor without clearing its draft
+        // Then chooser Back clears only its return marker, keeping the destination and edits so editor Back can leave
         expect(ApproverSelectionList).toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
+        const draftAfterChooserBack = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draftAfterChooserBack?.memberWorkflow?.chooserApprover).toBeUndefined();
+        expect(draftAfterChooserBack).toEqual({...pickedDraft, memberWorkflow: {...pickedDraft?.memberWorkflow, chooserApprover: undefined}});
+
+        // When list Back pops to the retained editor, the cleared marker and remaining draft stay intact
         await act(async () => jest.mocked(ApproverSelectionList).mock.lastCall?.[0].onBackButtonPress());
         expect(Navigation.goBack).toHaveBeenCalledWith(undefined, {compareParams: false});
-        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(pickedDraft);
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draftAfterChooserBack);
     });
 
     it('lets the admin drop just the approver who left so the previous approver becomes final', async () => {
