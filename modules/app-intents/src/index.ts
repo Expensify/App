@@ -1,6 +1,6 @@
 import type {AppIntentsModule} from './types';
 
-/** App Intents are an iOS feature, so on web there is nothing queued and nowhere to publish a catalog */
+/** App Intents are an iOS feature, so on web there is nothing queued */
 const AppIntents: AppIntentsModule = {
     addInvocationListener() {
         return {remove: () => {}};
@@ -9,9 +9,6 @@ const AppIntents: AppIntentsModule = {
         return Promise.resolve([]);
     },
     removePendingInvocation() {
-        return Promise.resolve();
-    },
-    setEntityCatalog() {
         return Promise.resolve();
     },
     clearAll() {},

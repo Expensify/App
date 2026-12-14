@@ -12,7 +12,6 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getGpsPoints, stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
-import {isRecord} from '@libs/ObjectUtils';
 import {generateReportID} from '@libs/ReportUtils';
 
 import {BACKGROUND_LOCATION_TASK_OPTIONS, BACKGROUND_LOCATION_TRACKING_TASK_NAME} from '@pages/iou/request/step/IOURequestStepDistanceGPS/const';
@@ -30,14 +29,17 @@ import AppIntents from '@expensify/react-native-app-intents';
 import {hasOnlyPersonalPoliciesSelector} from '@selectors/Policy';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {getBackgroundPermissionsAsync, getForegroundPermissionsAsync, hasServicesEnabledAsync, hasStartedLocationUpdatesAsync, startLocationUpdatesAsync} from 'expo-location';
-import React, {useRef, useState} from 'react';
+import {useRef} from 'react';
 
-import type {ExpensesEdit, ExpensesEditGroup} from './types';
-
-import AppIntentsCatalogPublisher from './AppIntentsCatalogPublisher';
-import ApplyExpensesEdit from './ApplyExpensesEdit';
-import {APP_INTENT_NAMES} from './types';
 import useAppIntents from './useAppIntents';
+
+/** Names of the invocations dispatched by the Swift App Intents in Mobile-Expensify/iOS/Expensify/AppIntents */
+const APP_INTENT_NAMES = {
+    SCAN_RECEIPT: 'scanReceipt',
+    LOG_EXPENSE: 'logExpense',
+    START_TRIP: 'startTrip',
+    STOP_TRIP: 'stopTrip',
+} as const;
 
 function toOptionalString(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -50,26 +52,6 @@ function getStringParam(invocation: AppIntentInvocation, key: string): string | 
 function getNumberParam(invocation: AppIntentInvocation, key: string): number | undefined {
     const value = invocation.params[key];
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-/** Reads the per-workspace groups of an editExpenses invocation, dropping any group Swift sent without expenses */
-function getEditGroups(invocation: AppIntentInvocation): ExpensesEditGroup[] {
-    const groups: unknown = invocation.params.groups;
-    if (!Array.isArray(groups)) {
-        return [];
-    }
-    return groups.flatMap((group: unknown) => {
-        if (!isRecord(group)) {
-            return [];
-        }
-        const policyID = toOptionalString(group.policyID);
-        const ids: unknown = group.transactionIDs;
-        const transactionIDs = Array.isArray(ids) ? ids.filter((id: unknown): id is string => typeof id === 'string' && !!id) : [];
-        if (!policyID || transactionIDs.length === 0) {
-            return [];
-        }
-        return [{policyID, transactionIDs, category: toOptionalString(group.category), tag: toOptionalString(group.tag)}];
-    });
 }
 
 /**
@@ -98,7 +80,6 @@ function AppIntentsHandler() {
     const [hasOnlyPersonalPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasOnlyPersonalPoliciesSelector});
     const [currentDate] = useOnyx(ONYXKEYS.CURRENT_DATE);
     const [gpsDraftDetails] = useOnyx(ONYXKEYS.GPS_DRAFT_DETAILS);
-    const [expensesEdit, setExpensesEdit] = useState<ExpensesEdit>();
 
     // Delivery is at-least-once, so an invocation can arrive again before its removal from the native queue lands.
     const handledInvocationIDs = useRef(new Set<string>());
@@ -204,22 +185,6 @@ function AppIntentsHandler() {
                 );
                 return;
             }
-            case APP_INTENT_NAMES.SHOW_EXPENSES: {
-                const query = getStringParam(invocation, 'query');
-                if (query) {
-                    runAfterClosingModal(() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query})));
-                }
-                return;
-            }
-            case APP_INTENT_NAMES.EDIT_EXPENSES: {
-                const groups = getEditGroups(invocation);
-                const description = getStringParam(invocation, 'description');
-                if (groups.length > 0 && (!!description || groups.some((group) => !!(group.category ?? group.tag)))) {
-                    // Closing an open flow first keeps its cleanup from racing the edit, as for the other requests
-                    runAfterClosingModal(() => setExpensesEdit({invocationID: invocation.id, groups, description, query: getStringParam(invocation, 'query')}));
-                }
-                return;
-            }
             case APP_INTENT_NAMES.START_TRIP:
                 await startTrip();
                 return;
@@ -258,18 +223,7 @@ function AppIntentsHandler() {
         }
     });
 
-    return (
-        <>
-            <AppIntentsCatalogPublisher />
-            {!!expensesEdit && (
-                <ApplyExpensesEdit
-                    key={expensesEdit.invocationID}
-                    edit={expensesEdit}
-                    onDone={() => setExpensesEdit(undefined)}
-                />
-            )}
-        </>
-    );
+    return null;
 }
 
 export default AppIntentsHandler;

@@ -12,7 +12,6 @@ jest.mock('@expensify/react-native-app-intents', () => ({
         addInvocationListener: jest.fn(),
         getPendingInvocations: jest.fn(),
         removePendingInvocation: jest.fn(),
-        setEntityCatalog: jest.fn(),
         clearAll: jest.fn(),
     },
 }));

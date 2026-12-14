@@ -1,10 +1,11 @@
 import Foundation
 
-/// Reads and writes the files of the App Intents queue and catalogs. They hold expense data, so they live in
-/// Application Support with file protection, and they are left out of backups because NewDot rebuilds them.
+/// Reads and writes the file of the App Intents queue. It holds what the user told Siri, such as an amount and a
+/// merchant, so it lives in Application Support with file protection, and it is left out of backups because a request
+/// expires after a few minutes anyway.
 ///
-/// The protection is "until first unlock", not "complete": Find Expenses and Edit Expenses read the catalog from
-/// Siri without opening the app, which can happen while the device is locked.
+/// The protection is "until first unlock", not "complete": iOS can start the app in the background while the device
+/// is locked, and the app reads the queue as it starts.
 struct AppIntentFileStorage: Sendable {
     let directory: URL
 
@@ -38,10 +39,6 @@ struct AppIntentFileStorage: Sendable {
             at: directory.appendingPathComponent(fileName),
             to: directory.appendingPathComponent(corruptedName)
         )
-    }
-
-    func fileNames() -> [String] {
-        return (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
     }
 
     private func prepareDirectory() throws {

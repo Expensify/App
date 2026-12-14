@@ -28,9 +28,6 @@ const AppIntents: AppIntentsModule = {
     async removePendingInvocation(invocationID) {
         await NativeExpensifyAppIntents?.removePendingInvocation(invocationID);
     },
-    async setEntityCatalog(kind, entities) {
-        await NativeExpensifyAppIntents?.setEntityCatalog(kind, entities);
-    },
     clearAll() {
         NativeExpensifyAppIntents?.clearAll();
     },

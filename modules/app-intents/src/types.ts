@@ -8,14 +8,6 @@ type AppIntentInvocation = {
     createdAt: number;
 };
 
-/** One entry of a catalog the App Intents read natively, for example an expense they can find or edit */
-type AppIntentEntity = {
-    id: string;
-    title: string;
-    subtitle?: string;
-    metadata?: Record<string, string>;
-};
-
 type AppIntentSubscription = {
     remove: () => void;
 };
@@ -28,11 +20,8 @@ type AppIntentsModule = {
     getPendingInvocations: () => Promise<AppIntentInvocation[]>;
     removePendingInvocation: (invocationID: string) => Promise<void>;
 
-    /** Replaces the catalog of the given kind */
-    setEntityCatalog: (kind: string, entities: AppIntentEntity[]) => Promise<void>;
-
-    /** Removes the queue and every catalog, so nothing of a signed-out account is left for Siri to read or run */
+    /** Empties the queue, so Siri requests of a signed-out account are not run for the next one */
     clearAll: () => void;
 };
 
-export type {AppIntentEntity, AppIntentInvocation, AppIntentsModule, AppIntentSubscription};
+export type {AppIntentInvocation, AppIntentsModule, AppIntentSubscription};

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Lets the Objective-C++ TurboModule reach the queue and the catalog store. Both are actors, which Objective-C
-/// cannot call, so every call here starts a task and reports back through a completion handler.
+/// Lets the Objective-C++ TurboModule reach the queue. The queue is an actor, which Objective-C cannot call, so every
+/// call here starts a task and reports back through a completion handler.
 @objc(EXPAppIntentsBridge)
 public final class AppIntentsBridge: NSObject {
     /// Starts sending each new invocation to `listener` until the returned subscription is invalidated. Each
@@ -41,46 +41,11 @@ public final class AppIntentsBridge: NSObject {
         }
     }
 
-    /// Forgets everything the signed-out account left behind: its queued requests and the expenses in its catalogs
+    /// Forgets the requests the signed-out account left in the queue
     @objc public static func clearAll() {
         Task {
             await AppIntentDispatcher.shared.clear()
-            await AppIntentEntityStore.shared.clear()
         }
-    }
-
-    /// Reports a failure as a message, since the module only passes it on to JavaScript. `entities` is untyped because
-    /// it comes from JavaScript as it is, and an element that is not a dictionary would crash a typed bridge.
-    @objc public static func setEntityCatalog(
-        kind: String,
-        entities: [Any],
-        completion: @escaping @Sendable (String?) -> Void
-    ) {
-        let records = entities.compactMap { ($0 as? [String: Any]).flatMap(record(from:)) }
-        guard records.count == entities.count else {
-            completion("An entity of the '\(kind)' catalog has no id or title")
-            return
-        }
-        Task {
-            do {
-                try await AppIntentEntityStore.shared.setCatalog(kind: kind, entities: records)
-                completion(nil)
-            } catch {
-                completion(error.localizedDescription)
-            }
-        }
-    }
-
-    private static func record(from entity: [String: Any]) -> AppIntentEntityRecord? {
-        guard let id = entity["id"] as? String, let title = entity["title"] as? String else {
-            return nil
-        }
-        return AppIntentEntityRecord(
-            id: id,
-            title: title,
-            subtitle: entity["subtitle"] as? String,
-            metadata: entity["metadata"] as? [String: String] ?? [:]
-        )
     }
 }
 

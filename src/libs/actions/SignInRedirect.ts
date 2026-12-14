@@ -203,8 +203,8 @@ function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, i
             clearExperienceCookie();
         }
 
-        // Siri reads the catalogs and runs the queued requests without asking who is signed in, so the next account
-        // must not find any of this one's. A SAML re-authentication signs the same account back in, so it keeps them.
+        // Queued Siri requests run for whoever is signed in next, so the next account must not get this one's. A SAML
+        // re-authentication signs the same account back in, so it keeps them.
         if (!isSAMLReauthentication) {
             AppIntents.clearAll();
         }

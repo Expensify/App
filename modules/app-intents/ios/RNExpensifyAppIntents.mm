@@ -1,4 +1,4 @@
-// The TurboModule that hands the App Intents queue and catalog store to JavaScript. The interface is declared here
+// The TurboModule that hands the App Intents queue to JavaScript. The interface is declared here
 // rather than in a header: a public header would end up in the pod's umbrella header, and the C++ codegen headers it
 // needs would break the Swift code that imports this pod.
 
@@ -66,20 +66,6 @@ RCT_EXPORT_MODULE(ExpensifyAppIntents)
 - (void)clearAll
 {
     [EXPAppIntentsBridge clearAll];
-}
-
-- (void)setEntityCatalog:(NSString *)kind
-                entities:(NSArray *)entities
-                 resolve:(RCTPromiseResolveBlock)resolve
-                  reject:(RCTPromiseRejectBlock)reject
-{
-    [EXPAppIntentsBridge setEntityCatalogWithKind:kind entities:entities completion:^(NSString *_Nullable errorMessage) {
-        if (errorMessage) {
-            reject(@"APP_INTENTS_CATALOG_ERROR", errorMessage, nil);
-            return;
-        }
-        resolve(nil);
-    }];
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const facebook::react::ObjCTurboModule::InitParams &)params
