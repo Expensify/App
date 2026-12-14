@@ -45,6 +45,9 @@ jest.mock('@hooks/useConciergeAskState', () => ({
     default: jest.fn(jest.requireActual<{default: typeof useConciergeAskState}>('@hooks/useConciergeAskState').default),
 }));
 
+const mockComposerMount = jest.fn();
+const mockComposerUnmount = jest.fn();
+
 jest.mock('@pages/inbox/report/ReportActionCompose/ReportActionCompose', () => {
     const {useEffect} = jest.requireActual<typeof React>('react');
     const MockReportActionCompose = Object.assign(
@@ -59,9 +62,6 @@ jest.mock('@pages/inbox/report/ReportActionCompose/ReportActionCompose', () => {
     );
     return {__esModule: true, default: MockReportActionCompose};
 });
-
-const mockComposerMount = jest.fn();
-const mockComposerUnmount = jest.fn();
 
 const REPORT_ID = '1';
 const OFFLINE_MESSAGE = 'You appear to be offline.';
