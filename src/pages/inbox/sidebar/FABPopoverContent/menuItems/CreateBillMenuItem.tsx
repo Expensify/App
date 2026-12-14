@@ -1,3 +1,4 @@
+/** This item stays hidden until the current user's domain has a technical contact who can receive the bill. */
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';

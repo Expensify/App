@@ -61,6 +61,7 @@ const APP_ONLY_FIRST_SEGMENTS = [
     'distance-manual',
     'distance-gps',
     'distance-odometer',
+    'create-bill',
     'eReceipt',
     'setting',
     // Money request actions (`/:action/:iouType/...`)
