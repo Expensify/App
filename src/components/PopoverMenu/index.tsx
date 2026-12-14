@@ -28,6 +28,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {isSafari} from '@libs/Browser';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 
@@ -136,6 +137,7 @@ type PopoverMenuSearchInputOptions = {
 };
 
 type PopoverMenuProps = Partial<ModalAnimationProps> & {
+    forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
     /** Callback method fired when the user requests to close the modal */
     onClose: () => void;
 
@@ -382,6 +384,7 @@ function BasePopoverMenu({
     onModalShow,
     onModalHide,
     headerText,
+    forwardedFSClass,
     searchInputOptions,
     fromSidebarMediumScreen,
     shouldHandleNavigationBack,
@@ -712,9 +715,11 @@ function BasePopoverMenu({
         if (!currentHeaderText || (enteredSubMenuIndexes.length !== 0 && !shouldAlwaysShowHeaderText)) {
             return;
         }
+        // Measurement renders this text before the masked popover wrapper mounts.
         return (
             <Text
                 key={`${currentHeaderText}_${shouldPutHeaderTextAfterBackButton}`}
+                fsClass={forwardedFSClass}
                 style={[styles.createMenuHeaderText, styles.ph5, styles.pv3, headerStyles]}
             >
                 {currentHeaderText}
@@ -873,6 +878,7 @@ function BasePopoverMenu({
 
     return (
         <PopoverWithMeasuredContent
+            forwardedFSClass={forwardedFSClass}
             anchorPosition={anchorPosition}
             anchorRef={anchorRef}
             anchorAlignment={anchorAlignment}
