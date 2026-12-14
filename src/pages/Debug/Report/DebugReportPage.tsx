@@ -10,7 +10,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
-import {useDerivedIsEmptyReport, useReportAttributesByID} from '@hooks/useReportAttributes';
+import {useReportDetails} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -75,7 +75,7 @@ function DebugReportPage({
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [pendingExpenseActionMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingExpenseActionSelector});
     const {isOffline} = useNetwork();
-    const reportAttributes = useReportAttributesByID(reportID);
+    const reportDetails = useReportDetails(reportID, (details) => details);
     const [draftComment] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`);
     const [priorityMode] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
     const {isBetaEnabled} = usePermissions();
@@ -95,7 +95,7 @@ function DebugReportPage({
     const isReportArchived = useReportIsArchived(reportID);
     const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
     const hasGuidesEmails = hasExpensifyGuidesEmails(Object.keys(report?.participants ?? {}).map(Number), guideAccountIDs);
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = reportDetails?.isEmpty;
 
     let metadata: Metadata[];
     if (!report) {
@@ -114,7 +114,7 @@ function DebugReportPage({
                 transactions,
                 transactionViolations,
                 hasViolations,
-                reportErrors: reportAttributes?.reportErrors ?? {},
+                reportErrors: reportDetails?.reportErrors ?? {},
                 isOffline,
                 currentUserAccountID,
                 policy,

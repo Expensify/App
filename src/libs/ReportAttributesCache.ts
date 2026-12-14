@@ -50,6 +50,14 @@ function resetReportAttributesCache() {
     failedDependencyValues = undefined;
 }
 
+function selectReportAttributesLocale(state: OnyxStateView) {
+    // IntlStore exposes the previous locale until the new translations have finished loading.
+    if (state[ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING] !== true || !loadedLocale) {
+        loadedLocale = IntlStore.getCurrentLocale() ?? loadedLocale;
+    }
+    return loadedLocale;
+}
+
 function readDependencyValues(state: OnyxStateView): ReportAttributesDependencyValues {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a tuple built by mapping over the keys loses its per-index types
     const values = REPORT_ATTRIBUTES_DEPENDENCIES.map((key) => state[key]) as unknown as ReportAttributesDependencyValues;
@@ -116,9 +124,7 @@ function getReportAttributes(state: OnyxStateView): ReportAttributesDerivedValue
     // Names must not be computed in a new locale before its translations are loaded, so the locale is taken from
     // IntlStore only once loading has finished. The flag is undefined after Onyx.clear until the next locale change,
     // and the loaded translations stay usable then.
-    if (state[ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING] !== true) {
-        loadedLocale = IntlStore.getCurrentLocale() ?? loadedLocale;
-    }
+    selectReportAttributesLocale(state);
 
     if (state[ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED]) {
         return cachedValue ?? EMPTY_REPORT_ATTRIBUTES;
@@ -174,4 +180,4 @@ function getLastComputedReportAttributes(): ReportAttributesDerivedValue {
     return cachedValue ?? EMPTY_REPORT_ATTRIBUTES;
 }
 
-export {getLastComputedReportAttributes, getReportAttributes, resetReportAttributesCache};
+export {getLastComputedReportAttributes, getReportAttributes, resetReportAttributesCache, selectReportAttributesLocale};

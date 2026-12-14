@@ -200,6 +200,7 @@ type ComputeReportName = {
     translate: LocalizedTranslate;
     conciergeReportID: string | undefined;
     reportAttributes?: ReportAttributesDerivedValue['reports'];
+    getRelatedReportName?: (reportID: string) => string | undefined;
     reportTransactions: Record<string, Transaction[]>;
     isTrackIntentUser: boolean | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -252,7 +253,7 @@ function computeReportNameBasedOnReportAction({
     reportPolicy,
     parentReport,
     personalDetailsList,
-    reportAttributes,
+    getRelatedReportName,
     isTrackIntentUser,
     currentUserAccountID,
     convertToDisplayString,
@@ -267,7 +268,7 @@ function computeReportNameBasedOnReportAction({
     reportPolicy: Policy | undefined;
     parentReport: Report | undefined;
     personalDetailsList: OnyxEntry<PersonalDetailsList>;
-    reportAttributes: ReportAttributesDerivedValue['reports'] | undefined;
+    getRelatedReportName: (reportID: string) => string | undefined;
     isTrackIntentUser: boolean | undefined;
     currentUserAccountID: number;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -435,15 +436,13 @@ function computeReportNameBasedOnReportAction({
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)) {
         const {fromReportID} = parseMovedTransactionReportIDs(parentReportAction);
-        const reportName = fromReportID ? reportAttributes?.[fromReportID]?.reportName : undefined;
+        const reportName = fromReportID ? getRelatedReportName(fromReportID) : undefined;
         return Parser.htmlToText(getUnreportedTransactionMessage({translate, fromReportID, derivedReportName: reportName}));
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION)) {
         const {fromReportID, toReportID, displayReportID} = parseMovedTransactionReportIDs(parentReportAction);
-        return Parser.htmlToText(
-            getMovedTransactionMessage({translate, fromReportID, toReportID, derivedReportName: displayReportID ? reportAttributes?.[displayReportID]?.reportName : undefined}),
-        );
+        return Parser.htmlToText(getMovedTransactionMessage({translate, fromReportID, toReportID, derivedReportName: displayReportID ? getRelatedReportName(displayReportID) : undefined}));
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MAX_EXPENSE_AMOUNT)) {
@@ -952,6 +951,7 @@ function computeReportName({
     allPolicyTags,
     conciergeReportID,
     reportAttributes,
+    getRelatedReportName = (reportID) => reportAttributes?.[reportID]?.reportName,
     reportTransactions,
     isTrackIntentUser,
     convertToDisplayString,
@@ -978,7 +978,7 @@ function computeReportName({
         reportPolicy,
         parentReport,
         personalDetailsList,
-        reportAttributes,
+        getRelatedReportName,
         isTrackIntentUser,
         currentUserAccountID: currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
         convertToDisplayString,
@@ -1011,7 +1011,7 @@ function computeReportName({
             currentUserLogin,
             translate,
             conciergeReportID,
-            reportAttributes,
+            getRelatedReportName,
             reportTransactions,
             isTrackIntentUser,
             convertToDisplayString,
@@ -1064,7 +1064,7 @@ function computeReportName({
     }
 
     if (isGroupChat(report)) {
-        return getGroupChatName(formatPhoneNumber, translate, undefined, true, report, pendingDeleteMemberAccountIDs) ?? '';
+        return getGroupChatName(formatPhoneNumber, translate, undefined, true, report, pendingDeleteMemberAccountIDs, personalDetailsList) ?? '';
     }
 
     let formattedName: string | undefined;

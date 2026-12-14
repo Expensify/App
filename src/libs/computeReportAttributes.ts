@@ -49,13 +49,11 @@ import {
     isArchivedReport,
     isChatRoom,
     isOpenReport,
-    isPolicyAdmin,
-    isPolicyExpenseChat,
     isProcessingReport,
-    isSupportTicket,
     getPendingDeleteMemberAccountIDs,
     isValidReport,
 } from './ReportUtils';
+import resolveReportStatus from './resolveReportStatus';
 import SidebarUtils from './SidebarUtils';
 import {buildTransactionsByReportID} from './TodosUtils';
 
@@ -701,10 +699,6 @@ function computeReportAttributes(
             reportActionsList ?? {},
         );
 
-        let brickRoadStatus;
-        let actionBadge;
-        let actionTargetReportActionID;
-        let needsParentChatErrorPropagation = false;
         const reasonAndReportAction = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad({
             report,
             policy,
@@ -720,33 +714,15 @@ function computeReportAttributes(
             reports,
         });
 
-        // When the report is ready to submit, always show the green Submit badge
-        // regardless of violations — the user can submit without fix.
-        const willShowGreenSubmit = requiresAttention && actionGreenBadge === CONST.REPORT.ACTION_BADGE.SUBMIT;
-
-        // if report has errors or violations, show red dot
-        // Also skip setting ERROR when we'll show the green Submit badge — let the user submit without fix.
-        if (!isSupportTicket(report) && reasonAndReportAction && !willShowGreenSubmit) {
-            needsParentChatErrorPropagation = true;
-
-            // RBR/Fix mirrors GBR's access rule: only show on the child when the user can't already
-            // see it on the parent workspace chat. The parent still gets ERROR/FIX through the
-            // propagation loop below, so the actionable indicator surfaces on the workspace chat row
-            // (which is where C+ wants it). Skips when the chat parent isn't accessible to the user.
-            const chatPolicy = chatReport?.policyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${chatReport.policyID}`] : undefined;
-            const isChildOfAccessiblePolicyExpenseChat = !!chatReport && isPolicyExpenseChat(chatReport) && (!!chatReport.isOwnPolicyExpenseChat || isPolicyAdmin(chatPolicy));
-            if (!isChildOfAccessiblePolicyExpenseChat) {
-                brickRoadStatus = CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
-                actionBadge = CONST.REPORT.ACTION_BADGE.FIX;
-                actionTargetReportActionID = reasonAndReportAction.reportAction?.reportActionID;
-            }
-        }
-        // if report does not have error, check if it should show green dot
-        if (brickRoadStatus !== CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR && requiresAttention) {
-            brickRoadStatus = CONST.BRICK_ROAD_INDICATOR_STATUS.INFO;
-            actionBadge = actionGreenBadge;
-            actionTargetReportActionID = actionGreenTargetReportActionID;
-        }
+        const status = resolveReportStatus({
+            report,
+            chatReport,
+            chatPolicy: chatReport?.policyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${chatReport.policyID}`] : undefined,
+            reasonAndReportAction,
+            requiresAttention,
+            actionGreenBadge,
+            actionGreenTargetReportActionID,
+        });
 
         const pendingDeleteMemberAccountIDs = getPendingDeleteMemberAccountIDs(reportReportMetadata?.pendingChatMembers);
         const cachedName = currentValue?.reports?.[report.reportID]?.reportName;
@@ -781,13 +757,9 @@ function computeReportAttributes(
                   }),
             rawReportName: isChatRoom(report) ? report.reportName : undefined,
             isEmpty: generateIsEmptyReport(report, isReportArchived),
-            brickRoadStatus,
-            requiresAttention,
-            actionBadge,
-            actionTargetReportActionID,
+            ...status,
             reportErrors,
             oneTransactionThreadReportID,
-            needsParentChatErrorPropagation,
         };
     }
 

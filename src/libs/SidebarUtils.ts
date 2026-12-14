@@ -35,7 +35,7 @@ import type {ValueOf} from 'type-fest';
 
 import {isValid, startOfDay, subMonths} from 'date-fns';
 
-import type {OptionData} from './ReportUtils';
+import type {OptionData, ReportErrorSources} from './ReportUtils';
 
 import {isAnonymousUser} from './actions/Session';
 import DateUtils from './DateUtils';
@@ -750,6 +750,8 @@ type GetReasonAndReportActionThatHasRedBrickRoadParams = {
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     isReportArchived?: boolean;
     reports?: OnyxCollection<Report>;
+    violatingReportID?: string | null;
+    reportErrorSources?: ReportErrorSources;
 };
 
 function getReasonAndReportActionThatHasRedBrickRoad({
@@ -765,12 +767,14 @@ function getReasonAndReportActionThatHasRedBrickRoad({
     transactionViolations,
     isReportArchived = false,
     reports,
+    violatingReportID: knownViolatingReportID,
+    reportErrorSources,
 }: GetReasonAndReportActionThatHasRedBrickRoadParams): ReasonAndReportActionThatHasRedBrickRoad | null {
     if (isReportArchived) {
         return null;
     }
 
-    const violatingReportID = getViolatingReportIDForRBRInLHN(report, transactionViolations, policy);
+    const violatingReportID = knownViolatingReportID === undefined ? getViolatingReportIDForRBRInLHN(report, transactionViolations, policy) : knownViolatingReportID;
     if (violatingReportID) {
         const reportPreviewAction = Object.values(reportActions ?? {}).find((action) => getIOUReportIDFromReportActionPreview(action) === violatingReportID);
         return {
@@ -779,7 +783,15 @@ function getReasonAndReportActionThatHasRedBrickRoad({
         };
     }
 
-    const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(report, reportActions, transactions, currentUserAccountID, isReportArchived, reports);
+    const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
+        report,
+        reportActions,
+        transactions,
+        currentUserAccountID,
+        isReportArchived,
+        reports,
+        reportErrorSources,
+    );
     const errors = reportErrors;
     const hasErrors = Object.keys(errors).length !== 0;
 
@@ -796,7 +808,7 @@ function getReasonAndReportActionThatHasRedBrickRoad({
         };
     }
 
-    return getReceiptUploadErrorReason(report, chatReport, reportActions, transactions, isOffline);
+    return getReceiptUploadErrorReason(report, chatReport, reportActions, transactions, isOffline, reportErrorSources?.reportActions);
 }
 
 /**

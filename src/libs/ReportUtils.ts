@@ -7205,8 +7205,9 @@ function getReportActionWithMissingSmartscanFields(
     iouReportID: string | undefined,
     iouReportTransactions: OnyxCollection<Transaction>,
     currentUserAccountID: number,
+    reportActionsByReport?: OnyxCollection<ReportActions>,
 ): ReportAction | undefined {
-    const reportActions = Object.values(getAllReportActions(iouReportID));
+    const reportActions = Object.values(reportActionsByReport ? (reportActionsByReport[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`] ?? {}) : getAllReportActions(iouReportID));
     return reportActions.find((action) => {
         if (!isMoneyRequestAction(action)) {
             return false;
@@ -7232,8 +7233,9 @@ function shouldShowRBRForMissingSmartscanFields(
     iouReportID: string | undefined,
     iouReportTransactions: OnyxCollection<Transaction>,
     currentUserAccountID: number,
+    reportActionsByReport?: OnyxCollection<ReportActions>,
 ): boolean {
-    return !!getReportActionWithMissingSmartscanFields(iouReport, iouReportID, iouReportTransactions, currentUserAccountID);
+    return !!getReportActionWithMissingSmartscanFields(iouReport, iouReportID, iouReportTransactions, currentUserAccountID, reportActionsByReport);
 }
 
 /**
@@ -11674,6 +11676,7 @@ function getViolatingReportIDForRBRInLHN(
     transactionViolations: OnyxCollection<TransactionViolation[]>,
     policy: OnyxEntry<Policy>,
     currentUserEmail?: string,
+    source?: {reports: ReadonlyArray<OnyxEntry<Report>>; getTransactions: (reportID: string) => Transaction[]; currentUserAccountID: number; reportActions: OnyxCollection<ReportActions>},
 ): string | null {
     // We only show the RBR in the highest level, which is the expense chat
     if (!report || !isPolicyExpenseChat(report)) {
@@ -11683,30 +11686,41 @@ function getViolatingReportIDForRBRInLHN(
     const currentUserLogin = currentUserEmail ?? deprecatedCurrentUserEmail ?? '';
 
     // We only show the RBR to the submitter
-    if (!isCurrentUserSubmitter(report)) {
+    if (!isCurrentUserSubmitter(report, source?.currentUserAccountID)) {
         return null;
     }
-    if (!report.policyID || !deprecatedReportsByPolicyID) {
+    if (!report.policyID || (!source && !deprecatedReportsByPolicyID)) {
         return null;
     }
 
     // If any report has a violation, then it should have a RBR
-    const potentialReports = Object.values(deprecatedReportsByPolicyID[report.policyID] ?? {}) ?? [];
+    const potentialReports = source?.reports ?? Object.values(deprecatedReportsByPolicyID?.[report.policyID] ?? {});
+    const currentUserAccountID = source?.currentUserAccountID ?? deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const violatingReport = potentialReports
         // eslint-disable-next-line rulesdir/prefer-locale-compare-from-context
-        .sort((a, b) => (a?.created ?? '').localeCompare(b?.created ?? ''))
+        .toSorted((a, b) => (a?.created ?? '').localeCompare(b?.created ?? ''))
         .find((potentialReport) => {
             if (!potentialReport) {
                 return false;
             }
 
+            if (source && (potentialReport.ownerAccountID !== currentUserAccountID || (potentialReport.stateNum ?? 0) > CONST.REPORT.STATE_NUM.SUBMITTED)) {
+                return false;
+            }
+
             // Keeps the RBR in step with Home's "Review X expenses" row.
-            if (!isReportEligibleForViolationFix(potentialReport, policy)) {
+            const hasBeenForwarded =
+                source && isInstantSubmitEnabled(policy)
+                    ? hasReportBeenForwardedSinceLastSubmit(potentialReport, source.reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${potentialReport.reportID}`] ?? {})
+                    : undefined;
+            if (!isReportEligibleForViolationFix(potentialReport, policy, hasBeenForwarded)) {
                 return false;
             }
             // Ignore transactions that are already pending deletion (e.g. a reverted split child) so the LHN RBR stays
             // consistent with what the opened report renders, which also filters out DELETE-pending transactions.
-            const transactions = getReportTransactions(potentialReport.reportID).filter((transaction) => !isTransactionPendingDelete(transaction));
+            const transactions = (source ? source.getTransactions(potentialReport.reportID) : getReportTransactions(potentialReport.reportID)).filter(
+                (transaction) => !isTransactionPendingDelete(transaction),
+            );
 
             const {excludedViolations: excludedViolationNamesForLHN, excludedNotices: excludedNoticeNamesForLHN} = getSubmitterUnfixableViolationNames(potentialReport);
 
@@ -11716,14 +11730,14 @@ function getViolatingReportIDForRBRInLHN(
                     potentialReport,
                     transactionViolations,
                     currentUserLogin,
-                    deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
+                    currentUserAccountID,
                     policy,
                     transactions,
                     excludedViolationNamesForLHN,
                 ) &&
                 hasViolationOfAnyTypeForRBRInLHN(
                     transactionViolations,
-                    deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
+                    currentUserAccountID,
                     currentUserLogin,
                     transactions,
                     potentialReport,
@@ -11970,6 +11984,11 @@ type ReportErrorsAndReportActionThatRequiresAttention = {
     reportAction?: OnyxEntry<ReportAction>;
 };
 
+type ReportErrorSources = {
+    reportActions: OnyxCollection<ReportActions>;
+    locale: Parameters<typeof getMicroSecondOnyxErrorWithTranslationKey>[2];
+};
+
 function getAllReportActionsErrorsAndReportActionThatRequiresAttention(
     report: OnyxEntry<Report>,
     reportActions: OnyxEntry<ReportActions>,
@@ -11977,6 +11996,7 @@ function getAllReportActionsErrorsAndReportActionThatRequiresAttention(
     currentUserAccountID: number,
     isReportArchived = false,
     reports?: OnyxCollection<Report>,
+    sources?: ReportErrorSources,
 ): ReportErrorsAndReportActionThatRequiresAttention {
     // The mirrored pay failure lives on a deleted preview, so keep that one or the chat row never gets a red dot
     // and the message below it is unreachable from the LHN.
@@ -11995,15 +12015,18 @@ function getAllReportActionsErrorsAndReportActionThatRequiresAttention(
         }
     }
 
-    if (!isReportArchived && hasSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports)) {
-        reportActionErrors.smartscan = getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericSmartscanFailureMessage');
-        reportAction = getReportActionWithSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports);
+    const smartscanAction = isReportArchived
+        ? undefined
+        : getReportActionWithSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports, sources?.reportActions);
+    if (smartscanAction) {
+        reportActionErrors.smartscan = getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericSmartscanFailureMessage', undefined, sources?.locale);
+        reportAction = smartscanAction;
     }
 
     if (!isReportArchived && isReportOwner(report) && report?.statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
         const mostRecentActiveDEWAction = getMostRecentActiveDEWSubmitFailedAction(reportActionsArray);
         if (mostRecentActiveDEWAction) {
-            reportActionErrors.dewSubmitFailed = getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage');
+            reportActionErrors.dewSubmitFailed = getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage', undefined, sources?.locale);
             reportAction = mostRecentActiveDEWAction;
         }
     }
@@ -12025,6 +12048,7 @@ function getAllReportErrors(
     policy: OnyxEntry<Policy>,
     isReportArchived = false,
     reports?: OnyxCollection<Report>,
+    sources?: ReportErrorSources,
 ): Errors {
     const reportErrorFields = report?.errorFields ?? {};
     const {errors: reportActionErrors} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
@@ -12034,6 +12058,7 @@ function getAllReportErrors(
         currentUserAccountID,
         isReportArchived,
         reports,
+        sources,
     );
 
     // All error objects related to the report. Each object in the sources contains error messages keyed by microtime
@@ -12065,8 +12090,13 @@ function getReceiptUploadErrorReason(
     transactions: OnyxCollection<Transaction>,
     // We'll make it required eventually. Refactor issue: https://github.com/Expensify/App/issues/66407
     isOffline?: boolean,
+    reportActionsByReport?: OnyxCollection<ReportActions>,
 ) {
-    const parentReportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
+    const {parentReportID, parentReportActionID} = report;
+    const parentReportAction =
+        reportActionsByReport && parentReportActionID
+            ? reportActionsByReport[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`]?.[parentReportActionID]
+            : getReportAction(parentReportID, parentReportActionID);
     const transactionThreadReportAction = getOneTransactionThreadReportAction(report, chatReport, reportActions ?? [], isOffline);
     if (transactionThreadReportAction) {
         const transactionID = isMoneyRequestAction(transactionThreadReportAction) ? getOriginalMessage(transactionThreadReportAction)?.IOUTransactionID : undefined;
@@ -13604,6 +13634,7 @@ function getReportActionWithSmartscanError(
     allTransactions: OnyxCollection<Transaction>,
     currentUserAccountID: number,
     reports?: OnyxCollection<Report>,
+    reportActionsByReport?: OnyxCollection<ReportActions>,
 ): ReportAction | undefined {
     return reportActions.find((action) => {
         const isReportPreview = isReportPreviewAction(action);
@@ -13614,7 +13645,9 @@ function getReportActionWithSmartscanError(
         const IOUReportID = getIOUReportIDFromReportActionPreview(action);
         const iouReport = IOUReportID ? reports?.[`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`] : undefined;
         const isReportPreviewError =
-            isReportPreview && shouldShowRBRForMissingSmartscanFields(iouReport ?? report, IOUReportID, allTransactions, currentUserAccountID) && !isSettled(IOUReportID);
+            isReportPreview &&
+            shouldShowRBRForMissingSmartscanFields(iouReport ?? report, IOUReportID, allTransactions, currentUserAccountID, reportActionsByReport) &&
+            !isSettled(IOUReportID, reports);
         if (isReportPreviewError) {
             return true;
         }
@@ -17316,6 +17349,7 @@ export type {
     OptimisticIOUReportAction,
     OptimisticTaskReportAction,
     OptionData,
+    ReportErrorSources,
     ReportStateAndStatus,
     TransactionDetails,
     PartialReportAction,

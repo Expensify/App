@@ -2,6 +2,8 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
+import type {OnyxStateView} from 'react-native-onyx';
+
 import Onyx from 'react-native-onyx';
 
 let allPersonalDetails: PersonalDetailsList = {};
@@ -56,6 +58,11 @@ function getAllPersonalDetails(): PersonalDetailsList {
     return allPersonalDetails;
 }
 
+/** Read through the selector's snapshot so Onyx records the dependency. */
+function selectPersonalDetails(state: OnyxStateView): PersonalDetailsList | undefined {
+    return state[ONYXKEYS.PERSONAL_DETAILS_LIST];
+}
+
 function getPersonalDetail(accountID: number | undefined): PersonalDetails | undefined {
     return accountID ? (allPersonalDetails[accountID] ?? undefined) : undefined;
 }
@@ -86,4 +93,13 @@ function subscribeToPersonalDetails(listener: () => void): () => void {
     };
 }
 
-export {getAllPersonalDetails, getPersonalDetail, getPersonalDetailByLogin, getAccountIDToNameMap, getAllPersonalDetailLogins, personalDetailsHydrationPromise, subscribeToPersonalDetails};
+export {
+    getAllPersonalDetails,
+    getPersonalDetail,
+    getPersonalDetailByLogin,
+    getAccountIDToNameMap,
+    getAllPersonalDetailLogins,
+    personalDetailsHydrationPromise,
+    selectPersonalDetails,
+    subscribeToPersonalDetails,
+};

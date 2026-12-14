@@ -4,7 +4,8 @@ import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
-import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID, useDerivedReportNamesByReportIDs, useReportStatus} from '@hooks/useReportAttributes';
+import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID, useDerivedReportNamesByReportIDs, useReportDetails, useReportStatus} from '@hooks/useReportAttributes';
+import {useReportRelationships, useReportTransactionsIndex} from '@hooks/useReportRelationshipIndexes';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -16,6 +17,7 @@ import type {PropsWithChildren} from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const CURRENT_USER_ACCOUNT_ID = 1;
@@ -247,5 +249,106 @@ describe('useReportAttributes', () => {
 
         // Then the screen gets the Fix badge and the RBR, and nothing else
         expect(result.current).toEqual({actionBadge: CONST.REPORT.ACTION_BADGE.FIX, actionTargetReportActionID: undefined, brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR});
+    });
+
+    it('updates the buckets for both sides of a transaction move and removes the deleted transaction', async () => {
+        // Given two report buckets selected from the live transaction index.
+        const {result} = renderHook(() =>
+            useReportTransactionsIndex((getIndex) => ({
+                from: getIndex()[EXPENSE_REPORT_ID]?.length ?? 0,
+                to: getIndex()[DM_ID]?.length ?? 0,
+            })),
+        );
+        expect(result.current).toEqual({from: 1, to: 0});
+
+        // When the transaction moves to the other report, then only the destination contains it.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {reportID: DM_ID});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toEqual({from: 0, to: 1});
+
+        // When it is deleted, then neither bucket contains it.
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, null);
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toEqual({from: 0, to: 0});
+    });
+
+    it('updates the child lists when an expense report changes parent chat', async () => {
+        // Given an expense report under a workspace chat.
+        const {result} = renderHook(() =>
+            useReportRelationships((getIndex) => ({
+                from: getIndex().childrenByChat[WORKSPACE_CHAT_ID] ?? [],
+                to: getIndex().childrenByChat[DM_ID] ?? [],
+            })),
+        );
+        expect(result.current).toEqual({from: [EXPENSE_REPORT_ID], to: []});
+
+        // When the report moves, then its old chat can no longer inherit its status.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {chatReportID: DM_ID});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toEqual({from: [], to: [EXPENSE_REPORT_ID]});
+    });
+
+    it('does not re-render a details-only reader when a participant changes their display name', async () => {
+        // Given a reader interested in details but not the report name.
+        let renders = 0;
+        const {result} = renderHook(() => {
+            renders++;
+            return useReportDetails(DM_ID, (details) => details);
+        });
+        await waitForBatchedUpdatesWithAct();
+        const initialRenders = renders;
+
+        // When a participant changes how their name appears in the chat.
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[OTHER_ACCOUNT_ID]: {displayName: 'Renamed Person'}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the details reader still has the same attributes without another render.
+        expect(result.current?.isEmpty).toBe(true);
+        expect(renders).toBe(initialRenders);
+    });
+
+    it('does not show another submitter’s policy violation on the current user’s workspace chat', async () => {
+        // Given a report owned by a different employee and attached to their own chat in the same workspace.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {ownerAccountID: OTHER_ACCOUNT_ID, chatReportID: DM_ID, parentReportID: DM_ID});
+        await waitForBatchedUpdatesWithAct();
+        const {result} = renderHook(() => useReportStatus(WORKSPACE_CHAT_ID));
+
+        // When the other submitter gets a violation.
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, [
+            {name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true},
+        ]);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the workspace chat does not offer to fix an expense that belongs to someone else.
+        expect(result.current?.brickRoadStatus).toBeUndefined();
+    });
+
+    it('propagates a child error to a parent expense report', async () => {
+        // Given an expense report that parents another expense report.
+        const childID = '100';
+        const parentActionID = '200';
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${EXPENSE_REPORT_ID}`, {
+            [parentActionID]: getFakeReportAction(200, {actionName: CONST.REPORT.ACTIONS.TYPE.HOLD, reportActionID: parentActionID}),
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${childID}`, {
+            ...expenseReport,
+            reportID: childID,
+            chatReportID: EXPENSE_REPORT_ID,
+            parentReportID: EXPENSE_REPORT_ID,
+            parentReportActionID: parentActionID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+        });
+        await waitForBatchedUpdatesWithAct();
+        const {result} = renderHook(() => useReportStatus(EXPENSE_REPORT_ID));
+        expect(result.current?.brickRoadStatus).not.toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+
+        // When the child's submission fails.
+        const errorTimestamp = '123';
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childID}`, {errorFields: {submit: {[errorTimestamp]: 'Submission failed'}}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the parent reports the failure even though it is not a chat.
+        expect(result.current?.brickRoadStatus).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
     });
 });

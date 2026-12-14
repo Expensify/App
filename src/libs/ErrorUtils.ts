@@ -1,6 +1,7 @@
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {TranslationPaths} from '@src/languages/types';
+import type {Locale} from '@src/types/onyx';
 import type {ErrorFields, Errors, TranslationKeyError, TranslationKeyErrors} from '@src/types/onyx/OnyxCommon';
 import type Response from '@src/types/onyx/Response';
 import type {ReceiptError} from '@src/types/onyx/Transaction';
@@ -61,8 +62,8 @@ function getSearchErrorMessage<TKey extends OnyxKey>(response: Response<TKey>): 
  * Creates an error object with a timestamp (in microseconds) as the key and the translated error message as the value.
  * @param error - The translation key for the error message.
  */
-function getMicroSecondOnyxErrorWithTranslationKey(error: TranslationPaths, errorKey?: number): Errors {
-    return {[errorKey ?? DateUtils.getMicroseconds()]: translate(IntlStore.getCurrentLocale(), error)};
+function getMicroSecondOnyxErrorWithTranslationKey(error: TranslationPaths, errorKey?: number, locale: Locale | undefined = IntlStore.getCurrentLocale()): Errors {
+    return {[errorKey ?? DateUtils.getMicroseconds()]: translate(locale, error)};
 }
 
 /**
