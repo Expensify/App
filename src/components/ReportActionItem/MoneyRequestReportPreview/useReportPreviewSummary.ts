@@ -1,8 +1,3 @@
-/**
- * Derives what the report preview card shows about its report: the name, status badge and expense count in the header,
- * and the total. The card reads them once and passes them to its header and total, and its screen reader name uses the
- * same values and conditions, so it can't drift from what the card shows.
- */
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -21,6 +16,7 @@ import {useReportPreviewData, useReportPreviewUIState} from './MoneyRequestRepor
 
 type ReportPreviewSummary = ReturnType<typeof useReportPreviewSummary>;
 
+/** Derives what the report preview card shows, so its header, total and screen reader name use the same values */
 function useReportPreviewSummary() {
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();

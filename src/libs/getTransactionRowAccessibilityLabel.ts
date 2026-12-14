@@ -1,7 +1,3 @@
-/**
- * Builds the screen reader name of an expense row in a report. Screen readers read the row as one element named by this
- * label instead of by its content, so it carries the values the narrow row shows, in the order and format it shows them.
- */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 

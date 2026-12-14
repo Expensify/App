@@ -6270,10 +6270,7 @@ function getTransactionDisplayAmount(transaction: OnyxInputOrEntry<Transaction>,
     return getTransactionAmount(transaction, isFromExpenseReport, isFromTrackedExpense, allowNegative);
 }
 
-/**
- * Returns the amount text an expense row shows: "Scanning..." while its receipt scans, nothing for a failed scan's
- * placeholder amount, and the signed amount in the expense's currency otherwise.
- */
+/** Returns the amount text an expense row shows: "Scanning...", nothing for a failed scan, or the signed amount */
 function getTransactionDisplayAmountText(
     transaction: OnyxEntry<Transaction>,
     report: OnyxInputOrEntry<Report>,

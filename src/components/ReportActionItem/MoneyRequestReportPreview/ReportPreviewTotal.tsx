@@ -10,7 +10,7 @@ import {View} from 'react-native';
 import type {ReportPreviewSummary} from './useReportPreviewSummary';
 
 type ReportPreviewTotalProps = {
-    /** What the card shows about its report, derived once by the card so its screen reader name uses the same values */
+    /** Report values the card derives once and shares with its screen reader name */
     summary: Pick<ReportPreviewSummary, 'shouldShowTotal' | 'totalAmount'>;
 };
 

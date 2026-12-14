@@ -85,7 +85,6 @@ function MoneyRequestReportPreviewBody({
     const isRejectedReport = hasReportBeenRejectedToSubmitter(iouReport);
     const totalAmountStyle = shouldUseNarrowLayout ? [styles.flexColumnReverse, styles.alignItemsStretch] : [styles.flexRow, styles.alignItemsCenter];
 
-    // The card is read as one element, so its name carries what the header, the rejected message and the total show
     const cardAccessibilityLabel = [
         summary.formattedReportName,
         summary.shouldShowStatusRow && summary.shouldShowReportStatus && summary.reportStatus,
