@@ -7,6 +7,7 @@ import {useMultifactorAuthentication} from '@components/MultifactorAuthenticatio
 
 import {getPaymentMethods} from '@libs/actions/PaymentMethods';
 import Navigation from '@libs/Navigation/Navigation';
+import runAfterPredictedTransition from '@libs/Navigation/runAfterPredictedTransition';
 import {areAddressAndPersonalDetailsMissing} from '@libs/PersonalDetailsUtils';
 import {handleAddCardToWallet} from '@libs/Wallet/index';
 import {beginWalletEnrollment, cancelWalletEnrollment} from '@libs/WalletEnrollment';
@@ -43,6 +44,15 @@ jest.mock('@components/MultifactorAuthentication/Context/MultifactorAuthenticati
 jest.mock('@libs/Wallet/index', () => ({handleAddCardToWallet: jest.fn()}));
 jest.mock('@libs/actions/PaymentMethods', () => ({getPaymentMethods: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
+// Jest resolves the web no-op by default, but this component only ships on native
+jest.mock('@hooks/useSingleExecution', () => jest.requireActual<Record<string, unknown>>('@hooks/useSingleExecution/index.native'));
+jest.mock('@libs/Navigation/runAfterPredictedTransition', () => ({
+    __esModule: true,
+    default: jest.fn((callback: () => void) => {
+        callback();
+        return {cancel: jest.fn()};
+    }),
+}));
 jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => ({__esModule: true, default: (route: string) => route}));
 jest.mock('@libs/PersonalDetailsUtils', () => ({areAddressAndPersonalDetailsMissing: jest.fn(() => false)}));
 jest.mock('@libs/WalletEnrollment', () => ({beginWalletEnrollment: jest.fn(() => 'attempt'), cancelWalletEnrollment: jest.fn()}));
@@ -93,6 +103,29 @@ describe('Native AddToWalletButton', () => {
         });
         unmount();
         expect(cancelWalletEnrollment).toHaveBeenCalledWith('attempt');
+    });
+
+    it('ignores repeated presses while the personal-details page is opening', () => {
+        // Given an incomplete private profile and a navigation transition that has not finished yet.
+        jest.mocked(areAddressAndPersonalDetailsMissing).mockReturnValue(true);
+        jest.mocked(runAfterPredictedTransition).mockImplementationOnce(() => ({cancel: jest.fn()}));
+        render(
+            <AddToWalletButton
+                card={card}
+                cardHolderName="Jane"
+                cardDescription="Card"
+            />,
+        );
+
+        // When the user taps the badge several times quickly.
+        const button = screen.getByText('Add to wallet');
+        fireEvent.press(button);
+        fireEvent.press(button);
+        fireEvent.press(button);
+
+        // Then the page opens once, because each later tap would stack the route onto itself and show the not-found page.
+        expect(beginWalletEnrollment).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
     });
 
     it('starts MFA for the actual UK/EU program card without latching a button spinner', () => {

@@ -3,6 +3,7 @@ import {useMultifactorAuthentication} from '@components/MultifactorAuthenticatio
 
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPaymentMethods} from '@libs/actions/PaymentMethods';
@@ -38,6 +39,7 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
     const styles = useThemeStyles();
     const {executeScenario} = useMultifactorAuthentication();
     const {isBetaEnabled} = usePermissions();
+    const {singleExecution} = useSingleExecution();
     const {isInWallet, isCardAvailable, isWalletAvailable, refreshWalletStatus} = useIsCardInWallet(card);
 
     useEffect(() => () => cancelWalletEnrollment(enrollmentIDRef.current), [card.cardID]);
@@ -106,7 +108,8 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
             style={[styles.addToWalletButtonStyles, style]}
             buttonType="badge"
             buttonStyle="blackOutline"
-            onPress={startWalletEnrollment}
+            // Repeated taps would stack the personal-details route onto itself and land on the not-found page
+            onPress={() => singleExecution(startWalletEnrollment)()}
         />
     );
 }
