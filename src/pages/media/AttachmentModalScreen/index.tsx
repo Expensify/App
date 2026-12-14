@@ -21,8 +21,11 @@ import WorkspaceDocumentModalContent from './routes/WorkspaceDocumentModalConten
  * The route and navigation props are typed for every attachment screen at once, so TypeScript cannot narrow them from the route name.
  * The navigator always passes a route and a navigation that belong to the same screen, so the route name is enough to tell which screen they are for.
  */
-function isScreenProps<Props extends {route: {name: string}}, Screen extends AttachmentModalScreenType>(props: Props, screen: Screen): props is Props & AttachmentModalScreenProps<Screen> {
-    return props.route.name === screen;
+function isScreenProps<Props extends {route: {name: string}}, Screen extends AttachmentModalScreenType>(
+    props: Props,
+    ...screens: Screen[]
+): props is Props & AttachmentModalScreenProps<Screen> {
+    return screens.some((screen) => screen === props.route.name);
 }
 
 /**
@@ -64,16 +67,11 @@ function AttachmentModalScreen<Screen extends AttachmentModalScreenType>({route,
         );
     }
 
-    if (route.name === SCREENS.TRANSACTION_RECEIPT || route.name === SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW || route.name === SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW) {
-        // TransactionReceiptModalContent is typed for TRANSACTION_RECEIPT only, but this branch also renders it for the two receipt preview screens.
-        // Their params fit the TRANSACTION_RECEIPT params (they require fields that it marks optional), but their route names do not.
-        // Typing it for all three screens means changing its props in TransactionReceiptModalContent.tsx and the props type in tests/ui/TransactionReceiptModalContentTest.tsx.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const receiptProps = props as AttachmentModalScreenProps<typeof SCREENS.TRANSACTION_RECEIPT>;
+    if (isScreenProps(props, SCREENS.TRANSACTION_RECEIPT, SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW, SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW)) {
         return (
             <TransactionReceiptModalContent
-                route={receiptProps.route}
-                navigation={receiptProps.navigation}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
