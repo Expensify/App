@@ -73,7 +73,8 @@ function getMentionedReportIDsInReportActions(reportActions: Array<OnyxEntry<Rep
     const reportIDs = new Set<string>();
     for (const reportAction of reportActions) {
         const messages = Array.isArray(reportAction?.message) ? reportAction.message : [reportAction?.message];
-        const htmlStrings = [...messages.map((message) => message?.html), ...getChangeLogDescriptionsHtml(reportAction)];
+        // Read the same string the text helpers convert: they fall back to the text when the HTML is empty
+        const htmlStrings = [...messages.map((message) => message?.html || message?.text), ...getChangeLogDescriptionsHtml(reportAction)];
         for (const html of htmlStrings) {
             for (const reportID of getMentionedReportIDs(html)) {
                 reportIDs.add(reportID);

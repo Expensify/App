@@ -442,6 +442,19 @@ describe('getMentionedReportIDsInReportActions', () => {
         // Then the rooms in the descriptions are looked up, because the LHN builds the changelog text from them
         expect(reportIDs).toEqual(['1', '2', '3']);
     });
+
+    it('reads the text of a fragment whose HTML is empty', () => {
+        // Given a fragment with empty HTML, which the text helpers replace with its text before converting it
+        const reportAction = createMock<ReportAction>({
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '', text: 'see <mention-report reportID="1"></mention-report>'}],
+        });
+
+        // When reading the mentioned reportIDs
+        const reportIDs = getMentionedReportIDsInReportActions([reportAction]);
+
+        // Then the room in the text is looked up, so the converted text names it instead of showing #Hidden
+        expect(reportIDs).toEqual(['1']);
+    });
 });
 
 describe('buildMentionedReportIDToNameMapFromReportNames', () => {
