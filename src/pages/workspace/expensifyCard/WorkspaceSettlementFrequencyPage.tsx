@@ -83,7 +83,7 @@ function WorkspaceSettlementFrequencyPage({route}: WorkspaceSettlementFrequencyP
         Navigation.goBack(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTINGS.getRoute(policyID));
     };
 
-    const confirmSettlementFrequency = () => {
+    const confirmSettlementFrequency = async () => {
         const isSwitchingToDailyWithQueuedPartialSettlement =
             currentFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY &&
             selectedFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.MONTHLY &&
@@ -92,19 +92,18 @@ function WorkspaceSettlementFrequencyPage({route}: WorkspaceSettlementFrequencyP
             saveSettlementFrequency();
             return;
         }
-        showConfirmModal({
+        const {action} = await showConfirmModal({
             title: translate('workspace.expensifyCard.settlementFrequencyPartialWarningTitle'),
             prompt: translate('workspace.expensifyCard.settlementFrequencyPartialWarningPrompt'),
             confirmText: translate('workspace.expensifyCard.settleBalance'),
             cancelText: translate('common.cancel'),
             shouldEnableNewFocusManagement: true,
-        }).then(({action}) => {
-            if (action !== ModalActions.CONFIRM) {
-                setSelectedFrequencyDraft(undefined);
-                return;
-            }
-            saveSettlementFrequency();
         });
+        if (action !== ModalActions.CONFIRM) {
+            setSelectedFrequencyDraft(undefined);
+            return;
+        }
+        saveSettlementFrequency();
     };
 
     const confirmButtonOptions = {
