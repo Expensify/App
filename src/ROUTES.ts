@@ -830,6 +830,10 @@ const DYNAMIC_ROUTES = {
         path: 'vendor/select',
         entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES],
     },
+    POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_GUEST_ENTITY_SELECT: {
+        path: 'guest-entity/select',
+        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES],
+    },
     POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_PAYABLE_ACCOUNT_SELECT: {
         path: 'payable-account/select',
         entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES],
@@ -1371,7 +1375,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_PAY_AND_DOWNGRADE: {
         path: 'pay-and-downgrade',
-        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE],
+        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE, SCREENS.SETTINGS.CLOSE],
     },
     WORKSPACE_DOWNGRADE: {
         path: 'downgrade',
@@ -4165,6 +4169,10 @@ const ROUTES = {
     WORKSPACE_MEMBER_OFFICE_LOCATION: {
         route: 'workspaces/:policyID/members/:accountID/office-location',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/office-location` as const,
+    },
+    WORKSPACE_MEMBER_TRAVEL_ACCESS: {
+        route: 'workspaces/:policyID/members/:accountID/travel-access',
+        getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/travel-access` as const,
     },
     WORKSPACE_CUSTOM_FIELDS: {
         route: 'workspaces/:policyID/members/:accountID/:customFieldType',

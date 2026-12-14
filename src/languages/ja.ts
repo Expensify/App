@@ -1370,6 +1370,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: '大幅に上回る',
             farBelow: '大幅に下回る',
             average: '平均',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} 件のフラグ付き経費`,
+                other: (count: number) => `${formattedCount ?? count} 件のフラグ付き経費`,
+            }),
+            violationRate: (percentage: string) => `違反率：${percentage}`,
         },
         generatingAIInsights: 'AI インサイトを生成しています…',
         generatingAIInsightsSubtitle: '1 分もかからないはずです',
@@ -1441,6 +1446,33 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             removeAnExclusion: '除外を解除すると、ここに表示されます。',
             editExclusions: '除外設定を編集',
+        },
+        handledBy: {
+            title: '誰が作業を行いますか',
+            stageLabel: 'ステージ',
+            stage: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: '承認する',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: '送信',
+            },
+            sourceColumn: '完了者',
+            averageTimeColumn: '平均時間',
+            averageHoursColumn: '平均時間',
+            source: {
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE]: 'メンバー',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT]: 'AI エージェント',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES]: 'ルール',
+            },
+            agentSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'レポートを数日ではなく数分で承認できるカスタムエージェントを設定しましょう。',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'レポートの準備ができ次第自動で提出するカスタムエージェントを設定します。',
+            },
+            ruleSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: '承認ワークフローを自動化して効率化するルールを作成します。',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'ルールを作成して、申請ワークフローを自動的に効率化しましょう。',
+            },
+            setUp: 'セットアップ',
+            create: '作成',
+            lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
     },
     allSettingsScreen: {
@@ -1714,6 +1746,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'この経費を別のレポートに移動しました',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `この経費を<a href="${reportUrl}">${reportName}</a>から移動しました`,
         movedTransactionFromAnotherReport: 'この経費を別のレポートから移動しました',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `${reportNames} をこのレポートに統合しました`,
+            other: (count: number) => `${count} 件のレポートをこのレポートに統合しました: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `この経費をあなたの<a href="${reportUrl}">個人スペース</a>に移動しました`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -5597,6 +5633,11 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             hotelBlockCard:
                 'Expensify では、このようなグループ旅行の予約と管理を直接行えることをご存じでしたか？次回は面倒を省くために、ぜひ <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> ツールをお試しください。',
         },
+        memberAccessDisabledModal: {
+            title: 'お客様のアカウントでは「トラベル」がオフになっています',
+            message: 'ワークスペースの管理者により、あなたの Expensify Travel は無効にされています。利用できるようにするには、管理者に連絡してください。',
+            adminMessage: 'このワークスペースでは、あなたの Expensify Travel はオフになっています。メンバー ＞ Travel アクセス からオンにできます。',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'まだ旅行を予約できません',
             message:
@@ -6598,6 +6639,13 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             noAccountsFound: 'アカウントが見つかりません',
             noAccountsFoundDescription: 'NetSuite にアカウントを追加して、接続をもう一度同期してください',
             noVendorsFoundDescription: 'NetSuite に仕入先を追加して、接続をもう一度同期してください',
+            exportGuestReportsTo: 'ゲストロールのレポートのエクスポート先',
+            matchEmail: 'メールアドレスで照合',
+            inactiveGuestEntity: '無効なレコード',
+            inactiveGuestEmployeeDescription: 'この従業員は NetSuite で無効になっています。別の従業員を選択するか、メールアドレスで照合に切り替えてください。',
+            inactiveGuestVendorDescription: 'この仕入先は NetSuite で無効になっています。別の仕入先を選択するか、メールアドレスで照合に切り替えてください。',
+            noEmployeesFound: '従業員が見つかりません',
+            noEmployeesFoundDescription: 'NetSuite に従業員を追加して、接続をもう一度同期してください',
             noItemsFound: '請求書項目が見つかりません',
             noItemsFoundDescription: 'NetSuite で請求書アイテムを追加し、接続をもう一度同期してください',
             noSubsidiariesFound: '子会社が見つかりません',
@@ -7390,6 +7438,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             csvColumnLimit: '限度額',
             noCardFeedsAvailable: '利用できるカードフィードがありません',
             noCardFeedsAvailableDescription: 'このワークスペースで利用できるカードフィードはありません。',
+            addCardFeed: 'カードフィードを追加',
+            shareCardFeedPrompt: 'このカードフィードと取引を、このワークスペースの管理者と共有することを確認してください。',
         },
         categories: {
             deleteCategories: 'カテゴリを削除',
@@ -7476,6 +7526,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 title: '整理',
                 subtitle: '支出をグループ化して分析し、支払ったすべての税金を記録します。',
             },
+            configureSection: {
+                title: '設定',
+            },
             distanceRates: {
                 title: '距離単価',
                 subtitle: 'レートを追加、更新し、適用します。',
@@ -7510,6 +7563,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                         subtitle: 'このワークスペースのカテゴリ、タグ、レポートフィールドを Expensify Travel にプッシュして、出張者が予約時にそれらに回答できるようにします。',
                     },
                 },
+                members: {offDescription: '出張を予約できません', onDescription: '出張の手配ができます', travelAccess: '出張アクセス'},
                 travelBilling: {
                     travelBookingSection: {
                         title: '出張予約',
@@ -7731,6 +7785,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 title: '時間',
                 subtitle: '時間追跡用の請求可能な時間単価を設定します。',
                 defaultHourlyRate: 'デフォルトの時給率',
+            },
+            hr: {
+                subtitle: '人事ツールを接続して、従業員の承認を同期させましょう。',
             },
             vendors: {
                 title: 'ベンダー',
@@ -8217,6 +8274,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 willBeReadyToUse: 'このカードはすぐに利用できるようになります。',
                 willBeReadyToShip: 'このカードはすぐに発送できる状態になります。',
                 cardholder: 'カード名義人',
+                cardholderContact: 'カード名義人の連絡先',
                 cardType: 'カードの種類',
                 limit: '上限',
                 limitType: '上限の種類',
@@ -9342,6 +9400,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: '支払いとダウングレード',
+            payAndCloseAccount: '支払ってアカウントを閉じる',
             headline: '最終の支払い',
             description1: (formattedAmount: string) => `このサブスクリプションの最終請求額は<strong>${formattedAmount}</strong>です`,
             description2: (date: string) => `${date} の内訳は以下のとおりです：`,
@@ -11299,6 +11358,8 @@ ${reportName}`,
                 : `${member} さんの承認ワークフローを変更し、${previousLimit} を超えるレポートを転送しないようにしました`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `${displayName}さんの勤務形態を${newArrangement}（以前は${oldArrangement}）に変更しました`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11611,7 +11672,7 @@ ${reportName}`,
             groupBy: {
                 [CONST.SEARCH.GROUP_BY.FROM]: '差出人',
                 [CONST.SEARCH.GROUP_BY.CARD]: 'カード',
-                [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: '出金ID',
+                [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: '出金 ID',
                 [CONST.SEARCH.GROUP_BY.CATEGORY]: 'カテゴリ',
                 [CONST.SEARCH.GROUP_BY.MERCHANT]: '加盟店',
                 [CONST.SEARCH.GROUP_BY.TAG]: 'タグ',
@@ -11622,8 +11683,9 @@ ${reportName}`,
                 [CONST.SEARCH.GROUP_BY.QUARTER]: '四半期',
                 [CONST.SEARCH.GROUP_BY.APPROVER]: '承認者',
                 [CONST.SEARCH.GROUP_BY.VIOLATION]: '違反',
-                [CONST.SEARCH.GROUP_BY.PAID_BY]: '支払元',
-                [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'ワークフローの段階',
+                [CONST.SEARCH.GROUP_BY.PAID_BY]: '支払者',
+                [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'ワークフローステージ',
+                [CONST.SEARCH.GROUP_BY.HANDLED_BY]: '担当者',
             },
             feed: 'フィード',
             withdrawalType: {
@@ -11702,9 +11764,10 @@ ${reportName}`,
             [CONST.SEARCH.GROUP_BY.YEAR]: '年数',
             [CONST.SEARCH.GROUP_BY.QUARTER]: '四半期',
             [CONST.SEARCH.GROUP_BY.APPROVER]: '承認者',
-            [CONST.SEARCH.GROUP_BY.VIOLATION]: '違反',
+            [CONST.SEARCH.GROUP_BY.VIOLATION]: '違反事項',
             [CONST.SEARCH.GROUP_BY.PAID_BY]: '支払者',
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'ワークフローの段階',
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: '担当者',
         },
         workflowStages: {
             [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED]: '提出済み',
@@ -11777,7 +11840,6 @@ ${reportName}`,
             myReports: '自分のレポート',
             expenses: '経費',
             myExpenses: '自分の経費',
-            allExpenses: 'すべての経費',
             submit: '下書き',
             approve: '承認が必要',
             pay: '支払いの準備完了',
