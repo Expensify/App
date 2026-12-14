@@ -412,7 +412,7 @@ describe('create_workspace', () => {
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             });
             Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [CREATE_WORKSPACE_REQUEST]);
-            return {} as unknown as CreateWorkspaceParams;
+            return createMock<CreateWorkspaceParams>({});
         });
     }
 
