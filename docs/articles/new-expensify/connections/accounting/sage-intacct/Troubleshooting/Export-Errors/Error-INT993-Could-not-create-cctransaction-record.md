@@ -1,6 +1,6 @@
 ---
 title: Error INT993 - Could not create cctransaction record
-description: Resolve the error "Could not create 'cctransaction' record in Sage Intacct" by confirming your Sage Intacct connection and syncing, or contacting Concierge if the error continues.
+description: Resolve the error "Could not create 'cctransaction' record in Sage Intacct" by confirming your Sage Intacct connection and syncing, or requesting human support if the error continues.
 keywords: INT993, cctransaction error Sage Intacct, credit card transaction export failure, Sage Intacct connection issue, integration export error, Workspace Admin
 internalScope: Audience is Workspace Admins using the Sage Intacct integration. Covers resolving the INT993 export error related to connection or session issues when creating cctransaction records. Does not cover category, tax, employee, or project configuration errors.
 ---
@@ -70,17 +70,17 @@ If the issue was session-related, the export should complete successfully.
 
 ---
 
-## Contact Concierge if the Error Persists
+## Request human support if the error persists
 
 If the export continues to fail:
 
-Contact **Concierge** and include:
+Select **Account > Help > Talk to a human** and include:
 
 - The full error message.
 - The report name or ID.
 - The date and time the export was attempted.
 
-Concierge can review integration logs and help restore the connection if additional action is required.
+The support team can review integration logs and advise on next steps if additional action is required.
 
 ---
 

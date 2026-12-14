@@ -23,7 +23,7 @@ If you get a generic error message while uploading your ID, try the following st
 7. If possible, try these steps on another device.
 8. If you have another phone available, try to follow these steps on that device.
 
-If the issue persists, please contact your Account Manager or Concierge for further troubleshooting assistance.
+If the issue persists, select **Account > Help > Talk to a human** for further troubleshooting assistance. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
 
 ## Identity verification failed or was not accepted
 
@@ -35,7 +35,7 @@ If Onfido could not verify your identity:
 4. Try again in a well-lit area and hold the camera steady.
 5. If you continue to receive errors, try a different device or browser.
 
-If verification fails after multiple attempts, contact Concierge. An agent can review your case and advise on next steps, which may include submitting documentation manually.
+If verification fails after multiple attempts, select **Account > Help > Talk to a human** to request a review and guidance on next steps. Continue using the verification flow for document submission; approval is not guaranteed.
 
 ---
 
@@ -52,7 +52,7 @@ When adding beneficial owners, you may be asked to provide:
 - Full legal name, date of birth, and Social Security Number (SSN) or Individual Taxpayer Identification Number (ITIN) for each beneficial owner
 - Residential address (not a P.O. Box) for each beneficial owner
 
-If Expensify cannot verify a beneficial owner automatically, Concierge may request additional documentation, such as a copy of a government-issued ID.
+If Expensify cannot verify a beneficial owner automatically, additional documentation, such as a copy of a government-issued ID, may be requested in the verification flow. Select **Account > Help > Talk to a human** for manual-review assistance.
 
 ---
 
@@ -62,7 +62,7 @@ Expensify cannot process payments for certain industries due to regulatory requi
 
 For a full list of restricted industries, see the [Expensify Classic troubleshooting guide](https://help.expensify.com/articles/expensify-classic/bank-accounts-and-payments/bank-accounts/Troubleshooting-business-bank-account-setups).
 
-If you believe the restriction was applied in error, contact Concierge with details about your business.
+If you believe the restriction was applied in error, select **Account > Help > Talk to a human** and include details about your business.
 
 ---
 
@@ -80,8 +80,7 @@ If automatic verification cannot be completed, Expensify may require a manual re
 
 - Concierge will message you with specific instructions on which documents to provide.
 - Common documents include: a bank statement, a business license, articles of incorporation, or an EIN confirmation letter.
-- Reviews are typically completed within **1-3 business days** after all requested documents are submitted.
+- Follow the verification flow's document-submission instructions. For manual-review assistance, select **Account > Help > Talk to a human**.
 - You will receive a message from Concierge when the review is complete.
 
-If your review is taking longer than expected, contact Concierge for a status update.
-
+For a review-status update, select **Account > Help > Talk to a human**.

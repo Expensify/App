@@ -68,7 +68,7 @@ Select your Identity (SAML) Provider for detailed steps on configuring SAML Sing
 - Standard setup: `https://expensify.com`
 - Multi-domain setup: `https://expensify.com/yourdomain.com`
 
-Managing multiple domains with one Entity ID is supported. Contact Concierge or your Account Manager to enable this feature.
+Managing multiple domains with one Entity ID is supported. Select **Account > Help > Talk to a human** to request this configuration. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
 
 # Advanced configurations for SAML Single Sign-On (SSO)
 
@@ -79,7 +79,7 @@ Once Okta SCIM is enabled, when a member is deactivated in Okta, they are immedi
 To enable Okta SCIM: 
 
 1. In Okta, add Expensify as an app and configure attribute mappings.
-2. Request SCIM API access via **concierge@expensify.com**.
+2. Select **Account > Help > Talk to a human** to request SCIM API access.
 3. Add the SCIM token in your Okta provisioning settings.
 
 Refer to Okta’s documentation for complete instructions.

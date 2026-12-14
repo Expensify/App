@@ -39,7 +39,7 @@ To enable the integration:
 ## How to connect a central purchasing account
 If your company uses a **central purchasing account**, you can forward all Egencia booking receipts to a single Expensify account.
 
-1. **Open a chat with Concierge** in Expensify.
+1. Select **Account > Help > Talk to a human** in Expensify.
 2. **Provide the central account email** and request activation. Example message:
    > "Please enable Central Purchasing Account for our Egencia feed. The account email is: `youraccount@yourdomain.com`."
 

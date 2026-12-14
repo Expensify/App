@@ -137,4 +137,4 @@ Attend **Company Card Admin Training** if you assign or reconcile company cards 
 
 ## Is the interactive tour a replacement for live training?
 
-The interactive tour is ideal for learning navigation basics. For deeper explanations and live Q&A, we recommend attending a webinar, booking a call with your Account Manager or chatting to Concierge.
+The interactive tour is ideal for learning navigation basics. For deeper explanations and live Q&A, attend a webinar or chat with Concierge. For human support, select **Account > Help > Talk to a human**. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them to discuss a call.

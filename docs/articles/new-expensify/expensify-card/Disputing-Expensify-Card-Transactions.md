@@ -40,10 +40,7 @@ If you encounter unrecognized, unauthorized, or fraudulent charges on your Expen
 
 ## 2. Contact Expensify
 
-After deactivating your card, contact Expensify Concierge to report the fraudulent transaction:
-
-- **Expensify Chat:** Open your Expensify Chat inbox and message Concierge
-- **Email:** Send details to concierge@expensify.com
+After deactivating your card, select **Account > Help > Talk to a human** to report the fraudulent transaction and request a dispute.
 
 Provide the following information:
 - Details of the fraudulent charge (e.g., date, amount, merchant name).
@@ -63,10 +60,7 @@ Most service-related issues can be resolved directly with the merchant. This is 
 
 ## Contact Expensify
 
-**If the issue isn't resolved with the merchant, contact Expensify Concierge to start the dispute process:**
-
-- **Expensify Chat:** Open your Expensify Chat inbox and message Concierge
-- **Email:** Send your dispute details to concierge@expensify.com
+**If the issue isn't resolved with the merchant, select Account > Help > Talk to a human to request a service dispute.**
 
    Provide the following:
      - Details of the disputed charge (e.g., reason, steps taken)
@@ -90,7 +84,7 @@ The dispute process can take up to **90 days**.
 
 ## Can I cancel a dispute?
 
-Yes, you can cancel a filed dispute by messaging Concierge or your Account Manager via Expensify Chat.
+Select **Account > Help > Talk to a human** to request cancellation of a filed dispute. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
 
 ## What is a Visa Force-Posted Transaction?
 

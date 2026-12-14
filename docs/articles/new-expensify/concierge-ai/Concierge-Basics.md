@@ -6,11 +6,11 @@ order: 1
 ---
 <div id="new-expensify" markdown="1">
 
-Concierge is your built-in Expensify assistant—here to answer questions, create expenses, manage reports, and speed up your workflows. It’s part AI, part human, and always available.
+Concierge is your built-in AI assistant—here to answer questions, create expenses, manage reports, and speed up your workflows. Human support is available separately through **Account > Help > Talk to a human**.
 
 # What is Concierge?
 
-Concierge is an intelligent support agent that lives inside Expensify. It’s powered by AI and backed by real humans when needed. Whether you’re asking about a feature, creating an expense, or troubleshooting an issue, Concierge is designed to help.
+Concierge is an AI support agent that lives inside Expensify. Whether you’re asking about a feature, creating an expense, or troubleshooting an issue, Concierge is designed to help. Humans do not reply as Concierge.
 
 Think of Concierge as your:
 - Product expert  
@@ -64,15 +64,15 @@ Yes! Just be clear in your message. Concierge can understand multi-step instruct
 
 # Can I talk to a real person instead of Concierge?
 
-Absolutely. Just say you’d like to chat with a human, and we’ll connect you—24/7. You can also select **Account > Help > Talk to a human**.
+Yes. Select **Account > Help > Talk to a human** to open a separate human support ticket. You do not need an account manager to request human support.
 
-If you’re working with an onboarding specialist or account manager, Concierge can schedule a call with them for you.
+Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can ask Concierge to schedule a call with them. You can also ask about scheduling with your assigned onboarding specialist; that role has separate eligibility. Admins on paid workspaces can use **Book a Call** on an open human support ticket without an assigned account manager.
 
 # FAQ
 
 ## Is Concierge a real person?
 
-Not exactly. Concierge is an AI-powered assistant that helps with support, expenses, and approvals. But if it can’t help—or if you prefer a human—it’ll bring in a real person automatically.
+No. Concierge is an AI assistant that helps with support, expenses, and approvals. If you prefer a person, select **Talk to a human** to open a separate support ticket. A person does not automatically take over your Concierge chat.
 
 ## Do I have to use special commands to talk to Concierge?
 
@@ -80,7 +80,7 @@ Nope! Just type naturally, like you’re messaging a coworker. You can ask quest
 
 ## What happens if Concierge doesn’t understand my question?
 
-If something’s unclear, Concierge will ask for more details. And if it still can’t help, it’ll escalate to a human who can jump in.
+If something’s unclear, Concierge will ask for more details. If it still can’t help, it can offer a link to **Talk to a human**, which opens a separate support ticket when you select it.
 
 ## How does Concierge know which report I’m asking about?
 
@@ -98,6 +98,6 @@ Yes. Concierge only sees what it needs to help with your request. Expensify does
 
 ## What if I change my mind and want to talk to a human?
 
-Just say so! You can type “Talk to a human” at any time and you’ll be connected with a real support rep.
+Select **Account > Help > Talk to a human** to open a separate ticket with a real support rep.
 
 </div>

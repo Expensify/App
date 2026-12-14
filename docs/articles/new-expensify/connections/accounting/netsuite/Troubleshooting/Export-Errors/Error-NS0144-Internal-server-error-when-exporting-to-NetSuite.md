@@ -1,6 +1,6 @@
 ---
 title: Error NS0144 - Internal server error when exporting to NetSuite
-description: Resolve the error "Internal server error when attempting to export to NetSuite" by retrying the export and syncing your workspace, or contacting Concierge if it continues.
+description: Resolve the error "Internal server error when attempting to export to NetSuite" by retrying the export and syncing your workspace, or requesting human support if it continues.
 keywords: NS0144, NetSuite internal server error, export to NetSuite failed, NetSuite connection issue, Expensify NetSuite integration error, Workspace Admin
 internalScope: Audience is Workspace Admins using the NetSuite integration. Covers resolving the NS0144 export error caused by internal server or connection issues between Expensify and NetSuite. Does not cover specific configuration or permission troubleshooting steps.
 ---
@@ -63,21 +63,21 @@ On mobile:
 
 Then retry exporting the report.
 
-### Contact Concierge if the Error Persists
+### Request human support if the error persists
 
 If the error continues after retrying:
 
-- Reach out to **Concierge**.
-- Include the report ID and confirm you are seeing **NS0144**.
+- Select **Account > Help > Talk to a human**.
+- Include the full error message and report link or ID, and confirm you are seeing **NS0144**.
 - Share the approximate time the export was attempted.
 
-Concierge can review the integration logs and confirm whether the issue is related to a NetSuite outage or a deeper connection problem.
+The support team can review the integration logs to investigate whether the issue is related to a NetSuite outage or a deeper connection problem.
 
 ---
 
 # FAQ
 
-## Should I Retry the Export Before Contacting Concierge?
+## Should I retry the export before requesting human support?
 
 Yes. If the issue was temporary, retrying the export may resolve it.
 

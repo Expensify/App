@@ -10,7 +10,7 @@ internalScope: Audience is all Expensify members. Covers how Concierge AI and th
 Expensify support has two parts, and you choose which one you want:
 
 - **Concierge** is AI. Every reply is generated in real time, giving you lightning-fast support for most everyday questions, troubleshooting, and tasks. For most things, Concierge is the quickest way to get the help you need.
-- **The Support Desk** is human. If something is more complex, or you simply want some extra support and guidance, select **Talk to a human** and a member of our Support Team will pick up your conversation. They’ll investigate your issue and work with you to get it resolved. Naturally, that takes a little longer than an instant AI response, but you’ll have a real person looking into your specific situation and making sure you get the right support.
+- **The Support Desk** is human. If something is more complex, or you simply want some extra support and guidance, select **Talk to a human** to open a separate support ticket with our Support Team. They’ll investigate your issue and advise on next steps. Naturally, that takes a little longer than an instant AI response, but you’ll have a real person looking into your specific situation.
 
 You always know which one you're talking to.
 
@@ -26,7 +26,7 @@ From your account:
 
 Depending on your account, you may also see the following:
 
-- **Your account manager:** Opens a DM with your dedicated Account Manager. Not everyone has an Account Manager — if you don’t see this option, you can use **Talk to a human** for world-class one-to-one support.
+- **Your account manager:** Opens a DM with your assigned account manager. Account managers are available only to companies with **100+ paid users**, and meeting this threshold does not guarantee assignment. If you don’t have an assigned account manager, use **Talk to a human** for human support.
 - **Your onboarding specialist:** Opens a DM with your onboarding specialist if you are a new client still in the setup stage.
 - **Talk to [name] again:** *Coming soon.* Reopens with the support rep you worked with last time.
 - **Talk to someone new:** *Coming soon.* Matches you with the next available rep.
@@ -51,8 +51,8 @@ Here's what that means for you:
 
 - ✅ **You know who you're talking to.** Your rep's name and avatar are on every message.
 - ✅ **Admins can schedule a call, any time.** All admins on a paid Workspace will see the option on an open ticket to **Book a Call** with your rep. If they don’t have a suitable time available for you, you can request a different rep so you can ensure you have phone support at a time that suits you.
-- ✅ **You can ask for them again.** Next time you select **Talk to a human**, that rep appears as an option.
-- ✅ **Guaranteed Resolution.** Where your problem is more complex and cannot be resolved by the Support Desk, they will escalate to a manager to ensure you get the best support. If that happens, this will be communicated to you directly.
+- **Requesting a previous rep is coming soon.** When available, **Talk to [name] again** will let you request a previous rep who is still on the team.
+- ✅ **Escalation for complex issues.** If your issue needs further investigation, the Support Desk can escalate it to a manager and explain the next steps.
 
 ## When your ticket is resolved
 
@@ -95,4 +95,4 @@ Select **Open new support ticket**. Your new ticket links back to the previous c
 
 ## Can I still talk to my account manager directly?
 
-Yes. If you have an account manager or onboarding specialist, they're listed as options under **Talk to a human**, and you can keep messaging them in your existing direct message.
+Yes. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, they're listed as an option under **Talk to a human**, and you can keep messaging them in your existing direct message. Otherwise, select **Account > Help > Talk to a human** for human support. Assigned onboarding specialists are also listed, separately from account-manager eligibility.

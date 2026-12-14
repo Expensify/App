@@ -1,6 +1,6 @@
 ---
 title: Error INT176 - Session initialization error
-description: Resolve the error "Session initialization error" by retrying the export once, or contacting Concierge if the error continues.
+description: Resolve the error "Session initialization error" by retrying the export once, or requesting human support if the error continues.
 keywords: INT176, Sage Intacct session initialization error, Sage Intacct connection issue export, Sage Intacct integration session failure, Workspace Admin
 internalScope: Audience is Workspace Admins using the Sage Intacct integration. Covers resolving the INT176 export error caused by session or connection failures. Does not cover report data validation or configuration errors.
 ---
@@ -46,15 +46,15 @@ This error requires additional investigation.
 
 ---
 
-## Contact Concierge for Support
+## Request human support
 
-Please reach out to **Concierge** and include:
+Select **Account > Help > Talk to a human** and include:
 
 - The full error message.
 - The report name or ID.
 - The date and time the export was attempted.
 
-Concierge will review the integration logs and determine whether:
+The support team can review the integration logs to investigate whether:
 
 - The connection needs to be refreshed.
 - Credentials need to be reauthenticated.
@@ -70,7 +70,7 @@ No. This error is related to session initialization and typically requires backe
 
 ## Does This Mean the Integration Is Disconnected?
 
-Not necessarily. It indicates a session issue. Concierge can confirm whether the connection needs to be refreshed or reconfigured.
+Not necessarily. It indicates a session issue. Select **Talk to a human** to request a review of whether the connection needs to be refreshed or reconfigured.
 
 ## Does This Affect All Exports?
 

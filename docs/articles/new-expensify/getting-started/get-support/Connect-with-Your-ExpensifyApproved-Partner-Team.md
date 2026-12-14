@@ -21,6 +21,8 @@ The following contacts appear after they have been assigned to your account:
 
 To learn how firms join the program and receive a dedicated partner team, see the [ExpensifyApproved! accountants program](https://use.expensify.com/accountants-program).
 
+Account managers are available only to companies with **100+ paid users**, and only appear if assigned. This requirement is separate from partner-manager and account-executive eligibility. If you have no assigned contact, select **Account > Help > Talk to a human** for human support.
+
 ---
 
 ## How to connect with your Approved! partner team
@@ -28,7 +30,7 @@ To learn how firms join the program and receive a dedicated partner team, see th
 1. In the navigation tabs (on the left on web, on the bottom on mobile).
 2. Select **Account**.
 3. Select **Help**.
-4. Under **Meet your Approved! partner team**, find your **Partner Manager**, **Account Executive**, or **Account Manager**.
+4. Under **Meet your Approved! partner team**, find your assigned **Partner Manager**, **Account Executive**, or **Account Manager**, if listed.
 5. Click a contact to open a direct message with them.
 
 ---
@@ -45,4 +47,4 @@ Click any contact under **Meet your Approved! partner team** to open a direct me
 
 ## Where do I get support if I don't have an assigned partner team?
 
-Select **Concierge** on the **Help** page to chat with your personal AI agent, or open the **Help site** under **More resources** for articles and tutorials. Learn more about [what Concierge can do](/articles/new-expensify/concierge-ai/What-Concierge-Can-Do).
+Select **Concierge** on the **Help** page to chat with your personal AI agent, or open the **Help site** under **More resources** for articles and tutorials. For human support, select **Account > Help > Talk to a human**. Learn more about [what Concierge can do](/articles/new-expensify/concierge-ai/What-Concierge-Can-Do).

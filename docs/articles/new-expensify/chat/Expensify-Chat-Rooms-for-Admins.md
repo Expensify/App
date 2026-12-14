@@ -45,7 +45,7 @@ The **#admins** room is designed for secure communication between admins and Exp
 **You can use the #admins room to:**
 - Coordinate with your internal admin team.
 - Chat directly with your **Expensify Account Executive**.
-- Communicate with your **Account Manager** (available with subscriptions of 10+ members).
+- Communicate with your **account manager**, if assigned. Account managers are available only to companies with **100+ paid users**; meeting this threshold does not guarantee assignment. If you have no assigned account manager, select **Account > Help > Talk to a human** for human support.
 - Track changes made to workspace settings by any admin or Expensify representative.
 
 🔐 **Note:** Only Workspace Admins can view or access this room.
@@ -69,7 +69,7 @@ Learn more about [finding rooms in a workspace](/articles/new-expensify/chat/Fin
 
 ## Why is someone I don’t recognize in my #admins room?
 
-If you're seeing an unfamiliar name in your **#admins** room, it’s likely your **Expensify Account Executive** or **Account Manager**. These team members are added automatically to help you onboard and provide product support.
+If you're seeing an unfamiliar name in your **#admins** room, it may be your **Expensify Account Executive** or an assigned **account manager**. Assigned support contacts may be added to help with onboarding and product support. Account-manager eligibility is separate from account-executive support; not every workspace has an account manager.
 
 ## Why don’t I see the #admins room in my Inbox?
 

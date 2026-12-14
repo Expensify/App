@@ -14,7 +14,7 @@ Expensify’s API helps connect your account to third-party tools like NetSuite,
 
 To start using the API, review our full [Integration Server Manual](https://integrations.expensify.com/Integration-Server/doc/#introduction).
 
-**Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. If you have an Account Manager, please reach out to them directly for assistance with setting up Expensify's API.
+**Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them for setup guidance. Otherwise, select **Account > Help > Talk to a human** to request guidance.
 
 ---
 
@@ -76,7 +76,7 @@ Yes. However, to access the Expense Creator API on behalf of employees, Expensif
 Ensure you are properly configured (e.g., Domain Control, Domain Admin, Policy Admin).
 Verify you have internal authorization to add data to other accounts within your domain.
 
-If you need this access, contact concierge@expensify.com and reference this help page. 
+If you need this access, select **Account > Help > Talk to a human** to request Expense Creator API authorization and reference this help page.
 
 # Using Postman
 
@@ -241,4 +241,3 @@ Remember that there are 4 [required fields](https://integrations.expensify.com/I
 - managerEmail	
 - employeeID	
 - policyID
-
