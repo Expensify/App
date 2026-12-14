@@ -147,6 +147,16 @@ As the assigned approver, you can reject an entire expense report to return it t
 7. If the report passed through previous approvers, choose who the report should be rejected back to for review.
 8. Click **Reject report** to confirm.
 
+To reject multiple reports at once:
+
+1. Go to **Spend > Reports**.
+2. Select the reports using their checkboxes.
+3. Select **Reject** from the selection bar.
+4. Enter one reason for all selected reports.
+5. Select **Reject reports** to return them to their submitters in Draft status.
+
+You must be online, and every selected report must be eligible for rejection.
+
 ## What happens after a report is rejected
 
 - **Rejected to the submitter**: The report moves back to Draft. The submitter must fix any issues and manually resubmit — rejected reports are skipped when Submissions is enabled.
