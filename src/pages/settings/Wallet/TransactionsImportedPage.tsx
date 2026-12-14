@@ -10,7 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import {applySavedColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import importTransactionsFromCSV, {getExistingCardImportSettings, hasTagExceedingMaxLength} from '@libs/actions/ImportTransactions';
-import {findDuplicateColumnLabel, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {findDuplicateColumnLabel, generateColumnNames, isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -157,6 +157,7 @@ function TransactionsImportedPage({route}: TransactionsImportedPageProps) {
             />
             <ImportSpreadsheetColumns
                 spreadsheetColumns={spreadsheetColumns}
+                shouldSkipColumn={isEmptySpreadsheetColumn}
                 columnNames={columnNames}
                 importFunction={importTransactions}
                 errors={isValidationEnabled ? validate() : undefined}

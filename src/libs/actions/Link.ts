@@ -534,6 +534,7 @@ function openReportFromDeepLink(
             isFromDeepLink: true,
             hasReportActions: false,
             currentUserAccountID: callerAccountID,
+            hasCompletedGuidedSetupFlow,
         });
 
         // Show the sign-in page if the app is offline

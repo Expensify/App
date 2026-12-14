@@ -69,6 +69,20 @@ describe('useTimeSensitiveAddBankAccount', () => {
         await waitFor(() => expect(result.current.shouldShowAddBankAccount).toBe(true));
     });
 
+    it('does not show for a bill whose ACH payment waits on the vendor', async () => {
+        // Given a bill owned by the current user, whose ACH payment waits on the vendor's bank account
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...makeWaitingReport(REPORT_ID), type: CONST.REPORT.TYPE.BILL});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            action1: makeQueuedAction('action1', CONST.IOU.PAYMENT_TYPE.VBBA, '2026-07-20 10:00:00.000'),
+        });
+
+        // When Home checks whether the owner needs to add a bank account
+        const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
+
+        // Then it doesn't ask, because the vendor adds the bank account that receives the payment
+        expect(result.current.shouldShowAddBankAccount).toBe(false);
+    });
+
     it('does not show for a Wallet payment', async () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, makeWaitingReport(REPORT_ID));
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
