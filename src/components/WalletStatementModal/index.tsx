@@ -9,18 +9,18 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
 
 import type {WalletStatementMessage, WalletStatementProps} from './types';
 
+import useStatementPageRequest from './useStatementPageRequest';
 import handleWalletStatementNavigation from './walletNavigationUtils';
 
 function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const styles = useThemeStyles();
-    const [isLoading, setIsLoading] = useState(true);
-    const authToken = session?.authToken ?? null;
+    const {iframeName, isLoading, handleFrameLoad} = useStatementPageRequest(statementPageURL, session?.authToken);
 
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
@@ -75,7 +75,7 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
             )}
             <iframe
                 ref={iframeRef}
-                src={`${statementPageURL}&authToken=${authToken}`}
+                name={iframeName}
                 title="Statements"
                 height="100%"
                 width="100%"
@@ -83,7 +83,7 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
                 // frameBorder is deprecated in HTML5 but needed for consistent cross-browser iframe border removal
                 // eslint-disable-next-line @typescript-eslint/no-deprecated
                 frameBorder="0"
-                onLoad={() => setIsLoading(false)}
+                onLoad={handleFrameLoad}
             />
         </View>
     );

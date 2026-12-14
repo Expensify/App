@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 
 import {breadcrumbsIntegration, browserProfilingIntegration, consoleIntegration, navigationIntegration, shouldCreateSpanForRequest} from './common';
+import urlCredentialFilterIntegration from './urlCredentialFilter';
 
 const tracingIntegration = Sentry.reactNativeTracingIntegration({
     shouldCreateSpanForRequest,
@@ -35,4 +36,5 @@ export {
     classCallCheckNoiseFilterIntegration,
     googleTranslateRecursionNoiseFilterIntegration,
     canvasKitNoiseFilterIntegration,
+    urlCredentialFilterIntegration,
 };
