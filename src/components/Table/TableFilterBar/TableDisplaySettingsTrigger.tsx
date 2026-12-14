@@ -62,7 +62,7 @@ export default function TableDisplaySettingsTrigger() {
                 renderButton={({ref, onPress}) => (
                     <PressableWithFeedback
                         ref={ref}
-                        accessibilityLabel={translate('search.display.label')}
+                        accessibilityLabel={translate('search.display.labelWithCount', {count: changedSettingsCount})}
                         role={CONST.ROLE.BUTTON}
                         sentryLabel={CONST.SENTRY_LABEL.TABLE.SETTINGS}
                         hoverStyle={styles.buttonHoveredBG}

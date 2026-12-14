@@ -334,7 +334,8 @@ jest.mock('@shopify/flash-list', () => {
 // Mock useLocalize hook
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
-        translate: jest.fn((key: string) => key),
+        // The Display count is appended so tests can read it from the Display label
+        translate: jest.fn((key: string, params?: {count?: number}) => (key === 'search.display.labelWithCount' && params?.count ? `${key} (${params.count})` : key)),
         numberFormat: jest.fn((num: number) => num.toString()),
         localeCompare: jest.fn((a: string, b: string) => a.localeCompare(b)),
     })),
@@ -3326,7 +3327,7 @@ describe('Table', () => {
 
             // Then the accessible Display control is available even at medium-only widths
             const displayButton =
-                layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.label') : screen.getByText('search.display.labelWithCount');
+                layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.labelWithCount') : screen.getByText('search.display.labelWithCount');
             expect(displayButton).toBeOnTheScreen();
         });
 
@@ -3472,6 +3473,7 @@ describe('Table', () => {
             render(<TaxesWithDisplaySettings />);
             await waitForBatchedUpdatesWithAct();
             expect(screen.queryByTestId('TableDisplayChangedIndicator')).toBeNull();
+            expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
 
             // When the user sorts by Tax code
             fireEvent.press(screen.getByText('search.display.sortBy'), {});
@@ -3479,8 +3481,16 @@ describe('Table', () => {
             fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`));
             fireEvent.press(screen.getByText('common.apply'));
 
-            // Then the icon shows a dot
+            // Then the icon shows a dot, and screen readers hear the count in the button's name
             expect(screen.getByTestId('TableDisplayChangedIndicator')).toBeOnTheScreen();
+            expect(screen.getByLabelText('search.display.labelWithCount (1)')).toBeOnTheScreen();
+
+            // When the user presses Reset in the Display popup
+            fireEvent.press(screen.getByText('common.reset'));
+
+            // Then the dot and the count go away
+            expect(screen.queryByTestId('TableDisplayChangedIndicator')).toBeNull();
+            expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
         });
     });
 
