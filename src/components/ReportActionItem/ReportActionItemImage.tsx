@@ -99,7 +99,7 @@ type ReportActionItemImageProps = {
     /** Whether to use the thumbnail image instead of the full image */
     shouldUseThumbnailImage?: boolean;
 
-    /** Opt in only for map previews that do not display the rate printed on the full receipt. Defaults to false. */
+    /** Whether to show the cached map image instead of the live route while a field is pending offline */
     shouldUseCachedMapWhenOffline?: boolean;
 
     /** Whether the receipt can be hover-zoomed. When true, remote PDFs render the actual PDF on top of the thumbnail so magnification stays sharp (web only). */
@@ -161,8 +161,8 @@ function ReportActionItemImage({
     const hasErrors = !isEmptyObject(transaction?.errors) || !isEmptyObject(transaction?.errorFields?.route) || !isEmptyObject(transaction?.errorFields?.waypoints);
     // While the receipt is regenerating its stored URL is stale, so draw the live route from `routes.coordinates`
     // (via `ConfirmedRoute`) instead of loading the now-404'd image.
-    // A rate edit changes the full receipt but not its map crop. Keep that crop offline instead of replacing it with a placeholder.
     const hasPendingRouteChange = isFetchingWaypointsFromServer(transaction) || !!transaction?.pendingFields?.routes || !!transaction?.pendingFields?.selectedRouteKey;
+    const hasPendingDistanceChange = Object.entries(transaction?.pendingFields ?? {}).some(([field, pendingAction]) => field === 'distance' && !!pendingAction);
     const isRegeneratingReceipt = hasPendingDistanceReceiptRegeneration(transaction);
     const canUseCachedMapOffline =
         isMapDistanceRequest &&
@@ -170,7 +170,7 @@ function ReportActionItemImage({
         shouldUseCachedMapWhenOffline &&
         isOffline &&
         !!transaction?.pendingFields?.customUnitRateID &&
-        !transaction?.pendingFields?.distance &&
+        !hasPendingDistanceChange &&
         !isThumbnail &&
         !!thumbnail &&
         typeof image === 'string' &&
