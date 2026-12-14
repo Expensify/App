@@ -10,6 +10,7 @@ import {setDeviceID} from '@userActions/Device';
 import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import {deferReportAttributesCompute} from '@userActions/ReportAttributesCompute';
+import startReportRelationshipIndexes, {REPORT_RELATIONSHIP_INDEX_KEYS} from '@userActions/ReportRelationshipIndexes';
 import {resetActiveTransactionIDsAfterReload} from '@userActions/TransactionThreadNavigation';
 
 import CONST from '@src/CONST';
@@ -107,6 +108,7 @@ export default function () {
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS,
             ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
+            ...REPORT_RELATIONSHIP_INDEX_KEYS,
             ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS,
             ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_PER_DIEM_RATES,
             ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_RECEIPT_PARTNERS,
@@ -170,6 +172,7 @@ export default function () {
     initOnyxDerivedValues();
 
     deferReportAttributesCompute();
+    startReportRelationshipIndexes();
 
     setDeviceID();
 

@@ -7,7 +7,6 @@ import {formatPhoneNumberWithCountryCode} from '@libs/LocalePhoneNumber';
 import {translate as translateForLocale} from '@libs/Localize';
 import {selectPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getLastComputedReportAttributes, selectReportAttributesLocale} from '@libs/ReportAttributesCache';
-import type {GetTransactionIndex} from '@libs/ReportRelationshipIndexes';
 import {getTransactionBuckets} from '@libs/ReportRelationshipIndexes';
 import {getPendingDeleteMemberAccountIDs, isChatRoom, isValidReport} from '@libs/ReportUtils';
 import selectOnyxCollection from '@libs/selectOnyxCollection';
@@ -16,15 +15,16 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportName, ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
+import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxStateView} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {selectReportByID} from '@selectors/Report';
 
-import {useReportTransactionsIndex} from './useReportRelationshipIndexes';
+import useReportIndexValue from './useReportIndexValue';
 
-function selectReportName(state: OnyxStateView, reportID: string | undefined, getTransactionIndex: GetTransactionIndex, visited = new Set<string>()): ReportName | undefined {
+function selectReportName(state: OnyxStateView, reportID: string | undefined, markIndexPending: () => void, visited = new Set<string>()): ReportName | undefined {
     const report = selectReportByID(state, reportID);
     if (!report || !isValidReport(report)) {
         return undefined;
@@ -66,8 +66,8 @@ function selectReportName(state: OnyxStateView, reportID: string | undefined, ge
                 dateFnsLocale: IntlStore.getDateFnsLocale(locale),
                 allPolicyTags: selectOnyxCollection(state, ONYXKEYS.COLLECTION.POLICY_TAGS),
                 conciergeReportID: state[ONYXKEYS.CONCIERGE_REPORT_ID] ?? undefined,
-                getRelatedReportName: (relatedReportID) => selectReportName(state, relatedReportID, getTransactionIndex, visited)?.reportName,
-                reportTransactions: getTransactionBuckets(getTransactionIndex),
+                getRelatedReportName: (relatedReportID) => selectReportName(state, relatedReportID, markIndexPending, visited)?.reportName,
+                reportTransactions: getTransactionBuckets(state, markIndexPending),
                 isTrackIntentUser: isTrackIntentUserSelector(state[ONYXKEYS.NVP_INTRO_SELECTED]),
                 convertToDisplayString: (amount, currency) => convertToDisplayStringForLocale(locale, amount, currency, getCurrencyDecimals),
                 convertToDisplayStringWithoutCurrency: (amount, currency = CONST.CURRENCY.USD) =>
@@ -85,37 +85,37 @@ function selectReportName(state: OnyxStateView, reportID: string | undefined, ge
 
 /** Returns one report's name. The component re-renders only when that name changes. */
 function useReportName(reportID: string | undefined) {
-    return useReportTransactionsIndex((getIndex, state) => selectReportName(state, reportID, getIndex)?.reportName);
+    return useReportIndexValue((state, markIndexPending) => selectReportName(state, reportID, markIndexPending)?.reportName, undefined);
 }
 
 /** Returns a `{reportID: reportName}` map for the given reportIDs, re-rendering only when one of those names changes. */
 function useDerivedReportNamesByReportIDs(reportIDs: Array<string | undefined>) {
-    return useReportTransactionsIndex((getIndex, state) => {
+    return useReportIndexValue((state, markIndexPending) => {
         const reportNames: Record<string, string | undefined> = {};
         for (const reportID of reportIDs) {
             if (reportID) {
-                reportNames[reportID] = selectReportName(state, reportID, getIndex)?.reportName;
+                reportNames[reportID] = selectReportName(state, reportID, markIndexPending)?.reportName;
             }
         }
         return reportNames;
-    });
+    }, getEmptyObject<Record<string, string | undefined>>());
 }
 
 /** Returns the display and raw names that the LHN option builders need. */
 function useReportNameEntries(reportIDs: Array<string | undefined>) {
-    return useReportTransactionsIndex((getIndex, state) => {
+    return useReportIndexValue((state, markIndexPending) => {
         const entries: ReportNamesDerivedValue = {};
         for (const reportID of reportIDs) {
             if (!reportID) {
                 continue;
             }
-            const name = selectReportName(state, reportID, getIndex);
+            const name = selectReportName(state, reportID, markIndexPending);
             if (name) {
                 entries[reportID] = name;
             }
         }
         return entries;
-    });
+    }, getEmptyObject<ReportNamesDerivedValue>());
 }
 
 export default useReportName;

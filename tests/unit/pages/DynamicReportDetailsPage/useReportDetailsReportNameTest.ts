@@ -2,6 +2,8 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useReportDetailsReportName from '@pages/DynamicReportDetailsPage/useReportDetailsReportName';
 
+import startReportRelationshipIndexes, {REPORT_RELATIONSHIP_INDEX_KEYS} from '@userActions/ReportRelationshipIndexes';
+
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -42,9 +44,16 @@ async function setDerivedReportNames(namesByReportID: Record<string, string>) {
 }
 
 describe('useReportDetailsReportName', () => {
+    let stopIndexing: () => void;
+
     beforeAll(async () => {
-        Onyx.init({keys: ONYXKEYS});
+        Onyx.init({keys: ONYXKEYS, ramOnlyKeys: REPORT_RELATIONSHIP_INDEX_KEYS});
+        stopIndexing = startReportRelationshipIndexes();
         await IntlStore.load(CONST.LOCALES.EN);
+    });
+
+    afterAll(() => {
+        stopIndexing();
     });
 
     beforeEach(async () => {

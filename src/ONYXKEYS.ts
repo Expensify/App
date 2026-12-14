@@ -46,6 +46,7 @@ const ONYXKEYS = {
 
     /** True from app start until the splash screen hides, so the report attributes are not computed while the app starts */
     RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED: 'isReportAttributesComputeDeferred',
+    RAM_ONLY_REPORT_RELATIONSHIP_INDEXES_READY: 'reportRelationshipIndexesReady',
 
     /** Whether a semantic modal is covering the product marketing window in this app instance */
     RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED: 'isProductMarketingWindowCovered',
@@ -1128,6 +1129,9 @@ const ONYXKEYS = {
         /** Session-scoped loading/error flags for a report's action list.
          *  Registered as RAM-only in `setup/index.ts`. */
         RAM_ONLY_REPORT_LOADING_STATE: 'reportLoadingState_',
+        RAM_ONLY_CHILD_REPORT_IDS_BY_CHAT: 'childReportIDsByChat_',
+        RAM_ONLY_TRANSACTION_IDS_BY_REPORT: 'transactionIDsByReport_',
+        RAM_ONLY_REPORT_IDS_BY_POLICY_AND_OWNER: 'reportIDsByPolicyAndOwner_',
         /** Status of a workspace's GetRules fetch in this session, keyed by policyID. */
         RAM_ONLY_POLICY_RULES_FETCH_STATUS: 'policyRulesFetchStatus_',
         /** Set while `GetDuplicateTransactionDetails` is in flight, keyed by transactionID.
@@ -1824,6 +1828,9 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.REPORT_METADATA]: OnyxTypes.ReportMetadata;
     [ONYXKEYS.COLLECTION.REPORT_UPCOMING_STEPS]: OnyxTypes.ReportUpcomingSteps;
     [ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE]: OnyxTypes.ReportLoadingState;
+    [ONYXKEYS.COLLECTION.RAM_ONLY_CHILD_REPORT_IDS_BY_CHAT]: string[];
+    [ONYXKEYS.COLLECTION.RAM_ONLY_TRANSACTION_IDS_BY_REPORT]: string[];
+    [ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_IDS_BY_POLICY_AND_OWNER]: string[];
     [ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS]: ValueOf<typeof CONST.RULES.FETCH_STATUS>;
     [ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS]: boolean;
     [ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_PER_DIEM_RATES]: boolean;
@@ -1937,6 +1944,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.DEVICE_ID]: string;
     [ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED]: boolean;
+    [ONYXKEYS.RAM_ONLY_REPORT_RELATIONSHIP_INDEXES_READY]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED]: boolean;
     [ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS]: Record<number, boolean>;
     [ONYXKEYS.PERSISTED_REQUESTS]: OnyxTypes.AnyRequest[];

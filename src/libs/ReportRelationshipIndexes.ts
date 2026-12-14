@@ -1,36 +1,70 @@
-/** Shares transaction groupings across selectors reading the same Onyx collection snapshot. */
+/** Reads relationship buckets individually so a selector never has to subscribe to an entire index. */
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {Report, Transaction} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxStateView} from 'react-native-onyx';
+import type {OnyxStateView} from 'react-native-onyx';
 
-import {buildTransactionsByReportID} from './TodosUtils';
+import {isOpenOrProcessingReport} from './ReportUtils';
 
-type GetTransactionIndex = () => Record<string, Transaction[]>;
+type ReportIndexBucketKey = `${(typeof ONYXKEYS.COLLECTION)[
+    | 'RAM_ONLY_CHILD_REPORT_IDS_BY_CHAT'
+    | 'RAM_ONLY_TRANSACTION_IDS_BY_REPORT'
+    | 'RAM_ONLY_REPORT_IDS_BY_POLICY_AND_OWNER']}${string}`;
 
-const transactionIndexes = new WeakMap<NonNullable<OnyxCollection<Transaction>>, Record<string, Transaction[]>>();
-const emptyTransactions: Record<string, Transaction[]> = {};
-
-function getTransactionBuckets(getIndex: GetTransactionIndex): Record<string, Transaction[]> {
-    // Existing report helpers look up transactions by report ID. Don't read the index unless a helper needs a bucket.
-    return new Proxy({}, {get: (_target, key) => (typeof key === 'string' ? getIndex()[key] : undefined)});
+function getPolicyOwnerReportIDsKey(policyID: string, ownerAccountID: number) {
+    return `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_IDS_BY_POLICY_AND_OWNER}${policyID}_${ownerAccountID}` as const;
 }
 
-function selectTransactionsByReport(state: OnyxStateView): Record<string, Transaction[]> {
-    const transactions = state[ONYXKEYS.COLLECTION.TRANSACTION];
-    if (!transactions) {
-        return emptyTransactions;
-    }
-
-    const cachedIndex = transactionIndexes.get(transactions);
-    if (cachedIndex) {
-        return cachedIndex;
-    }
-
-    const index = buildTransactionsByReportID(transactions);
-    transactionIndexes.set(transactions, index);
-    return index;
+function isPolicyOwnerReportCandidate(report: Report): boolean {
+    return isOpenOrProcessingReport(report);
 }
 
-export {getTransactionBuckets, selectTransactionsByReport};
-export type {GetTransactionIndex};
+function readReportIndexBucket(state: OnyxStateView, key: ReportIndexBucketKey, markIndexPending: () => void): string[] {
+    if (!state[ONYXKEYS.RAM_ONLY_REPORT_RELATIONSHIP_INDEXES_READY]) {
+        markIndexPending();
+    }
+    return state[key] ?? [];
+}
+
+function selectTransactionsByReport(state: OnyxStateView, reportID: string, markIndexPending: () => void): Transaction[] {
+    if (!reportID) {
+        return [];
+    }
+
+    const transactionIDs = readReportIndexBucket(state, `${ONYXKEYS.COLLECTION.RAM_ONLY_TRANSACTION_IDS_BY_REPORT}${reportID}`, markIndexPending);
+    const transactions: Transaction[] = [];
+    for (const transactionID of transactionIDs) {
+        const transaction = state[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+        if (transaction?.reportID !== reportID) {
+            markIndexPending();
+            continue;
+        }
+        transactions.push(transaction);
+    }
+    return transactions;
+}
+
+function getTransactionBuckets(state: OnyxStateView, markIndexPending: () => void): Record<string, Transaction[]> {
+    // Existing report helpers look up transactions by report ID. Only read a bucket when they ask for it.
+    const buckets = new Map<string, Transaction[]>();
+    return new Proxy(
+        {},
+        {
+            get: (_target, reportID) => {
+                if (typeof reportID !== 'string') {
+                    return undefined;
+                }
+                const cached = buckets.get(reportID);
+                if (cached) {
+                    return cached;
+                }
+                const transactions = selectTransactionsByReport(state, reportID, markIndexPending);
+                buckets.set(reportID, transactions);
+                return transactions;
+            },
+        },
+    );
+}
+
+export {getPolicyOwnerReportIDsKey, getTransactionBuckets, isPolicyOwnerReportCandidate, readReportIndexBucket, selectTransactionsByReport};
+export type {ReportIndexBucketKey};

@@ -4,12 +4,18 @@ import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
+import useOnyxValue from '@hooks/useOnyxValue';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportErrors from '@hooks/useReportErrors';
+import useReportIndexValue from '@hooks/useReportIndexValue';
 import useReportIsEmpty from '@hooks/useReportIsEmpty';
 import useReportName, {useDerivedReportNamesByReportIDs} from '@hooks/useReportName';
-import {useReportRelationships, useReportTransactionsIndex} from '@hooks/useReportRelationshipIndexes';
 import useReportStatus from '@hooks/useReportStatus';
+
+import {getPolicyOwnerReportIDsKey, readReportIndexBucket, selectTransactionsByReport} from '@libs/ReportRelationshipIndexes';
+import resolveReportStatus from '@libs/resolveReportStatus';
+
+import startReportRelationshipIndexes, {REPORT_RELATIONSHIP_INDEX_KEYS} from '@userActions/ReportRelationshipIndexes';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -23,6 +29,11 @@ import Onyx from 'react-native-onyx';
 import createMock from '../utils/createMock';
 import {getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+jest.mock('@libs/resolveReportStatus', () => ({
+    __esModule: true,
+    default: jest.fn(jest.requireActual<{default: typeof resolveReportStatus}>('@libs/resolveReportStatus').default),
+}));
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const POLICY_ID = 'P1';
@@ -95,10 +106,20 @@ async function seedAccount() {
 }
 
 describe('useReportAttributes', () => {
+    let stopIndexing: () => void;
+
     beforeAll(async () => {
-        Onyx.init({keys: ONYXKEYS});
+        Onyx.init({
+            keys: ONYXKEYS,
+            ramOnlyKeys: REPORT_RELATIONSHIP_INDEX_KEYS,
+        });
+        stopIndexing = startReportRelationshipIndexes();
         await IntlStore.load(CONST.LOCALES.EN);
         await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
+    });
+
+    afterAll(() => {
+        stopIndexing();
     });
 
     beforeEach(async () => {
@@ -272,18 +293,26 @@ describe('useReportAttributes', () => {
 
     it('updates the buckets for both sides of a transaction move and removes the deleted transaction', async () => {
         // Given two report buckets selected from the live transaction index.
-        const {result} = renderHook(() =>
-            useReportTransactionsIndex((getIndex) => ({
-                from: getIndex()[EXPENSE_REPORT_ID]?.length ?? 0,
-                to: getIndex()[DM_ID]?.length ?? 0,
-            })),
-        );
+        const observations: Array<{from: number; to: number} | undefined> = [];
+        const {result} = renderHook(() => {
+            const counts = useReportIndexValue(
+                (state, markIndexPending) => ({
+                    from: selectTransactionsByReport(state, EXPENSE_REPORT_ID, markIndexPending).length,
+                    to: selectTransactionsByReport(state, DM_ID, markIndexPending).length,
+                }),
+                undefined,
+            );
+            observations.push(counts);
+            return counts;
+        });
         expect(result.current).toEqual({from: 1, to: 0});
+        observations.length = 0;
 
         // When the transaction moves to the other report, then only the destination contains it.
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {reportID: DM_ID});
         await waitForBatchedUpdatesWithAct();
         expect(result.current).toEqual({from: 0, to: 1});
+        expect(observations.every((counts) => (counts?.from ?? 0) + (counts?.to ?? 0) === 1)).toBe(true);
 
         // When it is deleted, then neither bucket contains it.
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, null);
@@ -294,9 +323,9 @@ describe('useReportAttributes', () => {
     it('updates the child lists when an expense report changes parent chat', async () => {
         // Given an expense report under a workspace chat.
         const {result} = renderHook(() =>
-            useReportRelationships((getIndex) => ({
-                from: getIndex().childrenByChat[WORKSPACE_CHAT_ID] ?? [],
-                to: getIndex().childrenByChat[DM_ID] ?? [],
+            useOnyxValue((state) => ({
+                from: state[`${ONYXKEYS.COLLECTION.RAM_ONLY_CHILD_REPORT_IDS_BY_CHAT}${WORKSPACE_CHAT_ID}`] ?? [],
+                to: state[`${ONYXKEYS.COLLECTION.RAM_ONLY_CHILD_REPORT_IDS_BY_CHAT}${DM_ID}`] ?? [],
             })),
         );
         expect(result.current).toEqual({from: [EXPENSE_REPORT_ID], to: []});
@@ -305,6 +334,123 @@ describe('useReportAttributes', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {chatReportID: DM_ID});
         await waitForBatchedUpdatesWithAct();
         expect(result.current).toEqual({from: [], to: [EXPENSE_REPORT_ID]});
+    });
+
+    it('publishes policy candidates separately for each owner and removes settled reports', async () => {
+        // Given an open expense report owned by the current user.
+        const {result} = renderHook(() =>
+            useOnyxValue((state) => ({
+                currentOwner: state[getPolicyOwnerReportIDsKey(POLICY_ID, CURRENT_USER_ACCOUNT_ID)] ?? [],
+                otherOwner: state[getPolicyOwnerReportIDsKey(POLICY_ID, OTHER_ACCOUNT_ID)] ?? [],
+            })),
+        );
+        expect(result.current.currentOwner).toContain(EXPENSE_REPORT_ID);
+        expect(result.current.otherOwner).toEqual([]);
+
+        // When the submitter changes, then the report moves to the other owner's bucket.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {ownerAccountID: OTHER_ACCOUNT_ID});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.currentOwner).not.toContain(EXPENSE_REPORT_ID);
+        expect(result.current.otherOwner).toEqual([EXPENSE_REPORT_ID]);
+
+        // When the report settles, then it is no longer a candidate.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {stateNum: CONST.REPORT.STATE_NUM.APPROVED});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.otherOwner).toEqual([]);
+    });
+
+    it('rebuilds cleared buckets even when their source collections keep the same members', async () => {
+        // Given a populated transaction, child report and workspace-owner bucket.
+        const transactionBucket = `${ONYXKEYS.COLLECTION.RAM_ONLY_TRANSACTION_IDS_BY_REPORT}${EXPENSE_REPORT_ID}` as const;
+        const childBucket = `${ONYXKEYS.COLLECTION.RAM_ONLY_CHILD_REPORT_IDS_BY_CHAT}${WORKSPACE_CHAT_ID}` as const;
+        const ownerBucket = getPolicyOwnerReportIDsKey(POLICY_ID, CURRENT_USER_ACCOUNT_ID);
+        const observations: string[][][] = [];
+        const {result} = renderHook(() => {
+            const buckets = useReportIndexValue(
+                (state, markIndexPending) => [transactionBucket, childBucket, ownerBucket].map((key) => readReportIndexBucket(state, key, markIndexPending)),
+                [],
+            );
+            observations.push(buckets);
+            return buckets;
+        });
+        const originalBuckets = result.current;
+        expect(originalBuckets).toEqual([[TRANSACTION_ID], [EXPENSE_REPORT_ID], expect.arrayContaining([EXPENSE_REPORT_ID])]);
+        observations.length = 0;
+
+        // When Onyx clears the indexes but preserves the reports and transactions.
+        await Onyx.clear([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.TRANSACTION]);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the buckets are republished without needing another source write.
+        expect(result.current).toEqual(originalBuckets);
+        expect(observations.every((buckets) => buckets.every((ids) => ids.length > 0))).toBe(true);
+    });
+
+    it('keeps an otherwise eligible policy report in the index before its type hydrates', async () => {
+        // Given a report whose workspace, owner and state arrived before its type.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {type: null});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the policy-owner bucket is read, then the report remains a candidate until the eligibility checks run.
+        const {result} = renderHook(() => useOnyxValue((state) => state[getPolicyOwnerReportIDsKey(POLICY_ID, CURRENT_USER_ACCOUNT_ID)]));
+        expect(result.current).toContain(EXPENSE_REPORT_ID);
+    });
+
+    it('does not recompute a chat status when an unrelated report or transaction changes', async () => {
+        // Given a status reader and a transaction in a different chat.
+        const unrelatedTransactionID = '51';
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${unrelatedTransactionID}`, {
+            ...transaction,
+            transactionID: unrelatedTransactionID,
+            reportID: DM_ID,
+        });
+        const statusRuns = jest.mocked(resolveReportStatus);
+        statusRuns.mockClear();
+        renderHook(() => useReportStatus(WORKSPACE_CHAT_ID));
+        await waitForBatchedUpdatesWithAct();
+        expect(statusRuns).toHaveBeenCalled();
+        statusRuns.mockClear();
+
+        // When the unrelated report and transaction change.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${DM_ID}`, {
+            lastMessageText: 'Unrelated comment',
+            policyID: POLICY_ID,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${unrelatedTransactionID}`, {merchant: 'Unrelated merchant'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then neither collection write wakes the status selector.
+        expect(statusRuns).not.toHaveBeenCalled();
+    });
+
+    it('updates a destination-only reader when its first transaction arrives with a report update', async () => {
+        // Given a reader that sees the destination report but never reads the transaction's original bucket.
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${DM_ID}` as const;
+        const observations: Array<{lastMessage?: string; transactionIDs: string[]} | undefined> = [];
+        const {result} = renderHook(() => {
+            const value = useReportIndexValue(
+                (state, markIndexPending) => ({
+                    lastMessage: state[reportKey]?.lastMessageText,
+                    transactionIDs: selectTransactionsByReport(state, DM_ID, markIndexPending).map((item) => item.transactionID),
+                }),
+                undefined,
+            );
+            observations.push(value);
+            return value;
+        });
+        expect(result.current?.transactionIDs).toEqual([]);
+
+        // When a move and its destination report update arrive in the same Onyx batch.
+        await Onyx.multiSet({
+            [reportKey]: {...dm, lastMessageText: 'Expense moved'},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`]: {...transaction, reportID: DM_ID},
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the reader sees the transaction through the destination's own index key.
+        expect(result.current).toEqual({lastMessage: 'Expense moved', transactionIDs: [TRANSACTION_ID]});
+        expect(observations.some((value) => value?.lastMessage === 'Expense moved' && value.transactionIDs.length === 0)).toBe(false);
     });
 
     it('does not re-render a report error reader when a participant changes their display name', async () => {

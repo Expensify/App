@@ -4,7 +4,7 @@ import {selectPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isDeletedAction} from '@libs/ReportActionsUtils';
 import {getLastComputedReportAttributes, selectReportAttributesLocale} from '@libs/ReportAttributesCache';
-import {getTransactionBuckets, selectTransactionsByReport} from '@libs/ReportRelationshipIndexes';
+import {getPolicyOwnerReportIDsKey, getTransactionBuckets, isPolicyOwnerReportCandidate, readReportIndexBucket, selectTransactionsByReport} from '@libs/ReportRelationshipIndexes';
 import {
     getAllReportErrors,
     getReasonAndReportActionThatRequiresAttention,
@@ -12,6 +12,7 @@ import {
     hasViolations,
     hasVisibleReportFieldViolations,
     isArchivedReport,
+    isCurrentUserSubmitter,
     isOpenReport,
     isPolicyExpenseChat,
     isProcessingReport,
@@ -30,18 +31,30 @@ import type {OnyxStateView} from 'react-native-onyx';
 
 import {selectReportByID} from '@selectors/Report';
 
-import type {ReportRelationshipIndex} from './useReportRelationshipIndexes';
+import useReportIndexValue from './useReportIndexValue';
 
-import {useReportRelationships} from './useReportRelationshipIndexes';
+function selectPolicyOwnerReports(state: OnyxStateView, policyID: string, currentUserAccountID: number, markIndexPending: () => void): Report[] {
+    const reportIDs = readReportIndexBucket(state, getPolicyOwnerReportIDsKey(policyID, currentUserAccountID), markIndexPending);
+    const reports: Report[] = [];
+    for (const reportID of reportIDs) {
+        const report = selectReportByID(state, reportID);
+        if (!report || report.policyID !== policyID || report.ownerAccountID !== currentUserAccountID || !isPolicyOwnerReportCandidate(report)) {
+            markIndexPending();
+            continue;
+        }
+        reports.push(report);
+    }
+    return reports;
+}
 
-function selectBaseReportStatus(state: OnyxStateView, report: Report, getIndex: () => ReportRelationshipIndex): ReportStatus {
+function selectBaseReportStatus(state: OnyxStateView, report: Report, markIndexPending: () => void): ReportStatus {
     const reports = selectOnyxCollection(state, ONYXKEYS.COLLECTION.REPORT);
     const policies = selectOnyxCollection(state, ONYXKEYS.COLLECTION.POLICY);
     const transactions = selectOnyxCollection(state, ONYXKEYS.COLLECTION.TRANSACTION);
     const transactionViolations = selectOnyxCollection(state, ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const allReportActions = selectOnyxCollection(state, ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const reportErrorSources = {reportActions: allReportActions, locale: selectReportAttributesLocale(state)};
-    const reportsTransactions = getTransactionBuckets(() => selectTransactionsByReport(state));
+    const reportsTransactions = getTransactionBuckets(state, markIndexPending);
     const reportActions = allReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`];
     const chatReport = selectReportByID(state, report.chatReportID);
     const policy = policies[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
@@ -67,9 +80,9 @@ function selectBaseReportStatus(state: OnyxStateView, report: Report, getIndex: 
         reportsTransactions,
     });
     const violatingReportID =
-        !isReportArchived && isPolicyExpenseChat(report) && report.policyID
+        !isReportArchived && isPolicyExpenseChat(report) && report.policyID && isCurrentUserSubmitter(report, currentUserAccountID)
             ? getViolatingReportIDForRBRInLHN(report, transactionViolations, policy, currentUserLogin, {
-                  reports: getIndex().reportsByPolicy[report.policyID] ?? [],
+                  reports: selectPolicyOwnerReports(state, report.policyID, currentUserAccountID, markIndexPending),
                   getTransactions: (id) => reportsTransactions[id] ?? [],
                   currentUserAccountID,
                   reportActions: allReportActions,
@@ -116,7 +129,7 @@ function isActionable(report: Report | undefined) {
     return isOpenReport(report) || isProcessingReport(report);
 }
 
-function selectReportStatus(state: OnyxStateView, reportID: string | undefined, getIndex: () => ReportRelationshipIndex, visited = new Set<string>()): ReportStatus | undefined {
+function selectReportStatus(state: OnyxStateView, reportID: string | undefined, markIndexPending: () => void, visited = new Set<string>()): ReportStatus | undefined {
     const report = selectReportByID(state, reportID);
     if (!report || !isValidReport(report) || visited.has(report.reportID)) {
         return undefined;
@@ -133,20 +146,25 @@ function selectReportStatus(state: OnyxStateView, reportID: string | undefined, 
             }
         );
     }
-    const status = selectBaseReportStatus(state, report, getIndex);
-    const children = getIndex().childrenByChat[report.reportID] ?? [];
+    const status = selectBaseReportStatus(state, report, markIndexPending);
+    const children = readReportIndexBucket(state, `${ONYXKEYS.COLLECTION.RAM_ONLY_CHILD_REPORT_IDS_BY_CHAT}${report.reportID}`, markIndexPending);
     const erroredChildren: string[] = [];
     const allReportActions = selectOnyxCollection(state, ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     visited.add(report.reportID);
     for (const childID of children) {
         const childReport = selectReportByID(state, childID);
-        const parentAction = childReport?.parentReportActionID
+        // A report can move before the index subscriber publishes the new membership.
+        if (childReport?.chatReportID !== report.reportID) {
+            markIndexPending();
+            continue;
+        }
+        const parentAction = childReport.parentReportActionID
             ? allReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${childReport.parentReportID}`]?.[childReport.parentReportActionID]
             : undefined;
         if (isDeletedAction(parentAction)) {
             continue;
         }
-        const childStatus = selectReportStatus(state, childID, getIndex, visited);
+        const childStatus = selectReportStatus(state, childID, markIndexPending, visited);
         if (childStatus?.needsParentChatErrorPropagation || childStatus?.brickRoadStatus === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR) {
             erroredChildren.push(childID);
         }
@@ -162,7 +180,7 @@ function selectReportStatus(state: OnyxStateView, reportID: string | undefined, 
     const actionTargetReportActionID =
         getOldestPreviewActionID(erroredChildren, reports, chatActions, isActionable) ??
         getOldestPreviewActionID(children, reports, chatActions, (child) => {
-            if (!child || !isActionable(child)) {
+            if (!child || child.chatReportID !== report.reportID || !isActionable(child)) {
                 return false;
             }
             return hasViolations(
@@ -171,10 +189,10 @@ function selectReportStatus(state: OnyxStateView, reportID: string | undefined, 
                 session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                 session?.email ?? '',
                 true,
-                selectTransactionsByReport(state)[child.reportID] ?? [],
+                selectTransactionsByReport(state, child.reportID, markIndexPending),
                 child,
                 getLoginByAccountID(child.ownerAccountID, selectPersonalDetails(state)),
-                state[`${ONYXKEYS.COLLECTION.POLICY}${child.policyID}`],
+                child.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${child.policyID}`] : undefined,
             );
         }) ??
         getOldestPreviewActionID(erroredChildren, reports, chatActions) ??
@@ -185,8 +203,8 @@ function selectReportStatus(state: OnyxStateView, reportID: string | undefined, 
 
 /** Returns the action badge and RBR/GBR status of one report, re-rendering only when one of them changes. */
 function useReportStatus(reportID: string | undefined) {
-    return useReportRelationships((getIndex, state) => {
-        const status = selectReportStatus(state, reportID, getIndex);
+    return useReportIndexValue((state, markIndexPending) => {
+        const status = selectReportStatus(state, reportID, markIndexPending);
         if (!status) {
             return undefined;
         }
@@ -195,7 +213,7 @@ function useReportStatus(reportID: string | undefined) {
             actionTargetReportActionID: status.actionTargetReportActionID,
             brickRoadStatus: status.brickRoadStatus,
         };
-    });
+    }, undefined);
 }
 
 export default useReportStatus;
