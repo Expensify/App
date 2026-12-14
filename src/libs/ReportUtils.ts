@@ -1089,6 +1089,7 @@ type BuildOptimisticExpenseReportParams = {
     createdTimestamp?: string;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
+    personalDetailsByLogins?: PersonalDetailsByLogin;
     /** Keeps the optimistic report open when auto-submit is deferred for an earlier item in a batch. */
     shouldDeferAutoSubmit?: boolean;
 };
@@ -6928,7 +6929,9 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 return false;
             }
             const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, moneyRequestReportNameValuePair)) {
+            // The manager login isn't available here yet, so the first level approval check falls back to the manager login from the global
+            // personal details. It will be passed in once the manager login is threaded through this function's callers.
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, moneyRequestReportNameValuePair)) {
                 return false;
             }
 
@@ -6944,6 +6947,9 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                         moneyRequestReport?.policyID,
                         moneyRequestReport?.ownerAccountID,
                         rules,
+                        // The personal details aren't available here yet, so each report's manager login falls back to the global personal
+                        // details. They will be passed in once they're threaded through this function's callers.
+                        undefined,
                         reportNameValuePairs,
                         outstandingReportsByPolicyID?.[moneyRequestReport?.policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
                     ).length > 0
@@ -6980,6 +6986,9 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                     currentPolicy.id,
                     moneyRequestReport?.ownerAccountID,
                     rules,
+                    // The personal details aren't available here yet, so each report's manager login falls back to the global personal
+                    // details. They will be passed in once they're threaded through this function's callers.
+                    undefined,
                     reportNameValuePairs,
                     outstandingReportsByPolicyID?.[currentPolicy?.id] ?? {},
                 );
@@ -9007,6 +9016,7 @@ function buildOptimisticExpenseReport({
     createdTimestamp,
     getCurrencyDecimals,
     rules,
+    personalDetailsByLogins,
     shouldDeferAutoSubmit = false,
 }: BuildOptimisticExpenseReportParams): OptimisticExpenseReport {
     // The amount for Expense reports are stored as negative value in the database
@@ -9054,7 +9064,7 @@ function buildOptimisticExpenseReport({
     };
 
     // Get the approver/manager for this report to properly display the optimistic data
-    const submitToAccountID = getSubmitToAccountID(policy, expenseReport, getLoginByAccountID(expenseReport.ownerAccountID, getAllPersonalDetails()), rules);
+    const submitToAccountID = getSubmitToAccountID(policy, expenseReport, getLoginByAccountID(expenseReport.ownerAccountID, getAllPersonalDetails()), rules, personalDetailsByLogins);
     if (submitToAccountID) {
         expenseReport.managerID = submitToAccountID;
     }
@@ -14285,16 +14295,17 @@ function canLeaveChat(
 /**
  * Check if a report is forwarded or not
  */
-function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>): boolean {
+function isForwardedReport(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, reportManagerLogin: string | undefined): boolean {
     // TODO: Pass reportOwnerLogin in Part 9, once isForwardedReport takes it first.
     // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, undefined, undefined);
+    return isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, undefined, reportManagerLogin);
 }
 
 function isReportOutstanding(
     iouReport: OnyxInputOrEntry<Report>,
     policyID: string | undefined,
     rules: OnyxCollection<Rule>,
+    reportManagerLogin: string | undefined,
     reportNameValuePair: OnyxInputOrEntry<ReportNameValuePairs>,
     allowSubmitted = true,
 ): boolean {
@@ -14307,7 +14318,7 @@ function isReportOutstanding(
         iouReport?.stateNum === undefined ||
         iouReport?.statusNum === undefined ||
         iouReport?.policyID !== policyID ||
-        isForwardedReport(iouReport, rules)
+        isForwardedReport(iouReport, rules, reportManagerLogin)
     ) {
         return false;
     }
@@ -14325,6 +14336,10 @@ function isReportOutstanding(
     return iouReport.stateNum < CONST.REPORT.STATE_NUM.SUBMITTED && iouReport.statusNum < CONST.REPORT.STATE_NUM.SUBMITTED;
 }
 
+function getOwnerReportsManagerIDs(reports: OnyxCollection<Report>, ownerAccountID: number | undefined): Array<number | undefined> {
+    return Object.values(reports ?? {}).flatMap((report) => (report?.ownerAccountID === ownerAccountID ? [report?.managerID] : []));
+}
+
 /**
  * Get outstanding expense reports for a given policy ID
  * @param policyID - The policy ID to filter reports by
@@ -14336,6 +14351,7 @@ function getOutstandingReportsForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
     rules: OnyxCollection<Rule>,
+    personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     reports: OnyxCollection<Report> = deprecatedAllReports,
     allowSubmitted = true,
@@ -14348,7 +14364,14 @@ function getOutstandingReportsForUser(
         (report) =>
             report?.pendingFields?.preview !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
             report?.ownerAccountID === reportOwnerAccountID &&
-            isReportOutstanding(report, policyID, rules, reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`], allowSubmitted),
+            isReportOutstanding(
+                report,
+                policyID,
+                rules,
+                getLoginByAccountID(report?.managerID, personalDetails),
+                reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`],
+                allowSubmitted,
+            ),
     );
 }
 
@@ -14371,10 +14394,11 @@ function getNewestOutstandingReportForUser(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
     rules: OnyxCollection<Rule>,
+    personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     reports: OnyxCollection<Report> = deprecatedAllReports,
 ): OnyxInputValue<Report> {
-    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, rules, reportNameValuePairs, reports, false).filter(isOpenExpenseReport);
+    const openReports = getOutstandingReportsForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, reports, false).filter(isOpenExpenseReport);
 
     return openReports.reduce<OnyxInputValue<Report>>((newest, report) => ((report?.created ?? '') > (newest?.created ?? '') ? (report ?? null) : newest), openReports.at(0) ?? null);
 }
@@ -14403,13 +14427,14 @@ function getMoneyRequestReportCandidate(
     policyID: string | undefined,
     reportOwnerAccountID: number | undefined,
     rules: OnyxCollection<Rule>,
+    personalDetails: OnyxEntry<PersonalDetailsList>,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     outstandingReportsForPolicy: OnyxCollection<Report>,
 ): OnyxInputOrEntry<Report> {
     if (chatIOUReport || !isSavedThroughMoneyRequestBuilder(action)) {
         return chatIOUReport;
     }
-    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, rules, reportNameValuePairs, outstandingReportsForPolicy ?? {});
+    return getNewestOutstandingReportForUser(policyID, reportOwnerAccountID, rules, personalDetails, reportNameValuePairs, outstandingReportsForPolicy ?? {});
 }
 
 /**
@@ -15649,8 +15674,8 @@ function isExportInProgress(reportActions: OnyxEntry<ReportActions> | ReportActi
     let lastExportResolvedCreated = '';
 
     for (const action of reportActionList) {
-        // One action type covers both halves of an export, and only `pendingAction` separates them: a pending one renders
-        // "started exporting this report to ...", anything else renders a finished export. See getExportIntegrationActionFragments.
+        // One action type covers both halves of an export, and only `pendingAction` separates them: a pending one is a request
+        // the server hasn't answered yet (an export, or a queued Mark as exported), anything else is a finished export.
         const isExportIntegration = isExportIntegrationAction(action);
         if (isExportIntegration && action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
             // A rejected request leaves its errors on the started action, and nothing will ever answer it
@@ -17210,6 +17235,7 @@ export {
     getChatListItemReportName,
     buildOptimisticMovedTransactionAction,
     getOutstandingReportsForUser,
+    getOwnerReportsManagerIDs,
     getNewestOutstandingReportForUser,
     getDefaultMoneyRequestReport,
     getMoneyRequestReportCandidate,

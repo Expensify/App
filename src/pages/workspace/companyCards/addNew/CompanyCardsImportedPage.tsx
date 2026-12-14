@@ -13,7 +13,7 @@ import usePolicy from '@hooks/usePolicy';
 import {applyCompanyCardColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import {getCSVFeedType} from '@libs/CardUtils';
 import {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
-import {findDuplicateColumnLabel, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {findDuplicateColumnLabel, generateColumnNames, isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {goBackFromInvalidPolicy} from '@libs/PolicyUtils';
@@ -197,10 +197,12 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
         }
 
         const columnNamesByIndex = Object.values(spreadsheet?.columns ?? {});
-        const columnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        const allColumnMappings = columnNames.map((_, index) => columnNamesByIndex.at(index) ?? CONST.CSV_IMPORT_COLUMNS.IGNORE);
+        // Sparse workbooks can have thousands of ignored trailing columns. Keep internal gaps so mapped indexes do not move.
+        const columnMappings = allColumnMappings.slice(0, allColumnMappings.findLastIndex((column) => column !== CONST.CSV_IMPORT_COLUMNS.IGNORE) + 1);
 
         // Transform columns-based data to rows-based data.
-        const columns = spreadsheet?.data ?? [];
+        const columns = (spreadsheet?.data ?? []).slice(0, columnMappings.length);
         const rows: string[][] = [];
         if (columns.length > 0) {
             if (!spreadsheet?.containsHeader) {
@@ -259,6 +261,7 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
                 />
                 <ImportSpreadsheetColumns
                     spreadsheetColumns={spreadsheetColumns}
+                    shouldSkipColumn={isEmptySpreadsheetColumn}
                     columnNames={columnNames}
                     importFunction={importTransactions}
                     errors={validationErrors}
