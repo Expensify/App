@@ -216,9 +216,10 @@ function useSplitParticipants({
             {!shouldShowReadOnlySplits && !!isSplitModified && (
                 <PressableWithFeedback
                     onPress={() => {
-                        // Dismiss the keyboard so that MoneyRequestAmountInput's useEffect syncs the new amount.
-                        // Without this, the effect skips the update while the input is focused (see formatAmountOnBlur guard).
+                        // Dismiss the keyboard so that MoneyRequestAmountInput's useEffect syncs the new amount, since it skips the update while the input is focused (see formatAmountOnBlur guard)
                         Keyboard.dismiss();
+                        // On native the press doesn't take focus, so the form can't see that the user left the amount they were typing in
+                        onActiveFieldChange?.();
                         resetSplitShares(transaction, undefined, undefined, currentUserAccountID, getCurrencyDecimals);
                     }}
                     accessibilityLabel={translate('common.reset')}

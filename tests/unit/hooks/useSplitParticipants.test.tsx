@@ -1,4 +1,4 @@
-import {act, render, renderHook} from '@testing-library/react-native';
+import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import type {GetInlineInput} from '@components/MoneyRequestConfirmationFields/context';
@@ -256,5 +256,25 @@ describe('useSplitParticipants', () => {
 
         // Then the getter resolves to nothing, so cancelling the discard prompt can't put the cursor in the other participant's amount
         expect(getFocusedInput?.()).toBeNull();
+    });
+
+    it('forgets the split amount the user was typing in once they reset the split', () => {
+        // Given the user changed a participant's amount, which shows the Reset link
+        const onActiveFieldChange = jest.fn<void, [GetInlineInput?]>();
+        const transaction = createMock<OnyxTypes.Transaction>({
+            transactionID: 'txn1',
+            amount: 1000,
+            comment: {},
+            splitShares: {[otherParticipant.accountID ?? CONST.DEFAULT_NUMBER_ID]: {amount: 600, isModified: true}},
+        });
+        const {result} = renderHook(() => useSplitParticipants(makeBase({isTypeSplit: true, transaction, onActiveFieldChange})), {wrapper: Wrapper});
+        render(result.current.getSplitSectionHeader(), {wrapper: Wrapper});
+
+        // When the user taps Reset, the header's only button
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
+
+        // Then the screen forgets the field, because on native the press doesn't move focus for the form to notice, and cancelling the discard prompt would reopen the keyboard
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
+        expect(onActiveFieldChange).toHaveBeenLastCalledWith();
     });
 });
