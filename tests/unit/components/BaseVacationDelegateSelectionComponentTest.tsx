@@ -92,13 +92,6 @@ jest.mock('@libs/PersonalDetailOptionsListUtils', () => ({
     filterOption: jest.fn(() => true),
 }));
 
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeader({title}: {title: string}) {
-        return title;
-    }
-    return MockHeader;
-});
-
 jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => {
     function MockFullPageOfflineBlockingView({children}: {children: React.ReactNode}) {
         return children;

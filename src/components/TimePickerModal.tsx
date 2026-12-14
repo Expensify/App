@@ -10,7 +10,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-import Header from './Header';
+import HeaderWithBackButtonAndTitle from './Header/composed/HeaderWithBackButtonAndTitle';
 import Modal from './Modal';
 import ScreenWrapper from './ScreenWrapper';
 import ScrollView from './ScrollView';
@@ -54,10 +54,10 @@ function TimePickerModal({isVisible, label, value, onInputChange, onClose}: Time
                 includeSafeAreaPaddingBottom
                 testID="TimeModalPicker"
             >
-                <Header>
-                    <Header.BackButton onPress={onClose} />
-                    <Header.Title title={label} />
-                </Header>
+                <HeaderWithBackButtonAndTitle
+                    title={label}
+                    onBackButtonPress={onClose}
+                />
                 <ScrollView
                     style={styles.flex1}
                     contentContainerStyle={styles.flexGrow1}

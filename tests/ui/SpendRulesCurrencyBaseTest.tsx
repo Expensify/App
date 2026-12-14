@@ -40,13 +40,12 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/MultiSelectListItem', () => jest.fn(() => null));
 jest.mock('@components/FormAlertWithSubmitButton', () => jest.fn(() => null));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/Icon', () => jest.fn(() => null));
 jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
 
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => new Proxy({}, {get: () => ({})})));
-jest.mock('@hooks/useTheme', () => jest.fn(() => new Proxy({}, {get: () => ''})));
+jest.mock('@hooks/useTheme', () => jest.fn(() => new Proxy({}, {get: (_target, prop) => (prop === 'colorScheme' ? 'light' : '')})));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: jest.fn(() => ({Lock: 'lock'}))}));
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
