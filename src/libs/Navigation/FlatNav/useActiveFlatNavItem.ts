@@ -27,7 +27,7 @@ function useActiveFlatNavItem(sections: FlatNavSection[], isSearchFocused: boole
         return undefined;
     }
     if (emptyStateSectionID) {
-        return {sectionID: emptyStateSectionID, itemKey: undefined};
+        return {sectionID: emptyStateSectionID, itemKey: undefined, isEmptyState: true};
     }
     return getActiveFlatNavItem(sections, currentSearchKey);
 }

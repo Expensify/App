@@ -109,7 +109,7 @@ describe('useActiveFlatNavItem', () => {
         const {result} = renderHook(() => useActiveFlatNavItem(sections, true));
 
         // Then Saved is active instead of the section of the leftover search
-        expect(result.current).toEqual({sectionID: FLAT_NAV.SECTION.SAVED, itemKey: undefined});
+        expect(result.current).toEqual({sectionID: FLAT_NAV.SECTION.SAVED, itemKey: undefined, isEmptyState: true});
     });
 
     it('should keep Saved active while an RHP is opened over the Saved empty state', () => {
@@ -121,6 +121,6 @@ describe('useActiveFlatNavItem', () => {
         const {result} = renderHook(() => useActiveFlatNavItem(sections, true));
 
         // Then Saved stays active, otherwise the bar would highlight Reports and pressing its row would do nothing
-        expect(result.current).toEqual({sectionID: FLAT_NAV.SECTION.SAVED, itemKey: undefined});
+        expect(result.current).toEqual({sectionID: FLAT_NAV.SECTION.SAVED, itemKey: undefined, isEmptyState: true});
     });
 });

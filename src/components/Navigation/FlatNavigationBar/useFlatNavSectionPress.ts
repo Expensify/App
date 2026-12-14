@@ -29,9 +29,10 @@ function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectio
             return;
         }
 
-        // The user is already looking at what the row opens. Without a default item that is the section's empty state.
+        // The user is already looking at what the row opens. Without a default item that is the section's empty state. A search that
+        // only belongs to the section, e.g. a deleted saved search reached with Back, is not it, so the row still opens the empty state.
         const defaultItem = getFlatNavSectionDefaultItem(section);
-        const isAlreadyOpen = defaultItem ? activeItem?.itemKey === defaultItem.key : activeItem?.sectionID === section.id;
+        const isAlreadyOpen = defaultItem ? activeItem?.itemKey === defaultItem.key : !!activeItem?.isEmptyState && activeItem.sectionID === section.id;
         if (isSearchSelected && isAlreadyOpen) {
             return;
         }

@@ -130,6 +130,9 @@ type ActiveFlatNavItem = {
 
     /** Set when an item or the section row opens the search. Undefined when the search belongs to the section but has no visible row, e.g. a deleted saved search. */
     itemKey: SearchKey | undefined;
+
+    /** True while the section's empty state page is on screen. A search that only belongs to the section, e.g. a deleted saved search, leaves it unset. */
+    isEmptyState?: boolean;
 };
 
 /** Heights of the subnav's rows, which are fixed so the marker's position can be worked out without measuring */
