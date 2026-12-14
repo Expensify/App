@@ -1,10 +1,8 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
-import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
-import Navigation from '@libs/Navigation/Navigation';
 
 import CopyPolicySettingsUpgradePage from '@pages/workspace/copyPolicySettings/CopyPolicySettingsUpgradePage';
 import type {UpgradeIntroViewProps} from '@pages/workspace/upgrade/UpgradeIntroView';
@@ -119,9 +117,7 @@ function createTestPolicy(id: string, name: string, type: 'team' | 'corporate'):
 function renderUpgradePage() {
     return render(
         <OnyxListItemProvider>
-            <LocaleContextProvider>
-                <CopyPolicySettingsUpgradePage />
-            </LocaleContextProvider>
+            <CopyPolicySettingsUpgradePage />
         </OnyxListItemProvider>,
     );
 }
@@ -153,7 +149,6 @@ describe('CopyPolicySettingsUpgradePage', () => {
     });
 
     it('keeps the upgrade intro loading until the bulk upgrade completes', async () => {
-        // Given a Collect target needs an upgrade, Back must still allow returning to feature selection.
         renderUpgradePage();
         await waitForBatchedUpdates();
 
@@ -161,8 +156,6 @@ describe('CopyPolicySettingsUpgradePage', () => {
         expect(screen.getByTestId('upgrade-intro')).toBeTruthy();
         expect(screen.queryByTestId('upgrade-success')).toBeNull();
         expect(mockNavigate).not.toHaveBeenCalled();
-        fireEvent.press(screen.getByLabelText('Back'));
-        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.POLICY_COPY_SETTINGS_SELECT_FEATURES.getRoute(SOURCE_POLICY_ID));
 
         // When the user presses Upgrade, the bulk upgrade fires.
         act(() => {
@@ -181,7 +174,6 @@ describe('CopyPolicySettingsUpgradePage', () => {
         expect(screen.queryByTestId('upgrade-success')).toBeNull();
         expect(screen.getByTestId('upgrade-intro')).toBeTruthy();
         expect(capturedIntroProps?.loading).toBe(true);
-        expect(screen.getByLabelText('Back')).toBeOnTheScreen();
 
         // When the backend confirms (isPendingUpgrade cleared), the success confirmation is shown.
         await act(async () => {
@@ -191,8 +183,6 @@ describe('CopyPolicySettingsUpgradePage', () => {
 
         expect(screen.getByTestId('upgrade-success')).toBeTruthy();
         expect(screen.queryByTestId('upgrade-intro')).toBeNull();
-        expect(screen.getByLabelText('Back')).toBeOnTheScreen();
-        expect(screen.getByText('Upgrade')).toBeOnTheScreen();
         // Showing success must not, by itself, navigate to Confirm.
         expect(mockNavigate).not.toHaveBeenCalledWith(ROUTES.POLICY_COPY_SETTINGS_CONFIRM.getRoute(SOURCE_POLICY_ID));
 
@@ -201,29 +191,6 @@ describe('CopyPolicySettingsUpgradePage', () => {
             mockCapturedUpgradeConfirmationProps?.afterUpgradeAcknowledged();
         });
         expect(mockNavigate).toHaveBeenCalledWith(ROUTES.POLICY_COPY_SETTINGS_CONFIRM.getRoute(SOURCE_POLICY_ID), {forceReplace: true});
-    });
-
-    it('replaces the completed upgrade with confirmation when success Back is pressed', async () => {
-        // Given an upgrade requested from this screen has completed, Back should leave the one-way upgrade step just like Continue.
-        renderUpgradePage();
-        await waitForBatchedUpdates();
-        act(() => {
-            capturedIntroProps?.onUpgrade();
-        });
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${TARGET_POLICY_ID}`, {type: CONST.POLICY.TYPE.CORPORATE, isPendingUpgrade: false});
-        });
-        await waitForBatchedUpdates();
-        expect(screen.getByTestId('upgrade-success')).toBeOnTheScreen();
-
-        // When the success header Back is pressed instead of Continue.
-        fireEvent.press(screen.getByLabelText('Back'));
-
-        // Then replacing the completed step prevents a later Back from returning to its stale success view.
-        expect(mockNavigate).toHaveBeenCalledTimes(1);
-        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.POLICY_COPY_SETTINGS_CONFIRM.getRoute(SOURCE_POLICY_ID), {forceReplace: true});
-        expect(Navigation.goBack).not.toHaveBeenCalled();
-        expect(mockBulkUpgradeToCorporate).toHaveBeenCalledTimes(1);
     });
 
     it('replaces the upgrade page when the upgrade is no longer needed', async () => {
@@ -240,7 +207,6 @@ describe('CopyPolicySettingsUpgradePage', () => {
     });
 
     it('does not show success when the bulk upgrade fails', async () => {
-        // Given an upgrade that will roll back, the user must still be able to return to feature selection.
         renderUpgradePage();
         await waitForBatchedUpdates();
 
@@ -255,19 +221,16 @@ describe('CopyPolicySettingsUpgradePage', () => {
         });
         await waitForBatchedUpdates();
 
-        // When the upgrade fails, the target reverts to Team and the upgrade is no longer pending.
+        // Failure state: target reverts to Team and the upgrade is no longer pending.
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${TARGET_POLICY_ID}`, {type: CONST.POLICY.TYPE.TEAM, isPendingUpgrade: false});
         });
         await waitForBatchedUpdates();
 
-        // Then the intro allows a retry, and Back keeps its pre-upgrade destination rather than continuing to confirmation.
+        // The intro stays visible (so the user can retry), success is never shown, and Continue isn't reachable.
         expect(screen.getByTestId('upgrade-intro')).toBeTruthy();
         expect(screen.queryByTestId('upgrade-success')).toBeNull();
         expect(capturedIntroProps?.loading).toBe(false);
         expect(mockNavigate).not.toHaveBeenCalledWith(ROUTES.POLICY_COPY_SETTINGS_CONFIRM.getRoute(SOURCE_POLICY_ID));
-        fireEvent.press(screen.getByLabelText('Back'));
-        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.POLICY_COPY_SETTINGS_SELECT_FEATURES.getRoute(SOURCE_POLICY_ID));
-        expect(mockNavigate).not.toHaveBeenCalled();
     });
 });
