@@ -6,6 +6,7 @@ import type {DimensionValue} from 'react-native';
 const sidePanelWidthVariable: LiveSizeVariable = {
     write: () => {},
     clear: () => {},
+    read: () => undefined,
     getReference: (width) => `${width}px`,
     getStyleValue: (width) => width,
 };

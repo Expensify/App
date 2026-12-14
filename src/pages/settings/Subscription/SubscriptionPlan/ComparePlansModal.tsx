@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import Modal from '@components/Modal';
 import type {AnimationOut} from '@components/Modal/ReanimatedModal/types';
 import RenderHTML from '@components/RenderHTML';
@@ -64,7 +64,7 @@ function ComparePlansModal({isModalVisible, setIsModalVisible}: ComparePlansModa
         </View>
     );
 
-    const maxHeight = isSmallScreenWidth ? undefined : windowHeight - 40;
+    const screenMaxDimensions = isSmallScreenWidth ? {} : {...styles.workspaceSection, maxHeight: windowHeight - 40};
 
     return (
         <SafeAreaConsumer>
@@ -74,17 +74,13 @@ function ComparePlansModal({isModalVisible, setIsModalVisible}: ComparePlansModa
                     type={isSmallScreenWidth ? CONST.MODAL.MODAL_TYPE.CENTERED : CONST.MODAL.MODAL_TYPE.CENTERED_SMALL}
                     onClose={onClose}
                     animationOut={isSmallScreenWidth ? animationOut : undefined}
-                    innerContainerStyle={isSmallScreenWidth ? {...safeAreaPaddingBottomStyle, maxHeight} : {...styles.workspaceSection, ...safeAreaPaddingBottomStyle, maxHeight}}
+                    innerContainerStyle={{...screenMaxDimensions, ...safeAreaPaddingBottomStyle}}
                 >
-                    <HeaderWithBackButton
-                        title={translate('subscription.compareModal.comparePlans')}
-                        shouldShowCloseButton={!isSmallScreenWidth}
-                        onCloseButtonPress={onClose}
-                        shouldShowBackButton={isSmallScreenWidth}
-                        onBackButtonPress={onClose}
-                        style={isSmallScreenWidth ? styles.pl4 : [styles.pr3, styles.pl8]}
-                        shouldDisplayHelpButton={false}
-                    />
+                    <Header style={!isSmallScreenWidth && [styles.pr3, styles.pl8]}>
+                        {isSmallScreenWidth && <Header.BackButton onPress={onClose} />}
+                        <Header.Title title={translate('subscription.compareModal.comparePlans')} />
+                        {!isSmallScreenWidth && <Header.CloseButton onPress={onClose} />}
+                    </Header>
                     <ScrollView>{renderPlans()}</ScrollView>
                 </Modal>
             )}

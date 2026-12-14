@@ -280,6 +280,7 @@ function MoneyRequestReportTransactionList({
         columnSizeOptions,
         minTableWidth,
         shouldScrollHorizontally,
+        shouldShowTableAtMediumWidth,
         isExpenseReportViewFromIOUReport,
     } = useMoneyRequestReportColumns({report, policy, transactions, reportActions, availableWidth: listWidth === undefined ? undefined : listWidth - scrollbarWidth});
 
@@ -417,7 +418,7 @@ function MoneyRequestReportTransactionList({
                         taxAmountColumnSize={taxAmountColumnSize}
                         onArrowRightPress={handleArrowRightPress}
                         isLastItem={!showPendingExpensePlaceholder && transaction.transactionID === lastTransactionID}
-                        shouldScrollHorizontally={shouldScrollHorizontally}
+                        shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
                         transactionThreadReportID={transactionThreadReportIDByTransactionID.get(transaction.transactionID)}
                     />
                 </View>
@@ -485,7 +486,7 @@ function MoneyRequestReportTransactionList({
                 postedColumnSize={postedColumnSize}
                 amountColumnSize={amountColumnSize}
                 taxAmountColumnSize={taxAmountColumnSize}
-                shouldScrollHorizontally={shouldScrollHorizontally}
+                shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
             >
                 {isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS) && (
                     <SortableColumnMenu

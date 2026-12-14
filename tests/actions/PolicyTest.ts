@@ -15,6 +15,7 @@ import type {Part} from '@src/libs/actions/Policy/CopyPolicySettings';
 import {setWorkspaceDistanceAutoUpdate} from '@src/libs/actions/Policy/DistanceRate';
 import {askToJoinPolicy, joinAccessiblePolicy} from '@src/libs/actions/Policy/Member';
 import * as Policy from '@src/libs/actions/Policy/Policy';
+import {getDefaultOnboardingFeaturesMap} from '@src/libs/actions/Welcome/OnboardingFeatures';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
@@ -215,6 +216,48 @@ describe('actions/Policy', () => {
             await mockFetch?.resume?.();
             await waitForBatchedUpdates();
         });
+
+        it.each([
+            {type: CONST.POLICY.TYPE.CORPORATE, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: true},
+            {type: undefined, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: true, expectedEReceipts: true},
+            {type: CONST.POLICY.TYPE.CORPORATE, currency: CONST.CURRENCY.GBP, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+            {type: CONST.POLICY.TYPE.TEAM, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+            {type: CONST.POLICY.TYPE.SUBMIT, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+        ])(
+            'initializes optimistic eReceipts to $expectedEReceipts for type=$type, currency=$currency, shouldCreateControlPolicy=$shouldCreateControlPolicy',
+            async ({type, currency, shouldCreateControlPolicy, expectedEReceipts}) => {
+                // Given the creation response cannot arrive, only optimistic defaults can enable eReceipts.
+                mockFetch?.pause?.();
+                const policyID = Policy.generatePolicyID();
+
+                // When creating a workspace with the selected plan and currency.
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID},
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID,
+                    type,
+                    shouldCreateControlPolicy,
+                    engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    currency,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then USD Control enables eReceipts without a response, leaving other defaults unchanged.
+                const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+                expect(policy?.type).toBe(type ?? CONST.POLICY.TYPE.CORPORATE);
+                expect(policy?.eReceipts).toBe(expectedEReceipts);
+            },
+        );
 
         it('creates a new workspace', async () => {
             mockFetch?.pause?.();
@@ -853,6 +896,38 @@ describe('actions/Policy', () => {
             const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`);
             expect(duplicate?.areExpensifyCardsEnabled).toBe(shouldCopySettings);
             expect(duplicate?.areCompanyCardsEnabled).toBe(!shouldCopySettings);
+        });
+
+        it.each<{parts: Array<'members'>; isHidden: boolean}>([
+            {parts: [], isHidden: true},
+            {parts: ['members'], isHidden: false},
+        ])('duplicate Submit workspace hides #admins only when members are not copied: $parts', async ({parts, isHidden}) => {
+            // Given a Submit workspace, whose new copies Auth creates with #admins hidden and unpinned until a second admin joins
+            const source: PolicyType = createRandomPolicy(38, CONST.POLICY.TYPE.SUBMIT);
+            const targetPolicyID = Policy.generatePolicyID();
+            mockFetch.pause();
+
+            // When it is duplicated with or without its members
+            Policy.duplicateWorkspace(source, {
+                currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserEmail: ESH_EMAIL,
+                policyID: source.id,
+                targetPolicyID,
+                policyName: 'Submit duplicate',
+                localCurrency: 'USD',
+                parts,
+                personalDetailsByLogins: {},
+            });
+            await waitForBatchedUpdates();
+
+            // Then a copy without members, where the duplicator is the only admin, starts with #admins hidden and unpinned like Auth makes it,
+            // while a copy with members keeps the default because copied admins make the room visible
+            const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`);
+            const adminsChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${duplicate?.chatReportIDAdmins}`);
+            expect(adminsChat?.participants?.[ESH_ACCOUNT_ID]?.notificationPreference === CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN).toBe(isHidden);
+            if (isHidden) {
+                expect(adminsChat?.isPinned).toBe(false);
+            }
         });
 
         it('duplicate workspace retains backend creation defaults before the response', () => {
@@ -1917,6 +1992,50 @@ describe('actions/Policy', () => {
             );
 
             apiWriteSpy.mockRestore();
+        });
+
+        it.each([
+            {selection: 'selected', isHRSelected: true, expectedType: CONST.POLICY.TYPE.CORPORATE},
+            {selection: 'not selected', isHRSelected: false, expectedType: CONST.POLICY.TYPE.TEAM},
+        ])('should send isHREnabled $isHRSelected and create a $expectedType workspace when HR is $selection in onboarding', async ({isHRSelected, expectedType}) => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await waitForBatchedUpdates();
+
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // Given the onboarding features map, built from the onboarding feature list, with HR selected or left alone
+            const featuresMap = getDefaultOnboardingFeaturesMap().map((feature) => (feature.id === CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED ? {...feature, enabled: isHRSelected} : feature));
+
+            try {
+                // When onboarding creates the workspace with that map
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: undefined,
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID: Policy.generatePolicyID(),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                    currency: 'USD',
+                    featuresMap,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then HR is sent to the backend in the features list, and only selecting it creates a Control workspace, because HR is Control-only
+                const apiCallArgs = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.CREATE_WORKSPACE);
+                const params = requireRecord(requireCallArgument(apiCallArgs, 1));
+                expect(params.type).toBe(expectedType);
+                expect(parseJSONRecord(params.features, 'features')[CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED]).toBe(isHRSelected);
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
         });
 
         it('should pass isSelfTourViewed as true when creating workspace with selfTourViewed flag', async () => {
@@ -4146,6 +4265,57 @@ describe('actions/Policy', () => {
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.type).toBe(CONST.POLICY.TYPE.CORPORATE);
             expect(updatedPolicy?.isPendingDowngrade).toBe(false);
+        });
+    });
+
+    describe('payAndDowngrade', () => {
+        const declineReason = 'Your card was declined';
+
+        it('marks the payment as failed when the server fails without sending an error', async () => {
+            // Given the server fails the request with a non-200 response that has no Onyx data
+            mockFetch.fail();
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the bill is marked failed so the screen shows a fallback error instead of treating it as paid
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+            expect(billingDetails?.errors).toBeUndefined();
+        });
+
+        it("keeps the server's decline reason when the payment fails with one", async () => {
+            // Given the server declines the card and sends the reason in its Onyx data
+            mockFetch.mockAPICommand(WRITE_COMMANDS.PAY_AND_DOWNGRADE, () => ({
+                jsonCode: 666,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.BILLING_RECEIPT_DETAILS, value: {errors: declineReason}}],
+            }));
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the failure data, which is applied after the server's data, doesn't replace the decline reason
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.errors).toBe(declineReason);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+        });
+
+        it('clears the failure from an earlier attempt when the payment succeeds', async () => {
+            // Given a final bill whose earlier payment attempt failed
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {hasPaymentFailed: true, errors: declineReason});
+
+            // When the user pays again and it succeeds
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then nothing marks the bill as failed, so the screen moves on
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBeUndefined();
+            expect(billingDetails?.errors).toBeUndefined();
         });
     });
 
@@ -9062,6 +9232,78 @@ describe('actions/Policy', () => {
         });
     });
 
+    describe('setPolicyAutomaticJoiningEnabled', () => {
+        it.each([true, false])('should send the confirmed auto-joining command with enabled=%s and no lastModified', (enabled) => {
+            // Given the backend accepts only the confirmed command and requires no lastModified value
+            const policyID = '1';
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            try {
+                // When an admin changes automatic joining
+                Policy.setPolicyAutomaticJoiningEnabled(policyID, enabled, !enabled);
+
+                // Then the action sends the exact command and payload accepted by the backend
+                expect(apiWriteSpy).toHaveBeenCalledWith('Policy_SetAutoJoining', {policyID, enabled}, expect.anything());
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
+        });
+
+        it('should enable automatic joining optimistically and clear only its own error on success', async () => {
+            // Given a policy with pre-approval disabled and errors for both this setting and an unrelated setting
+            const policyID = '1';
+            const unrelatedError = {existingError: 'An unrelated setting failed'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                id: policyID,
+                automaticJoiningEnabled: false,
+                errorFields: {
+                    automaticJoiningEnabled: {previousError: 'Pre-approval failed'},
+                    name: unrelatedError,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // When the admin enables pre-approval while the request is in flight
+            mockFetch.pause();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, true, false);
+            await waitForBatchedUpdates();
+
+            // Then the saved value changes optimistically and is marked as pending
+            let updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the request succeeds
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then only pre-approval's pending state and error are cleared, preserving unrelated errors
+            updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.name).toEqual(unrelatedError);
+        });
+
+        it('should revert automatic joining when the request fails', async () => {
+            // Given a policy with pre-approval enabled
+            const policyID = '1';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, automaticJoiningEnabled: true});
+            await waitForBatchedUpdates();
+
+            // When the admin disables pre-approval and the server rejects the request
+            mockFetch.fail();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, false, true);
+            await waitForBatchedUpdates();
+
+            // Then the previous value is restored with dismissible feedback and no pending update
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBeFalsy();
+            expect(updatedPolicy?.errorFields?.automaticJoiningEnabled).toBeDefined();
+        });
+    });
+
     describe('toggleCollectDepositAccounts', () => {
         it('should enable collecting deposit accounts optimistically without changing the reimbursement countries', async () => {
             // Given a policy that isn't collecting deposit accounts but already has a reimbursement country
@@ -9620,8 +9862,11 @@ describe('actions/Policy', () => {
 
     describe('buildOptimisticDistanceRateCustomUnits', () => {
         it('returns custom units with the provided currency', () => {
+            // Given a workspace created in EUR
+            // When the optimistic distance custom unit is built
             const result = Policy.buildOptimisticDistanceRateCustomUnits('EUR');
 
+            // Then it has one default rate in EUR that matches the 76 cents per mile the server gives every new workspace, so the rate doesn't change when the server responds
             expect(result.outputCurrency).toBe('EUR');
             expect(result.customUnitID).toBeDefined();
             expect(result.customUnitRateID).toBeDefined();
@@ -9634,7 +9879,7 @@ describe('actions/Policy', () => {
             const rate = unit.rates[result.customUnitRateID];
             expect(rate).toBeDefined();
             expect(rate.name).toBe(CONST.CUSTOM_UNITS.DEFAULT_RATE);
-            expect(rate.rate).toBe(CONST.CUSTOM_UNITS.MILEAGE_IRS_RATE * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET);
+            expect(rate.rate).toBe(76);
             expect(rate.enabled).toBe(true);
             expect(rate.currency).toBe('EUR');
         });
