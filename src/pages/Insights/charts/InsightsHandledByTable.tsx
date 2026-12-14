@@ -1,4 +1,4 @@
-/** Who finished a workflow stage, with each source's average time, and setup rows for a workspace admin under them. Put together from the ranking table's parts. */
+/** Who finished a workflow stage, with each source's average time, and setup rows for a workspace admin under the table. Put together from the ranking table's parts. */
 import type {ChartComparison} from '@components/Search/buildChartSeries';
 import type {GroupedItem, SearchChartCountDimension} from '@components/Search/types';
 
@@ -77,53 +77,52 @@ function InsightsHandledByTable({
     const sources = data.filter((item) => item.count > 0);
     // The table draws no average, so only the previous period is compared against
     const rows = isLoading ? [] : buildRankingTableRows({data: sources, comparison: isComparingPreviousPeriod ? comparison : undefined, isComparingPreviousPeriod}).rows;
-    const setupRowCount = setupPolicyID ? setupRows.length : 0;
 
     return (
         <View style={!shouldUseNarrowLayout && styles.pt1}>
             {!!isLoading && <InsightsRankingTableSkeleton rowCount={SKELETON_ROW_COUNT} />}
             {rows.length > 0 && (
-                <InsightsRankingTableLayout.Container
-                    title={title}
-                    rowCount={rows.length + setupRowCount}
-                    isComparingPreviousPeriod={isComparingPreviousPeriod}
-                >
-                    <InsightsRankingTableLayout.Header
-                        tableSpec={tableSpec}
-                        countDimension={countDimension}
+                <>
+                    <InsightsRankingTableLayout.Container
+                        title={title}
+                        rowCount={rows.length}
                         isComparingPreviousPeriod={isComparingPreviousPeriod}
-                    />
-                    <InsightsRankingTableLayout.Body>
-                        {rows.map((row, index) => (
-                            <InsightsRankingTableRow
-                                key={row.item.keyForList}
-                                row={row}
-                                groupBy={CONST.SEARCH.GROUP_BY.HANDLED_BY}
-                                countDimension={countDimension}
-                                tableSpec={tableSpec}
-                                rowIndex={index}
-                            >
-                                {row.item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && (
-                                    <InsightsHandledBySource
-                                        label={row.item.formattedHandledBy}
-                                        iconName={SOURCE_ICONS[row.item.handledBy]}
-                                    />
-                                )}
-                            </InsightsRankingTableRow>
-                        ))}
-                        {!!setupPolicyID &&
-                            setupRows.map((setupRow, index) => (
-                                <InsightsHandledBySetupRow
-                                    key={setupRow}
-                                    type={setupRow}
-                                    stage={stage}
-                                    policyID={setupPolicyID}
-                                    rowIndex={rows.length + index}
-                                    isComparingPreviousPeriod={isComparingPreviousPeriod}
-                                />
+                    >
+                        <InsightsRankingTableLayout.Header
+                            tableSpec={tableSpec}
+                            countDimension={countDimension}
+                            isComparingPreviousPeriod={isComparingPreviousPeriod}
+                        />
+                        <InsightsRankingTableLayout.Body>
+                            {rows.map((row, index) => (
+                                <InsightsRankingTableRow
+                                    key={row.item.keyForList}
+                                    row={row}
+                                    groupBy={CONST.SEARCH.GROUP_BY.HANDLED_BY}
+                                    countDimension={countDimension}
+                                    tableSpec={tableSpec}
+                                    rowIndex={index}
+                                >
+                                    {row.item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && (
+                                        <InsightsHandledBySource
+                                            label={row.item.formattedHandledBy}
+                                            iconName={SOURCE_ICONS[row.item.handledBy]}
+                                        />
+                                    )}
+                                </InsightsRankingTableRow>
                             ))}
-                    </InsightsRankingTableLayout.Body>
-                </InsightsRankingTableLayout.Container>
+                        </InsightsRankingTableLayout.Body>
+                    </InsightsRankingTableLayout.Container>
+                    {!!setupPolicyID &&
+                        setupRows.map((setupRow) => (
+                            <InsightsHandledBySetupRow
+                                key={setupRow}
+                                type={setupRow}
+                                stage={stage}
+                                policyID={setupPolicyID}
+                            />
+                        ))}
+                </>
             )}
         </View>
     );

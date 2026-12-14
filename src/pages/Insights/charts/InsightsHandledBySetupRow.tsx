@@ -1,6 +1,5 @@
-/** A Handled by table row offering a workspace admin to add an AI agent or create the stage's rule, with a button opening the setting. */
+/** A row under the Handled by table offering a workspace admin to add an AI agent or create the stage's rule, with a button opening the setting. */
 import Button from '@components/Button';
-import {getCellAccessibilityProps, getRowAccessibilityProps, shouldUseTableSemantics} from '@components/Table/tableAccessibility';
 import Text from '@components/Text';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -22,26 +21,18 @@ import type {HandledBySetupRow} from './getHandledBySetupRows';
 
 import {HANDLED_BY_SETUP_ROW} from './getHandledBySetupRows';
 import InsightsHandledBySource from './InsightsHandledBySource';
-import {RANKING_TABLE_COLUMN} from './InsightsRankingTableRow';
 
 type InsightsHandledBySetupRowProps = {
     type: HandledBySetupRow;
     stage: InsightsHandledByStage;
     policyID: string;
-
-    /** Zero-based data row position, excluding the header */
-    rowIndex: number;
-
-    /** Whether the table shows the change column, which the button then sits in as the last column */
-    isComparingPreviousPeriod: boolean;
 };
 
-function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, isComparingPreviousPeriod}: InsightsHandledBySetupRowProps) {
+function InsightsHandledBySetupRow({type, stage, policyID}: InsightsHandledBySetupRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {cardPaddingHorizontal} = useLayoutSpacing();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowLayout);
     const isAgentRow = type === HANDLED_BY_SETUP_ROW.AGENT;
 
     const openSetting = () => {
@@ -70,7 +61,7 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, isComparing
 
     if (shouldUseNarrowLayout) {
         return (
-            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, cardPaddingHorizontal, styles.tableRowVerticalPaddingCompact, rowIndex > 0 && styles.borderTop]}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, cardPaddingHorizontal, styles.tableRowVerticalPaddingCompact, styles.borderTop]}>
                 <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
                     <InsightsHandledBySource
                         label={label}
@@ -92,24 +83,15 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, isComparing
     const cellStyle = [styles.tableRowVerticalPadding, styles.justifyContentCenter];
 
     return (
-        <View
-            style={[styles.flexRow, styles.gap5, styles.tableRowHeight, cardPaddingHorizontal, rowIndex > 0 && styles.borderTop]}
-            {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
-        >
-            <View
-                style={cellStyle}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.GROUP)}
-            >
+        <View style={[styles.flexRow, styles.gap5, styles.tableRowHeight, cardPaddingHorizontal, styles.borderTop]}>
+            <View style={cellStyle}>
                 <InsightsHandledBySource
                     label={label}
                     iconName={iconName}
                     isSetup
                 />
             </View>
-            <View
-                style={[styles.flex1, styles.mnw0, cellStyle]}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.SHARE)}
-            >
+            <View style={[styles.flex1, styles.mnw0, cellStyle]}>
                 <Text
                     variant="label"
                     style={[styles.textSupporting, styles.textAlignCenter]}
@@ -117,12 +99,7 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, isComparing
                     {description}
                 </Text>
             </View>
-            <View
-                style={cellStyle}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, isComparingPreviousPeriod ? RANKING_TABLE_COLUMN.CHANGE : RANKING_TABLE_COLUMN.VALUE)}
-            >
-                {button}
-            </View>
+            <View style={cellStyle}>{button}</View>
         </View>
     );
 }
