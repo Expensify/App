@@ -219,7 +219,7 @@ import {clearByKey} from '@userActions/CachedPDFPaths';
 import {setDownload} from '@userActions/Download';
 import {close} from '@userActions/Modal';
 import navigateFromNotification from '@userActions/navigateFromNotification';
-import {getAll, onOngoingRequestFinishedByOtherTab} from '@userActions/PersistedRequests';
+import {getAll, getAllIncludingOngoing, getClientRequestIndex, onOngoingRequestFinishedByOtherTab} from '@userActions/PersistedRequests';
 import {buildAddMembersToWorkspaceOnyxData, buildRoomMembersOnyxData} from '@userActions/Policy/Member';
 import {createPolicyExpenseChats} from '@userActions/Policy/Policy';
 import type {CurrentUser} from '@userActions/Policy/Policy';
@@ -668,45 +668,56 @@ Onyx.connectWithoutView({
     callback: (value) => (allAttachments = value),
 });
 
-// We use connectWithoutView because the loading states are only read to decide whether a report needs settling after
-// another tab finished its OpenReport (below), not to render anything
+// We use connectWithoutView because these loading states are only read by the handler below, not rendered
 let allReportLoadingStates: OnyxCollection<ReportLoadingState> = {};
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
     callback: (value) => (allReportLoadingStates = value),
 });
 
-// In a tab that isn't the leader, OpenReport waits in the shared queue and the leader tab sends it. The leader applies
-// the response only in its own memory, and the loading state is RAM-only, so it never clears here and the report stays
-// on the loading skeleton. Settle it once the leader is done. The report's actions are stored on disk, so they still
-// reach this tab.
+// In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
+// RAM-only loading state never clears here. Settle it once the leader is done.
 onOngoingRequestFinishedByOtherTab((request) => {
     if (request.command !== WRITE_COMMANDS.OPEN_REPORT) {
         return;
     }
     const reportID = typeof request.data?.reportID === 'string' ? request.data.reportID : undefined;
-    if (!reportID || allReportLoadingStates?.[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`]?.isLoadingInitialReportActions !== true) {
+    if (!reportID) {
         return;
     }
+
+    // Settle only while this tab is still loading the report and no other OpenReport for it is pending, since that one
+    // settles the report when it finishes. Ignore this tab's own copy of the request that just finished.
+    const finishedRequestIndex = getClientRequestIndex(request);
+    const canSettleReportLoading = () =>
+        allReportLoadingStates?.[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`]?.isLoadingInitialReportActions === true &&
+        !getAllIncludingOngoing().some(
+            (pendingRequest) =>
+                pendingRequest.command === WRITE_COMMANDS.OPEN_REPORT && pendingRequest.data?.reportID === reportID && getClientRequestIndex(pendingRequest) !== finishedRequestIndex,
+        );
+    if (!canSettleReportLoading()) {
+        return;
+    }
+
     const linkedReportActionID = typeof request.data?.reportActionID === 'string' ? request.data.reportActionID : undefined;
     if (!linkedReportActionID) {
         markLocalReportActionsAsLoaded(reportID);
         return;
     }
 
-    // The leader clears the request a moment before its response reaches this tab. If the report settled before the linked
-    // message arrived, the list would treat the message as missing and jump to the end of the report, so wait for it, or for
-    // the response to arrive without it.
-    let hasReadStoredActions = false;
+    // The response lands a moment after the request clears. Wait for the linked message, so the list doesn't treat it as
+    // missing and jump to the end. Check again when it arrives, since the user may have reopened the report or signed out.
+    // We use connectWithoutView because this is a one-time wait in action code.
     const reportActionsConnection = Onyx.connectWithoutView({
         key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
         callback: (reportActions) => {
-            const hasLinkedReportAction = !!reportActions?.[linkedReportActionID];
-            if (!hasReadStoredActions && !hasLinkedReportAction) {
-                hasReadStoredActions = true;
+            if (!reportActions?.[linkedReportActionID]) {
                 return;
             }
             reportActionsConnection.unsubscribe();
+            if (!canSettleReportLoading()) {
+                return;
+            }
             markLocalReportActionsAsLoaded(reportID);
         },
     });
