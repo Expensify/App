@@ -19,6 +19,17 @@ function getNetSuiteVendorOptions(policy: Policy | undefined, selectedVendorId: 
     }));
 }
 
+function getNetSuiteEmployeeOptions(policy: Policy | undefined, selectedEmployeeId: string | undefined): SelectorType[] {
+    const employees = policy?.connections?.netsuite?.options.data.employees;
+
+    return (employees ?? []).map(({id, name}) => ({
+        value: id,
+        text: name,
+        keyForList: id,
+        isSelected: id === selectedEmployeeId,
+    }));
+}
+
 function getNetSuitePayableAccountOptions(policy: Policy | undefined, selectedBankAccountId: string | undefined): SelectorType[] {
     const payableAccounts = policy?.connections?.netsuite?.options.data.payableList;
 
@@ -233,6 +244,18 @@ function getNetSuiteCustomFieldUpdate(fieldName: string, newValue: string | unde
     return undefined;
 }
 
+const NETSUITE_CUSTOM_FIELD_IMPORT_TYPES = [CONST.INTEGRATION_ENTITY_MAP_TYPES.NETSUITE_DEFAULT, CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG, CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD];
+
+/**
+ * Returns the label for a custom segment or list mapping, matched without regard to case.
+ * A mapping with no import type label is returned as saved.
+ */
+function getNetSuiteCustomFieldMappingLabel(mapping: string, translate: LocalizedTranslate): string {
+    const upperCaseMapping = mapping.toUpperCase();
+    const importType = NETSUITE_CUSTOM_FIELD_IMPORT_TYPES.find((type) => type === upperCaseMapping);
+    return importType ? translate(`workspace.netsuite.import.importTypes.${importType}.label`) : mapping;
+}
+
 export {
     getNetSuiteVendorOptions,
     getNetSuitePayableAccountOptions,
@@ -242,6 +265,7 @@ export {
     getNetSuiteExpenseAccountOptions,
     getNetSuiteInvoiceItemOptions,
     getNetSuiteTaxAccountOptions,
+    getNetSuiteEmployeeOptions,
     canUseTaxNetSuite,
     canUseProvincialTaxNetSuite,
     getFilteredReimbursableAccountOptions,
@@ -252,8 +276,8 @@ export {
     getNetSuiteApprovalAccountOptions,
     getCustomersOrJobsLabelNetSuite,
     getNetSuiteImportCustomFieldLabel,
-    isNetSuiteCustomSegmentRecord,
     getNameFromNetSuiteCustomField,
     isNetSuiteCustomFieldPropertyEditable,
     getNetSuiteCustomFieldUpdate,
+    getNetSuiteCustomFieldMappingLabel,
 };

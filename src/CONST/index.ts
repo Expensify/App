@@ -2432,6 +2432,7 @@ const CONST = {
                 MARK_REIMBURSED_FROM_INTEGRATION: 'ACTIONMARKEDREIMBURSEDFROMINTEGRATION', // OldDot Action
                 MERGED_WITH_CASH_TRANSACTION: 'MERGEDWITHCASHTRANSACTION',
                 MERGED_EXPENSE_DELETED: 'MERGEDEXPENSEDELETED',
+                MERGED_REPORTS: 'MERGEDREPORTS',
                 MODIFIED_EXPENSE: 'MODIFIEDEXPENSE',
                 CONCIERGE_AUTO_MATCH_VENDOR: 'CONCIERGEAUTOMATCHVENDOR',
                 CONCIERGE_AUTO_SELECT_DISTANCE_RATE: 'CONCIERGEAUTOSELECTDISTANCERATE',
@@ -4432,6 +4433,8 @@ const CONST = {
         REIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'reimbursableExpensesExportDestination',
         NON_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'nonreimbursableExpensesExportDestination',
         DEFAULT_VENDOR: 'defaultVendor',
+        GUEST_EXPORT_POOL_EMPLOYEE: 'guestExportPoolEmployee',
+        GUEST_EXPORT_POOL_VENDOR: 'guestExportPoolVendor',
         CREDIT_CARD_ACCOUNT: 'creditCardAccount',
         TRAVEL_BILLING_PAYABLE_ACCOUNT: 'travelInvoicingPayableAccountID',
         TRAVEL_BILLING_JOURNAL_POSTING_PREFERENCE: 'travelInvoicingJournalPostingPreference',
@@ -7222,6 +7225,17 @@ const CONST = {
 
         EMOJI_SKIN_TONES: /[\u{1f3fb}-\u{1f3ff}]/gu,
 
+        // useHtmlPaste checks these URLs when pasted images have no recognized emoji metadata.
+        // This lets it replace emoji images without treating every pasted image as an emoji.
+        EMOJI_IMAGE_SOURCE: {
+            // Identifies standard emoji images copied from Facebook, Messenger, and Instagram.
+            META: /^https:\/\/(?:static\.xx\.fbcdn\.net|static\.cdninstagram\.com)\/images\/emoji\.php\/v\d+\/[a-z\d]+\/\d+(?:\.\d+)?\/\d+\/[a-f\d]+(?:_[a-f\d]+)*\.png(?:\?[^\s#]*)?$/i,
+            // Identifies standard emoji images from YouTube comments without matching channel custom emojis.
+            YOUTUBE: /^https:\/\/www\.youtube\.com\/s\/gaming\/emoji\/[a-f\d]+\/emoji_u[a-f\d]+(?:_[a-f\d]+)*\.png(?:\?[^\s#]*)?$/i,
+            // Identifies Teams message emojis, including skin tones, by their asset URL alone.
+            TEAMS: /^https:\/\/(?:tflteams\.public\.onecdn\.static\.microsoft|statics\.teams\.cdn\.office\.net)\/evergreen-assets\/personal-expressions\/v\d+\/assets\/emoticons\/[a-z\d_]+\/default\/\d+_f(?:_s[2-6])?\.png(?:\?[^\s#]*)?$/i,
+        },
+
         PRIVATE_USER_AREA: /[\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u,
 
         ONLY_PRIVATE_USER_AREA: /^[\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]+$/u,
@@ -8839,6 +8853,7 @@ const CONST = {
 
     LOCAL_STORAGE_KEYS: {
         QA_AUTH_REDIRECT_FLOW_PREFIX: 'QA_AUTH_REDIRECT_FLOW:',
+        QA_AUTH_SESSION: 'QA_AUTH_SESSION',
         CLASSIC_SIGN_OUT: 'CLASSIC_SIGN_OUT',
     },
 
@@ -9083,6 +9098,7 @@ const CONST = {
             VIOLATION: 'violation',
             PAID_BY: 'paid-by',
             WORKFLOW_STAGE: 'workflow-stage',
+            HANDLED_BY: 'handled-by',
         },
         WORKFLOW_STAGES: {
             CREATED_SUBMITTED: 'created-submitted',
@@ -9466,6 +9482,10 @@ const CONST = {
                     EXPENSES: this.TABLE_COLUMNS.GROUP_EXPENSES,
                     TOTAL: this.TABLE_COLUMNS.GROUP_TOTAL,
                 },
+                HANDLED_BY: {
+                    EXPENSES: this.TABLE_COLUMNS.GROUP_EXPENSES,
+                    TOTAL: this.TABLE_COLUMNS.GROUP_TOTAL,
+                },
             };
         },
         get TYPE_DEFAULT_COLUMNS() {
@@ -9531,6 +9551,7 @@ const CONST = {
                 VIOLATION: [this.TABLE_COLUMNS.GROUP_VIOLATION, this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
                 PAID_BY: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
                 WORKFLOW_STAGE: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
+                HANDLED_BY: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
             };
         },
         BOOLEAN: {
@@ -11379,6 +11400,7 @@ const CONST = {
             LONGEST_TO_SUBMIT: 'longestToSubmit',
             SLOWEST_TO_APPROVE: 'slowestToApprove',
             MOST_TIME_TO_PAY: 'mostTimeToPay',
+            HANDLED_BY: 'handledBy',
         },
         AI_INSIGHT: {
             SIGNAL: {
@@ -11406,6 +11428,15 @@ const CONST = {
         VIOLATION_STAGE: {
             SUBMITTED: 'submitted',
             APPROVED: 'approved',
+        },
+        HANDLED_BY_STAGE: {
+            APPROVE: 'approve',
+            SUBMIT: 'submit',
+        },
+        HANDLED_BY_SOURCE: {
+            PEOPLE: 'people',
+            AGENT: 'agent',
+            RULES: 'rules',
         },
 
         /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */

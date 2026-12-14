@@ -121,7 +121,13 @@ type WithPolicyProps = WithPolicyOnyxProps & {
 };
 
 const policyDefaultProps: WithPolicyOnyxProps = {
+    // The 57 files that use withPolicyAndFullscreenLoading get an empty object, not undefined, while the policy is missing.
+    // Typing that empty object truthfully would change the policy prop of every one of those pages.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     policy: {} as OnyxTypes.Policy,
+    // The 57 files that use withPolicyAndFullscreenLoading get an empty draft object, not undefined, while the draft is missing.
+    // Typing that empty object truthfully would change the policyDraft prop of every one of those pages.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     policyDraft: {} as OnyxTypes.Policy,
     isLoadingPolicy: false,
 };
@@ -147,6 +153,8 @@ function WithPolicyImpl<TProps extends WithPolicyProps>({WrappedComponent, ...pr
 
     return (
         <WrappedComponent
+            // TypeScript cannot prove that Omit<TProps, keyof WithPolicyOnyxProps> plus the three props set below is TProps when TProps is generic
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             {...(props as unknown as TProps)}
             policy={policy}
             policyDraft={policyDraft}

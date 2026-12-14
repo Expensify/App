@@ -60,16 +60,17 @@ type TrackedExpensePolicyParams = {
     isDraftPolicy?: boolean;
 };
 
+type TrackedExpenseOnyxKeys =
+    | BuildOnyxDataForTrackExpenseKeys
+    | BuildPolicyDataKeys
+    | typeof ONYXKEYS.NVP_RECENT_WAYPOINTS
+    | typeof ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE
+    | typeof ONYXKEYS.GPS_DRAFT_DETAILS
+    | typeof ONYXKEYS.SELF_DM_REPORT_ID
+    | typeof ONYXKEYS.ODOMETER_DRAFT;
+
 type TrackedExpenseParams = {
-    onyxData?: OnyxData<
-        | BuildOnyxDataForTrackExpenseKeys
-        | BuildPolicyDataKeys
-        | typeof ONYXKEYS.NVP_RECENT_WAYPOINTS
-        | typeof ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE
-        | typeof ONYXKEYS.GPS_DRAFT_DETAILS
-        | typeof ONYXKEYS.SELF_DM_REPORT_ID
-        | typeof ONYXKEYS.ODOMETER_DRAFT
-    >;
+    onyxData?: OnyxData<TrackedExpenseOnyxKeys>;
     reportInformation: TrackedExpenseReportInformation;
     transactionParams: TrackedExpenseTransactionParams;
     policyParams: TrackedExpensePolicyParams;
@@ -82,4 +83,4 @@ type TrackedExpenseParams = {
     shouldDeferAutoSubmit?: boolean;
 };
 
-export type {TrackedExpenseParams, TrackedExpensePolicyParams, TrackedExpenseTransactionParams, TrackedExpenseReportInformation, BuildOnyxDataForTrackExpenseKeys};
+export type {TrackedExpenseParams, TrackedExpensePolicyParams, TrackedExpenseTransactionParams, TrackedExpenseReportInformation, BuildOnyxDataForTrackExpenseKeys, TrackedExpenseOnyxKeys};
