@@ -7,6 +7,8 @@ import {formatPercentOfTotal} from '@libs/PercentageUtils';
 import CONST from '@src/CONST';
 import type {InsightsDetailsSummary} from '@src/types/onyx';
 
+import type {ReactNode} from 'react';
+
 import React from 'react';
 
 import type {InsightsDetailsQuery} from './buildInsightsDetailsQuery';
@@ -19,9 +21,10 @@ type InsightsComplianceSummaryProps = {
     summary: InsightsDetailsSummary | undefined;
     state: InsightsDetailsSectionState;
     onRetry: () => void;
+    children?: ReactNode;
 };
 
-function InsightsComplianceSummary({query, summary, state, onRetry}: InsightsComplianceSummaryProps) {
+function InsightsComplianceSummary({query, summary, state, onRetry, children}: InsightsComplianceSummaryProps) {
     const {translate, preferredLocale} = useLocalize();
 
     const getContent = (loadedSummary: InsightsDetailsSummary) => {
@@ -56,6 +59,7 @@ function InsightsComplianceSummary({query, summary, state, onRetry}: InsightsCom
                     summary={loadedSummary}
                     value={translate('insightsPage.headline.violationCount', {count: roundedAverage, formattedCount: formatNumber(preferredLocale, roundedAverage)})}
                 />
+                {children}
             </>
         );
     };

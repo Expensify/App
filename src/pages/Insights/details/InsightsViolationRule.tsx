@@ -60,7 +60,7 @@ function InsightsViolationRule({policyIDs, violation}: InsightsViolationRuleProp
     };
 
     return (
-        <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.p4]}>
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
             <View style={[styles.flex1, styles.gap1]}>
                 <Text
                     variant="label"

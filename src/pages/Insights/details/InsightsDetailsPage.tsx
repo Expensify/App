@@ -147,7 +147,14 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     summary={details?.summary}
                                     state={sectionStates.summary}
                                     onRetry={requestDetails}
-                                />
+                                >
+                                    {graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS && (
+                                        <InsightsViolationRule
+                                            policyIDs={filters.policyIDs}
+                                            violation={itemKey}
+                                        />
+                                    )}
+                                </InsightsComplianceSummary>
                             )}
                             {shouldShowSummary && !isCompliance && (
                                 <InsightsSpendSummary
@@ -169,12 +176,6 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     itemTitle={item.title}
                                     viewAllQuery={!item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined}
                                     currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
-                                />
-                            )}
-                            {graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS && (
-                                <InsightsViolationRule
-                                    policyIDs={filters.policyIDs}
-                                    violation={itemKey}
                                 />
                             )}
                             {shouldShowBiggestChanges && (
