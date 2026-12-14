@@ -377,10 +377,8 @@ function buildMinimalTransactionForFormula(
     currency?: string,
     merchant?: string,
 ): Record<string, MinimalTransaction> {
+    // Cast is safe: Formula helpers (`getCreated`, `isPartialTransaction`, …) tolerate undefined fields.
     return {
-        // Formula helpers (`getCreated`, `isPartialTransaction`, …) tolerate the undefined fields this type does not allow. Typing them optional changes the
-        // Record<string, Transaction> taken by buildOptimisticExpenseReport, computeOptimisticReportNameWithMetadata and FormulaContext.allTransactions, so it waits for a follow-up.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the type omits that created, amount, currency and merchant can be undefined
         [transactionID]: {
             transactionID,
             reportID,

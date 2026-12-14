@@ -7765,9 +7765,6 @@ function setPolicyDefaultReportTitle(
                 fieldList: {
                     [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...currentReportTitleField, pendingFields: {defaultValue: null}},
                 },
-                // The title error sits one level deeper (fieldList, then the field ID) than ErrorFields allows. Typing that changes the shared errorFields type
-                // of Policy and its readers (ReportsDefaultTitle, WorkspaceReportsPage, clearPolicyTitleFieldError), so it waits for a follow-up.
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the type omits the nested fieldList errors the title field really stores
                 errorFields: {
                     fieldList: {
                         [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {
