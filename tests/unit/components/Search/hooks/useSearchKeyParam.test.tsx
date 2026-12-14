@@ -2,7 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import useSearchKeyParam from '@components/Search/hooks/useSearchKeyParam';
 
-import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, omitSuggestedSearches} from '@libs/SearchUIUtils';
 
@@ -105,7 +105,7 @@ function renderSearchKeyParam(
     mockSearchScreenFocused({searchKey});
     mockCanSendInvoice = canSendInvoice;
     // Without the beta the provider hands the hook the suggested searches without the flatNav only ones
-    const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitSuggestedSearches(getSuggestedSearches()));
+    const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitSuggestedSearches(getSuggestedSearches(), FLAT_NAV_ONLY_SEARCH_KEYS));
     return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getAvailableSuggestedSearches()), {initialProps: query});
 }
 
@@ -246,7 +246,7 @@ describe('useSearchKeyParam', () => {
 
         it('resolves reports from the user to Reports without the flatNav beta', () => {
             // Given a user without the flatNav beta, whom the provider hands no My reports search
-            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42));
+            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42), FLAT_NAV_ONLY_SEARCH_KEYS);
             mockSearchScreenFocused();
 
             // When the current search lists reports from the user
@@ -261,7 +261,7 @@ describe('useSearchKeyParam', () => {
 
         it('replaces a My reports key in the route without the flatNav beta', () => {
             // Given a link to My reports opened by a user without the flatNav beta, whom the provider hands no My reports search
-            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42));
+            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42), FLAT_NAV_ONLY_SEARCH_KEYS);
             mockSearchScreenFocused({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
 
             // When the hook resolves the key of the search
@@ -731,7 +731,7 @@ describe('useSearchKeyParam', () => {
             }: {isMyExpensesAvailable?: boolean; searchKey?: string; shouldResolveMyExpensesFromQuery?: boolean} = {},
         ) {
             const allSuggestedSearches = getSuggestedSearches(ACCOUNT_ID);
-            const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitSuggestedSearches(allSuggestedSearches);
+            const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitSuggestedSearches(allSuggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
             mockSearchScreenFocused({searchKey});
             return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches, {shouldResolveMyExpensesFromQuery}), {initialProps: query});
         }
