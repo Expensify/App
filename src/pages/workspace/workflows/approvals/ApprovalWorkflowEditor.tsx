@@ -169,7 +169,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
             <View style={[styles.mh5, styles.pb5]}>
                 <Text
                     variant="textStrong"
-                    style={[styles.mt3, styles.mb3]}
+                    style={[styles.mt2, styles.mb3]}
                 >
                     {translate('workflowsApprovalPanel.whoIsThisFor')}
                 </Text>
@@ -177,7 +177,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                     approvalWorkflow={approvalWorkflow}
                     policy={policy}
                 />
-                <View style={[styles.mt5, styles.mb5]}>
+                <View style={[styles.mt6, styles.mb4]}>
                     <TabSelectorContextProvider activeTabKey={mode}>
                         <TabSelectorBase
                             tabs={modeTabs}
