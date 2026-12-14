@@ -1,3 +1,6 @@
+/**
+ * Edit mode of the Spend expense table: starting and ending a session, and batching the drafted cell edits into debounced writes to the persisted EXPENSE_TABLE_EDIT key.
+ */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ExpenseTableEditDraft} from '@src/types/onyx/ExpenseTableEdit';

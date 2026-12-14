@@ -158,4 +158,28 @@ describe('table edit mode merchant cell', () => {
         expect(drafts?.['transaction-1']?.merchant).toBe('Bakery');
         expect(drafts?.['transaction-2']).toBeUndefined();
     });
+
+    it('puts the original merchant back when an optional merchant is cleared', async () => {
+        // Given a drafting merchant cell of an expense whose merchant isn't required, e.g. an unreported one
+        render(
+            <MerchantOrDescriptionCell
+                merchantOrDescription="Coffee shop"
+                shouldShowTooltip={false}
+                canEdit
+                onSave={jest.fn()}
+                draftTransactionID="transaction-1"
+                isMerchantRequired={false}
+            />,
+        );
+        const input = screen.getByLabelText('common.merchant');
+
+        // When the user clears the merchant and leaves the cell
+        fireEvent.changeText(input, '');
+        fireEvent(input, 'blur');
+        await waitForBatchedUpdates();
+
+        // Then the cell goes back to the old merchant and no change is drafted, because an empty merchant is never allowed
+        expect(screen.getByLabelText('common.merchant').props.value).toBe('Coffee shop');
+        expect((await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT))?.drafts?.['transaction-1']?.merchant).toBeUndefined();
+    });
 });

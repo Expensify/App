@@ -73,6 +73,11 @@ function getNormalizedValue(value: string, isDescription: boolean | undefined) {
     return isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim();
 }
 
+/** Inline edit and table edit mode must agree on whether a value changed */
+function isSameNormalizedValue(value: string, originalValue: string, isDescription: boolean | undefined) {
+    return getNormalizedValue(value, isDescription) === getNormalizedValue(originalValue, isDescription);
+}
+
 function MerchantOrDescriptionInput({isDescription, value, onChangeText, onBlur, onSubmitEditing, onFocus, onCancel, autoFocus}: MerchantOrDescriptionInputProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -96,12 +101,12 @@ function MerchantOrDescriptionInput({isDescription, value, onChangeText, onBlur,
         });
     };
 
-    const handleEscape = () => {
+    const cancelAndBlur = () => {
         onCancel?.();
         inputRef.current?.blur();
     };
 
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, handleEscape, {captureOnInputs: true, isActive: !!onCancel});
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, cancelAndBlur, {captureOnInputs: true, isActive: !!onCancel});
 
     return (
         <TextInput
@@ -156,7 +161,7 @@ function InlineMerchantOrDescriptionCell({merchantOrDescription, shouldShowToolt
                   return onSave(getNormalizedValue(value, isDescription));
               }
             : undefined,
-        (value, originalValue) => getNormalizedValue(value, isDescription) === getNormalizedValue(originalValue, isDescription),
+        (value, originalValue) => isSameNormalizedValue(value, originalValue, isDescription),
     );
 
     // Description replaces its single-line preview with a taller editor, so blurring it early can move a sibling pencil before mouse-up.
@@ -206,11 +211,8 @@ function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, i
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {editableValue} = useEditableValue(merchantOrDescription, isDescription);
-    const draft = useExpenseTableEditCellDraft(
-        transactionID,
-        isDescription ? EXPENSE_DRAFT_FIELD.COMMENT : EXPENSE_DRAFT_FIELD.MERCHANT,
-        editableValue,
-        (value, originalValue) => getNormalizedValue(value, isDescription) === getNormalizedValue(originalValue, isDescription),
+    const draft = useExpenseTableEditCellDraft(transactionID, isDescription ? EXPENSE_DRAFT_FIELD.COMMENT : EXPENSE_DRAFT_FIELD.MERCHANT, editableValue, (value, originalValue) =>
+        isSameNormalizedValue(value, originalValue, isDescription),
     );
     const [isFocused, setIsFocused] = useState(false);
 
@@ -222,7 +224,7 @@ function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, i
             return;
         }
         const value = getNormalizedValue(draft.value, isDescription);
-        if (!isDescription && !value && isMerchantRequired) {
+        if (!isDescription && !value) {
             draft.setValue(editableValue);
             return;
         }

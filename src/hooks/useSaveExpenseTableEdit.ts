@@ -23,6 +23,7 @@ import {useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {useCurrencyListActions} from './useCurrencyList';
+import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
 import usePermissions from './usePermissions';
@@ -32,6 +33,7 @@ function useSaveExpenseTableEdit() {
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const delegateAccountID = useDelegateAccountID();
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const personalPolicy = usePersonalPolicy();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -53,7 +55,6 @@ function useSaveExpenseTableEdit() {
             violations,
             reportNameValuePairs,
             rules,
-            session,
             activePolicyID,
             // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live: updateMultipleMoneyRequests builds its optimistic data against the live keys, and the Search snapshot rows are layered on top with withSnapshot* below
         ] = await Onyx.multiGet([
@@ -67,7 +68,6 @@ function useSaveExpenseTableEdit() {
             ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
             ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
             ONYXKEYS.COLLECTION.RULE,
-            ONYXKEYS.SESSION,
             ONYXKEYS.NVP_ACTIVE_POLICY_ID,
         ]);
 
@@ -88,7 +88,7 @@ function useSaveExpenseTableEdit() {
             reportNameValuePairs,
             hash,
             allPolicies: policies,
-            currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             delegateAccountID,
             personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
             personalDetailsList: getAllPersonalDetails(),
@@ -109,12 +109,8 @@ function useSaveExpenseTableEdit() {
         try {
             await waitForExpenseTableEditDrafts();
             const tableEdit = await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT);
-            // A cell changed back to its original leaves an empty row behind. A cleared merchant is saved as "(none)", like inline editing does.
-            const changesByTransactionID = Object.fromEntries(
-                Object.entries(tableEdit?.drafts ?? {})
-                    .filter(([, changes]) => Object.keys(changes).length > 0)
-                    .map(([transactionID, changes]) => [transactionID, changes.merchant === '' ? {...changes, merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT} : changes]),
-            );
+            // A cell changed back to its original leaves an empty row behind.
+            const changesByTransactionID = Object.fromEntries(Object.entries(tableEdit?.drafts ?? {}).filter(([, changes]) => Object.keys(changes).length > 0));
             const expenseCount = Object.keys(changesByTransactionID).length;
             if (expenseCount > 0) {
                 await commit(changesByTransactionID);
