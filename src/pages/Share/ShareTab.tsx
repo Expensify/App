@@ -4,6 +4,7 @@ import SelectionList from '@components/SelectionList';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import Text from '@components/Text';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
@@ -66,6 +67,7 @@ function ShareTab() {
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const personalDetails = usePersonalDetails();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const accountIDToName = useAccountIDToNameMap();
 
     const {didScreenTransitionEnd} = useScreenWrapperTransitionStatus();
     const {
@@ -112,6 +114,7 @@ function ShareTab() {
               getReportByID,
               rules,
               formatPhoneNumber,
+              accountIDToName,
           }).options
         : defaultListOptions;
 
