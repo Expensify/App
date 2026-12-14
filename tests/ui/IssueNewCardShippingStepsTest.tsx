@@ -469,6 +469,35 @@ describe('Issue card shipping steps', () => {
             expect(screen.queryByText('Zany Smith')).toBeNull();
         });
 
+        it('opens the shipping address from Cardholder name, and keeps the member when the cardholder is prompted', async () => {
+            // Given an admin who entered a name and address for the card
+            await setFlow({...confirmationFlow, data: {...confirmationFlow.data, shippingAddress: {...shippingAddress, phoneNumber: '+14155550123'}}});
+            const {unmount} = renderStep(ConfirmationStep);
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Cardholder name
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.card.issueNewCard.cardholderName')), PRESS_EVENT);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the shipping address opens to edit the name, since the member is only picked on the first step
+            const issueNewCard = await getIssueNewCard();
+            expect(issueNewCard?.currentStep).toBe(CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS);
+            expect(issueNewCard?.isEditing).toBe(true);
+            unmount();
+
+            // Given an admin who prompted the cardholder
+            await setFlow(confirmationFlow);
+            renderStep(ConfirmationStep);
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press the Cardholder row
+            fireEvent.press(screen.getByText('zany@example.com'), PRESS_EVENT);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the flow stays on the confirmation, since the member can't be changed here
+            expect((await getIssueNewCard())?.currentStep).toBe(CONST.EXPENSIFY_CARD.STEP.CONFIRMATION);
+        });
+
         it('keeps Issue card disabled and explains why until there is a phone number', async () => {
             // Given an admin who entered an address for a cardholder without a phone number, then went back without entering one
             await setFlow({...confirmationFlow, data: {...confirmationFlow.data, shippingAddress}});
