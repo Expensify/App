@@ -74,6 +74,7 @@ function pressItemInMenu(itemProps: {shouldCallAfterModalHide?: boolean; shouldP
 }
 
 function runCloseCallback() {
+    expect(mockClose).toHaveBeenCalledTimes(1);
     return mockClose.mock.calls.at(0)?.[0]?.();
 }
 

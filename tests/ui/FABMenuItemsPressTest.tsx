@@ -169,6 +169,7 @@ const press = async (sentryLabel: string) => {
 };
 
 const finishHidingMenu = async () => {
+    expect(mockClose).toHaveBeenCalledTimes(1);
     await act(async () => {
         await mockClose.mock.lastCall?.[0]?.();
         await waitForBatchedUpdates();
