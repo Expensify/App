@@ -13,6 +13,7 @@ import {
     arePolicyRulesEnabled,
     areSettingsInErrorFields,
     canAdminPayReport,
+    canChangeMemberTravelAccess,
     canCreateCategoryInSitu,
     canEditWorkspaceSettings,
     canMemberAssignRole,
@@ -2315,6 +2316,73 @@ describe('PolicyUtils', () => {
                     },
                 };
                 expect([...getPolicyApproverLogins(policy)]).toEqual(['director@test.com']);
+            });
+
+            it.each([undefined, ''])('does not include the owner automatically when approver is %p', (approver) => {
+                // Given an owner who is not explicitly configured as an approver
+                const policy: Policy = {...createRandomPolicy(0), owner: 'owner@test.com', approver, employeeList: {}};
+
+                // When collecting approvers for the Members filter
+                const result = getPolicyApproverLogins(policy);
+
+                // Then ownership alone does not make them an approver
+                expect([...result]).toEqual([]);
+            });
+
+            it('includes rules-only approvers alongside legacy approvers without duplicates', () => {
+                // Given an optimistic workflow whose approvers have no employee routing fields
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    approver: 'boss@test.com',
+                    employeeList: {'employee@test.com': {email: 'employee@test.com', submitsTo: 'manager@test.com'}},
+                };
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {
+                            '1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'rules-only@test.com'},
+                            '2': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'manager@test.com'},
+                            '3': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'director@test.com'},
+                            '4': {name: CONST.RULES.ACTIONS.APPROVE_REPORT},
+                            '5': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ''},
+                        },
+                    },
+                };
+
+                // When collecting approvers before the workflow save completes
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then every forwarding target is available in the filter, but empty targets are not
+                expect([...result].sort()).toEqual(['boss@test.com', 'director@test.com', 'manager@test.com', 'rules-only@test.com']);
+            });
+
+            it.each<Partial<Pick<Rule, 'scopeID' | 'scope' | 'pendingAction'>>>([
+                {scopeID: 'other-policy'},
+                {scope: CONST.RULES.SCOPE.ACCOUNT},
+                {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ])('excludes approvers from unrelated or deleted rules: %p', (overrides) => {
+                // Given a ForwardTo action outside an active approval workflow on this policy
+                const policy: Policy = {...createRandomPolicy(0), approver: 'boss@test.com', employeeList: {}};
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'unrelated@test.com'}},
+                        ...overrides,
+                    },
+                };
+
+                // When collecting approvers for this workspace
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then the unrelated action cannot add a member to this workspace's Approvers filter
+                expect([...result]).toEqual(['boss@test.com']);
             });
         });
     });
@@ -10368,6 +10436,36 @@ describe('PolicyUtils', () => {
                 // Then the user starts from the beginning
                 expect(getTravelStep(travelPolicy, travelSettings, false, travelPolicies, currentUserLogin)).toBe(CONST.TRAVEL.STEPS.GET_STARTED_TRAVEL);
             });
+        });
+    });
+    describe('canChangeMemberTravelAccess', () => {
+        const travelPolicy = {
+            ...createRandomPolicy(1),
+            role: CONST.POLICY.ROLE.ADMIN,
+            travelSettings: {spotnanaCompanyID: 'spotnana-company-uuid'},
+        } as Policy;
+        const member = {email: 'member@example.com', role: CONST.POLICY.ROLE.USER};
+
+        it('lets an admin of a workspace set up for travel change a member who has joined, with the beta on', () => {
+            // Given an admin, a workspace set up for travel, a member who has joined, and the beta
+            // When checking whether the admin can change that member's travel access
+            // Then they can
+            expect(canChangeMemberTravelAccess(travelPolicy, member, true)).toBe(true);
+        });
+
+        it('blocks the change without the beta, for a non-admin, before travel is set up, or while the member is being added', () => {
+            // Given each condition that should hide the control, one at a time
+            const nonAdminPolicy = {...travelPolicy, role: CONST.POLICY.ROLE.USER} as Policy;
+            const unprovisionedPolicy = {...travelPolicy, travelSettings: undefined} as Policy;
+            const invitedMember = {...member, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+
+            // When checking whether the change is allowed
+            // Then each is blocked, since the server would reject it or the member has no accountID the server knows yet
+            expect(canChangeMemberTravelAccess(travelPolicy, member, false)).toBe(false);
+            expect(canChangeMemberTravelAccess(nonAdminPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(unprovisionedPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, invitedMember, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, undefined, true)).toBe(false);
         });
     });
 });

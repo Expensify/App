@@ -7,6 +7,7 @@ import {SidePanelActionsContext} from '@components/SidePanel/SidePanelContextPro
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
+import useIsPaidPolicyAdmin from '@hooks/useIsPaidPolicyAdmin';
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
@@ -50,6 +51,11 @@ jest.mock('@hooks/useCurrentUserPersonalDetails');
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useOpenSupportTicket', () => () => ({openSupportTicketOrConcierge: mockOpenSupportTicketOrConcierge}));
+// HeaderView is the only component on screen that calls this hook, so its call count is the number of times HeaderView renders
+jest.mock('@hooks/useIsPaidPolicyAdmin', () => {
+    const actual = jest.requireActual<{default: () => boolean}>('@hooks/useIsPaidPolicyAdmin');
+    return {__esModule: true, default: jest.fn(actual.default)};
+});
 jest.mock('@userActions/Report', () => ({
     ...jest.requireActual<typeof ReportType>('@userActions/Report'),
     joinRoom: jest.fn(),
@@ -649,5 +655,51 @@ describe('HeaderView', () => {
 
         // Then the Book a call button is not shown
         expect(screen.queryByText(translateLocal('videoChatButtonAndMenu.tooltip'))).not.toBeOnTheScreen();
+    });
+
+    it('does not re-render when the details of someone outside the chat change', async () => {
+        // Given a 1:1 DM header
+        const report = createRegularChat(503, [currentUserAccountID, otherAccountID]);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+        });
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+        const renderCountAfterMount = jest.mocked(useIsPaidPolicyAdmin).mock.calls.length;
+
+        // When the details of someone who isn't in the chat are updated
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountManagerAccountID]: {displayName: 'Renamed Account Manager'}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the header doesn't re-render, because it reads only the details of the chat's participants
+        expect(jest.mocked(useIsPaidPolicyAdmin).mock.calls.length).toBe(renderCountAfterMount);
+    });
+
+    it('re-renders with the new name when a participant of the chat is renamed', async () => {
+        // Given a 1:1 DM header that shows the other participant's name
+        const report = createRegularChat(504, [currentUserAccountID, otherAccountID]);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+        });
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+        await waitFor(() => expect(screen.getByTestId('DisplayNames')).toHaveTextContent('Someone Else'));
+        const renderCountBeforeRename = jest.mocked(useIsPaidPolicyAdmin).mock.calls.length;
+
+        // When that participant is renamed
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[otherAccountID]: {displayName: 'Renamed Participant'}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the header re-renders and shows the new name
+        await waitFor(() => expect(screen.getByTestId('DisplayNames')).toHaveTextContent('Renamed Participant'));
+        expect(jest.mocked(useIsPaidPolicyAdmin).mock.calls.length).toBeGreaterThan(renderCountBeforeRename);
     });
 });
