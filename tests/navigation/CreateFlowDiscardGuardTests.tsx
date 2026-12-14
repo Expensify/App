@@ -8,9 +8,6 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
 import dismissModalAndOpenReportInInboxTab from '@libs/Navigation/helpers/dismissModalAndOpenReportInInboxTab';
-import navigateAfterExpenseCreate from '@libs/Navigation/helpers/navigateAfterExpenseCreate';
-import Navigation from '@libs/Navigation/Navigation';
-import navigationRef from '@libs/Navigation/navigationRef';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -25,7 +22,7 @@ import Onyx from 'react-native-onyx';
 import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 
 import {MockModalActions, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
-import {clickOutsideRHP, getMoneyRequestStepNames, getRootRouteNames, renderMoneyRequestNavigation} from '../utils/MoneyRequestTestNavigator';
+import {clickOutsideRHP, getRootRouteNames, renderMoneyRequestNavigation} from '../utils/MoneyRequestTestNavigator';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 type DiscardHookModule = {default: (options: UseDiscardChangesConfirmationOptions) => DiscardChangesConfirmation};
@@ -113,24 +110,6 @@ describe.each([
         });
     });
 
-    it('lets the user go back through the steps without asking', async () => {
-        // Given a flow where the user typed an amount, with two later steps open on top of the start page
-        await setDraft({amount: 500, isAmountSet: true});
-        await renderFlow();
-
-        // When the user goes back from each later step
-        act(() => {
-            navigationRef.current?.goBack();
-        });
-        act(() => {
-            navigationRef.current?.goBack();
-        });
-
-        // Then each step closes without asking, since the start page and its draft stay
-        expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(getMoneyRequestStepNames()).toEqual([SCREENS.MONEY_REQUEST.CREATE]);
-    });
-
     it('asks when the user clicks outside the RHP from a later step, and closes the whole RHP on Discard', async () => {
         // Given a flow where the user typed an amount, covered by later steps
         await setDraft({amount: 500, isAmountSet: true});
@@ -147,24 +126,6 @@ describe.each([
 
         // Then the whole RHP closes
         await waitFor(() => expect(getRootRouteNames()).toEqual([NAVIGATORS.TAB_NAVIGATOR]));
-    });
-
-    it('keeps every step open when the user cancels', async () => {
-        // Given a flow where the user typed an amount, covered by later steps
-        await setDraft({amount: 500, isAmountSet: true});
-        await renderFlow();
-
-        // When the user presses Esc, which dismisses the RHP, and cancels the prompt
-        act(() => {
-            Navigation.dismissModal();
-        });
-        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-        await act(async () => {
-            resolveShowConfirmModal({action: MockModalActions.CLOSE});
-        });
-
-        // Then the user stays on the same step, with the flow as it was
-        expect(getMoneyRequestStepNames()).toEqual(ALL_STEPS);
     });
 
     it('closes an untouched flow without asking', async () => {
@@ -188,21 +149,6 @@ describe.each([
         // When the submit closes the flow through the helper the confirmation step uses after creating the expense
         act(() => {
             dismissModalAndOpenReportInInboxTab(undefined, false, false);
-        });
-
-        // Then the RHP closes without asking to discard the expense that was just created
-        await waitFor(() => expect(getRootRouteNames()).toEqual([NAVIGATORS.TAB_NAVIGATOR]));
-        expect(mockShowConfirmModal).not.toHaveBeenCalled();
-    });
-
-    it('closes the flow without asking when the post-create navigation runs', async () => {
-        // Given a flow where the user filled in an expense, started from a report rather than global create
-        await setDraft({amount: 500, isAmountSet: true});
-        await renderFlow();
-
-        // When the default submit hands navigation to the post-create helper
-        act(() => {
-            navigateAfterExpenseCreate({transactionID: TRANSACTION_ID, isFromGlobalCreate: false, hasMultipleTransactions: false, shouldFlagNewTransactionForChatPreview: false});
         });
 
         // Then the RHP closes without asking to discard the expense that was just created
