@@ -4,9 +4,11 @@ import type {Color} from '@styles/theme/colors';
 import type {ThemeColors} from '@styles/theme/types';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {BookingApproval} from '@src/types/onyx/ReportNameValuePairs';
 import type ReportNameValuePairs from '@src/types/onyx/ReportNameValuePairs';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {addDays, differenceInDays, differenceInHours} from 'date-fns';
@@ -58,6 +60,17 @@ function canApproveBooking(tripData: TripRoomData, pnrID: string, accountID: num
 /** Whether the user can approve or reject at least one booking in the trip */
 function canApproveAnyBooking(tripData: TripRoomData, accountID: number | undefined, now: Date = new Date()): boolean {
     return Object.keys(tripData?.bookingApprovalState ?? {}).some((pnrID) => canApproveBooking(tripData, pnrID, accountID, now));
+}
+
+/** The reportIDs of the trip rooms with a booking waiting on the user's approval */
+function getTripRoomIDsWaitingOnApprover(allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>, accountID: number | undefined, now: Date = new Date()): string[] {
+    const reportIDs: string[] = [];
+    for (const [key, reportNameValuePairs] of Object.entries(allReportNameValuePairs ?? {})) {
+        if (canApproveAnyBooking(reportNameValuePairs?.tripData, accountID, now)) {
+            reportIDs.push(key.replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ''));
+        }
+    }
+    return reportIDs;
 }
 
 /**
@@ -182,6 +195,7 @@ export {
     getEarliestOutstandingBooking,
     getTripApproverAccountID,
     getTripDeadlineText,
+    getTripRoomIDsWaitingOnApprover,
     getTripStatusFromBookings,
 };
 export type {TripRoomData};
