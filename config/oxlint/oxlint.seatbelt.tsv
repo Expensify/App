@@ -1042,7 +1042,6 @@
 "../../src/pages/TeachersUnite/ImTeacherUpdateEmailPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/TeachersUnite/IntroSchoolPrincipalPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/TeachersUnite/KnowATeacherPage.tsx"	"no-restricted-imports"	1
-"../../src/pages/TeachersUnite/SaveTheWorldPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/TransactionDuplicate/DynamicConfirmationPage.tsx"	"@typescript-eslint/no-deprecated/fontSize"	1
 "../../src/pages/TransactionDuplicate/DynamicConfirmationPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/TransactionDuplicate/DynamicConfirmationPage.tsx"	"no-restricted-imports"	1

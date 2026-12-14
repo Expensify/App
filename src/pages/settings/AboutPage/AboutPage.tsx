@@ -1,5 +1,6 @@
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
-import MenuItemList from '@components/MenuItemList';
+import MenuItem from '@components/MenuItem';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -14,6 +15,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWaitForNavigation from '@hooks/useWaitForNavigation';
 
@@ -21,25 +23,19 @@ import {isInternalTestBuild} from '@libs/Environment/Environment';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
-import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
-
 import colors from '@styles/theme/colors';
 
 import {openExternalLink} from '@userActions/Link';
 import {navigateToConciergeChat} from '@userActions/Report';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type IconAsset from '@src/types/utils/IconAsset';
-import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
-
-import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import React, {useCallback, useMemo, useRef} from 'react';
+import {authTokenTypeSelector} from '@selectors/Session';
+import React, {useCallback} from 'react';
 import {View} from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 
@@ -57,20 +53,10 @@ function getFlavor(): string {
     return '';
 }
 
-type MenuItem = WithRequiredSentryLabel & {
-    translationKey: TranslationPaths;
-    icon: IconAsset;
-    iconRight?: IconAsset;
-    action: () => Promise<void>;
-    link?: string;
-    wrapperStyle?: StyleProp<ViewStyle>;
-};
-
 function AboutPage() {
-    const icons = useMemoizedLazyExpensifyIcons(['NewWindow', 'Link', 'Keyboard', 'Eye', 'MoneyBag', 'Bug']);
+    const icons = useMemoizedLazyExpensifyIcons(['Link', 'Keyboard', 'Eye', 'MoneyBag', 'Bug']);
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const popoverAnchor = useRef<ComponentRef<typeof View>>(null);
     const waitForNavigate = useWaitForNavigation();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     useDocumentTitle(translate('initialSettingsPage.about'));
@@ -83,97 +69,21 @@ function AboutPage() {
     const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const {singleExecution} = useSingleExecution();
 
-    const menuItems = useMemo(() => {
-        const baseMenuItems: MenuItem[] = [
-            {
-                translationKey: 'initialSettingsPage.aboutPage.appDownloadLinks',
-                icon: icons.Link,
-                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_ABOUT.APP_DOWNLOAD_LINKS,
-                action: waitForNavigate(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.APP_DOWNLOAD_LINKS.path))),
-            },
-            {
-                translationKey: 'initialSettingsPage.aboutPage.viewKeyboardShortcuts',
-                icon: icons.Keyboard,
-                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_ABOUT.VIEW_KEYBOARD_SHORTCUTS,
-                action: waitForNavigate(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.KEYBOARD_SHORTCUTS.path))),
-            },
-            {
-                translationKey: 'initialSettingsPage.aboutPage.viewTheCode',
-                icon: icons.Eye,
-                iconRight: icons.NewWindow,
-                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_ABOUT.VIEW_THE_CODE,
-                action: () => {
-                    openExternalLink(CONST.GITHUB_URL);
-                    return Promise.resolve();
-                },
-                link: CONST.GITHUB_URL,
-            },
-            {
-                translationKey: 'initialSettingsPage.aboutPage.viewOpenJobs',
-                icon: icons.MoneyBag,
-                iconRight: icons.NewWindow,
-                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_ABOUT.VIEW_OPEN_JOBS,
-                action: () => {
-                    openExternalLink(CONST.UPWORK_URL);
-                    return Promise.resolve();
-                },
-                link: CONST.UPWORK_URL,
-            },
-            {
-                translationKey: 'initialSettingsPage.aboutPage.reportABug',
-                icon: icons.Bug,
-                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_ABOUT.REPORT_A_BUG,
-                action: waitForNavigate(() => {
-                    navigateToConciergeChat({
-                        conciergeReportID,
-                        introSelected,
-                        currentUserAccountID,
-                        isSelfTourViewed,
-                        hasCompletedGuidedSetupFlow,
-                        conciergePersonalDetails,
-                        shouldDismissModal: false,
-                        delegateAccountID,
-                    });
-                }),
-            },
-        ];
-
-        return baseMenuItems.map(({translationKey, icon, iconRight, action, link, sentryLabel}: MenuItem) => ({
-            key: translationKey,
-            title: translate(translationKey),
-            icon,
-            iconRight,
-            onPress: action,
-            shouldShowRightIcon: true,
-            shouldShowContextMenuHint: !!link,
-            onSecondaryInteraction: link
-                ? (event: GestureResponderEvent | MouseEvent) =>
-                      showContextMenu({
-                          type: CONST.CONTEXT_MENU_TYPES.LINK,
-                          event,
-                          selection: link,
-                          contextMenuAnchor: popoverAnchor.current,
-                      })
-                : undefined,
-            ref: popoverAnchor,
-            shouldBlockSelection: !!link,
-            wrapperStyle: [styles.sectionMenuItemTopDescription],
-            sentryLabel,
-        }));
-    }, [
-        icons,
-        styles,
-        translate,
-        waitForNavigate,
-        conciergeReportID,
-        introSelected,
-        isSelfTourViewed,
-        hasCompletedGuidedSetupFlow,
-        currentUserAccountID,
-        conciergePersonalDetails,
-        delegateAccountID,
-    ]);
+    const reportABug = () => {
+        navigateToConciergeChat({
+            conciergeReportID,
+            introSelected,
+            currentUserAccountID,
+            isSelfTourViewed,
+            hasCompletedGuidedSetupFlow,
+            conciergePersonalDetails,
+            shouldDismissModal: false,
+            delegateAccountID,
+        });
+    };
 
     const overlayContent = useCallback(
         () => (
@@ -215,10 +125,88 @@ function AboutPage() {
                         {...aboutIllustration}
                     >
                         <View style={[styles.flex1, styles.mt5]}>
-                            <MenuItemList
-                                menuItems={menuItems}
-                                shouldUseSingleExecution
-                            />
+                            <MenuItemSectionRoot
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_ABOUT.APP_DOWNLOAD_LINKS}
+                                onPress={callIfAuthenticated(
+                                    singleExecution(waitForNavigate(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.APP_DOWNLOAD_LINKS.path)))),
+                                    session,
+                                )}
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Icon src={icons.Link} />
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{translate('initialSettingsPage.aboutPage.appDownloadLinks')}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    <MenuItem.Trailing>
+                                        <MenuItem.Chevron />
+                                    </MenuItem.Trailing>
+                                </MenuItem.Row>
+                            </MenuItemSectionRoot>
+                            <MenuItemSectionRoot
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_ABOUT.VIEW_KEYBOARD_SHORTCUTS}
+                                onPress={callIfAuthenticated(
+                                    singleExecution(waitForNavigate(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.KEYBOARD_SHORTCUTS.path)))),
+                                    session,
+                                )}
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Icon src={icons.Keyboard} />
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{translate('initialSettingsPage.aboutPage.viewKeyboardShortcuts')}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    <MenuItem.Trailing>
+                                        <MenuItem.Chevron />
+                                    </MenuItem.Trailing>
+                                </MenuItem.Row>
+                            </MenuItemSectionRoot>
+                            <MenuItemSectionRoot
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_ABOUT.VIEW_THE_CODE}
+                                onPress={callIfAuthenticated(
+                                    singleExecution(() => openExternalLink(CONST.GITHUB_URL)),
+                                    session,
+                                )}
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Icon src={icons.Eye} />
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{translate('initialSettingsPage.aboutPage.viewTheCode')}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    <MenuItem.Trailing>
+                                        <MenuItem.ExternalLink link={CONST.GITHUB_URL} />
+                                    </MenuItem.Trailing>
+                                </MenuItem.Row>
+                            </MenuItemSectionRoot>
+                            <MenuItemSectionRoot
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_ABOUT.VIEW_OPEN_JOBS}
+                                onPress={callIfAuthenticated(
+                                    singleExecution(() => openExternalLink(CONST.UPWORK_URL)),
+                                    session,
+                                )}
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Icon src={icons.MoneyBag} />
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{translate('initialSettingsPage.aboutPage.viewOpenJobs')}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    <MenuItem.Trailing>
+                                        <MenuItem.ExternalLink link={CONST.UPWORK_URL} />
+                                    </MenuItem.Trailing>
+                                </MenuItem.Row>
+                            </MenuItemSectionRoot>
+                            <MenuItemSectionRoot
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_ABOUT.REPORT_A_BUG}
+                                onPress={callIfAuthenticated(singleExecution(waitForNavigate(reportABug)), session)}
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Icon src={icons.Bug} />
+                                    <MenuItem.Content>
+                                        <MenuItem.Title>{translate('initialSettingsPage.aboutPage.reportABug')}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    <MenuItem.Trailing>
+                                        <MenuItem.Chevron />
+                                    </MenuItem.Trailing>
+                                </MenuItem.Row>
+                            </MenuItemSectionRoot>
                         </View>
                     </Section>
                 </View>

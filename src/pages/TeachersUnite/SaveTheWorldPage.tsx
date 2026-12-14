@@ -1,6 +1,7 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
-import MenuItemList from '@components/MenuItemList';
+import MenuItem from '@components/MenuItem';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import PaymentCardDetails from '@components/PaymentCardDetails';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -13,6 +14,7 @@ import useDocumentTitle from '@hooks/useDocumentTitle';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWaitForNavigation from '@hooks/useWaitForNavigation';
@@ -23,15 +25,16 @@ import {getCardForSubscriptionBilling} from '@libs/SubscriptionUtils';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 import {openSaveTheWorldPage, updatePersonalKarma} from '@userActions/Subscription';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import {useIsFocused} from '@react-navigation/native';
+import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
@@ -51,6 +54,8 @@ function SaveTheWorldPage() {
     const [userBillingFundID] = useOnyx(ONYXKEYS.NVP_BILLING_FUND_ID);
     const [fundList] = useOnyx(ONYXKEYS.FUND_LIST);
     const [isPendingUpdatePersonalKarma = false] = useOnyx(ONYXKEYS.IS_PENDING_UPDATE_PERSONAL_KARMA);
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const {singleExecution} = useSingleExecution();
     const {showConfirmModal} = useConfirmModal();
     const pendingPersonalKarmaEnableRef = useRef(false);
     const saveTheWorldIllustration = useSaveTheWorldSectionIllustration();
@@ -64,30 +69,6 @@ function SaveTheWorldPage() {
     } else {
         billingCard = getCardForSubscriptionBilling(fundList);
     }
-    const baseMenuItems = [
-        {
-            translationKey: 'teachersUnitePage.iKnowATeacher',
-            action: waitForNavigate(() => Navigation.navigate(ROUTES.I_KNOW_A_TEACHER)),
-            linkRoute: ROUTES.I_KNOW_A_TEACHER,
-            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.I_KNOW_A_TEACHER,
-        },
-        {
-            translationKey: 'teachersUnitePage.iAmATeacher',
-            action: waitForNavigate(() => Navigation.navigate(ROUTES.I_AM_A_TEACHER)),
-            linkRoute: ROUTES.I_AM_A_TEACHER,
-            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.I_AM_A_TEACHER,
-        },
-    ];
-    const menuItems = baseMenuItems.map((item) => ({
-        key: item.translationKey,
-        title: translate(item.translationKey as TranslationPaths),
-        onPress: item.action,
-        linkRoute: item.linkRoute,
-        shouldShowRightIcon: true,
-        wrapperStyle: [styles.sectionMenuItemTopDescription],
-        sentryLabel: item.sentryLabel,
-    }));
-
     useEffect(() => {
         openSaveTheWorldPage();
     }, []);
@@ -159,10 +140,34 @@ function SaveTheWorldPage() {
                         childrenStyles={styles.pt5}
                         {...saveTheWorldIllustration}
                     >
-                        <MenuItemList
-                            menuItems={menuItems}
-                            shouldUseSingleExecution
-                        />
+                        <MenuItemSectionRoot
+                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.I_KNOW_A_TEACHER}
+                            onPress={callIfAuthenticated(singleExecution(waitForNavigate(() => Navigation.navigate(ROUTES.I_KNOW_A_TEACHER))), session)}
+                            linkRoute={getLinkRouteIfAuthenticated(ROUTES.I_KNOW_A_TEACHER, session)}
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{translate('teachersUnitePage.iKnowATeacher')}</MenuItem.Title>
+                                </MenuItem.Content>
+                                <MenuItem.Trailing>
+                                    <MenuItem.Chevron />
+                                </MenuItem.Trailing>
+                            </MenuItem.Row>
+                        </MenuItemSectionRoot>
+                        <MenuItemSectionRoot
+                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.I_AM_A_TEACHER}
+                            onPress={callIfAuthenticated(singleExecution(waitForNavigate(() => Navigation.navigate(ROUTES.I_AM_A_TEACHER))), session)}
+                            linkRoute={getLinkRouteIfAuthenticated(ROUTES.I_AM_A_TEACHER, session)}
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{translate('teachersUnitePage.iAmATeacher')}</MenuItem.Title>
+                                </MenuItem.Content>
+                                <MenuItem.Trailing>
+                                    <MenuItem.Chevron />
+                                </MenuItem.Trailing>
+                            </MenuItem.Row>
+                        </MenuItemSectionRoot>
                     </Section>
                     <Section
                         title={personalKarmaTitle}
