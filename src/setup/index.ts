@@ -14,7 +14,6 @@ import {resetActiveTransactionIDsAfterReload} from '@userActions/TransactionThre
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import toSortedPolyfill from 'array.prototype.tosorted';
 import {I18nManager} from 'react-native';
 import Config from 'react-native-config';
 import Onyx from 'react-native-onyx';
@@ -30,7 +29,17 @@ export default function () {
 
     telemetry();
 
-    toSortedPolyfill.shim();
+    // Hermes has no native Array.prototype.toSorted. The `array.prototype.tosorted` shim asserts its internal comparator is an
+    // anonymous function, but the release minifier binds it to a variable, which gives it a name, so every call threw on Android.
+    if (!Array.prototype.toSorted) {
+        Object.defineProperty(Array.prototype, 'toSorted', {
+            value: function toSorted<T>(this: T[], compareFn?: (a: T, b: T) => number): T[] {
+                return Array.prototype.slice.call(this).sort(compareFn) as T[];
+            },
+            writable: true,
+            configurable: true,
+        });
+    }
 
     /*
      * Initialize the Onyx store when the app loads for the first time.
