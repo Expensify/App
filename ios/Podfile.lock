@@ -1957,7 +1957,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-blob-util (1.1.1):
+  - react-native-blob-util (1.2.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2380,7 +2380,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-wallet (0.1.41):
+  - react-native-wallet (0.3.7):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3123,7 +3123,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNPermissions (5.6.3):
+  - RNPermissions (5.7.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3368,7 +3368,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNSVG (15.15.5):
+  - RNSVG (15.16.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3390,9 +3390,9 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNSVG/common (= 15.15.5)
+    - RNSVG/common (= 15.16.2)
     - Yoga
-  - RNSVG/common (15.15.5):
+  - RNSVG/common (15.16.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4246,7 +4246,7 @@ SPEC CHECKSUMS:
   react-native-advanced-input-mask: 7569c46f445c0d9194b3cfd0135c004a3e9227bc
   react-native-airship: 2e319f13ddb3dd5a4966beaa97c9aea08cfb566c
   react-native-app-logs: 022478b8b3172ec1bbe1f72a625cd6a7b6109762
-  react-native-blob-util: c14f542c2965a8d33a8feac2bed2d29e11be4971
+  react-native-blob-util: 3514cd91e9b22e9d93e63c48581391707d185471
   react-native-cameraroll: 2b19ddd5ff316c20d4ed9533b077318318f8448c
   react-native-config: eb6701f1dedce0fdd239789584c4194203787b76
   react-native-document-picker: 2d4358affe7cd049ad8d042958d27d9ff781366f
@@ -4261,7 +4261,7 @@ SPEC CHECKSUMS:
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
   react-native-skia: 8357184e313e2445a9eecc6c66e93a336ff4776b
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
-  react-native-wallet: 704e28afd329ba8e1ad47e373128cbcf11d94cf1
+  react-native-wallet: 5afb1e6a3640c74ab153e6f777d4d7ec54a155f5
   react-native-webview: 55736f4d580fbfe0fef21558c3a90793ee38f261
   React-NativeModulesApple: 8cfb2f308f48c48068c96b932e7f0e4297c23342
   React-networking: 6e2fa1cf6d44aa04a11e9f72900361731ddf74d6
@@ -4320,13 +4320,13 @@ SPEC CHECKSUMS:
   RNLocalize: 680ec6ead065683e16f621b9b385f1418a862067
   rnmapbox-maps: caecd2d438e40bcc9959bf94861c441eac95c761
   RNNitroSQLite: 9b7b4963bc77c174fc2840898be3cd8a47f71e4f
-  RNPermissions: 06b631418890451fb5564ac813a4a4053dde6f8f
+  RNPermissions: 39fc0dae40ae159119330fa88ef3d0bb267c9016
   RNReactNativeHapticFeedback: 8304814aeaf457ff618b68e4a1af509e3a14dd92
   RNReanimated: 231c1b7ed69598f621cdb02e869c9a00bcf23179
   RNScreens: 79f648b45411882349444a9dd7453ca23c62356e
   RNSentry: 0af7f5dcc58718822d0d23f4deffb9d5e4ebc9a9
   RNShare: fc6745e17f0e69f98f8fbd6d1f8951a5a740b914
-  RNSVG: f932ffc3d95b003bd393551b133145d61e810ccd
+  RNSVG: 1120cfc2a27e5561fed703e5daaec7484d6021e5
   RNWorklets: 663695ae0dae2677f11c213a80dc75c6e47d2f74
   SDWebImage: 16309af6d214ba3f77a7c6f6fdda888cb313a50a
   SDWebImageAVIFCoder: afe194a084e851f70228e4be35ef651df0fc5c57

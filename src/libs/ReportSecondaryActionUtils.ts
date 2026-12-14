@@ -81,6 +81,7 @@ import {
     isAllowedToApproveExpenseReport,
     isArchivedReport,
     isAwaitingFirstLevelApproval,
+    isBillPayer,
     isClosedReport as isClosedReportUtils,
     isCurrentUserSubmitter,
     isExpenseOrBillReport as isExpenseOrBillReportUtils,
@@ -552,22 +553,28 @@ function isCancelPaymentAction(
     bankAccountList: OnyxEntry<BankAccountList>,
     policy?: Policy,
 ): boolean {
-    const isExpenseReport = isExpenseReportUtils(report);
+    const isExpenseOrBillReport = isExpenseOrBillReportUtils(report);
     const isIOUReport = isIOUReportUtils(report);
 
-    if (!isExpenseReport && !isIOUReport) {
+    if (!isExpenseOrBillReport && !isIOUReport) {
         return false;
     }
 
-    if (isExpenseReport && isArchivedOrPendingDeletePolicy(policy)) {
+    if (isExpenseOrBillReport && isArchivedOrPendingDeletePolicy(policy)) {
         return false;
     }
 
-    if (isExpenseReport && canSubmitterUndoPaymentReceived(report, policy, currentAccountID)) {
+    // Auth clears the optimistic Pay action when it queues a bill payment, so use its cancellation flag directly.
+    if (isBillReport(report) && report.isWaitingOnBankAccount) {
+        return !!report.canCancelReimbursement;
+    }
+
+    if (isExpenseReportUtils(report) && canSubmitterUndoPaymentReceived(report, policy, currentAccountID)) {
         return true;
     }
 
-    const isPayer = isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
+    // Bills have their own payers, who aren't always payers of the policy's expense reports.
+    const isPayer = isBillReport(report) ? isBillPayer(policy, currentUserEmail) : isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
 
     // A P2P "send money" payment made with the Expensify wallet that is waiting for the receiver to set up their
     // wallet is held until they onboard. The sender (payer) can cancel it while it is waiting, which returns the
@@ -581,8 +588,10 @@ function isCancelPaymentAction(
         return everyPayActionHasPaymentType(payActions, (paymentType) => paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY);
     }
 
-    const payActions = getReportPayActions(report.reportID);
-    const latestPayAction = getLatestPayAction(payActions);
+    // Only pay actions after the latest payment cancellation describe the current payment. Otherwise a canceled ACH
+    // payment would still hide Cancel payment after someone marks the report as paid in Classic.
+    const currentPayActions = getLivePaymentActions(Object.values(getAllReportActions(report.reportID))).filter((action) => isPayAction(action));
+    const latestPayAction = getLatestPayAction(currentPayActions);
     const latestPaymentType = getPayActionPaymentType(latestPayAction);
 
     // An undetermined payment type (no pay action) is treated as paid elsewhere below so we still surface Cancel.
@@ -597,7 +606,8 @@ function isCancelPaymentAction(
     // Mirror the pay gate for payments marked as paid elsewhere. Submit workspaces have payments turned off, so Auth only lets
     // the submitter undo their own confirmation there, which canSubmitterUndoPaymentReceived already covers. isPayer would
     // otherwise count the report's approver as a payer, because Submit isn't a paid group policy.
-    const canCancelPayment = !isSubmitPolicy(policy) && (isPayer || canAdminPayReport(policy, currentUserEmail));
+    // Auth also rejects canceling a bill marked as paid after its policy turns payments off, so only bills need the extra payments check.
+    const canCancelPayment = !isSubmitPolicy(policy) && (isPayer || canAdminPayReport(policy, currentUserEmail)) && (!isBillReport(report) || arePaymentsEnabledUtils(policy));
 
     if (!canCancelPayment) {
         return false;
@@ -1214,8 +1224,10 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
-    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check
+    // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.
+    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check.
     if (
+        !isBillReport(report) &&
         (didExportFail || hasOnlyHeldExpenses(reportTransactions)) &&
         isPrimaryPayAction({
             report,

@@ -163,6 +163,7 @@ jest.mock('@pages/inbox/report/ReportActionCompose/ComposerContext', () => ({
         >(),
     }),
     useComposerEditState: () => ({editingState: 'off', effectiveDraft: null}),
+    toSuggestionHotkeyEvent: jest.requireActual<typeof ComposerContextModule>('@pages/inbox/report/ReportActionCompose/ComposerContext').toSuggestionHotkeyEvent,
 }));
 jest.mock('@pages/inbox/report/ReportActionCompose/useComposerSuggestions', () => () => ({
     measureParentContainerAndReportCursor: jest.fn<
