@@ -10892,4 +10892,38 @@ describe('ReportActionsUtils', () => {
             expect(translateCalls).toBe(0);
         });
     });
+
+    describe('getWorkspaceDescriptionUpdatedMessage', () => {
+        it('names the rooms of a cleared description from the map it is given', () => {
+            // Given a workspace description changelog without a new description, whose message mentions a room by reportID
+            const roomReportID = '123';
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION,
+                originalMessage: {oldDescription: `<mention-report reportID="${roomReportID}" />`, newDescription: ''},
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `removed the description (previously <mention-report reportID="${roomReportID}" />)`, text: ''}],
+            });
+
+            // When building the message with the room's name
+            const message = ReportActionsUtils.getWorkspaceDescriptionUpdatedMessage(translateLocal, action, {[roomReportID]: '#announce'});
+
+            // Then the message, which falls back to the action's own HTML and converts it to text, names the room instead of showing #Hidden
+            expect(message).toBe('removed the description (previously #announce)');
+        });
+
+        it('names the rooms of a cleared description in the fragments the chat renders', () => {
+            // Given a workspace description changelog without a new description, whose message mentions a room by reportID
+            const roomReportID = '123';
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION,
+                originalMessage: {oldDescription: `<mention-report reportID="${roomReportID}" />`, newDescription: ''},
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `removed the description (previously <mention-report reportID="${roomReportID}" />)`, text: ''}],
+            });
+
+            // When the chat builds the fragments with the room's name
+            const [fragment] = ReportActionsUtils.getReportActionMessageFragments(translateLocal, action, false, {[roomReportID]: '#announce'});
+
+            // Then the fragment, whose HTML holds text the message was already converted to, names the room instead of showing #Hidden
+            expect(fragment.html).toBe('<muted-text>removed the description (previously #announce)</muted-text>');
+        });
+    });
 });

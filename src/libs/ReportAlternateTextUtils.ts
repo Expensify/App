@@ -1540,8 +1540,9 @@ function getReportAlternateText({
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT) && getOriginalMessage(lastAction)?.resolution) {
             alternateText = getActionableCardFraudAlertResolutionMessage(translate, lastAction);
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION)) {
+            const lastActionReportIDToName = getLastActionReportIDToName();
             alternateText = StringUtils.lineBreaksToSpaces(
-                Parser.htmlToText(getWorkspaceDescriptionUpdatedMessage(translate, lastAction), {reportIDToName: getLastActionReportIDToName(), accountIDToName}),
+                Parser.htmlToText(getWorkspaceDescriptionUpdatedMessage(translate, lastAction, lastActionReportIDToName), {reportIDToName: lastActionReportIDToName, accountIDToName}),
             );
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_RULES_DOCUMENT)) {
             alternateText = Parser.htmlToText(getWorkspaceRulesDocumentUpdatedMessage(translate, lastAction, true), {accountIDToName});
