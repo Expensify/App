@@ -2159,6 +2159,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
 
     const transactionDetails = getTransactionDetails(updatedTransaction, undefined, allowNegative);
 
+    // Skip serialization when waypoints are already a serialized string, otherwise stringifyWaypointsForAPI would turn each character into its own empty waypoint.
     if (transactionDetails?.waypoints && typeof transactionDetails.waypoints !== 'string') {
         transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints);
     }
@@ -2802,6 +2803,7 @@ function getUpdateTrackExpenseParams(
         : null;
     const transactionDetails = getTransactionDetails(updatedTransaction);
 
+    // Leave waypoints that are already a serialized string as they are, because stringifyWaypointsForAPI would turn each character into its own empty waypoint.
     if (transactionDetails?.waypoints && typeof transactionDetails.waypoints !== 'string') {
         transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints);
     }
