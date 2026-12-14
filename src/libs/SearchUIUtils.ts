@@ -3793,6 +3793,13 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
 }
 
 /**
+ * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
+ */
+function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
+    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
+}
+
+/**
  * @private
  * Organizes data into List Sections grouped by card for display, for the TransactionGroupListItemType of Search Results.
  *
@@ -3820,12 +3827,10 @@ function getCardSections(
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
             const card = cardList?.[cardGroup.cardID];
-            // Search sends the card's title as the group's card name, or the bank when the card has no title. Travel cards are
-            // skipped because Search sends a fixed label for them instead of a title.
+            // Travel cards are skipped because Search sends a fixed label for them instead of a title.
             let expensifyCardTitle: string | undefined;
             if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
-                const searchCardTitle = cardGroup.cardName && cardGroup.cardName !== CONST.EXPENSIFY_CARD.BANK ? cardGroup.cardName : undefined;
-                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? searchCardTitle;
+                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? getSearchExpensifyCardTitle(cardGroup.cardName);
             }
             let formattedCardName = customCardNames?.[cardGroup.cardID] ?? expensifyCardTitle;
             if (formattedCardName === undefined) {
