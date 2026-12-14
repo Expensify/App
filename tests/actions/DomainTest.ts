@@ -2090,7 +2090,7 @@ describe('actions/Domain revokeDomainMemberSessions', () => {
 
     beforeEach(() => {
         jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
-        jest.spyOn(Growl, 'success').mockImplementation(() => {});
+        jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
         makeRequestWithSideEffectsSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
         // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on write to prove the sign-out is never queued; no API call is made here.
         writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
