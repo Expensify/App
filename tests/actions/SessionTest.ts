@@ -2688,8 +2688,13 @@ describe('Session', () => {
     });
 
     describe('signInWithValidateCode', () => {
-        test('shows loading without sending the code again while a sign-in with the same code is on its way', async () => {
-            // Given a sign-in with the magic link code held on the wire, like the one the queue replays after a reload
+        test.each([
+            ['succeeds', CONST.JSON_CODE.SUCCESS, CONST.AUTO_AUTH_STATE.JUST_SIGNED_IN],
+            ['fails', CONST.JSON_CODE.INCORRECT_VALIDATE_CODE, CONST.AUTO_AUTH_STATE.FAILED],
+        ])('shows loading without sending the code again while a sign-in with the same code is on its way, then settles when it %s', async (_case, jsonCode, expectedAutoAuthState) => {
+            // Given a sign-in with the magic link code held on the wire, like the one the queue replays after a reload,
+            // with the xhr mock cleared so the send count below only sees this test's requests
+            jest.mocked(HttpUtils.xhr).mockClear();
             let releaseSignIn: (value: {jsonCode: number}) => void = () => {};
             jest.mocked(HttpUtils.xhr).mockImplementationOnce(
                 () =>
@@ -2713,11 +2718,15 @@ describe('Session', () => {
             expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(true);
 
             // When the first request answers
-            releaseSignIn({jsonCode: CONST.JSON_CODE.SUCCESS});
+            releaseSignIn({jsonCode});
             await waitForBatchedUpdates();
 
             // Then the code was sent once, since the queue would send a queued duplicate right after the first answer
             expect(jest.mocked(HttpUtils.xhr).mock.calls.filter(([command]) => command === WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK)).toHaveLength(1);
+
+            // And the page leaves loading through the first request's success or failure data, since the dropped duplicate has none of its own
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(false);
+            expect((await getOnyxValue(ONYXKEYS.SESSION))?.autoAuthState).toBe(expectedAutoAuthState);
         });
 
         test('sends the entered code as the validate code when it is not a 2FA step', async () => {

@@ -1332,8 +1332,7 @@ function signInWithValidateCode(
             params.authToken = storedAuthToken;
         }
 
-        // Not passed to API.write, which skips the optimistic data of a request its conflict resolver drops. A dropped duplicate
-        // still has to show loading until the request already on its way answers, not the screen meant for a second device.
+        // Applied here since API.write skips optimistic data when the conflict resolver drops the request
         Onyx.update(optimisticData);
         API.write(
             WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK,

@@ -8,7 +8,7 @@ import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
 describe('resolveSignInWithLinkConflict', () => {
     const drop: ConflictActionData = {conflictAction: {type: 'noAction'}};
     const push: ConflictActionData = {conflictAction: {type: 'push'}};
-    const params: SignInUserWithLinkParams = {accountID: 1, validateCode: '123456', preferredLocale: CONST.LOCALES.EN, deviceInfo: 'device-a'};
+    const params: Pick<SignInUserWithLinkParams, 'accountID' | 'validateCode'> = {accountID: 1, validateCode: '123456'};
     const signIn = (data: Partial<SignInUserWithLinkParams> = {}): AnyRequest => ({command: WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, data: {...params, ...data}});
 
     it.each([
@@ -18,6 +18,7 @@ describe('resolveSignInWithLinkConflict', () => {
         ['a sign-in with another code is queued', [signIn({validateCode: '654321'})], null, push],
         ['a sign-in for another account is queued', [signIn({accountID: 2})], null, push],
         ['the same sign-in with a 2FA code is queued', [signIn({twoFactorAuthCode: '111111'})], null, drop],
+        ['another command with the same account and code is queued', [{command: WRITE_COMMANDS.SIGN_IN_USER, data: params}], null, push],
         ['nothing is live', [], null, push],
     ])('%s', (_case, persistedRequests: AnyRequest[], ongoingRequest: AnyRequest | null, expected) => {
         // Given a sign-in request that may already be in flight or queued, e.g. replayed from the queue after a reload
