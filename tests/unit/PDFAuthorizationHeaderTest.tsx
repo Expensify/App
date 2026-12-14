@@ -81,4 +81,28 @@ describe('PDFView authorization on web', () => {
         expect(mockPDFPreviewer).toHaveBeenCalled();
         expect(mockPDFPreviewer.mock.calls.at(-1)?.[0].options?.httpHeaders).toEqual(expectedHeaders);
     });
+
+    it('keeps the same document options across rerenders of the same PDF', () => {
+        // Given the rules document open in the web viewer
+        const {rerender} = render(
+            <PDFView
+                sourceURL={RULES_DOCUMENT_URL}
+                onLoadComplete={jest.fn()}
+            />,
+        );
+        const initialOptions = mockPDFPreviewer.mock.calls.at(-1)?.[0].options;
+
+        // When the viewer rerenders for a prop unrelated to the file
+        rerender(
+            <PDFView
+                sourceURL={RULES_DOCUMENT_URL}
+                onLoadComplete={jest.fn()}
+                rotation={90}
+            />,
+        );
+
+        // Then react-pdf gets the same options object, because a new one makes it reload the document
+        expect(mockPDFPreviewer.mock.calls.length).toBeGreaterThan(1);
+        expect(mockPDFPreviewer.mock.calls.at(-1)?.[0].options).toBe(initialOptions);
+    });
 });

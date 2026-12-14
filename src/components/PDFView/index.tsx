@@ -172,6 +172,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const httpHeaders = getAPIAuthorizationHeader(sourceURL);
+    const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS;
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.
@@ -257,7 +258,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                 <PDFPreviewer
                     contentContainerStyle={contentContainerStyle}
                     file={sourceURL}
-                    options={httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS}
+                    options={documentOptions}
                     pageMaxWidth={variables.pdfPageMaxWidth}
                     isSmallScreen={shouldUseNarrowLayout}
                     maxCanvasWidth={maxCanvasWidth}
