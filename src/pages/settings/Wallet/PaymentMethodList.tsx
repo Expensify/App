@@ -427,7 +427,6 @@ function PaymentMethodList({
                     const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
                     const isCSVImportCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;
                     const cardTitle = getAssignedCardTitle(card);
-                    const pressHandler = onPress as CardPressHandler;
                     const domainDesc = getDescriptionForPolicyDomainCard(card.domainName, policiesForAssignedCards);
                     const cardDescription = [lastFourPAN, domainDesc].filter(Boolean).join(` ${CONST.DOT_SEPARATOR} `);
                     // Personal cards (including CSV imported) navigate to the personal card details page

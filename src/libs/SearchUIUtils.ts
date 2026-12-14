@@ -133,7 +133,7 @@ import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThrea
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
+import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
@@ -3817,13 +3817,6 @@ function getWorkflowStageSections(data: OnyxTypes.SearchResults['data'], transla
 
 function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour: string): string {
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
-}
-
-/**
- * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
- */
-function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
-    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
 }
 
 /**
