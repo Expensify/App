@@ -643,7 +643,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                     )}
                 </HeaderWithBackButtonAndTitle>
                 <ScrollView addBottomSafeAreaPadding>
-                    <View style={[styles.avatarSectionWrapper, styles.pb0]}>
+                    <View style={[styles.avatarSectionWrapper, styles.pt1, styles.pb0]}>
                         <OfflineWithFeedback pendingAction={details.pendingFields?.avatar}>
                             <UserAvatar
                                 containerStyles={[styles.mb4, styles.noOutline]}
@@ -668,7 +668,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             )}
                             <MenuItem.Root
                                 shouldAllowTextSelection
-                                style={[styles.alignSelfCenter, styles.wAuto, styles.mw100, styles.ph2, styles.pb1]}
+                                style={[styles.alignSelfCenter, styles.wAuto, styles.mw100, styles.ph2, styles.pt0, styles.pb1]}
                             >
                                 <MenuItem.Row>
                                     <View style={[styles.flex1, styles.ph9]}>
