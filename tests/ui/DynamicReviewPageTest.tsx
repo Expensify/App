@@ -5,9 +5,11 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useNetwork from '@hooks/useNetwork';
 
+import {openReport} from '@libs/actions/Report';
 import {getDuplicateTransactionDetails} from '@libs/actions/Transaction';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -38,12 +40,19 @@ const DRAFT_TRANSACTION_ID = 'draftTransaction';
 const OTHER_TRANSACTION_ID = 'otherTransaction';
 
 const LOADING_FLAG_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS}${DRAFT_TRANSACTION_ID}` as const;
+const THREAD_LOADING_STATE_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${THREAD_REPORT_ID}` as const;
 
 const OPEN_REPORT_STATE = {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN};
 const PAID_REPORT_STATE = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+
+// The thread's OpenReport response is written to Onyx by the tests, so the request itself isn't sent
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
+    openReport: jest.fn(),
+}));
 
 // The page's loading state is driven from Onyx below, so the request itself isn't sent
 jest.mock('@libs/actions/Transaction', () => ({
@@ -133,6 +142,15 @@ const keepSelectedLabel = () => TestHelper.translateLocal('iou.keepSelected');
 const unavailableMessage = () => TestHelper.translateLocal('iou.someDuplicatesAreUnavailable');
 const cardDuplicatesMessage = () => TestHelper.translateLocal('iou.cardDuplicatesCannotBeMerged');
 const keepCardMessage = () => TestHelper.translateLocal('iou.keepCardDuplicate');
+const notFoundMessage = () => TestHelper.translateLocal('notFound.notHere');
+
+// What the server can leave in Onyx for a thread that was never opened: the report without its parent link
+const setThreadWithoutParentLink = async () => {
+    await act(async () => {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {...LHNTestUtils.getFakeReport(), reportID: THREAD_REPORT_ID});
+    });
+    await waitForBatchedUpdatesWithAct();
+};
 
 // Loads both duplicates on open reports, so the card rule is the only thing that can hide Keep selected
 const loadDuplicatePair = async ({
@@ -162,6 +180,7 @@ describe('Reviewing duplicates that load late', () => {
     beforeEach(async () => {
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         jest.mocked(getDuplicateTransactionDetails).mockClear();
+        jest.mocked(openReport).mockClear();
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
@@ -374,5 +393,50 @@ describe('Reviewing duplicates that load late', () => {
         // Then Keep selected is disabled and the page says to keep the card expense, since keeping the cash one would delete the card expense
         expect(screen.getByText(keepSelectedLabel())).toBeDisabled();
         expect(screen.getByText(keepCardMessage())).toBeOnTheScreen();
+    });
+
+    it('fetches the thread and shows the skeleton when the thread has no parent link yet', async () => {
+        // Given the thread is in Onyx without its parent link, as it is when the expense row was never opened
+        await setThreadWithoutParentLink();
+
+        // When the review opens
+        await renderPage();
+
+        // Then the thread is fetched and the skeleton shows, because the missing link doesn't mean the expense was deleted
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID}));
+        expect(screen.UNSAFE_queryByType(ReportActionsSkeletonView)).not.toBeNull();
+        expect(screen.queryByText(notFoundMessage())).not.toBeOnTheScreen();
+    });
+
+    it('lists the duplicates once OpenReport fills in the parent link', async () => {
+        // Given the review opened on a thread without its parent link
+        await setThreadWithoutParentLink();
+        await renderPage();
+
+        // When OpenReport responds with the full thread
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {parentReportID: DRAFT_REPORT_ID, parentReportActionID: IOU_ACTION_ID});
+            await Onyx.set(THREAD_LOADING_STATE_KEY, {hasOnceLoadedReportActions: true, isLoadingInitialReportActions: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+        await finishLoadingOtherDuplicate(OPEN_REPORT_STATE);
+
+        // Then the duplicates are listed, since the expense is resolved through the parent link
+        expect(screen.getByTestId('duplicate-transactions-list')).toBeOnTheScreen();
+        expect(screen.queryByText(notFoundMessage())).not.toBeOnTheScreen();
+    });
+
+    it('shows not found when the thread still has no parent link after OpenReport', async () => {
+        // Given OpenReport for the thread finished and the thread still has no parent link
+        await setThreadWithoutParentLink();
+        await act(async () => {
+            await Onyx.set(THREAD_LOADING_STATE_KEY, {hasOnceLoadedReportActions: true, isLoadingInitialReportActions: false});
+        });
+
+        // When the review opens
+        await renderPage();
+
+        // Then not found shows, because there is no expense left to review
+        expect(screen.getByText(notFoundMessage())).toBeOnTheScreen();
     });
 });

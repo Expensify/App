@@ -165,7 +165,9 @@ function DynamicReviewPage() {
         parentReportLoadingState,
         isOffline,
         shouldRequireParentReportActionID: false,
-        shouldTreatMissingParentReportAsDeleted: true,
+        // A thread that was never opened can be in Onyx without its parent link, so a missing parent only means
+        // the expense is gone once OpenReport for the thread has filled it in.
+        shouldTreatMissingParentReportAsDeleted: hasLoadedThreadReportActions,
     });
     const wasTransactionDeleted = isThreadReportDeletedForReview || wasParentActionDeleted;
     const isLoadingPage =
@@ -177,7 +179,7 @@ function DynamicReviewPage() {
     const shouldShowNotFound = !isNavigatingBackToDeletedReview && (wasTransactionDeleted || (!isLoadingPage && !transactionID));
 
     useEffect(() => {
-        if (!route.params.reportID || report?.reportID) {
+        if (!route.params.reportID || (report?.reportID && report?.parentReportID)) {
             return;
         }
         openReport({
@@ -191,6 +193,7 @@ function DynamicReviewPage() {
         });
     }, [
         report?.reportID,
+        report?.parentReportID,
         route.params.reportID,
         introSelected,
         conciergeChat,
