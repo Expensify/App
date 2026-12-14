@@ -109,6 +109,8 @@ function signOutFromOldDotAfterServerClear(source: string) {
     }
 }
 
+const SINGLE_UPDATE_COMMANDS = new Set<string>([READ_COMMANDS.SEARCH, READ_COMMANDS.GET_INSIGHTS, READ_COMMANDS.GET_INSIGHTS_DETAILS]);
+
 /** The request's success or failure data for this response, then its finally data. All of it runs after the request, so it is applied together. */
 function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, response: Response<TKey>): Array<OnyxUpdate<TKey>> {
     const finallyData = request.finallyData ?? [];
@@ -162,8 +164,8 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     const onyxDataWithSignInFlowReset = getUpdatesWithSignInFlowReset(response.onyxData);
     const onyxData: AnyOnyxUpdate[] | undefined = onyxDataWithSignInFlowReset ?? response.onyxData;
 
-    // Search writes its results and its request's data to the same snapshot, so one update renders and stores it once
-    if (request.command === READ_COMMANDS.SEARCH && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
+    // Search, GetInsights and GetInsightsDetails write their results and their request's data to the same snapshots, so one update renders and stores them once
+    if (SINGLE_UPDATE_COMMANDS.has(request.command) && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
         return updateHandler([...(onyxData ?? []), ...getRequestUpdates(request, response)]).then(finishApplying);
     }
 

@@ -78,6 +78,8 @@ You can use the following operators to filter expenses:
 | `any-approval:` | Filter expenses with approved violations by the date any approver approved them, using relative dates or comparison operators for a date range | `any-approval:last-month` |
 | `violation:` | Filter by the type of violation an expense had when it was submitted or approved. Start typing after the colon to choose a violation type. Combine with `has:submitted-violation` or `has:approved-violation` to choose which stage to check | `violation:missingCategory has:submitted-violation` |
 | `expense-type:` | Filter by expense type (`cash`, `card`, `distance`, `per-diem`) | `expense-type:card` |
+| `travel-type:` | Filter by travel type: **Flight** (`flight`), **Hotel** (`hotel`), **Car rental** (`car`), **Rail** (`train`), or **Hotel block** (`hotelBlock`) | `type:expense travel-type:flight` |
+| `travel-platform:` | Filter by travel platform, such as **Navan** or **Amex GBT/Egencia**. Start typing after `:` to see platform suggestions | `type:expense travel-platform:navan` |
 | `receipt-type:` | Filter by receipt type (`ereceipt`, `itemized`) | `receipt-type:itemized` |
 | `reimbursable:` | Filter by whether an expense is reimbursable (`yes` or `no`) | `reimbursable:yes` |
 | `billable:` | Filter by whether an expense is billable (`yes` or `no`) | `billable:no` |

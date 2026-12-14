@@ -52,10 +52,11 @@ function useFlatListHandle<T>({ref, listRef, setCurrentDataId, remainingItemsToD
             }
         };
 
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the Proxy reads every other key from the list mounted at call time, which the type of its empty target cannot express
         return new Proxy(
             {},
             {
-                get: (_target, prop) => {
+                get: (_target, prop): unknown => {
                     if (prop === 'scrollToOffset') {
                         return scrollToOffsetFn;
                     }
@@ -65,7 +66,8 @@ function useFlatListHandle<T>({ref, listRef, setCurrentDataId, remainingItemsToD
                     if (prop === 'scrollToIndex') {
                         return scrollToIndexFn;
                     }
-                    return listRef.current?.[prop as keyof RNFlatList];
+                    const list = listRef.current;
+                    return list ? Reflect.get(list, prop) : undefined;
                 },
             },
         ) as RNFlatList;

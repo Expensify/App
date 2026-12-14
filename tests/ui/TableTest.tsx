@@ -4063,6 +4063,20 @@ describe('Table', () => {
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,2,5$/);
         });
 
+        it('should anchor a plain click on the row it hit after the table is re-sorted', () => {
+            render(<ControlledSelectableTable />);
+
+            // Given the table sorted by value, so the rows sit as Banana, Date, Apple, Eggplant, Carrot
+            fireEvent.press(screen.getByLabelText('Value'));
+
+            // When Date is clicked and Eggplant shift+clicked
+            pressRow(1);
+            pressRow(3, true);
+
+            // Then the range is Date, Apple and Eggplant, so the index Table hands the range code follows the rows as they are now sorted
+            expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^1,4,5$/);
+        });
+
         it('should exclude disabled rows from the range', () => {
             const dataWithDisabledRow = mockData.map((item, index) => (index === 2 ? {...item, disabled: true} : item));
             render(<ControlledSelectableTable data={dataWithDisabledRow} />);
