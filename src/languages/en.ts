@@ -1473,9 +1473,6 @@ const translations = {
         flaggedExpenses: 'Flagged expenses',
         noFlaggedExpensesInRange: 'No flagged expenses in this range',
         violationRule: {
-            receiptRequiredOver: 'Receipt required over',
-            itemizedReceiptRequiredOver: 'Itemized receipt required over',
-            over: (amount: string) => `Over ${amount}`,
             editRule: 'Edit rule',
         },
         summary: {

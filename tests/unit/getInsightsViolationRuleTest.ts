@@ -1,7 +1,7 @@
-import getInsightsViolationRule from '@pages/Insights/details/getInsightsViolationRule';
+import getInsightsViolationRule, {INSIGHTS_VIOLATION_RULE_SETTING} from '@pages/Insights/details/getInsightsViolationRule';
 
 import CONST from '@src/CONST';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -14,30 +14,63 @@ const POLICY: Policy = {
     maxExpenseAmountNoItemizedReceipt: 20000,
     maxExpenseAmount: 100000,
     maxExpenseAge: 90,
-    requiresCategory: true,
+    prohibitedExpenses: {alcohol: true, gambling: true, tobacco: false},
 };
 
 describe('getInsightsViolationRule', () => {
     it.each([
         [
             CONST.VIOLATIONS.RECEIPT_REQUIRED,
-            {type: CONST.VIOLATIONS.RECEIPT_REQUIRED, amount: 7500, currency: CONST.CURRENCY.USD, route: DYNAMIC_ROUTES.INSIGHTS_RULES_RECEIPT_REQUIRED_AMOUNT.getRoute('ABC123')},
+            {
+                setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_RECEIPTS,
+                regularAmount: 7500,
+                itemizedAmount: 20000,
+                currency: CONST.CURRENCY.USD,
+                route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_RECEIPTS.getRoute('ABC123'),
+            },
         ],
         [
             CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED,
             {
-                type: CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED,
-                amount: 20000,
+                setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_RECEIPTS,
+                regularAmount: 7500,
+                itemizedAmount: 20000,
                 currency: CONST.CURRENCY.USD,
-                route: DYNAMIC_ROUTES.INSIGHTS_RULES_ITEMIZED_RECEIPT_REQUIRED_AMOUNT.getRoute('ABC123'),
+                route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_RECEIPTS.getRoute('ABC123'),
             },
         ],
         [
             CONST.VIOLATIONS.OVER_LIMIT,
-            {type: CONST.VIOLATIONS.OVER_LIMIT, amount: 100000, currency: CONST.CURRENCY.USD, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.getRoute('ABC123')},
+            {
+                setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AMOUNT,
+                amount: 100000,
+                currency: CONST.CURRENCY.USD,
+                route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.getRoute('ABC123'),
+            },
         ],
-        [CONST.VIOLATIONS.MAX_AGE, {type: CONST.VIOLATIONS.MAX_AGE, days: 90, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.getRoute('ABC123')}],
-        [CONST.VIOLATIONS.MISSING_CATEGORY, {type: CONST.VIOLATIONS.MISSING_CATEGORY, route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')}],
+        [CONST.VIOLATIONS.MAX_AGE, {setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AGE, days: 90, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.getRoute('ABC123')}],
+        [
+            CONST.VIOLATIONS.PROHIBITED_EXPENSE,
+            {
+                setting: INSIGHTS_VIOLATION_RULE_SETTING.PROHIBITED_EXPENSES,
+                prohibitedExpenses: [CONST.POLICY.PROHIBITED_EXPENSES.ALCOHOL, CONST.POLICY.PROHIBITED_EXPENSES.GAMBLING],
+                route: DYNAMIC_ROUTES.INSIGHTS_RULES_PROHIBITED_EXPENSES.getRoute('ABC123'),
+            },
+        ],
+        [
+            CONST.VIOLATIONS.MISSING_CATEGORY,
+            {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')},
+        ],
+        [CONST.VIOLATIONS.MISSING_TAG, {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')}],
+        [
+            CONST.VIOLATIONS.ALL_TAG_LEVELS_REQUIRED,
+            {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')},
+        ],
+        [
+            CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
+            {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')},
+        ],
+        [CONST.VIOLATIONS.COMPANY_CARD_REQUIRED, {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD, route: ROUTES.WORKSPACE_RULES.getRoute('ABC123', CONST.TAB.RULES.GENERAL)}],
     ])('names the workspace setting behind %s', (violation, expectedRule) => {
         // Given a workspace with every rule turned on
 
@@ -49,20 +82,20 @@ describe('getInsightsViolationRule', () => {
     });
 
     it.each([
-        [CONST.VIOLATIONS.RECEIPT_REQUIRED, {maxExpenseAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE}],
-        [CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED, {maxExpenseAmountNoItemizedReceipt: undefined}],
-        [CONST.VIOLATIONS.OVER_LIMIT, {maxExpenseAmount: CONST.DISABLED_MAX_EXPENSE_VALUE}],
-        [CONST.VIOLATIONS.MAX_AGE, {maxExpenseAge: CONST.DISABLED_MAX_EXPENSE_VALUE}],
-        [CONST.VIOLATIONS.MISSING_CATEGORY, {requiresCategory: false}],
-    ])('returns nothing for %s when its setting is off', (violation, disabledSetting) => {
+        [CONST.VIOLATIONS.RECEIPT_REQUIRED, {maxExpenseAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE}, {regularAmount: undefined}],
+        [CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED, {maxExpenseAmountNoItemizedReceipt: undefined}, {itemizedAmount: undefined}],
+        [CONST.VIOLATIONS.OVER_LIMIT, {maxExpenseAmount: CONST.DISABLED_MAX_EXPENSE_VALUE}, {amount: undefined}],
+        [CONST.VIOLATIONS.MAX_AGE, {maxExpenseAge: CONST.DISABLED_MAX_EXPENSE_VALUE}, {days: undefined}],
+        [CONST.VIOLATIONS.PROHIBITED_EXPENSE, {prohibitedExpenses: undefined}, {prohibitedExpenses: []}],
+    ])('still names the setting behind %s when it is off', (violation, disabledSetting, expectedValue) => {
         // Given a workspace whose setting behind the violation has since been turned off
         const policy = {...POLICY, ...disabledSetting};
 
         // When the setting behind the violation is looked up
         const rule = getInsightsViolationRule(violation, policy);
 
-        // Then there's no current setting to name, so the row is hidden
-        expect(rule).toBeUndefined();
+        // Then the row stays, showing the setting as off, so the admin can turn it back on
+        expect(rule).toMatchObject(expectedValue);
     });
 
     it.each([CONST.VIOLATIONS.DUPLICATED_TRANSACTION, CONST.VIOLATIONS.OVER_CATEGORY_LIMIT, CONST.VIOLATIONS.SMARTSCAN_FAILED])(

@@ -6,6 +6,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useRequiredFieldsList from '@hooks/useRequiredFieldsList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -22,7 +23,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import getInsightsViolationRule from './getInsightsViolationRule';
+import getInsightsViolationRule, {INSIGHTS_VIOLATION_RULE_SETTING} from './getInsightsViolationRule';
 
 type InsightsViolationRuleProps = {
     /** Workspaces picked in the Workspace filter, empty for all of them */
@@ -47,29 +48,41 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
             return isPolicyAdmin(policy) ? getInsightsViolationRule(violation, policy) : undefined;
         },
     });
+    const requiredFieldsList = useRequiredFieldsList(rule?.setting === INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS ? rule.policyID : undefined);
 
     if (!rule) {
         return null;
     }
 
     const getSetting = () => {
-        switch (rule.type) {
-            case CONST.VIOLATIONS.RECEIPT_REQUIRED:
+        switch (rule.setting) {
+            case INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_RECEIPTS:
                 return {
-                    label: translate('insightsPage.violationRule.receiptRequiredOver'),
-                    value: translate('insightsPage.violationRule.over', convertToDisplayString(rule.amount, rule.currency)),
+                    label: translate('workspace.rules.generalTab.receiptRequirements'),
+                    value: translate('workspace.rules.generalTab.receiptRequirementsSummary', {
+                        regularAmount: rule.regularAmount === undefined ? undefined : convertToDisplayString(rule.regularAmount, rule.currency),
+                        itemizedAmount: rule.itemizedAmount === undefined ? undefined : convertToDisplayString(rule.itemizedAmount, rule.currency),
+                    }),
                 };
-            case CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED:
+            case INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AMOUNT:
                 return {
-                    label: translate('insightsPage.violationRule.itemizedReceiptRequiredOver'),
-                    value: translate('insightsPage.violationRule.over', convertToDisplayString(rule.amount, rule.currency)),
+                    label: translate('workspace.rules.generalTab.expensesAboveAmount'),
+                    value: rule.amount === undefined ? undefined : convertToDisplayString(rule.amount, rule.currency),
                 };
-            case CONST.VIOLATIONS.OVER_LIMIT:
-                return {label: translate('workspace.rules.generalTab.expensesAboveAmount'), value: convertToDisplayString(rule.amount, rule.currency)};
-            case CONST.VIOLATIONS.MAX_AGE:
-                return {label: translate('workspace.rules.generalTab.expensesOlderThan'), value: translate('workspace.rules.individualExpenseRules.maxExpenseAgeDays', {count: rule.days})};
-            case CONST.VIOLATIONS.MISSING_CATEGORY:
-                return {label: translate('workspace.rules.requireFields.title'), value: translate('workspace.rules.requireFields.category')};
+            case INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AGE:
+                return {
+                    label: translate('workspace.rules.generalTab.expensesOlderThan'),
+                    value: rule.days === undefined ? undefined : translate('workspace.rules.individualExpenseRules.maxExpenseAgeDays', {count: rule.days}),
+                };
+            case INSIGHTS_VIOLATION_RULE_SETTING.PROHIBITED_EXPENSES:
+                return {
+                    label: translate('workspace.rules.generalTab.flagReceiptLineItems'),
+                    value: rule.prohibitedExpenses.map((prohibitedExpense) => translate(`workspace.rules.individualExpenseRules.${prohibitedExpense}`)).join(', '),
+                };
+            case INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD:
+                return {label: translate('workspace.rules.individualExpenseRules.requireCompanyCard'), value: undefined};
+            default:
+                return {label: translate('workspace.rules.generalTab.requireFieldsForAllExpenses'), value: requiredFieldsList};
         }
     };
     const setting = getSetting();
@@ -83,11 +96,11 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
                 >
                     {setting.label}
                 </Text>
-                <Text>{setting.value}</Text>
+                {!!setting.value && <Text>{setting.value}</Text>}
             </View>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={() => Navigation.navigate(createDynamicRoute(rule.route))}
+                onPress={() => Navigation.navigate(rule.setting === INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD ? rule.route : createDynamicRoute(rule.route))}
                 accessibilityLabel={translate('insightsPage.violationRule.editRule')}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_EDIT_RULE}
             >
