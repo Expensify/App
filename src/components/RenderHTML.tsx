@@ -9,6 +9,7 @@ import type {RenderersProps} from '@native-html/render';
 import {RenderHTMLConfigProvider, RenderHTMLSource, useSharedProps} from '@native-html/render';
 import React from 'react';
 
+import AccountManagerLinkRenderer from './HTMLEngineProvider/HTMLRenderers/AccountManagerLinkRenderer';
 import BulletItemRenderer from './HTMLEngineProvider/HTMLRenderers/BulletItemRenderer';
 import ConciergeLinkRenderer from './HTMLEngineProvider/HTMLRenderers/ConciergeLinkRenderer';
 import OLRenderer from './HTMLEngineProvider/HTMLRenderers/OLRenderer';
@@ -18,6 +19,7 @@ import {useHTMLRenderers} from './HTMLEngineProvider/HTMLRenderersContext';
 
 type LinkPressHandler = NonNullable<RenderersProps['a']>['onPress'];
 type ConciergeLinkPressHandler = () => void;
+type AccountManagerLinkPressHandler = () => void;
 
 // Matches &amp;#91; (→ "[") and &amp;#93; (→ "]"). Index 7 is the distinguishing digit ('1' vs '3').
 const RE_BRACKET_ESCAPE = /&amp;#9[13];/g;
@@ -30,6 +32,7 @@ type RenderHTMLProps = {
     html: string;
     onLinkPress?: LinkPressHandler;
     onConciergeLinkPress?: ConciergeLinkPressHandler;
+    onAccountManagerLinkPress?: AccountManagerLinkPressHandler;
 
     /** Whether the rendered text should be selectable */
     isSelectable?: boolean;
@@ -64,7 +67,7 @@ function SelectableHTMLConfigProvider({children, isSelectable}: SelectableHTMLCo
 // Configuration for RenderHTML is handled in a top-level component providing
 // context to RenderHTMLSource components. See https://git.io/JRcZb
 // The provider is available at src/components/HTMLEngineProvider/
-function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelectable}: RenderHTMLProps) {
+function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, onAccountManagerLinkPress, isSelectable}: RenderHTMLProps) {
     const hasTextAncestor = useHasTextAncestor();
     if (__DEV__ && hasTextAncestor) {
         throw new Error('RenderHTML must not be rendered inside a <Text> component, as it will break the layout on iOS. Render it as a sibling instead.');
@@ -89,12 +92,16 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelec
         'concierge-link': {
             onPress: onConciergeLinkPress,
         },
+        'account-manager-link': {
+            onPress: onAccountManagerLinkPress,
+        },
     };
 
     const renderers = {
         /* eslint-disable @typescript-eslint/naming-convention */
         'bullet-item': BulletItemRenderer,
         'concierge-link': ConciergeLinkRenderer,
+        'account-manager-link': AccountManagerLinkRenderer,
         'sparkles-icon': SparklesIconRenderer,
         ol: OLRenderer,
         ul: ULRenderer,
@@ -107,7 +114,7 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelec
         />
     );
 
-    if (onLinkPress || onConciergeLinkPress) {
+    if (onLinkPress || onConciergeLinkPress || onAccountManagerLinkPress) {
         return (
             <RenderHTMLConfigProvider
                 defaultTextProps={{selectable: isSelectable ?? true, allowFontScaling: false, style: styles.overflowVisible}}
