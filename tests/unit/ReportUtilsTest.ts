@@ -13242,6 +13242,28 @@ describe('ReportUtils', () => {
                 expect(result.adminsChatData.isPinned).toBe(false);
             });
 
+            it('should not pin and should hide the #admins room for a Submit workspace', () => {
+                // Given a Submit workspace created with the Employer choice, which the server keeps #admins hidden for until a second member joins
+
+                // When the optimistic workspace chats are built
+                const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail, undefined, false, CONST.ONBOARDING_CHOICES.EMPLOYER, CONST.POLICY.TYPE.SUBMIT);
+
+                // Then #admins is neither pinned nor visible, so it doesn't appear in the LHN before the server response
+                expect(result.adminsChatData.isPinned).toBe(false);
+                expect(result.adminsChatData.participants?.[909]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN);
+            });
+
+            it('should pin and show the #admins room for a Team workspace', () => {
+                // Given a Team workspace created with the Employer choice
+
+                // When the optimistic workspace chats are built
+                const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail, undefined, false, CONST.ONBOARDING_CHOICES.EMPLOYER, CONST.POLICY.TYPE.TEAM);
+
+                // Then #admins keeps its default pinned and visible state
+                expect(result.adminsChatData.isPinned).toBe(true);
+                expect(result.adminsChatData.participants?.[909]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS);
+            });
+
             it('should pin the #admins room when the flows that do not go through CreatePolicy omit the flag', () => {
                 const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail);
 
