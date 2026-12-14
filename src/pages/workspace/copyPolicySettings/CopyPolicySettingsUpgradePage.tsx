@@ -45,7 +45,7 @@ function CopyPolicySettingsUpgradePage() {
     const parts = copyPolicySettingsState?.parts ?? [];
 
     const targetPolicies = targetPolicyIDs.map((id) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]);
-    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, parts);
+    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, parts, targetPolicies);
     const policiesToUpgrade = getCollectTargetsToUpgrade(targetPolicies, parts, sourcePolicy, controlOnlyReasons);
 
     // Don't trust an "all targets are Corporate" reading until every target policy has actually resolved.

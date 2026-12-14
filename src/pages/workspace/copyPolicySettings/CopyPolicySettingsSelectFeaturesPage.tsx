@@ -46,7 +46,7 @@ function CopyPolicySettingsSelectFeaturesPage() {
         {initialParts: copyPolicySettings?.parts ?? []},
     );
 
-    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, effectiveSelectedFeatures);
+    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, effectiveSelectedFeatures, targetPolicies);
 
     const saveAndNavigate = () => {
         if (!sourcePolicyID) {

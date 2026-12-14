@@ -22,6 +22,9 @@ type ControlRuleSource = {
     policy: Policy;
     categories: PolicyCategories | undefined;
     tagLists: PolicyTagLists | undefined;
+
+    /** Currencies of the Collect targets. Auto-pay is skipped for a target in another currency, so it only needs Control for these. */
+    collectTargetCurrencies: readonly string[];
 };
 
 type ControlCopyRule = {
@@ -149,9 +152,13 @@ function hasAutoApproval({policy}: ControlRuleSource): boolean {
     return isPositiveNumber(policy.autoApproval.limit);
 }
 
-function hasAutoPay({policy}: ControlRuleSource): boolean {
+function hasAutoPay({policy, collectTargetCurrencies}: ControlRuleSource): boolean {
     // Auto-pay is copied only together with its bank account.
-    return !!policy.autoReimbursement && !!policy.achAccount && isPositiveNumber(policy.autoReimbursement.limit);
+    if (!policy.autoReimbursement || !policy.achAccount || !isPositiveNumber(policy.autoReimbursement.limit)) {
+        return false;
+    }
+    const sourceCurrency = policy.outputCurrency || CONST.CURRENCY.USD;
+    return collectTargetCurrencies.some((currency) => currency === sourceCurrency);
 }
 
 function hasCategoryCodes({categories}: ControlRuleSource): boolean {

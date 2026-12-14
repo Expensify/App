@@ -50,7 +50,7 @@ function CopyPolicySettingsConfirmPage() {
 
     const targetPolicies = targetPolicyIDs.map((id) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]).filter((policy): policy is Policy => policy !== undefined);
 
-    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, parts);
+    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, parts, targetPolicies);
 
     const areAllTargetPoliciesResolved = targetPolicyIDs.every((id) => !!policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]);
 
