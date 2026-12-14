@@ -17,8 +17,13 @@ import TransactionReceiptModalContent from './routes/TransactionReceiptModalCont
 import WorkspaceAvatarModalContent from './routes/WorkspaceAvatarModalContent';
 import WorkspaceDocumentModalContent from './routes/WorkspaceDocumentModalContent';
 
-type RouteType<Screen extends AttachmentModalScreenType> = AttachmentModalScreenProps<Screen>['route'];
-type NavigationType<Screen extends AttachmentModalScreenType> = AttachmentModalScreenProps<Screen>['navigation'];
+/**
+ * The route and navigation props are typed for every attachment screen at once, so TypeScript cannot narrow them from the route name.
+ * The navigator always passes a route and a navigation that belong to the same screen, so the route name is enough to tell which screen they are for.
+ */
+function isScreenProps<Props extends {route: {name: string}}, Screen extends AttachmentModalScreenType>(props: Props, screen: Screen): props is Props & AttachmentModalScreenProps<Screen> {
+    return props.route.name === screen;
+}
 
 /**
  * The attachment modal screen can take various different shapes. This is the main screen component that receives the route and
@@ -39,57 +44,63 @@ function AttachmentModalScreen<Screen extends AttachmentModalScreenType>({route,
     } else {
         routeWithContext = route;
     }
+    const props = {route: routeWithContext, navigation};
 
-    if (route.name === SCREENS.REPORT_ATTACHMENTS) {
+    if (isScreenProps(props, SCREENS.REPORT_ATTACHMENTS)) {
         return (
             <ReportAttachmentModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.REPORT_ATTACHMENTS>}
-                navigation={navigation as NavigationType<typeof SCREENS.REPORT_ATTACHMENTS>}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
 
-    if (route.name === SCREENS.REPORT_ADD_ATTACHMENT) {
+    if (isScreenProps(props, SCREENS.REPORT_ADD_ATTACHMENT)) {
         return (
             <ReportAddAttachmentModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.REPORT_ADD_ATTACHMENT>}
-                navigation={navigation as NavigationType<typeof SCREENS.REPORT_ADD_ATTACHMENT>}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
 
     if (route.name === SCREENS.TRANSACTION_RECEIPT || route.name === SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW || route.name === SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW) {
+        // TransactionReceiptModalContent is typed for TRANSACTION_RECEIPT only, but this branch also renders it for the two receipt preview screens.
+        // Their params fit the TRANSACTION_RECEIPT params (they require fields that it marks optional), but their route names do not.
+        // Typing it for all three screens means changing its props in TransactionReceiptModalContent.tsx and the props type in tests/ui/TransactionReceiptModalContentTest.tsx.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        const receiptProps = props as AttachmentModalScreenProps<typeof SCREENS.TRANSACTION_RECEIPT>;
         return (
             <TransactionReceiptModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.TRANSACTION_RECEIPT>}
-                navigation={navigation as NavigationType<typeof SCREENS.TRANSACTION_RECEIPT>}
+                route={receiptProps.route}
+                navigation={receiptProps.navigation}
             />
         );
     }
 
-    if (route.name === SCREENS.DYNAMIC_PROFILE_AVATAR) {
+    if (isScreenProps(props, SCREENS.DYNAMIC_PROFILE_AVATAR)) {
         return (
             <ProfileAvatarModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.DYNAMIC_PROFILE_AVATAR>}
-                navigation={navigation as NavigationType<typeof SCREENS.DYNAMIC_PROFILE_AVATAR>}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
 
-    if (route.name === SCREENS.WORKSPACE_AVATAR) {
+    if (isScreenProps(props, SCREENS.WORKSPACE_AVATAR)) {
         return (
             <WorkspaceAvatarModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.WORKSPACE_AVATAR>}
-                navigation={navigation as NavigationType<typeof SCREENS.WORKSPACE_AVATAR>}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
 
-    if (route.name === SCREENS.WORKSPACE_DOCUMENT) {
+    if (isScreenProps(props, SCREENS.WORKSPACE_DOCUMENT)) {
         return (
             <WorkspaceDocumentModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.WORKSPACE_DOCUMENT>}
-                navigation={navigation as NavigationType<typeof SCREENS.WORKSPACE_DOCUMENT>}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
@@ -98,20 +109,20 @@ function AttachmentModalScreen<Screen extends AttachmentModalScreenType>({route,
         return <BillingReceiptModalContent />;
     }
 
-    if (route.name === SCREENS.REPORT_AVATAR) {
+    if (isScreenProps(props, SCREENS.REPORT_AVATAR)) {
         return (
             <ReportAvatarModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.REPORT_AVATAR>}
-                navigation={navigation as NavigationType<typeof SCREENS.REPORT_AVATAR>}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
 
-    if (route.name === SCREENS.SHARE.SHARE_DETAILS_ATTACHMENT) {
+    if (isScreenProps(props, SCREENS.SHARE.SHARE_DETAILS_ATTACHMENT)) {
         return (
             <ShareDetailsAttachmentModalContent
-                route={routeWithContext as RouteType<typeof SCREENS.SHARE.SHARE_DETAILS_ATTACHMENT>}
-                navigation={navigation as NavigationType<typeof SCREENS.SHARE.SHARE_DETAILS_ATTACHMENT>}
+                route={props.route}
+                navigation={props.navigation}
             />
         );
     }
