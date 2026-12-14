@@ -20,6 +20,7 @@ import type * as UrlType from '@libs/Url';
 
 import PaymentContent from '@pages/inbox/report/actionContents/PaymentContent';
 import ReportActionItem from '@pages/inbox/report/ReportActionItem';
+import * as ReportActionItemContentCreatedModule from '@pages/inbox/report/ReportActionItemContentCreated';
 import ReportActionItemMessage from '@pages/inbox/report/ReportActionItemMessage';
 import ReportActionItemParentAction from '@pages/inbox/report/ReportActionItemParentAction';
 
@@ -38,7 +39,7 @@ import type ReportActionName from '@src/types/onyx/ReportActionName';
 import {PortalProvider} from '@gorhom/portal';
 import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -147,7 +148,7 @@ describe('ReportActionItem', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report) {
+    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report, isInReportTableView = false) {
         return render(
             <ComposeProviders
                 components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider, HTMLEngineProvider, PlaybackContextProvider]}
@@ -165,6 +166,7 @@ describe('ReportActionItem', () => {
                             shouldDisplayNewMarker={false}
                             isFirstVisibleReportAction={false}
                             isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
+                            isInReportTableView={isInReportTableView}
                         />
                     </PortalProvider>
                 </ScreenWrapper>
@@ -221,6 +223,39 @@ describe('ReportActionItem', () => {
             expect(screen.queryByText(isCreation ? 'sent this bill to Receiver' : 'created this bill on behalf of Sender')).not.toBeOnTheScreen();
             expect(screen.getByText(DateUtils.datetimeToCalendarTime(CONST.LOCALES.EN, action.created, CONST.DEFAULT_TIME_ZONE.selected))).toBeOnTheScreen();
             expect(screen.queryByText(translateLocal('iou.automaticallySubmitted'))).not.toBeOnTheScreen();
+        });
+
+        it.each([
+            [false, true],
+            [true, false],
+        ])('when isInReportTableView is %s, shows the report header above the bill creation: %s', async (isInReportTableView, shouldShowHeader) => {
+            // Given a bill whose creation history row needs the report header unless the table already shows it
+            const senderAccountID = 321;
+            const bill: Report = {
+                reportID: '9879',
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: ACTOR_ACCOUNT_ID,
+                billSenderAccountID: senderAccountID,
+            };
+            const createdAction = {...createReportAction(CONST.REPORT.ACTIONS.TYPE.CREATED, {}), reportActionID: '12345', reportID: bill.reportID};
+            const contentCreatedSpy = jest.spyOn(ReportActionItemContentCreatedModule, 'default').mockReturnValue(<View />);
+            try {
+                await act(async () => {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bill.reportID}`, {[createdAction.reportActionID]: createdAction});
+                    await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'}});
+                });
+
+                // When the creation action is rendered in the report table or in another layout
+                renderItemWithAction(createdAction, false, bill, isInReportTableView);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the creation row is shown in both, and the header only outside the table so the table doesn't show it twice
+                expect(screen.getByText('created this bill on behalf of Sender')).toBeOnTheScreen();
+                expect(contentCreatedSpy.mock.calls.length > 0).toBe(shouldShowHeader);
+            } finally {
+                contentCreatedSpy.mockRestore();
+            }
         });
 
         it.each([

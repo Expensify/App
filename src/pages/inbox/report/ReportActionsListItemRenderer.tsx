@@ -54,6 +54,9 @@ type ReportActionsListItemRendererProps = {
     /** Whether the action is the "Created" action of a harvest-created expense report */
     isHarvestCreatedExpenseReport?: boolean;
 
+    /** Whether the action is rendered in the report table, which shows its own report header */
+    isInReportTableView?: boolean;
+
     /** Whether context menu should be disabled for the active Concierge draft */
     shouldDisableContextMenuForConciergeDraft?: boolean;
 
@@ -80,6 +83,7 @@ function ReportActionsListItemRenderer({
     shouldHighlight = false,
     parentReportActionForTransactionThread,
     isHarvestCreatedExpenseReport = false,
+    isInReportTableView = false,
     shouldDisableContextMenuForConciergeDraft = false,
     isLatestConciergeFeedbackAction = false,
     reportsParentHierarchy,
@@ -164,6 +168,7 @@ function ReportActionsListItemRenderer({
             shouldUseThreadDividerLine={shouldUseThreadDividerLine}
             shouldHighlight={shouldHighlight}
             isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReport}
+            isInReportTableView={isInReportTableView}
             shouldDisplayContextMenu={!shouldDisableContextMenuForConciergeDraft}
             isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
             reportsParentHierarchy={reportsParentHierarchy}
