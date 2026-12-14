@@ -8259,6 +8259,18 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
 Um diese Funktionen in Ihre anderen Arbeitsbereiche zu übernehmen, upgraden Sie diese bitte, um fortzufahren.
 
 Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
+                controlOnlySettings: {
+                    customRoles: 'Benutzerdefinierte Mitgliederrollen',
+                    advancedApproval: 'erweiterte Genehmigungs-Workflows',
+                    autoApproval: 'Grenzwerte für automatische Genehmigung',
+                    autoPay: 'automatische Erstattung',
+                    categoryCodes: 'Kategorie-GL- und Lohnabrechnungscodes',
+                    categoryLimits: 'Kategorielimits und Anforderungen',
+                    tagGLCodes: 'Sachkonten verschlagworten',
+                    multiLevelTags: 'mehrstufige Tags',
+                    customTaxCodes: 'Steuercodes umbenannt',
+                    controlConnection: 'Nur Kontroll-Buchhaltungsverbindungen',
+                },
             },
         },
         emptyWorkspace: {

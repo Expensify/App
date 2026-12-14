@@ -8195,6 +8195,18 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
 Wil je deze functies ook in je andere werkruimtes gebruiken, upgrade die dan om door te gaan.
 
 Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
+                controlOnlySettings: {
+                    customRoles: 'aangepaste ledrollen',
+                    advancedApproval: 'geavanceerde goedkeuringsworkflows',
+                    autoApproval: 'limieten voor automatische goedkeuring',
+                    autoPay: 'automatische terugbetaling',
+                    categoryCodes: 'categorie Grootboek- en loonadministratiecodes',
+                    categoryLimits: 'categoriegrenzen en vereisten',
+                    tagGLCodes: 'GL-codes taggen',
+                    multiLevelTags: 'labels met meerdere niveaus',
+                    customTaxCodes: 'hernoemde belastingcodes',
+                    controlConnection: 'Alleen-controle boekhoudkoppelingen',
+                },
             },
         },
         emptyWorkspace: {

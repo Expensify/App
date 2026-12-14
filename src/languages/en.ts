@@ -9066,6 +9066,18 @@ const translations = {
                 title: 'Some features require a Control plan',
                 description: ({workspaceName, features}: {workspaceName: string; features: string}) =>
                     `${workspaceName} uses ${features}, which require a Control plan.\n\nTo bring these features to your other workspaces, upgrade them to continue.\n\nThe Control plan starts at $9 per active member per month.`,
+                controlOnlySettings: {
+                    customRoles: 'custom member roles',
+                    advancedApproval: 'advanced approval workflows',
+                    autoApproval: 'auto-approval limits',
+                    autoPay: 'auto-reimbursement',
+                    categoryCodes: 'category GL and payroll codes',
+                    categoryLimits: 'category limits and requirements',
+                    tagGLCodes: 'tag GL codes',
+                    multiLevelTags: 'multi-level tags',
+                    customTaxCodes: 'renamed tax codes',
+                    controlConnection: 'Control-only accounting connections',
+                },
             },
             progress: {
                 copyInProgressTitle: 'Copy in progress...',

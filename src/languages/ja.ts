@@ -8095,6 +8095,18 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
 これらの機能を他のワークスペースでも利用するには、アップグレードして続行してください。
 
 Control プランは、アクティブメンバー1人あたり月額 $9 からご利用いただけます。`,
+                controlOnlySettings: {
+                    customRoles: 'カスタムメンバー権限',
+                    advancedApproval: '高度な承認ワークフロー',
+                    autoApproval: '自動承認の上限',
+                    autoPay: '自動精算',
+                    categoryCodes: 'カテゴリの GL および給与コード',
+                    categoryLimits: 'カテゴリの上限と要件',
+                    tagGLCodes: 'GL コードにタグを付ける',
+                    multiLevelTags: '多階層タグ',
+                    customTaxCodes: '税コード名を変更しました',
+                    controlConnection: 'コントロール専用の会計連携',
+                },
             },
         },
         emptyWorkspace: {

@@ -8188,6 +8188,18 @@ ${amount} para ${merchant} - ${date}`,
 Para llevar estas funciones a tus otros espacios de trabajo, mejóralos para continuar.
 
 El plan Controlar empieza en 9 $ por miembro activo al mes.`,
+                controlOnlySettings: {
+                    customRoles: 'roles personalizados de miembros',
+                    advancedApproval: 'flujos de aprobación avanzados',
+                    autoApproval: 'límites de aprobación automática',
+                    autoPay: 'reembolso automático',
+                    categoryCodes: 'códigos GL de categoría y de nómina',
+                    categoryLimits: 'límites y requisitos de categoría',
+                    tagGLCodes: 'etiquetar códigos GL',
+                    multiLevelTags: 'etiquetas multinivel',
+                    customTaxCodes: 'códigos de impuestos renombrados',
+                    controlConnection: 'Conexiones de contabilidad solo para Control',
+                },
             },
         },
         emptyWorkspace: {

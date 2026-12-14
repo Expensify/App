@@ -8281,6 +8281,18 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
 Pour apporter ces fonctionnalités à vos autres espaces de travail, mettez-les à niveau pour continuer.
 
 Le forfait Control commence à 9 $ par Membre actif et par mois.`,
+                controlOnlySettings: {
+                    customRoles: 'rôles personnalisés des membres',
+                    advancedApproval: 'workflows d’approbation avancés',
+                    autoApproval: 'limites d’auto-approbation',
+                    autoPay: 'remboursement automatique',
+                    categoryCodes: 'codes de catégorie GL et de paie',
+                    categoryLimits: 'limites et exigences de catégorie',
+                    tagGLCodes: 'ajouter des tags aux codes GL',
+                    multiLevelTags: 'tags multiniveaux',
+                    customTaxCodes: 'codes de taxe renommés',
+                    controlConnection: 'Connexions comptables en mode contrôle uniquement',
+                },
             },
         },
         emptyWorkspace: {

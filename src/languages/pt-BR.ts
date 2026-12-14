@@ -8205,6 +8205,18 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
 Para levar esses recursos para seus outros espaços de trabalho, faça o upgrade deles para continuar.
 
 O plano Control começa em US$ 9 por membro ativo por mês.`,
+                controlOnlySettings: {
+                    customRoles: 'funções personalizadas de membro',
+                    advancedApproval: 'fluxos de aprovação avançados',
+                    autoApproval: 'limites de aprovação automática',
+                    autoPay: 'reembolso automático',
+                    categoryCodes: 'códigos de centro de custo e folha de pagamento',
+                    categoryLimits: 'limites e requisitos de categoria',
+                    tagGLCodes: 'tag códigos GL',
+                    multiLevelTags: 'tags multinível',
+                    customTaxCodes: 'renomeou códigos de imposto',
+                    controlConnection: 'Conexões contábeis somente de controle',
+                },
             },
         },
         emptyWorkspace: {
