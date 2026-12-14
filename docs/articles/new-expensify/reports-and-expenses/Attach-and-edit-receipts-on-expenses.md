@@ -9,7 +9,9 @@ platform: new-expensify
 
 # Attach and Edit Receipts on Expenses
 
-Attach a receipt directly to an expense so it’s available for review and included in accounting exports and report PDFs. Each expense has one primary receipt. You can also add supporting receipts, such as a card slip alongside an itemized receipt. Exports and downloadable reports include only the primary receipt. Additional receipts stay on the expense in Expensify.
+Each expense has one primary receipt, but additional receipts can be added as attachments. To change the primary receipt on an expense use **Replace**, or to attach an additional receipt to the same expense use **Add additional receipt**.
+
+This guide explains how to manage receipts on a single expense. To create separate expenses from multiple receipts, [scan multiple receipts on mobile](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-scan-multiple-receipts-mobile-only) or [bulk upload receipts on web](/articles/new-expensify/reports-and-expenses/Create-an-Expense#how-to-bulk-upload-multiple-receipts-web-only).
 
 ## Who can attach or edit receipts on an expense
 
@@ -28,28 +30,42 @@ To reopen an approved or paid report so the receipt can be edited, see [Expense 
 ## How to attach a receipt to an expense
 
 1. In the navigation tabs (left on web, bottom on mobile), select **Spend**.
-2. Select the expense.
+2. Select the expense to open it.
 3. In the **Receipt** section, select **Add a receipt**.
-4. Choose a file from your device, or take a pho
-5. Choose a file from your device, or take a photo (mobile only). 
+4. Choose a receipt file from your device, or take a photo of the receipt (mobile only).
 
 ## How to replace the primary receipt
 
-1. Open the expense.
-2. Select the primary receipt to open it.
-3. Select **Replace**.
-4. Choose a file from your device, or take a photo (mobile only). 
+Replacing the primary receipt removes the original from the expense. To keep both receipts, use **Add additional receipt** instead.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
+2. Select the expense to open it.
+3. In the **Receipt** section, select the current receipt image.
+4. Select **Replace**.
+5. Choose a receipt file from your device, or take a photo of the receipt (mobile only).
 
 ![Receipt with replace icon highlighted]({{site.url}}/assets/images/expense_receipt_replace.png){:width="100%"}
 
 ## How to add an additional receipt
 
-Use **Add additional receipt** to keep supporting images on the same expense, such as the back of a paper receipt or a card slip. Use the primary receipt for the image you want included in exports and downloadable reports.
+Use **Add additional receipt** to keep the primary receipt and attach supporting images, such as the back of a paper receipt or an itemized restaurant receipt.
 
-1. Open the expense.
-3. On web, hover over the receipt image to show the receipt controls.
-4. Select **Add additional receipt**.
-5. Choose a receipt image from your device, or take a photo on mobile.
+On web:
+
+1. In the navigation tabs on the left, select **Spend**.
+2. Select the expense to open it.
+3. In the **Receipt** section, hover over the receipt image and select **Add additional receipt**.
+4. Choose the additional receipt file from your device.
+
+On mobile:
+
+1. In the navigation tabs on the bottom, select **Spend**.
+2. Select the expense to open it.
+3. In the **Receipt** section, select **Add additional receipt**.
+4. Select **Take photo**, **Choose from gallery**, or **Choose file**.
+5. Choose the image or file. If you take a photo, select **Use photo**.
+
+The additional receipt appears as a comment on the expense. Only the primary receipt is included in exports and downloadable reports.
 
 ![Receipt image with Add additional icon highlighted]({{site.url}}/assets/images/expense_receipt_hover_add-additional.png){:width="100%"}
 
@@ -70,19 +86,26 @@ Generated distance and per diem receipts can’t be translated. [Learn how to ch
 
 You can crop  or rotate uploaded or scanned receipt images. Saving the edited image replaces the original receipt image on the expense.
 
-1. Open the expense.
-2. Select the receipt image to open it.
-3. Select **Rotate** or **Crop**.
-4. Make the desired edits.
-5. Select **Save**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
+2. Select the expense to open it.
+3. In the **Receipt** section, select the current receipt.
+4. Select **Crop** or **Rotate**.
+   - To crop, drag the edges or corners to frame the area you want to keep, then select **Save**.
+   - To rotate, select **Rotate** as needed. Each selection turns the receipt 90° counterclockwise.
+
+Cropping replaces the original image on the expense. You can crop or rotate uploaded and scanned receipt images. PDF rotation is available on web and mobile web. eReceipts cannot be cropped or rotated.
 
 ![Receipt with Crop and Rotate icons highlighted]({{site.url}}/assets/images/expense_receipt_crop-rotate.png){:width="100%"}
 
 # FAQ
 
-## Can I see who added a receipt to an expense?
+## How can I see who added a receipt to an expense?
 
-Yes. When someone attaches or replaces a receipt on an existing expense, Expensify posts an “added a receipt” message on the expense that shows who made the change. Expensify also posts a message when someone removes a receipt. Cropping or rotating a receipt, or creating an expense with a receipt already attached, doesn’t post a receipt message.
+When someone attaches or replaces a receipt on an existing expense, Expensify posts an “added a receipt” message on the expense that shows who made the change. Expensify also posts a message when someone removes a receipt. Cropping or rotating a receipt, or creating an expense with a receipt already attached, doesn’t post a receipt message.
+
+## How do I troubleshoot a missing receipt?
+
+[Learn how to troubleshoot receipts that are missing from an expense, didn’t arrive by email or text, or are missing from an export](/articles/new-expensify/reports-and-expenses/Find-a-Missing-Receipt-or-Expense).
 
 ## What if I added my receipt to a report comment instead of the expense?
 
