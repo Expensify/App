@@ -6,7 +6,6 @@ import {useSearchResultsContext} from '@components/Search/SearchContext';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import {resolveGroupCount} from '@components/Search/selectionBuilders';
 import type {SearchGroupBy} from '@components/Search/types';
-import type {ListItem} from '@components/SelectionList/types';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -21,9 +20,28 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {search} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isTransactionGroupListItemType from '@libs/isTransactionGroupListItemType';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
-import {isCashBackWithdrawalGroup, isTransactionApproverGroupListItemType, isTransactionDayGroupListItemType, isTransactionViolationGroupListItemType} from '@libs/SearchUIUtils';
+import {
+    getViolationsFromSearchData,
+    isCashBackWithdrawalGroup,
+    isTransactionApproverGroupListItemType,
+    isTransactionCardGroupListItemType,
+    isTransactionCategoryGroupListItemType,
+    isTransactionDayGroupListItemType,
+    isTransactionEntry,
+    isTransactionMemberGroupListItemType,
+    isTransactionMerchantGroupListItemType,
+    isTransactionMonthGroupListItemType,
+    isTransactionQuarterGroupListItemType,
+    isTransactionReportGroupListItemType,
+    isTransactionTagGroupListItemType,
+    isTransactionViolationGroupListItemType,
+    isTransactionWeekGroupListItemType,
+    isTransactionWithdrawalIDGroupListItemType,
+    isTransactionYearGroupListItemType,
+} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 import {getVisibleTransactionViolations, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
@@ -31,29 +49,15 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
+import type {TransactionViolation, TransactionViolations} from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import type {
-    TransactionCardGroupListItemType,
-    TransactionCategoryGroupListItemType,
-    TransactionGroupListItemProps,
-    TransactionGroupListItemType,
-    TransactionListItemType,
-    TransactionMemberGroupListItemType,
-    TransactionMerchantGroupListItemType,
-    TransactionMonthGroupListItemType,
-    TransactionQuarterGroupListItemType,
-    TransactionReportGroupListItemType,
-    TransactionTagGroupListItemType,
-    TransactionWeekGroupListItemType,
-    TransactionWithdrawalIDGroupListItemType,
-    TransactionYearGroupListItemType,
-} from './types';
+import type {ReportListItemHeaderProps} from './ReportListItemHeader';
+import type {SearchListItem, TransactionGroupListItemProps, TransactionGroupListItemType, TransactionListItemType} from './types';
 
 import CardListItemHeader from './CardListItemHeader';
 import CategoryListItemHeader from './CategoryListItemHeader';
@@ -73,6 +77,29 @@ import ViolationListItemHeader from './ViolationListItemHeader';
 import WeekListItemHeader from './WeekListItemHeader';
 import WithdrawalIDListItemHeader from './WithdrawalIDListItemHeader';
 import YearListItemHeader from './YearListItemHeader';
+
+/**
+ * Refreshes a report row's actions from live Onyx data. Only report rows have actions, so only they mount it.
+ */
+function LiveReportListItemHeader({report, ...props}: ReportListItemHeaderProps<SearchListItem>) {
+    const {currentSearchResults} = useSearchResultsContext();
+    const reportID = report.reportID;
+    const snapshotActions = reportID ? Object.values(currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}) : [];
+    const liveReport = useLiveRowCapabilities({
+        item: report,
+        reportID,
+        itemKey: `${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`,
+        snapshotData: currentSearchResults?.data,
+        snapshotActions,
+        enabled: !!reportID,
+    });
+    return (
+        <ReportListItemHeader
+            {...props}
+            report={liveReport}
+        />
+    );
+}
 
 /**
  * Non-generic implementation so OXC's React Compiler can memoize the component.
@@ -101,14 +128,13 @@ function TransactionGroupListItemImpl({
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
     onUndelete,
-}: TransactionGroupListItemProps<ListItem>) {
+}: Omit<TransactionGroupListItemProps<SearchListItem>, 'item'> & {item: TransactionGroupListItemType}) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
-    const groupItem = item as unknown as TransactionGroupListItemType;
+    const groupItem = item;
 
     const theme = useTheme();
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
-    const {currentSearchResults} = useSearchResultsContext();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const currentUserDetails = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
@@ -116,17 +142,6 @@ function TransactionGroupListItemImpl({
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
 
     const isExpenseReportType = searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
-    const reportGroupID = isExpenseReportType ? (groupItem as TransactionReportGroupListItemType).reportID : undefined;
-
-    const snapshotActions = reportGroupID ? Object.values(currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportGroupID}`] ?? {}) : [];
-    const liveGroupItem = useLiveRowCapabilities<TransactionReportGroupListItemType>({
-        item: groupItem as TransactionReportGroupListItemType,
-        reportID: reportGroupID,
-        itemKey: `${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportGroupID)}`,
-        snapshotData: currentSearchResults?.data,
-        snapshotActions,
-        enabled: isExpenseReportType && !!reportGroupID,
-    }) as TransactionGroupListItemType;
 
     const [transactionsVisibleLimit, setTransactionsVisibleLimit] = useState(CONST.TRANSACTION.RESULTS_PAGE_SIZE as number);
 
@@ -219,11 +234,11 @@ function TransactionGroupListItemImpl({
     };
 
     const onExpandedRowLongPress = (transaction: TransactionListItemType) => {
-        onLongPressRow?.(transaction as ListItem);
+        onLongPressRow?.(transaction);
     };
 
     // Group headers never send shiftKey, so only an expanded child row can start a range from here.
-    const handleSelectionButtonPress = (val: ListItem, _itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => {
+    const handleSelectionButtonPress = (val: SearchListItem, _itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => {
         onSelectionButtonPress?.(val, isExpenseReportType ? undefined : transactions, shiftKey);
     };
 
@@ -241,9 +256,9 @@ function TransactionGroupListItemImpl({
 
     const getHeader = (hovered: boolean) => {
         const headers: Record<SearchGroupBy, React.ReactNode> = {
-            [CONST.SEARCH.GROUP_BY.FROM]: (
+            [CONST.SEARCH.GROUP_BY.FROM]: isTransactionMemberGroupListItemType(groupItem) ? (
                 <MemberListItemHeader
-                    member={groupItem as TransactionMemberGroupListItemType}
+                    member={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -254,10 +269,10 @@ function TransactionGroupListItemImpl({
                     isExpanded={isExpanded}
                     isLargeScreenWidth={isLargeScreenWidth}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.CARD]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.CARD]: isTransactionCardGroupListItemType(groupItem) ? (
                 <CardListItemHeader
-                    card={groupItem as TransactionCardGroupListItemType}
+                    card={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -268,10 +283,10 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: isTransactionWithdrawalIDGroupListItemType(groupItem) ? (
                 <WithdrawalIDListItemHeader
-                    withdrawalID={groupItem as TransactionWithdrawalIDGroupListItemType}
+                    withdrawalID={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -281,10 +296,10 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={isCashBackWithdrawal ? undefined : onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.CATEGORY]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.CATEGORY]: isTransactionCategoryGroupListItemType(groupItem) ? (
                 <CategoryListItemHeader
-                    category={groupItem as TransactionCategoryGroupListItemType}
+                    category={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -294,10 +309,10 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.MERCHANT]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.MERCHANT]: isTransactionMerchantGroupListItemType(groupItem) ? (
                 <MerchantListItemHeader
-                    merchant={groupItem as TransactionMerchantGroupListItemType}
+                    merchant={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -307,10 +322,10 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.TAG]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.TAG]: isTransactionTagGroupListItemType(groupItem) ? (
                 <TagListItemHeader
-                    tag={groupItem as TransactionTagGroupListItemType}
+                    tag={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -320,7 +335,7 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
+            ) : null,
             [CONST.SEARCH.GROUP_BY.DAY]: (() => {
                 if (!isTransactionDayGroupListItemType(groupItem)) {
                     return null;
@@ -339,9 +354,9 @@ function TransactionGroupListItemImpl({
                     />
                 );
             })(),
-            [CONST.SEARCH.GROUP_BY.MONTH]: (
+            [CONST.SEARCH.GROUP_BY.MONTH]: isTransactionMonthGroupListItemType(groupItem) ? (
                 <MonthListItemHeader
-                    month={groupItem as TransactionMonthGroupListItemType}
+                    month={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -351,10 +366,10 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.WEEK]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.WEEK]: isTransactionWeekGroupListItemType(groupItem) ? (
                 <WeekListItemHeader
-                    week={groupItem as TransactionWeekGroupListItemType}
+                    week={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -364,10 +379,10 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.YEAR]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.YEAR]: isTransactionYearGroupListItemType(groupItem) ? (
                 <YearListItemHeader
-                    year={groupItem as TransactionYearGroupListItemType}
+                    year={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -377,10 +392,10 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
-            [CONST.SEARCH.GROUP_BY.QUARTER]: (
+            ) : null,
+            [CONST.SEARCH.GROUP_BY.QUARTER]: isTransactionQuarterGroupListItemType(groupItem) ? (
                 <QuarterListItemHeader
-                    quarter={groupItem as TransactionQuarterGroupListItemType}
+                    quarter={groupItem}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabledOrEmpty}
                     columns={columns}
@@ -390,7 +405,7 @@ function TransactionGroupListItemImpl({
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                 />
-            ),
+            ) : null,
             [CONST.SEARCH.GROUP_BY.APPROVER]: (() => {
                 if (!isTransactionApproverGroupListItemType(groupItem)) {
                     return null;
@@ -430,9 +445,9 @@ function TransactionGroupListItemImpl({
         };
 
         if (searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
-            return (
-                <ReportListItemHeader
-                    report={liveGroupItem as TransactionReportGroupListItemType}
+            return isTransactionReportGroupListItemType(groupItem) ? (
+                <LiveReportListItemHeader
+                    report={groupItem}
                     onSelectRow={(listItem, event) => onSelectRow(listItem, true, event)}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabled}
@@ -448,7 +463,7 @@ function TransactionGroupListItemImpl({
                     userBillingGracePeriodEnds={userBillingGracePeriodEnds}
                     ownerBillingGracePeriodEnd={ownerBillingGracePeriodEnd}
                 />
-            );
+            ) : null;
         }
 
         if (!groupBy) {
@@ -461,22 +476,14 @@ function TransactionGroupListItemImpl({
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
     const snapshotData = transactionsSnapshot?.data;
-    const groupViolations: Record<string, TransactionViolations | undefined> = {};
-    if (snapshotData) {
-        for (const [key, value] of Object.entries(snapshotData)) {
-            if (key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS)) {
-                groupViolations[key] = value as TransactionViolations;
-            }
-        }
-    }
-
     const filteredViolations: Record<string, TransactionViolation[]> = {};
     if (snapshotData) {
+        const groupViolations: Record<string, TransactionViolations | undefined> = getViolationsFromSearchData(snapshotData);
         for (const key of Object.keys(snapshotData)) {
-            if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
+            if (!isTransactionEntry(key)) {
                 continue;
             }
-            const snapshotTransaction = snapshotData[key as keyof typeof snapshotData] as Transaction;
+            const snapshotTransaction = snapshotData[key];
             if (!snapshotTransaction || typeof snapshotTransaction !== 'object' || !('transactionID' in snapshotTransaction) || !('reportID' in snapshotTransaction)) {
                 continue;
             }
@@ -604,8 +611,17 @@ function TransactionGroupListItemImpl({
     );
 }
 
-function TransactionGroupListItem<TItem extends ListItem>(props: TransactionGroupListItemProps<TItem>) {
-    return <TransactionGroupListItemImpl {...(props as unknown as TransactionGroupListItemProps<ListItem>)} />;
+function TransactionGroupListItem({item, ...props}: TransactionGroupListItemProps<SearchListItem>) {
+    // The list only renders group rows here. Any other row has no transactions to show.
+    if (!isTransactionGroupListItemType(item)) {
+        return null;
+    }
+    return (
+        <TransactionGroupListItemImpl
+            {...props}
+            item={item}
+        />
+    );
 }
 
 export default TransactionGroupListItem;

@@ -1,7 +1,112 @@
-import parseCSVDate from '@libs/CSVDateUtils';
+import parseCSVDate, {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
 
 describe('CSVDateUtils', () => {
+    it.each([
+        '0000-00-00',
+        '0000-00-00 00:00:00',
+        '00/00/0000',
+        '0000/00/00',
+        '00-00-0000',
+        '0000.00.00',
+        '0/0/0',
+        '00/00/00',
+        '0000-00-00T00:00:00',
+        '0000-00-00T00:00:00Z',
+        '0000-00-00T00:00:00.000Z',
+        '0000-00-00 00:00:00.000',
+        '0000-00-00T00:00:00+00:00',
+        '0000-00-00T00:00:00-0000',
+        '0000-00-00Z',
+        ' 0000-00-00 00:00:00 ',
+    ])('preserves the optional zero-date placeholder %s for backend validation', (input) => {
+        // Given an optional original date whose date, time and offset components are all zero.
+        // When validating it as an optional field instead of a required posted date.
+        const optionalInvalid = hasInvalidCSVCalendarDate(input, true);
+        // Then only the optional field retains its backend-validation path; Wallet and required dates stay strict.
+        expect(optionalInvalid).toBe(false);
+        expect(hasInvalidCSVCalendarDate(input)).toBe(true);
+        expect(parseCSVDate(input)).toBeNull();
+        expect(hasInvalidCSVCalendarDate('02/30/2026', true)).toBe(true);
+    });
+
+    it.each(['0000-01-01', '02/00/2026', '0000-00-00T00:00:01Z', '0000-00-00T00:00:00.001Z', '0000-00-00T00:00:00+08:00'])('does not exempt nonzero date components in %s', (input) => {
+        // Given an invalid date that is not an all-zero no-date placeholder.
+        // When validating it even as an optional original date.
+        const isInvalid = hasInvalidCSVCalendarDate(input, true);
+        // Then the placeholder exception cannot weaken calendar validation.
+        expect(isInvalid).toBe(true);
+    });
+
+    it.each([
+        ['Jan 2026, 10:00', '2026-01-01'],
+        ['February 2026, 10:00 AM', '2026-02-01'],
+        ['Jan 2026 GMT+0000', '2026-01-01'],
+        ['Jan 2026 UTC+00:00', '2026-01-01'],
+        ['Jan 2026 (GMT+0800)', '2026-01-01'],
+        ['Feb 2024 GMT+0800', '2024-01-31'],
+        ['Feb 2026 GMT-0800', '2026-02-01'],
+        ['Jan 2026, 10:00 GMT+0000', '2026-01-01'],
+        ['Feb 30 2026, 10:30', null],
+        ['Feb 30 2026 GMT+0000', null],
+        ['Feb 2026 30 GMT+0000', null],
+    ])('handles month/year suffixes in %s without allowing rollover', (input, expected) => {
+        // Given a month/year date with a clock or timezone, or an explicit impossible day.
+        // When parsing it through the shared CSV parser and company-card guard.
+        const date = parseCSVDate(input);
+        // Then suffix digits do not become calendar days or bypass calendar checks.
+        expect(date).toBe(expected);
+        expect(hasInvalidCSVCalendarDate(input)).toBe(expected === null);
+    });
+
+    it.each(['15 Okt 2024', '15 Mai 2024', '15 Okt. 2024', 'Q1 2024'])('leaves %s to company-card backend validation', (input) => {
+        // Given an unrecognized month or non-date label that was previously sent unchanged.
+        // When the company-card guard checks only recognized impossible calendar dates.
+        const isInvalid = hasInvalidCSVCalendarDate(input);
+        // Then a local parser limitation does not reject the entire upload.
+        expect(isInvalid).toBe(false);
+    });
+
+    it('leaves unrecognized company-card formats to backend validation', () => {
+        // Given formats that the native engine may not support, backend validation must remain reachable.
+        const dates = ['unrecognized format', 'Thu Feb 29 13:00:00 2024', 'Feb 28 2026 23:30:00 GMT-1200'];
+        // When validating calendar fields without requiring local date parsing.
+        const invalidDates = dates.map((date) => hasInvalidCSVCalendarDate(date));
+        // Then unsupported formats are preserved, but recognized impossible days are blocked.
+        expect(invalidDates).toEqual([false, false, false]);
+        expect(hasInvalidCSVCalendarDate('Mon Feb 30 2026 12:00:00 GMT+0000')).toBe(true);
+    });
     describe('parseCSVDate', () => {
+        it.each([
+            ['Tue. 28 Feb 2026', '2026-02-28'],
+            ['Sa 28 Feb 2026', '2026-02-28'],
+            ['Mo 2 Mar 2026', '2026-03-02'],
+            ['Jan 2026 10:00', '2026-01-01'],
+            ['March 2026 00:00:00', '2026-03-01'],
+            ['Feb 29th 2024', '2024-02-29'],
+            ['Thursday, February 29th, 2024', '2024-02-29'],
+            ['Tues. 28 Feb 2026', '2026-02-28'],
+            ['Thurs., 28 Feb 2026', '2026-02-28'],
+            ['Sept 28, 2026', '2026-09-28'],
+        ])('preserves the valid calendar date in %s', (input, expected) => {
+            // Given valid legacy weekday, month/year or ordinal-day input.
+            // When parsing it and checking whether a company-card file must be rejected.
+            const date = parseCSVDate(input);
+            const isInvalid = hasInvalidCSVCalendarDate(input);
+            // Then valid rows are retained rather than skipped or causing the whole file to fail.
+            expect(date).toBe(expected);
+            expect(isInvalid).toBe(false);
+        });
+
+        it.each(['Feb 29th 2026', 'February 30th 2026', 'Sept 31, 2026', 'Tues. 30 Feb 2026', 'Thurs., 30 Feb 2026'])('rejects impossible dates in %s', (input) => {
+            // Given the same legacy syntax with an impossible calendar day.
+            // When checking both personal and company-card date validation.
+            const date = parseCSVDate(input);
+            const isInvalid = hasInvalidCSVCalendarDate(input);
+            // Then syntax normalization cannot allow rollover into another month.
+            expect(date).toBeNull();
+            expect(isInvalid).toBe(true);
+        });
+
         it('parses common date formats to yyyy-MM-dd', () => {
             // `2024-01-15` is the canary for the UTC-midnight regression: a buggy
             // implementation that runs `new Date('2024-01-15')` before the explicit
@@ -64,6 +169,115 @@ describe('CSVDateUtils', () => {
         it('returns null for invalid input', () => {
             expect(parseCSVDate('not a date')).toBeNull();
             expect(parseCSVDate('')).toBeNull();
+        });
+
+        it('rejects impossible calendar dates without dropping valid legacy dates', () => {
+            // Given impossible dates with suffixes and valid legacy dates whose native century must be preserved.
+            const inputs = ['2026-02-30', '2026-02-30Z', '2026-02-30t12:00:00z', '04/31/2026', '99/02/30', '99/12/31', '099/12/31', '00/01/01', '50-01-01', '01/13/0001', '00-02-29'];
+            // When the CSV parser reads them, including a timestamp with an invalid date.
+            const dates = inputs.map(parseCSVDate);
+            // Then impossible days stay rejected while valid dates retain their existing calendar date.
+            expect(dates).toEqual([null, null, null, null, null, '1999-12-31', '1999-12-31', '2000-01-01', '1950-01-01', '2001-01-13', '2000-02-29']);
+        });
+
+        it.each([
+            ['Feb 28 2026', 'Feb 30 2026'],
+            ['February 28 2026', 'February 30 2026'],
+            ['Feb 28 26', 'Feb 30 26'],
+            ['Feb 28,2026', 'Feb 30,2026'],
+            ['28 February 2026', '30 February 2026'],
+            ['2026 Feb 28', '2026 Feb 30'],
+            ['28-Feb-2026', '30-Feb-2026'],
+            ['Feb-28-2026', 'Feb-30-2026'],
+            ['2026-Feb-28', '2026-Feb-30'],
+            ['Sat Feb 28 2026 12:00:00 GMT+0000', 'Mon Feb 30 2026 12:00:00 GMT+0000'],
+            ['28Feb2026', '30Feb2026'],
+            ['2026Feb28', '2026Feb30'],
+            ['Feb. 28, 2026', 'Feb. 30, 2026'],
+            ['28/Feb/2026', '30/Feb/2026'],
+            ['2026/Feb/28', '2026/Feb/30'],
+            ['FEBRUARY 28 2026', 'FEBRUARY 30 2026'],
+            ['Feb,28,2026', 'Feb,30,2026'],
+            ['2026 28 Feb', '2026 30 Feb'],
+            ['28 2026 Feb', '30 2026 Feb'],
+            ['2026 Feb 28 13:00:00', '2026 Feb 30 13:00:00'],
+        ])('preserves %s but rejects %s', (validInput, invalidInput) => {
+            // Given matching native-supported date formats, only the impossible day should fail.
+            // When both values pass through the same CSV parser used by personal and company-card imports.
+            const dates = [validInput, invalidInput].map(parseCSVDate);
+            // Then format differences do not discard valid rows or allow an impossible date to roll forward.
+            expect(dates).toEqual(['2026-02-28', null]);
+        });
+
+        it.each<[string, string | null]>([
+            ['Feb 29 2000', '2000-02-29'],
+            ['Feb 29 1900', null],
+            ['Feb 29 2100', null],
+            ['Feb 29 2400', '2400-02-29'],
+            ['March 2026', '2026-03-01'],
+            ['Feb 32', '2032-02-01'],
+            ['February 2100', '2100-02-01'],
+            ['Thu Feb 29 13:00:00 2024', '2024-02-29'],
+            ['Thu Feb 29 13:00:00 2026', null],
+            ['February 32 2026', null],
+            ['Feb 28 2026 23:30:00 GMT-1200', '2026-03-01'],
+            ['Mar 1 2026 00:30:00 GMT+1400', '2026-02-28'],
+            ['Feb 30, 2026', null],
+            ['30 Feb 2026', null],
+            ['February 30, 2026', null],
+            ['Feb 30,2026', null],
+            ['Feb 29, 2026', null],
+            ['2026.02.30', null],
+            ['02.30.2026', null],
+            ['2026 / 02 / 30', null],
+            ['2026/02-30', null],
+            ['2026-02/30', null],
+            ['2026-02-030', null],
+            ['2026-02-031', null],
+            ['2026-02-3012:00:00', null],
+            ['2024-01-1510:30', '2024-01-15'],
+            ['2026-02-2812:00:00', '2026-02-28'],
+            ['Feb 29, 2024', '2024-02-29'],
+            ['2026-02-028', '2026-02-28'],
+            ['Feb 28 26 garbage', '2026-02-28'],
+            ['28 Feb 26 garbage', '2026-02-28'],
+            ['Feb 28 99 garbage', '1999-02-28'],
+            ['Feb 28 26 99:00:00', '2026-02-28'],
+            ['Feb 30 26 garbage', null],
+        ])('validates the calendar portion of %s', (input, expected) => {
+            // Given a legacy date format that native Date may normalize or that includes an adjacent time.
+            // When the parser validates the calendar portion before falling back to native parsing.
+            const date = parseCSVDate(input);
+            // Then impossible days are rejected while valid timestamps and padded days retain their dates.
+            expect(date).toBe(expected);
+        });
+
+        it('preserves month-name dates when the native engine rejects their date-only formats', () => {
+            // Given Hermes accepts a full RFC date but does not support the stripped month-name date.
+            const NativeDate = Date;
+            global.Date = new Proxy(NativeDate, {
+                construct(target, args) {
+                    const unsupportedDates = ['Feb 28 2026', '28 February 2026', 'Feb 28,2026', 'March 2026'];
+                    const date: unknown = Reflect.construct(target, unsupportedDates.includes(String(args[0])) ? [NaN] : args);
+                    if (!(date instanceof NativeDate)) {
+                        throw new Error('Expected a native Date instance');
+                    }
+                    return date;
+                },
+            });
+            try {
+                // When the calendar guard validates a supported native timestamp.
+                const date = parseCSVDate('Sat Feb 28 2026 12:00:00 GMT+0000');
+                // Then validation does not reject a valid row merely because the shortened format is unsupported.
+                expect(date).toBe('2026-02-28');
+                expect(parseCSVDate('Feb 28 2026')).toBe('2026-02-28');
+                expect(parseCSVDate('28 February 2026')).toBe('2026-02-28');
+                expect(parseCSVDate('Feb 28,2026')).toBe('2026-02-28');
+                expect(parseCSVDate('March 2026')).toBeNull();
+                expect(hasInvalidCSVCalendarDate('March 2026')).toBe(false);
+            } finally {
+                global.Date = NativeDate;
+            }
         });
     });
 });
