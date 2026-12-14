@@ -7221,6 +7221,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             csvColumnLimit: '限额',
             noCardFeedsAvailable: '没有可用的卡片流水',
             noCardFeedsAvailableDescription: '此工作区暂无可用的卡片流水。',
+            addCardFeed: '添加卡片流水',
+            shareCardFeedPrompt: '确认要将此卡片流水和交易共享给此工作区的管理员。',
         },
         categories: {
             deleteCategories: '删除类别',
@@ -7306,6 +7308,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             organizeSection: {
                 title: '整理',
                 subtitle: '分组并分析支出，记录每一笔已缴税款。',
+            },
+            configureSection: {
+                title: '配置',
             },
             distanceRates: {
                 title: '距离费率',
@@ -7545,6 +7550,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 title: '时间',
                 subtitle: '为时间跟踪设置可计费的小时费率。',
                 defaultHourlyRate: '默认时薪',
+            },
+            hr: {
+                subtitle: '连接人力资源工具，并保持员工审批同步。',
             },
             vendors: {
                 title: '供应商',

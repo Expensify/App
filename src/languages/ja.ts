@@ -7400,6 +7400,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             csvColumnLimit: '限度額',
             noCardFeedsAvailable: '利用できるカードフィードがありません',
             noCardFeedsAvailableDescription: 'このワークスペースで利用できるカードフィードはありません。',
+            addCardFeed: 'カードフィードを追加',
+            shareCardFeedPrompt: 'このカードフィードと取引を、このワークスペースの管理者と共有することを確認してください。',
         },
         categories: {
             deleteCategories: 'カテゴリを削除',
@@ -7485,6 +7487,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             organizeSection: {
                 title: '整理',
                 subtitle: '支出をグループ化して分析し、支払ったすべての税金を記録します。',
+            },
+            configureSection: {
+                title: '設定',
             },
             distanceRates: {
                 title: '距離単価',
@@ -7742,6 +7747,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 title: '時間',
                 subtitle: '時間追跡用の請求可能な時間単価を設定します。',
                 defaultHourlyRate: 'デフォルトの時給率',
+            },
+            hr: {
+                subtitle: '人事ツールを接続して、従業員の承認を同期させましょう。',
             },
             vendors: {
                 title: 'ベンダー',

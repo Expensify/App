@@ -44,7 +44,7 @@ Both visualizations require an eligible workspace with at least two members. **V
 
 ## How to review flagged expenses
 
-In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**. Select a data point or table row to open **Details**, which lists **Flagged expenses**. Select an expense to investigate it, or select **View all** when available to open matching results in **Spend**.
+In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**. Select a data point or table row to open the details panel, which lists **Flagged expenses**. Select an expense to investigate it, or select **View all** when available to open matching results in **Spend**.
 
 ## What Compliance AI insight cards show
 

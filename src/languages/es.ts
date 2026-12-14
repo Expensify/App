@@ -7476,6 +7476,8 @@ ${amount} para ${merchant} - ${date}`,
             goToConcierge: 'Ir a Concierge',
             noCardFeedsAvailable: 'No hay feeds de tarjetas disponibles',
             noCardFeedsAvailableDescription: 'No hay feeds de tarjetas disponibles para este espacio de trabajo.',
+            addCardFeed: 'Añadir flujo de tarjeta',
+            shareCardFeedPrompt: 'Confirma que quieres compartir este flujo de tarjetas y transacciones con los administradores de este espacio de trabajo.',
         },
         categories: {
             deleteCategories: 'Eliminar categorías',
@@ -7561,6 +7563,9 @@ ${amount} para ${merchant} - ${date}`,
             organizeSection: {
                 title: 'Organizar',
                 subtitle: 'Agrupa y analiza el gasto, registra cada impuesto pagado.',
+            },
+            configureSection: {
+                title: 'Configurar',
             },
             distanceRates: {
                 title: 'Tasas de distancia',
@@ -7842,6 +7847,9 @@ ${amount} para ${merchant} - ${date}`,
                 title: 'Tiempo',
                 subtitle: 'Establecer una tarifa por hora facturable para el seguimiento de tiempo.',
                 defaultHourlyRate: 'Tarifa por hora predeterminada',
+            },
+            hr: {
+                subtitle: 'Conecta herramientas de HR y mantén sincronizadas las aprobaciones de empleados.',
             },
         },
         reports: {

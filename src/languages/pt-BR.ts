@@ -7500,6 +7500,8 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Nenhum feed de cartão disponível',
             noCardFeedsAvailableDescription: 'Não há feeds de cartão disponíveis para este workspace.',
+            addCardFeed: 'Adicionar feed do cartão',
+            shareCardFeedPrompt: 'Confirme que você quer compartilhar este feed de cartão e as transações com os administradores deste workspace.',
         },
         categories: {
             deleteCategories: 'Excluir categorias',
@@ -7585,6 +7587,9 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             organizeSection: {
                 title: 'Organizar',
                 subtitle: 'Agrupe e analise os gastos, registre todos os impostos pagos.',
+            },
+            configureSection: {
+                title: 'Configurar',
             },
             distanceRates: {
                 title: 'Taxas de distância',
@@ -7854,6 +7859,9 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 title: 'Hora',
                 subtitle: 'Defina uma taxa horária faturável para o controle de tempo.',
                 defaultHourlyRate: 'Taxa horária padrão',
+            },
+            hr: {
+                subtitle: 'Conecte ferramentas de RH e mantenha as aprovações de funcionários sincronizadas.',
             },
             vendors: {
                 title: 'Fornecedores',

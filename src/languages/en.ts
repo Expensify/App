@@ -8270,6 +8270,8 @@ const translations = {
             getStartedIssuing: 'Get started by issuing your first virtual or physical card.',
             noCardFeedsAvailable: 'No card feeds available',
             noCardFeedsAvailableDescription: 'There are no card feeds available for this workspace.',
+            addCardFeed: 'Add card feed',
+            shareCardFeedPrompt: 'Confirm you want to share this card feed and transactions with the admins of this workspace.',
             verificationInProgress: 'Verification in progress...',
             verifyingTheDetails: "We're verifying a few details. Concierge will let you know when Expensify Cards are ready to issue.",
             disclaimer:
@@ -8445,6 +8447,9 @@ const translations = {
             organizeSection: {
                 title: 'Organize',
                 subtitle: 'Group and analyze spend, record every tax paid.',
+            },
+            configureSection: {
+                title: 'Configure',
             },
             distanceRates: {
                 title: 'Distance rates',
@@ -8722,6 +8727,9 @@ const translations = {
                 title: 'Time',
                 subtitle: 'Set a billable hourly rate for time tracking.',
                 defaultHourlyRate: 'Default hourly rate',
+            },
+            hr: {
+                subtitle: 'Connect HR tools and keep employee approvals in sync.',
             },
         },
         reports: {
@@ -11747,7 +11755,9 @@ const translations = {
                     return `${enabled ? 'enabled' : 'disabled'} accounting`;
                 case 'Expensify Cards':
                     return `${enabled ? 'enabled' : 'disabled'} Expensify Cards`;
+                // Workspace history from before the feature was renamed calls it 'travel invoicing'
                 case 'travel invoicing':
+                case 'consolidated travel billing':
                     return `${enabled ? 'enabled' : 'disabled'} Consolidated Travel Billing`;
                 case 'company cards':
                     return `${enabled ? 'enabled' : 'disabled'} company cards`;

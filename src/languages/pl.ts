@@ -7575,6 +7575,8 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Brak dostępnych kanałów kart',
             noCardFeedsAvailableDescription: 'Dla tego obszaru roboczego nie ma dostępnych żadnych kanałów kart.',
+            addCardFeed: 'Dodaj kanał karty',
+            shareCardFeedPrompt: 'Potwierdź, że chcesz udostępnić ten kanał karty i transakcje administratorom tego workspace’u.',
         },
         categories: {
             deleteCategories: 'Usuń kategorie',
@@ -7662,6 +7664,9 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             organizeSection: {
                 title: 'Organizuj',
                 subtitle: 'Grupuj i analizuj wydatki, zapisuj każdy zapłacony podatek.',
+            },
+            configureSection: {
+                title: 'Konfiguruj',
             },
             distanceRates: {
                 title: 'Stawki za dystans',
@@ -7929,6 +7934,9 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                 title: 'Czas',
                 subtitle: 'Ustaw godzinową stawkę rozliczeniową do śledzenia czasu.',
                 defaultHourlyRate: 'Domyślna stawka godzinowa',
+            },
+            hr: {
+                subtitle: 'Połącz narzędzia HR i synchronizuj akceptacje pracowników.',
             },
             vendors: {
                 title: 'Dostawcy',
