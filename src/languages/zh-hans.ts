@@ -1365,6 +1365,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: '被标记的报销费用',
         noFlaggedExpensesInRange: '此范围内没有被标记的报销费用',
+        editRule: '编辑规则',
         biggestChanges: '最大变更',
         noSpenderData: '此期间没有消费人数据。',
         chartEmptyState: {

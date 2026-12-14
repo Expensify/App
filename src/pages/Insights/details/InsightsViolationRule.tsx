@@ -101,10 +101,10 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={() => Navigation.navigate(rule.setting === INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD ? rule.route : createDynamicRoute(rule.route))}
-                accessibilityLabel={translate('insightsPage.violationRule.editRule')}
+                accessibilityLabel={translate('insightsPage.editRule')}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_EDIT_RULE}
             >
-                <Button.Text>{translate('insightsPage.violationRule.editRule')}</Button.Text>
+                <Button.Text>{translate('insightsPage.editRule')}</Button.Text>
             </Button>
         </View>
     );

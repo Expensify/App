@@ -1399,6 +1399,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        editRule: 'ルールを編集',
         biggestChanges: '主な変更点',
         noSpenderData: 'この期間の支出者データはありません。',
         chartEmptyState: {

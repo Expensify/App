@@ -1413,6 +1413,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Despesas sinalizadas',
         noFlaggedExpensesInRange: 'Nenhuma despesa sinalizada neste intervalo',
+        editRule: 'Editar regra',
         biggestChanges: 'Maiores mudanças',
         noSpenderData: 'Nenhum dado de gastadores para este período.',
         chartEmptyState: {

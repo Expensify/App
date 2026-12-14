@@ -1418,6 +1418,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Dépenses signalées',
         noFlaggedExpensesInRange: 'Aucune dépense signalée dans cet intervalle',
+        editRule: 'Modifier la règle',
         biggestChanges: 'Principaux changements',
         noSpenderData: 'Aucune donnée sur les dépensiers pour cette période.',
         chartEmptyState: {

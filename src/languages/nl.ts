@@ -1410,6 +1410,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gemarkeerde uitgaven',
         noFlaggedExpensesInRange: 'Geen gemarkeerde uitgaven in dit bereik',
+        editRule: 'Regel bewerken',
         biggestChanges: 'Grootste veranderingen',
         noSpenderData: 'Geen gegevens over betalers voor deze periode.',
         chartEmptyState: {

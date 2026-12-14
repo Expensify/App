@@ -1405,6 +1405,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gastos marcados',
         noFlaggedExpensesInRange: 'No hay gastos marcados en este intervalo',
+        editRule: 'Editar regla',
         biggestChanges: 'Cambios más importantes',
         noSpenderData: 'No hay datos de gastadores para este periodo.',
         chartEmptyState: {
