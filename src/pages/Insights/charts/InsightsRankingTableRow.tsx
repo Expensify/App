@@ -180,8 +180,8 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
             {changeContent}
         </View>
     );
-    const desktopStyle = [styles.flexRow, styles.gap5, styles.tableRowHeight, cardPaddingHorizontal, rowIndex > 0 && styles.borderTop];
-    const desktopContent = (
+    const wideStyle = [styles.flexRow, styles.gap5, styles.tableRowHeight, cardPaddingHorizontal, rowIndex > 0 && styles.borderTop];
+    const wideContent = (
         <>
             <View
                 style={[styles.flex1, styles.mnw0, cellStyle]}
@@ -217,13 +217,13 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
     if (!isPressable) {
         return (
             <View
-                style={desktopStyle}
+                style={wideStyle}
                 // Without table semantics the row is one element, like the pressable row, so a screen reader reads it as a whole
                 accessible={!isTableSemanticsEnabled}
                 accessibilityLabel={isTableSemanticsEnabled ? undefined : accessibilityLabel}
                 {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
             >
-                {desktopContent}
+                {wideContent}
             </View>
         );
     }
@@ -234,11 +234,11 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
             role={isTableSemanticsEnabled ? CONST.ROLE.ROW : CONST.ROLE.BUTTON}
             accessibilityLabel={accessibilityLabel}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.TABLE_ROW}
-            style={desktopStyle}
+            style={wideStyle}
             hoverStyle={styles.hoveredComponentBG}
             {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
         >
-            {desktopContent}
+            {wideContent}
         </PressableWithFeedback>
     );
 }
