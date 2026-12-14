@@ -125,7 +125,20 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
             )}
             <View style={[styles.flexRow, styles.flexWrap, styles.gap3]}>
                 {approver ? (
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.userPill, styles.borderRadiusNormal, styles.mw100, styles.h10, styles.ph3]}>
+                    <View
+                        style={[
+                            styles.flexRow,
+                            styles.alignItemsCenter,
+                            styles.alignSelfStart,
+                            styles.userPill,
+                            styles.borderRadiusNormal,
+                            styles.mw100,
+                            styles.h10,
+                            styles.pl2,
+                            styles.pr3,
+                            styles.gap3,
+                        ]}
+                    >
                         <PressableWithFeedback
                             onPress={callIfAuthenticated(openApproverPicker, session)}
                             accessibilityRole={CONST.ROLE.BUTTON}
