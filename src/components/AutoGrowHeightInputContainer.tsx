@@ -130,7 +130,9 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
 
         // Keep the first capture until the measurement settles. A later one runs after the cap already changed, when the input may have scrolled away from its end.
         if (!restoreInputScrollRef.current) {
-            restoreInputScrollRef.current = captureInputScrolledToEnd(contentRef.current);
+            // An error can push settled content past the slot after Save has taken focus. On initial layout or a viewport resize, only follow the focused input.
+            const shouldIncludeUnfocusedInput = phase === 'probe' && measurementPhaseRef.current === 'normal';
+            restoreInputScrollRef.current = captureInputScrolledToEnd(contentRef.current, shouldIncludeUnfocusedInput);
         }
         measurementGenerationRef.current += 1;
         measurementPhaseRef.current = phase;
@@ -155,7 +157,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
         });
     }, [startMeasurement]);
 
-    // A cap change can move the focused input away from the end of its text, so scroll it back once the new cap is applied.
+    // A cap change can hide the last line, so restore the scroll position once the new cap is applied.
     useLayoutEffect(() => {
         restoreInputScrollRef.current?.();
         if (measurementPhase !== 'normal') {
