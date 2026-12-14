@@ -146,14 +146,9 @@ function ReportFooter() {
             <View style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose]}>
                 {merchantRuleBanner}
                 {isConciergeHistoryExpanded && !isComposerFullSize && <Text style={[styles.textLabelSupporting, styles.mb5]}>{translate('common.concierge.askNewQuestion')}</Text>}
-                {shouldShowEnableNotificationsBanner ? (
-                    <>
-                        <EnableNotificationsBanner />
-                        <View style={[composerOverlapStyle, isComposerFullSize && styles.flex1]}>{composer}</View>
-                    </>
-                ) : (
-                    composer
-                )}
+                {shouldShowEnableNotificationsBanner && <EnableNotificationsBanner />}
+                {/* Keep the wrapper stable so toggling the banner does not invalidate attachment preview callbacks by remounting the composer. */}
+                <View style={[shouldShowEnableNotificationsBanner && composerOverlapStyle, isComposerFullSize && styles.flex1]}>{composer}</View>
             </View>
         );
     }
