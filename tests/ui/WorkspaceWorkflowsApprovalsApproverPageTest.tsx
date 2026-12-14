@@ -84,6 +84,7 @@ function buildPolicy(employeeList: PolicyEmployeeList): Policy {
         approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
         preventSelfApproval: true,
         areWorkflowsEnabled: true,
+        hasLoadedMembers: true,
         employeeList,
     });
 }

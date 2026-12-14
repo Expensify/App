@@ -104,6 +104,7 @@ function buildPolicy(): Policy {
         type: CONST.POLICY.TYPE.CORPORATE,
         role: CONST.POLICY.ROLE.ADMIN,
         owner: ALICE_EMAIL,
+        hasLoadedMembers: true,
         employeeList,
         approver: ALICE_EMAIL,
         areWorkflowsEnabled: true,

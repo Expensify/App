@@ -1248,6 +1248,7 @@ describe('actions/Workflow', () => {
                 owner: ownerEmail,
                 approver: ownerEmail,
                 approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                hasLoadedMembers: true,
                 employeeList: {
                     [ownerEmail]: {email: ownerEmail, forwardsTo: '', role: 'admin', submitsTo: ownerEmail},
                     [employee1Email]: {email: employee1Email, forwardsTo: '', role: 'user', submitsTo: ownerEmail},
