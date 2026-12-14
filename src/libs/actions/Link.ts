@@ -534,6 +534,7 @@ function openReportFromDeepLink(
             isFromDeepLink: true,
             hasReportActions: false,
             currentUserAccountID: callerAccountID,
+            hasCompletedGuidedSetupFlow,
         });
 
         // Show the sign-in page if the app is offline
@@ -600,7 +601,7 @@ function openReportFromDeepLink(
                 // (canAnonymousUserAccessRoute would allow it). Force a real sign-in first; the deep link is re-processed
                 // after sign-in. Without this the user lands on /r/:id?secureKey with no join, stuck loading/404.
                 if (isAnonymousUser(currentSession)) {
-                    signOutAndRedirectToSignIn(currentSession, undefined, {shouldResetToHome: true});
+                    signOutAndRedirectToSignIn(currentSession, undefined, undefined, undefined, {shouldResetToHome: true});
                     return;
                 }
                 // On cold launch the report is already the initial route; navigating again would stack a duplicate
@@ -658,7 +659,7 @@ function openReportFromDeepLink(
                     }
 
                     if (route && isAnonymousUser(currentSession) && !canAnonymousUserAccessRoute(route)) {
-                        signOutAndRedirectToSignIn(currentSession, undefined, {shouldResetToHome: true});
+                        signOutAndRedirectToSignIn(currentSession, undefined, undefined, undefined, {shouldResetToHome: true});
                         return;
                     }
 

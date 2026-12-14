@@ -1,4 +1,4 @@
-import type {FormOnyxValues} from '@components/Form/types';
+import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import * as API from '@libs/API';
@@ -12,7 +12,7 @@ import type {
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getDistanceRateCustomUnit} from '@libs/PolicyUtils';
-import {getFieldRequiredErrors, isExistingTaxCode, isExistingTaxName, isValidPercentage} from '@libs/ValidationUtils';
+import {getFieldRequiredErrors, isExistingTaxCode, isExistingTaxName, isRequiredFulfilled, isValidPercentage} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@src/libs/ErrorUtils';
@@ -76,10 +76,16 @@ const validateTaxCode = (policy: Policy, values: FormOnyxValues<typeof ONYXKEYS.
 /**
  *  Function to validate tax value
  */
-const validateTaxValue = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_VALUE_FORM>, translate: LocalizedTranslate) => {
-    const errors = getFieldRequiredErrors(values, [INPUT_IDS.VALUE], translate);
+const validateTaxValue = (
+    values: Pick<FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_NEW_TAX_FORM>, typeof INPUT_IDS.VALUE>,
+    translate: LocalizedTranslate,
+): FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_NEW_TAX_FORM> => {
+    const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_NEW_TAX_FORM> = {};
 
     const value = values[INPUT_IDS.VALUE];
+    if (!isRequiredFulfilled(value)) {
+        errors[INPUT_IDS.VALUE] = translate('common.error.fieldRequired');
+    }
     if (!isValidPercentage(value)) {
         errors[INPUT_IDS.VALUE] = translate('workspace.taxes.error.valuePercentageRange');
     }

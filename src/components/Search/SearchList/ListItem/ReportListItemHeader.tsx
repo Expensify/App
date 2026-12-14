@@ -431,3 +431,4 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
 }
 
 export default ReportListItemHeader;
+export type {ReportListItemHeaderProps};

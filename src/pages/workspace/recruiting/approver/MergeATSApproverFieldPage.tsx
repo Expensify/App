@@ -6,7 +6,6 @@ import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -41,7 +40,6 @@ function MergeATSApproverFieldPage({
 }: MergeATSApproverFieldPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {isBetaEnabled} = usePermissions();
     const policy = usePolicy(policyID);
 
     const providerName = getConnectedATSProvider(policy)?.displayName ?? CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.merge_ats;
@@ -67,7 +65,7 @@ function MergeATSApproverFieldPage({
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED}
-            shouldBeBlocked={!isBetaEnabled(CONST.BETAS.MERGE_ATS) || (!!policy && !isMergeConnected(policy, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS))}
+            shouldBeBlocked={!!policy && !isMergeConnected(policy, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS)}
         >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding

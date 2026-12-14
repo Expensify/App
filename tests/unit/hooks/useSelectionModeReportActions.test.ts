@@ -11,6 +11,7 @@ import useSelectionModePayment from '@hooks/useSelectionModePayment';
 import useSelectionModeReportActions from '@hooks/useSelectionModeReportActions';
 
 import {submitReport} from '@libs/actions/IOU/ReportWorkflow';
+import {setCloseModal} from '@libs/actions/Modal';
 import type * as MoneyRequestReportUtils from '@libs/MoneyRequestReportUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {
@@ -522,6 +523,18 @@ describe('useSelectionModeReportActions', () => {
             expect(payAction).toBeDefined();
         });
 
+        it('leaves Pay out for a bill even when its primary action is PAY', () => {
+            // Given a bill whose header offers Pay
+            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.PAY;
+
+            // When the payer selects all of its expenses
+            const {result} = renderSelectionModeHook({report: buildReport({type: CONST.REPORT.TYPE.BILL, chatReportID: undefined}), chatReport: undefined});
+
+            // Then the selection menu doesn't offer Pay, because only BillPaymentButton in the header pays a bill
+            expect(result.current.hasPayAction).toBe(false);
+            expect(result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY)).toBeUndefined();
+        });
+
         it('returns empty array when no Submit/Approve/Pay actions exist', () => {
             mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.MARK_AS_CASH;
 
@@ -662,10 +675,13 @@ describe('useSelectionModeReportActions', () => {
             const {result} = renderSelectionModeHook();
 
             const submitAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
-            submitAction?.onSelected?.();
+            const menuHidden = Promise.resolve();
+            submitAction?.onSelected?.(menuHidden);
 
+            // Runs at the press to read Onyx there, and hands the menu's hide promise to the handler
+            expect(submitAction?.shouldPassMenuHidden).toBe(true);
             await waitFor(() => {
-                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true, menuHidden);
             });
         });
 
@@ -685,10 +701,11 @@ describe('useSelectionModeReportActions', () => {
             expect(result.current.shouldBlockSubmit).toBe(false);
 
             const submitAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
-            submitAction?.onSelected?.();
+            const menuHidden = Promise.resolve();
+            submitAction?.onSelected?.(menuHidden);
 
             await waitFor(() => {
-                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true, menuHidden);
             });
             expect(jest.mocked(submitReport)).not.toHaveBeenCalled();
         });
@@ -729,10 +746,13 @@ describe('useSelectionModeReportActions', () => {
             const {result} = renderSelectionModeHook();
 
             const approveAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
-            approveAction?.onSelected?.();
+            const menuHidden = Promise.resolve();
+            approveAction?.onSelected?.(menuHidden);
 
+            // Runs at the press to read Onyx there, and hands the menu's hide promise to the handler
+            expect(approveAction?.shouldPassMenuHidden).toBe(true);
             await waitFor(() => {
-                expect(mockLifecycleConfirmApproval).toHaveBeenCalledWith(true);
+                expect(mockLifecycleConfirmApproval).toHaveBeenCalledWith(true, menuHidden);
             });
         });
     });
@@ -763,13 +783,39 @@ describe('useSelectionModeReportActions', () => {
 
             // When the user picks Unapprove from the selection toolbar
             const unapproveAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
-            unapproveAction?.onSelected?.();
+            const menuHidden = Promise.resolve();
+            unapproveAction?.onSelected?.(menuHidden);
 
-            // Then the selection-aware handler runs, so the selection is cleared once the unapprove proceeds, instead of the More menu handler that leaves rows checked
+            // Then the selection-aware handler runs at the press, so the selection is cleared once the unapprove proceeds, instead of the More menu handler that leaves rows checked
+            expect(unapproveAction?.shouldPassMenuHidden).toBe(true);
             await waitFor(() => {
-                expect(mockLifecycleHandleUnapproveReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleUnapproveReport).toHaveBeenCalledWith(true, menuHidden);
             });
             expect(mockMoreMenuUnapprove).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('inline bulk bar buttons', () => {
+        it.each([
+            ['Submit', CONST.REPORT.PRIMARY_ACTIONS.SUBMIT, [], () => mockLifecycleHandleSubmitReport],
+            ['Approve', CONST.REPORT.PRIMARY_ACTIONS.APPROVE, [], () => mockLifecycleConfirmApproval],
+            ['Unapprove', '', [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], () => mockLifecycleHandleUnapproveReport],
+        ])('runs %s without closing another open modal, since there is no menu to wait for', (_, primaryAction, secondaryActions, getHandler) => {
+            // Given another modal is open, and the bulk bar shows the action as a button, not in a menu
+            mockPrimaryAction = primaryAction;
+            mockSecondaryActions = secondaryActions;
+            const closeOtherModal = jest.fn();
+            const unregisterOtherModal = setCloseModal(closeOtherModal);
+            const {result} = renderSelectionModeHook();
+            const action = result.current.selectionModeReportLevelActions.find((a) => a.value === (primaryAction || CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE));
+
+            // When the user presses that button, which calls onSelected without a hide promise
+            action?.onSelected?.();
+
+            // Then the other modal stays open and the action runs right away
+            expect(closeOtherModal).not.toHaveBeenCalled();
+            expect(getHandler()).toHaveBeenCalledWith(true, undefined);
+            unregisterOtherModal();
         });
     });
 

@@ -1,6 +1,7 @@
 import type {MenuItemProps} from '@components/MenuItem';
 
 import type {MergeConnectionErrorFieldName} from '@libs/actions/connections/merge';
+import type {WaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import type {HRConnectionName} from '@libs/merge/HRUtils';
 import type {RecruitingConnectionName} from '@libs/merge/RecruitingUtils';
 
@@ -71,6 +72,9 @@ type MergeProviderCardDescriptor = {
 
     /** URL to open to start the connection flow for this provider. */
     setupLink?: string;
+
+    /** Set when the provider is unreleased and the user can't connect it yet, so its card offers the waitlist instead. */
+    waitlistIntegration?: WaitlistIntegration;
 
     /** Whether this provider is currently connected to the workspace. */
     isConnected: boolean;
