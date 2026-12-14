@@ -4638,6 +4638,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether approvals are locked by an Expensify Card with a monthly limit */
         areApprovalsLockedByExpensifyCard?: boolean;
 
+        /** Account manager of the workspace owner's company, loaded with the Workflows page. 0 when that company has none */
+        accountManagerAccountID?: number;
+
         /** Whether the workflows feature is enabled */
         areWorkflowsEnabled?: boolean;
 
