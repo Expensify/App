@@ -6,13 +6,13 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 import type {
+    SearchListItem,
     TransactionCategoryGroupListItemType,
     TransactionGroupListItemProps,
     TransactionListItemType,
     TransactionReportGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
 } from '@components/Search/SearchList/ListItem/types';
-import type {ListItem} from '@components/SelectionList/types';
 import type * as WideRHPContextProviderModule from '@components/WideRHPContextProvider';
 
 import {search} from '@libs/actions/Search';
@@ -360,10 +360,10 @@ const createFakeReport = (numberOfTransactions: number): TransactionReportGroupL
     };
 };
 
-type ExpandableTransactionGroupListItemProps<TItem extends ListItem> = Omit<TransactionGroupListItemProps<TItem>, 'isExpanded' | 'onToggle'>;
+type ExpandableTransactionGroupListItemProps = Omit<TransactionGroupListItemProps<SearchListItem>, 'isExpanded' | 'onToggle'>;
 
 /** Holds whether the group is open, the way ExpenseGroupedSearchView does for the rows it renders. */
-function ExpandableTransactionGroupListItem<TItem extends ListItem>(props: ExpandableTransactionGroupListItemProps<TItem>) {
+function ExpandableTransactionGroupListItem(props: ExpandableTransactionGroupListItemProps) {
     const [isExpanded, setIsExpanded] = useState(false);
     return (
         <TransactionGroupListItem
@@ -396,7 +396,7 @@ describe('TransactionGroupListItem', () => {
     const numberOfTransactions = 21;
     const report = createFakeReport(numberOfTransactions);
 
-    const defaultProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+    const defaultProps: ExpandableTransactionGroupListItemProps = {
         item: report,
         showTooltip: false,
         onSelectRow: mockOnSelectRow,
@@ -616,7 +616,7 @@ describe('Empty Report Selection', () => {
         });
     });
 
-    const defaultProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+    const defaultProps: ExpandableTransactionGroupListItemProps = {
         item: mockEmptyReport,
         showTooltip: false,
         onSelectRow: mockOnSelectRow,
@@ -716,7 +716,7 @@ describe('Empty Report Selection', () => {
         mockOnCheckboxPress.mockClear();
 
         // Render and select a non-empty report
-        const nonEmptyProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+        const nonEmptyProps: ExpandableTransactionGroupListItemProps = {
             ...defaultProps,
             item: mockNonEmptyReport,
         };
@@ -754,7 +754,7 @@ describe('Empty Report Selection', () => {
     });
 
     it('should show expandable content for non-empty reports', async () => {
-        const nonEmptyProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+        const nonEmptyProps: ExpandableTransactionGroupListItemProps = {
             ...defaultProps,
             item: mockNonEmptyReport,
         };
@@ -839,7 +839,7 @@ describe('Lazily loaded group selection', () => {
         });
     });
 
-    const defaultProps: ExpandableTransactionGroupListItemProps<TransactionCategoryGroupListItemType> = {
+    const defaultProps: ExpandableTransactionGroupListItemProps = {
         item: mockCategoryGroup,
         showTooltip: false,
         onSelectRow: mockOnSelectRow,

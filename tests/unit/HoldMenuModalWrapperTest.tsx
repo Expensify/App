@@ -3,10 +3,14 @@ import {act, render} from '@testing-library/react-native';
 import type {DecisionModalProps} from '@components/DecisionModal';
 import HoldMenuModalWrapper from '@components/Modal/Global/HoldMenuModalWrapper';
 
+import type useHoldMenuSubmit from '@hooks/useHoldMenuSubmit';
+
+import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
+
 import CONST from '@src/CONST';
 
 let mockDecisionModalProps: DecisionModalProps | undefined;
-const mockOnSubmit = jest.fn();
+const mockOnSubmit = jest.fn<Promise<() => void>, [boolean]>();
 
 jest.mock('@components/DecisionModal', () => {
     return (props: DecisionModalProps) => {
@@ -17,7 +21,7 @@ jest.mock('@components/DecisionModal', () => {
 
 jest.mock('@hooks/useHoldMenuSubmit', () => ({
     __esModule: true,
-    default: () => ({onSubmit: mockOnSubmit, isApprove: true}),
+    default: (): Pick<ReturnType<typeof useHoldMenuSubmit>, 'onSubmit' | 'isApprove'> => ({onSubmit: mockOnSubmit, isApprove: true}),
 }));
 
 jest.mock('@hooks/useOnyx', () => ({
@@ -43,7 +47,7 @@ function renderWrapper(overrides: {nonHeldAmount?: string; hasNonHeldExpenses?: 
 describe('HoldMenuModalWrapper', () => {
     beforeEach(() => {
         mockDecisionModalProps = undefined;
-        mockOnSubmit.mockClear();
+        mockOnSubmit.mockReset().mockResolvedValue(() => {});
     });
 
     it('offers the partial option when a valid non-held amount is supplied', () => {
@@ -83,25 +87,72 @@ describe('HoldMenuModalWrapper', () => {
         expect(mockDecisionModalProps?.secondOptionText).toContain('$100.00');
     });
 
-    it('runs the chosen option only after the modal has hidden', () => {
+    it('reads Onyx for the choice at the press, and runs it only after the modal has hidden and left the modal stack', async () => {
         // Given an open hold menu, where paying can open the Wise quote modal, which must not stack on top of it
         const closeModal = jest.fn();
+        const runChosenOption = jest.fn();
+        mockOnSubmit.mockResolvedValue(runChosenOption);
         renderWrapper({nonHeldAmount: '$40.00', hasNonHeldExpenses: true}, closeModal);
 
         // When the admin picks the partial option
-        act(() => mockDecisionModalProps?.onFirstOptionSubmit?.());
+        await act(async () => {
+            mockDecisionModalProps?.onFirstOptionSubmit?.();
+        });
 
-        // Then nothing runs until the modal finishes hiding
+        // Then the choice is prepared from the press, since on web the modal hides from inside an effect, where Onyx reads aren't allowed
+        expect(mockOnSubmit).toHaveBeenCalledWith(false);
+        // And the modal starts hiding, but the chosen option doesn't run yet
         expect(mockDecisionModalProps?.isVisible).toBe(false);
-        expect(mockOnSubmit).not.toHaveBeenCalled();
+        expect(runChosenOption).not.toHaveBeenCalled();
 
         // When the modal has hidden
-        act(() => mockDecisionModalProps?.onModalHide?.());
+        await act(async () => mockDecisionModalProps?.onModalHide?.());
 
-        // Then it leaves the modal stack first and runs the partial option after
+        // Then it leaves the modal stack first and runs the chosen option after
         expect(closeModal).toHaveBeenCalledWith({action: 'CLOSE'});
-        expect(mockOnSubmit).toHaveBeenCalledWith(false);
-        expect(closeModal.mock.invocationCallOrder.at(0)).toBeLessThan(mockOnSubmit.mock.invocationCallOrder.at(0) ?? 0);
+        expect(runChosenOption).toHaveBeenCalledTimes(1);
+        expect(closeModal.mock.invocationCallOrder.at(0)).toBeLessThan(runChosenOption.mock.invocationCallOrder.at(0) ?? 0);
+    });
+
+    it('runs only one choice when both options are pressed before React re-renders the hiding modal', async () => {
+        // Given an open hold menu, where a choice runs once the menu has hidden
+        const runChosenOption = jest.fn();
+        mockOnSubmit.mockResolvedValue(runChosenOption);
+        renderWrapper({nonHeldAmount: '$40.00', hasNonHeldExpenses: true});
+
+        // When the admin picks the partial option, then the full one in the same tick
+        await act(async () => {
+            mockDecisionModalProps?.onFirstOptionSubmit?.();
+            mockDecisionModalProps?.onSecondOptionSubmit?.();
+        });
+        await act(async () => mockDecisionModalProps?.onModalHide?.());
+
+        // Then one choice runs, since the modal hides once, so the report isn't paid or approved twice
+        expect(runChosenOption).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs the choice only once this modal has hidden, not when another modal finishes hiding', async () => {
+        // Given an open hold menu, which BaseModal registers with the Modal actions while it's visible
+        const runChosenOption = jest.fn();
+        mockOnSubmit.mockResolvedValue(runChosenOption);
+        renderWrapper({nonHeldAmount: '$40.00', hasNonHeldExpenses: true});
+        const unregisterHoldMenu = setCloseModal(() => mockDecisionModalProps?.onClose?.());
+
+        // When the admin picks an option, and another modal finishes hiding before this one has
+        await act(async () => {
+            mockDecisionModalProps?.onFirstOptionSubmit?.();
+        });
+        await act(async () => onModalDidClose());
+
+        // Then the choice still waits, so a modal it opens can't stack on top of the hold menu
+        expect(runChosenOption).not.toHaveBeenCalled();
+
+        // When the hold menu itself has hidden
+        unregisterHoldMenu();
+        await act(async () => mockDecisionModalProps?.onModalHide?.());
+
+        // Then the choice runs
+        expect(runChosenOption).toHaveBeenCalledTimes(1);
     });
 
     it('runs nothing when the modal is dismissed without a choice', () => {

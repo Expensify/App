@@ -1,3 +1,4 @@
+import useHasFixedWidth from '@components/FeatureTraining/hooks/useHasFixedWidth';
 import ImageSVG from '@components/ImageSVG';
 import type ImageSVGProps from '@components/ImageSVG/types';
 import Lottie from '@components/Lottie';
@@ -88,7 +89,8 @@ function Illustration({
     const styles = useThemeStyles();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const illustrations = useMemoizedLazyIllustrations(['Hands']);
-    const {onboardingIsMediumOrLargerScreenWidth, shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const hasFixedWidth = useHasFixedWidth();
     const videoStatus = useVideoStatus();
     const {windowHeight} = useWindowDimensions();
     const [measuredAspectRatio, setMeasuredAspectRatio] = useState(aspectRatioProp ?? VIDEO_ASPECT_RATIO);
@@ -118,7 +120,7 @@ function Illustration({
     return (
         <View
             style={[
-                onboardingIsMediumOrLargerScreenWidth ? {padding: CONTENT_PADDING} : {paddingHorizontal: CONTENT_PADDING},
+                hasFixedWidth ? {padding: CONTENT_PADDING} : {paddingHorizontal: CONTENT_PADDING},
                 outerContainerStyle,
                 isInLandscapeMode ? [{maxHeight: windowHeight * LANDSCAPE_ILLUSTRATION_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO}, styles.alignSelfCenter] : undefined,
             ]}
