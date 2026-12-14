@@ -176,6 +176,11 @@ export default Repack.defineRspackConfig((env) => {
                     test: /\.(js)?bundle(\?.*)?$/i,
                     extractComments: false,
                     minimizerOptions: {
+                        // SWC's collapse_vars and reduce_vars together move a call past later `delete` statements:
+                        // `var s = f(); delete globalThis.x; return s` becomes `return delete globalThis.x, f()`.
+                        // That broke Reanimated's installTurboModule(), whose native side reads the globals it deletes,
+                        // so release builds crashed on launch. Turning both off also makes the bundle slightly smaller.
+                        compress: {collapse_vars: false, reduce_vars: false},
                         format: {comments: false},
                     },
                 }),
