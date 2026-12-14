@@ -1,9 +1,10 @@
 import {useRootActions, useRootVisibility} from '@components/PopoverMenu/v2/root/RootContext';
 
+import useCloseOnScreenBlur from '@hooks/useCloseOnScreenBlur';
+
 import type {ContentClose, ContentFocus, ContentItemActions, ContentNavigation, ContentSubActions} from './ContentContext';
 
 import useCloseOnModalCover from './useCloseOnModalCover';
-import useCloseOnScreenBlur from './useCloseOnScreenBlur';
 import useFocusableRegistry from './useFocusableRegistry';
 import useSubNavigation from './useSubNavigation';
 

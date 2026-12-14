@@ -2,6 +2,7 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 import type {ThreeDotsMenuHandle} from '@components/ThreeDotsMenu/types';
 
+import useCloseOnScreenBlur from '@hooks/useCloseOnScreenBlur';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -29,9 +30,8 @@ import {createOwnedPaidPoliciesCountsSelector} from '@src/selectors/Policy';
 import type {RefObject} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import {NavigationContext} from '@react-navigation/core';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {use, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import type {WorkspaceRowData} from '.';
 
@@ -86,17 +86,9 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
 
     const [activeAction, setActiveAction] = useState<ActiveAction>();
 
-    // Read from the context rather than useNavigation, so the row also renders outside a navigator
-    const navigation = use(NavigationContext);
-
     // Close the menu, or drop an open that is still pending, when its screen loses focus. A listener, unlike useIsFocused,
     // doesn't re-render the row on every focus change.
-    useEffect(() => {
-        if (!navigation) {
-            return undefined;
-        }
-        return navigation.addListener('blur', () => threeDotsMenuRef.current?.hidePopoverMenu());
-    }, [navigation, threeDotsMenuRef]);
+    useCloseOnScreenBlur(() => threeDotsMenuRef.current?.hidePopoverMenu());
 
     useEffect(() => {
         if (isLoadingBill) {
