@@ -1,6 +1,6 @@
 import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 
 import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {getPoliciesInScope, getVisibleCharts} from '@pages/Insights/dashboardSpecs';
@@ -11,8 +11,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {InsightsGraphKey} from '@src/types/onyx';
 import type {SentryLabel, WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
-
-import {emailSelector} from '@selectors/Session';
 
 type HomeInsightGraphKey = Extract<
     InsightsGraphKey,
@@ -67,18 +65,15 @@ type HomeInsightConfigs = {
 
 /** Builds the Home insights the current user should see, from the Spend dashboard's filters and chart visibility. */
 function useHomeInsightConfigs(): HomeInsightConfigs {
-    const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     // Home has no tag level picker, so it leaves out the workspaces that would make the filters load and check tag lists.
     // That takes one request per workspace, which large accounts cannot afford on every Home load. Home uses the saved
     // tag level as is, and the Insights page corrects a level that no longer exists.
     const {filters} = useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
 
     // The selector returns the visible charts, which come from the static specs, so Home doesn't re-render on workspace updates that leave them the same
-    const [selectedVisibleCharts] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => getVisibleCharts(SPEND_CHARTS, getPoliciesInScope(policies, filters.policyIDs), email).filter(isHomeInsightChart),
-    });
-    // Until Onyx reads the policies, only the charts that need no eligible workspace are shown
-    const visibleCharts = selectedVisibleCharts ?? getVisibleCharts(SPEND_CHARTS, [], email).filter(isHomeInsightChart);
+    const visibleCharts = useOnyxState((state) =>
+        getVisibleCharts(SPEND_CHARTS, getPoliciesInScope(state[ONYXKEYS.COLLECTION.POLICY], filters.policyIDs), state[ONYXKEYS.SESSION]?.email).filter(isHomeInsightChart),
+    );
     const configs = visibleCharts.map((chart): HomeInsightConfig => ({
         chart,
         icon: HOME_INSIGHT_ICONS[chart.graphKey],
