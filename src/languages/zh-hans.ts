@@ -11188,8 +11188,8 @@ ${reportName}`,
                     pending: (label: string) => `已开始将此报表导出到 ${label}…`,
                     travelCardLink: '差旅卡费用',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite 忽略了此字段，因为它不在你的交易表单上：${fields}。`,
-                        other: `由于这些字段未出现在您的交易表单中，NetSuite 已忽略它们：${fields}。`,
+                        one: `NetSuite 已忽略此字段，因为它不在您的交易表单中：${fields}。若要在今后的导出中包含此字段，请在 NetSuite 中将其显示在您的<a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">首选表单</a>上。若此记录需要该值，请立即在 NetSuite 中添加。`,
+                        other: `NetSuite 忽略了这些字段，因为它们不在您的交易表单中：${fields}。若要在将来的导出中包含这些字段，请在 NetSuite 中将它们显示在您的<a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">首选表单</a>上。如果此记录需要这些值，请现在在 NetSuite 中添加它们。`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

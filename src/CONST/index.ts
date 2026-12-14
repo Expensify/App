@@ -5842,6 +5842,9 @@ const CONST = {
             },
             // Onboarding accounting choices that create a Control workspace, since their integrations need Control to connect.
             CORPORATE: ['quickbooksDesktop', 'intuitEnterpriseSuite', 'netsuite', 'intacct', 'financialforce', 'rillet', 'oracle', 'sap', 'microsoftDynamics', 'other'],
+            NETSUITE: {
+                FAQ_URL: 'https://help.expensify.com/articles/expensify-classic/connections/netsuite/Troubleshooting/NetSuite-FAQ',
+            },
             AUTH_HELP_LINKS: {
                 intacct:
                     "https://help.expensify.com/articles/expensify-classic/connections/sage-intacct/Sage-Intacct-Troubleshooting#:~:text=First%20make%20sure%20that%20you,your%20company's%20Web%20Services%20authorizations.",

@@ -12080,8 +12080,8 @@ const translations = {
                     travelCardLink: 'travel card expenses',
                     pending: (label: string) => `started exporting this report to ${label}...`,
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite ignored this field because it isn't on your transaction form: ${fields}.`,
-                        other: `NetSuite ignored these fields because they aren't on your transaction form: ${fields}.`,
+                        one: `NetSuite ignored this field because it isn't on your transaction form: ${fields}. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`,
+                        other: `NetSuite ignored these fields because they aren't on your transaction form: ${fields}. To include them in future exports, show them on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the values, add them in NetSuite now.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

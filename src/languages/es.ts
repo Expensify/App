@@ -11614,8 +11614,8 @@ ${reportName}`,
                     travelCardLink: 'gastos de la tarjeta de viaje',
                     pending: (label) => `comenzó a exportar este informe a ${label}...`,
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite ignoró este campo porque no está en tu formulario de transacción: ${fields}.`,
-                        other: `NetSuite ignoró estos campos porque no están en tu formulario de transacción: ${fields}.`,
+                        one: `NetSuite ignoró este campo porque no está en tu formulario de transacción: ${fields}. Para incluirlo en futuras exportaciones, muéstralo en tu <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">formulario preferido</a> en NetSuite. Si este registro necesita el valor, añádelo ahora en NetSuite.`,
+                        other: `NetSuite ignoró estos campos porque no están en tu formulario de transacción: ${fields}. Para incluirlos en futuras exportaciones, muéstralos en tu <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">formulario preferido</a> en NetSuite. Si este registro necesita los valores, añádelos ahora en NetSuite.`,
                     }),
                 },
                 integrationsMessage: (errorMessage, label, linkText, linkURL) =>

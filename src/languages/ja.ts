@@ -11485,8 +11485,8 @@ ${reportName}`,
                     pending: (label: string) => `このレポートの${label}へのエクスポートを開始しました…`,
                     travelCardLink: 'トラベルカード経費',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite は、このフィールドが取引フォームに含まれていないため無視しました: ${fields}`,
-                        other: `NetSuite は、これらの項目が取引フォームに存在しないため、無視しました: ${fields}`,
+                        one: `NetSuite は、このフィールドが取引フォームに含まれていないため無視しました：${fields}。今後のエクスポートに含めるには、NetSuite で<a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">優先フォーム</a>に表示してください。このレコードにその値が必要な場合は、今すぐ NetSuite で追加してください。`,
+                        other: `NetSuite は、これらの項目が取引フォームに含まれていないため無視しました：${fields}。今後のエクスポートに含めるには、NetSuite で<a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">優先フォーム</a>にこれらの項目を表示させてください。このレコードに値が必要な場合は、今すぐ NetSuite で追加してください。`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

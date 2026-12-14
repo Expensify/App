@@ -11678,8 +11678,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     pending: (label: string) => `ha iniziato a esportare questo resoconto su ${label}...`,
                     travelCardLink: 'spese con carta di viaggio',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite ha ignorato questo campo perché non è presente nel tuo modulo di transazione: ${fields}.`,
-                        other: `NetSuite ha ignorato questi campi perché non sono presenti nel tuo modulo di transazione: ${fields}.`,
+                        one: `NetSuite ha ignorato questo campo perché non è presente nel tuo modulo di transazione: ${fields}. Per includerlo nelle future esportazioni, visualizzalo nel tuo <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">modulo preferito</a> in NetSuite. Se questo record necessita del valore, aggiungilo ora in NetSuite.`,
+                        other: `NetSuite ha ignorato questi campi perché non sono presenti nel tuo modulo transazione: ${fields}. Per includerli nelle future esportazioni, mostrali sul tuo <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">modulo preferito</a> in NetSuite. Se questo record ha bisogno dei valori, aggiungili ora in NetSuite.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

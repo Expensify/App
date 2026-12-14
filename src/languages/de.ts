@@ -11733,8 +11733,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     pending: (label: string) => `hat begonnen, diesen Bericht nach ${label} zu exportieren...`,
                     travelCardLink: 'Reisespesen mit Firmenkarte',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite hat dieses Feld ignoriert, weil es nicht auf Ihrem Transaktionsformular vorhanden ist: ${fields}.`,
-                        other: `NetSuite hat diese Felder ignoriert, weil sie nicht in Ihrem Transaktionsformular enthalten sind: ${fields}.`,
+                        one: `NetSuite hat dieses Feld ignoriert, weil es nicht auf Ihrem Transaktionsformular ist: ${fields}. Um es in zukünftige Exporte einzubeziehen, zeigen Sie es in NetSuite auf Ihrem <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">bevorzugten Formular</a> an. Wenn dieser Datensatz den Wert benötigt, fügen Sie ihn jetzt in NetSuite hinzu.`,
+                        other: `NetSuite hat diese Felder ignoriert, weil sie nicht in Ihrem Transaktionsformular enthalten sind: ${fields}. Um sie in zukünftige Exporte einzuschließen, blenden Sie sie in Ihrem <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">bevorzugten Formular</a> in NetSuite ein. Wenn dieser Datensatz die Werte benötigt, fügen Sie sie jetzt in NetSuite hinzu.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

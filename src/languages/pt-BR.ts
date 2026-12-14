@@ -11657,8 +11657,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     pending: (label: string) => `iniciou a exportação deste relatório para ${label}...`,
                     travelCardLink: 'despesas do cartão de viagem',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `O NetSuite ignorou este campo porque ele não está no seu formulário de transação: ${fields}.`,
-                        other: `O NetSuite ignorou estes campos porque eles não estão no seu formulário de transação: ${fields}.`,
+                        one: `O NetSuite ignorou este campo porque ele não está no seu formulário de transação: ${fields}. Para incluí-lo em futuras exportações, mostre-o no seu <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">formulário preferido</a> no NetSuite. Se este registro precisar do valor, adicione-o no NetSuite agora.`,
+                        other: `O NetSuite ignorou estes campos porque eles não estão no seu formulário de transação: ${fields}. Para incluí-los em futuras exportações, exiba-os no seu <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">formulário preferido</a> no NetSuite. Se este registro precisar dos valores, adicione-os agora no NetSuite.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>

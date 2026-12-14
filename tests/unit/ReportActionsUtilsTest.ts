@@ -1663,7 +1663,7 @@ describe('ReportActionsUtils', () => {
 
             // Then the last fragment uses the singular message with the user-friendly display name "Billable"
             expect(fragments.at(-1)).toEqual({
-                text: "NetSuite ignored this field because it isn't on your transaction form: Billable.",
+                text: `NetSuite ignored this field because it isn't on your transaction form: Billable. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`,
                 url: '',
             });
         });
@@ -1686,7 +1686,7 @@ describe('ReportActionsUtils', () => {
 
             // Then the singular message shows the raw NetSuite field ID as-is
             expect(fragments.at(-1)).toEqual({
-                text: "NetSuite ignored this field because it isn't on your transaction form: custbody_qa_project.",
+                text: `NetSuite ignored this field because it isn't on your transaction form: custbody_qa_project. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`,
                 url: '',
             });
         });
@@ -1710,7 +1710,7 @@ describe('ReportActionsUtils', () => {
 
             // Then both display names appear, joined by ", "
             expect(fragments.at(-1)).toEqual({
-                text: "NetSuite ignored these fields because they aren't on your transaction form: Billable, Location.",
+                text: `NetSuite ignored these fields because they aren't on your transaction form: Billable, Location. To include them in future exports, show them on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the values, add them in NetSuite now.`,
                 url: '',
             });
         });
@@ -1734,7 +1734,7 @@ describe('ReportActionsUtils', () => {
 
             // Then the raw header text is used directly in the note
             expect(fragments.at(-1)).toEqual({
-                text: `NetSuite ignored these fields because they aren't on your transaction form: ${rawHeader}.`,
+                text: `NetSuite ignored these fields because they aren't on your transaction form: ${rawHeader}. To include them in future exports, show them on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the values, add them in NetSuite now.`,
                 url: '',
             });
         });

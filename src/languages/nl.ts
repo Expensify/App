@@ -11648,8 +11648,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     pending: (label: string) => `is begonnen dit rapport te exporteren naar ${label}...`,
                     travelCardLink: 'reiskartuitgaven',
                     droppedFields: ({count, fields}: {count: number; fields: string}) => ({
-                        one: `NetSuite heeft dit veld genegeerd omdat het niet op je transactiesjabloon staat: ${fields}.`,
-                        other: `NetSuite heeft deze velden genegeerd omdat ze niet op je transactievorm staan: ${fields}.`,
+                        one: `NetSuite heeft dit veld genegeerd omdat het niet op je transactieformulier staat: ${fields}. Om het in toekomstige exporten op te nemen, geef je het weer op je <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">voorkeursformulier</a> in NetSuite. Als dit record de waarde nodig heeft, voeg die dan nu toe in NetSuite.`,
+                        other: `NetSuite heeft deze velden genegeerd omdat ze niet op je transactiesjabloon staan: ${fields}. Laat ze zien op je <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">voorkeurssjabloon</a> in NetSuite om ze in toekomstige exports op te nemen. Als dit record de waarden nodig heeft, voeg ze dan nu toe in NetSuite.`,
                     }),
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
