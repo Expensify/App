@@ -68,7 +68,11 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         }
         if (isWorkEmailValidated) {
             setLoading(true);
+            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const feedValue = getCardFeedWithDomainID(feedInfo.feed, feedInfo.fundID) as CompanyCardFeedWithDomainID;
+            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             linkCardFeedToPolicy(Number(feedInfo.fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, feedInfo?.country, feedInfo.feed as CompanyCardFeedWithNumber)
                 .then(() => {
                     updateSelectedFeed(feedValue, policyID);
