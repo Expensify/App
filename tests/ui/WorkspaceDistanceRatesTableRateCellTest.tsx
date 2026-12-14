@@ -99,7 +99,6 @@ async function renderTable(options: RenderOptions) {
     };
 }
 
-/** The rate cell's edit button is named after the column and the value, so each row's button reads differently. */
 function getEditRateButtonLabel() {
     return new RegExp(`^${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('workspace.distanceRates.rate')}, `);
 }
