@@ -40,7 +40,7 @@ type SpendTabSearch = {
     searchQuery: string;
 };
 
-/** The search of the Expenses or Reports tab itself, e.g. My reports for Reports */
+/** The search of the Expenses or Reports tab itself, e.g. all reports for Reports */
 function getSpendTabSearch(searchKey: SpendTabSearchKey): SpendTabSearch {
     return {searchKey, searchQuery: buildCannedSearchQuery(searchKey === CONST.SEARCH.SEARCH_KEYS.REPORTS ? {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} : undefined)};
 }

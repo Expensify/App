@@ -20,7 +20,7 @@ function useFlatNavNavigation() {
     const [lastItemKeys] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION);
     const {clearSelectedTransactions} = useSearchSelectionActions();
 
-    const getSectionItemToOpen = (section: FlatNavSection) => getFlatNavSectionItemToOpen(section, lastItemKeys?.[section.id]);
+    const getSectionItemToOpen = (section: FlatNavSection, isSectionOnScreen?: boolean) => getFlatNavSectionItemToOpen(section, lastItemKeys?.[section.id], isSectionOnScreen);
     const navigateToItem = (item: FlatNavItem) => navigateToFlatNavItem(item, searchFilters, clearSelectedTransactions);
     const getItemRoute = (item: FlatNavItem) => getFlatNavItemRoute(item, searchFilters);
 

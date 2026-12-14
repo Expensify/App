@@ -38,13 +38,15 @@ function createReportsItem(key: FlatNavCannedSearchItem['key']): FlatNavCannedSe
     };
 }
 
-const myReports = createReportsItem(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+const allReports = createReportsItem(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+const myReports = createReportsItem(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
 const needsApproval = createReportsItem(CONST.SEARCH.SEARCH_KEYS.APPROVE);
 
 const reportsSection: FlatNavSection = {
     id: FLAT_NAV.SECTION.REPORTS,
     translationPath: 'common.reports',
     iconName: 'Document',
+    rowItem: allReports,
     items: [myReports, needsApproval],
 };
 
@@ -82,19 +84,30 @@ describe('useFlatNavNavigation', () => {
         const itemToOpen = result.current.getSectionItemToOpen(reportsSection);
         const route = itemToOpen ? result.current.getItemRoute(itemToOpen) : undefined;
 
-        // Then both point at Needs approval instead of My reports
+        // Then both point at Needs approval instead of all reports
         expect(itemToOpen).toBe(needsApproval);
         expect(getFlatNavItemRoute).toHaveBeenCalledWith(needsApproval, undefined);
         expect(route).toBe(`search/${CONST.SEARCH.SEARCH_KEYS.APPROVE}`);
     });
 
-    it('should open the first item of a section the user has not opened yet', () => {
+    it('should open the row search of a section the user has not opened yet', () => {
         // Given nothing is remembered for Reports
         const {result} = renderHook(() => useFlatNavNavigation());
 
         // When the Reports row asks for the item it opens
-        // Then it is My reports
-        expect(result.current.getSectionItemToOpen(reportsSection)).toBe(myReports);
+        // Then it is all reports, the search of the row itself
+        expect(result.current.getSectionItemToOpen(reportsSection)).toBe(allReports);
+    });
+
+    it('should open the row search of the section on screen even when another item is remembered', () => {
+        // Given the user is on My reports, which Reports remembers
+        mockLastItemKeys = {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS};
+        const {result} = renderHook(() => useFlatNavNavigation());
+
+        // When the Reports row of the section on screen asks for the item it opens
+        // Then it is all reports, which no subnav item lists, so the row is how the user gets back to them
+        expect(result.current.getSectionItemToOpen(reportsSection, true)).toBe(allReports);
+        expect(result.current.getSectionItemToOpen(reportsSection, false)).toBe(myReports);
     });
 
     it('should give no item for a section with no item', () => {

@@ -35,10 +35,12 @@ let mockReportsSectionSearchKeys: Array<keyof ReturnType<typeof getSuggestedSear
 jest.mock('@libs/Navigation/FlatNav/useFlatNavSectionRows', () =>
     jest.fn(() => {
         const suggestedSearches = jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils').getSuggestedSearches(1);
+        const createItem = (key: keyof typeof suggestedSearches) => ({type: 'cannedSearch', key, sectionID: 'reports', searchQuery: suggestedSearches[key].searchQuery});
         return [
             {
                 id: 'reports',
-                items: mockReportsSectionSearchKeys.map((key) => ({type: 'cannedSearch', key, sectionID: 'reports', searchQuery: suggestedSearches[key].searchQuery})),
+                rowItem: createItem('reports'),
+                items: mockReportsSectionSearchKeys.map(createItem),
             },
         ];
     }),
@@ -194,7 +196,7 @@ describe('FlatNavTabPressListeners', () => {
         liveSearchTabParams = undefined;
         liveSearchNavigatorStateKey = undefined;
         liveScreenOverSearchPage = undefined;
-        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY];
+        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY];
         await Onyx.set(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.REPORTS]: {timestamp: '2026-11-10 12:00:00', query: LAST_REPORTS_QUERY}});
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, null);
     });
@@ -215,7 +217,7 @@ describe('FlatNavTabPressListeners', () => {
     it('opens all reports when Reports is pressed after the remembered search left the Reports section', async () => {
         // Given Home focused, after the user left Search on Needs approval, which the Reports section no longer lists
         // because the user approved their last report awaiting approval
-        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT];
+        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT];
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
         await renderListeners(SCREENS.HOME);
 
@@ -243,7 +245,7 @@ describe('FlatNavTabPressListeners', () => {
         expect(useFlatNavSectionRows).not.toHaveBeenCalled();
     });
 
-    it('does nothing when Reports is pressed on the search the Reports section remembers', async () => {
+    it('opens all reports when Reports is pressed while Search shows the search the Reports section remembers', async () => {
         // Given Search focused on Needs approval, which the Reports section remembers
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
         await renderListeners(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, CONST.SEARCH.SEARCH_KEYS.APPROVE);
@@ -251,7 +253,19 @@ describe('FlatNavTabPressListeners', () => {
         // When the user presses Reports
         press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
 
-        // Then nothing opens, instead of jumping to all reports
+        // Then all reports open, like the Reports row of the wide layout pressed in its own section
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+    });
+
+    it('does nothing when Reports is pressed while Search shows all reports', async () => {
+        // Given Search focused on all reports, with Needs approval remembered in the Reports section
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, CONST.SEARCH.SEARCH_KEYS.REPORTS);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then nothing opens, since the native bar answers the repeated selection by itself
         expect(navigateToSpendTab).not.toHaveBeenCalled();
         expect(showSpendTabSearchOnMountedSearchPage).not.toHaveBeenCalled();
     });

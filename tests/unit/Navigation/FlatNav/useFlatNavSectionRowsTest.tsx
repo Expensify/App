@@ -129,12 +129,12 @@ describe('useFlatNavSectionRows', () => {
         // When the rows mount while another tab is on screen, as they do after a reload
         const {getReportsItemKeys} = await renderRowsOffSearch();
 
-        // Then Reports lists Needs approval, so its row opens it instead of falling back to My reports
+        // Then Reports lists Needs approval, so its row opens it instead of falling back to all reports
         expect(getReportsItemKeys()).toContain(SEARCH_KEYS.APPROVE);
     });
 
     it('should stay idle off Search for a manually assigned approver who last had another search open', async () => {
-        // Given a user outside the approval workflow with a report awaiting their approval, who last had My reports
+        // Given a user outside the approval workflow with a report awaiting their approval, who last had all reports
         // open in Reports
         await seed({approver: OTHER_APPROVER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
         const {getRenderCount, getReportsItemKeys} = await renderRowsOffSearch();
@@ -160,7 +160,7 @@ describe('useFlatNavSectionRows', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then Reports no longer lists Needs approval, so its row falls back to My reports
+        // Then Reports no longer lists Needs approval, so its row falls back to all reports
         expect(getReportsItemKeys()).not.toContain(SEARCH_KEYS.APPROVE);
     });
 

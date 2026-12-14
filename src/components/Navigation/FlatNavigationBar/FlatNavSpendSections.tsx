@@ -73,7 +73,7 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
                 const isActiveSection = activeItem?.sectionID === section.id;
                 const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section, shouldUseAccountingSubtabs);
                 const subnavContent = getFlatNavSubnavContent(section, activeItem?.itemKey, shouldUseAccountingSubtabs);
-                const itemToOpen = getSectionItemToOpen(section);
+                const itemToOpen = getSectionItemToOpen(section, isSearchSelected && isActiveSection);
                 const sectionRoute = itemToOpen ? getItemRoute(itemToOpen) : undefined;
                 // Pressing the row neither opens nor closes its subnav, so a row whose subnav is hidden is not announced as collapsed.
                 const isSubnavListed = shouldShowSubnav && !isVisuallyCollapsed;

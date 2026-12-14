@@ -250,8 +250,12 @@ function canOpenFlatNavItem(item: FlatNavItem): boolean {
 /**
  * The item a section opens when its row is pressed: the one the user last had open in it, otherwise the row's own
  * search, otherwise the first item that can be opened. A remembered item that is gone or pending delete is skipped.
+ * The row of the section already on screen opens its own search, which no subnav item lists, so it stays reachable.
  */
-function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: SearchKey): FlatNavItem | undefined {
+function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: SearchKey, isSectionOnScreen = false): FlatNavItem | undefined {
+    if (isSectionOnScreen && section.rowItem) {
+        return section.rowItem;
+    }
     const lastItem = lastItemKey ? [section.rowItem, ...section.items].find((item) => item?.key === lastItemKey) : undefined;
     if (lastItem && canOpenFlatNavItem(lastItem)) {
         return lastItem;

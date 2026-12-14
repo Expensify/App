@@ -12,6 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
@@ -150,8 +151,15 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // tap on More closes it as well.
     const otherTabNavigations = state.routes.filter((tabRoute) => !FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES.has(tabRoute.name)).map((tabRoute) => descriptors[tabRoute.key]?.navigation);
 
+    // Like the Reports row of the wide layout, a press while Search shows a search of the Reports section opens all
+    // reports, which no type tab under Reports lists, rather than the remembered search.
     const openReportsSearch = (search: SpendTabSearch, lastSearchQuery: string | undefined) => {
         closeMoreMenu();
+        const isReportsSectionOnScreen = !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
+        if (isReportsSectionOnScreen) {
+            openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+            return;
+        }
         openSpendTab(search, lastSearchQuery);
     };
 

@@ -868,6 +868,34 @@ describe('FlatNavUtils', () => {
             // Then it is the row's own search or the first item, as if nothing was remembered
             expect(defaultItem?.key).toBe(expectedKey);
         });
+
+        it('should return the row search of the section on screen instead of the remembered item', () => {
+            // Given the Reports section of an approver who last had My reports open
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE]),
+                savedSearchItems: [],
+            });
+            const reportsSection = getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS);
+
+            // When we resolve what the row opens with the section on screen and off screen
+            // Then on screen it is all reports, which no subnav item lists, and off screen the user returns to My reports
+            expect(getFlatNavSectionItemToOpen(reportsSection, SEARCH_KEYS.MY_REPORTS, true)?.key).toBe(SEARCH_KEYS.REPORTS);
+            expect(getFlatNavSectionItemToOpen(reportsSection, SEARCH_KEYS.MY_REPORTS, false)?.key).toBe(SEARCH_KEYS.MY_REPORTS);
+        });
+
+        it('should return the remembered item of the section on screen when its row has no search of its own', () => {
+            // Given the Accounting section, whose row has no search of its own, with Statements remembered
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.EXPORT, SEARCH_KEYS.STATEMENTS]),
+                savedSearchItems: [],
+            });
+
+            // When we resolve what the row opens with the section on screen
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.ACCOUNTING), SEARCH_KEYS.STATEMENTS, true);
+
+            // Then it stays on Statements, since only a row search is out of the subnav's reach
+            expect(defaultItem?.key).toBe(SEARCH_KEYS.STATEMENTS);
+        });
     });
 
     describe('buildFlatNavSections without todo counts', () => {

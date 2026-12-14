@@ -24,7 +24,7 @@ function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectio
     const {navigateToItem, getItemRoute, getSectionItemToOpen} = useFlatNavNavigation();
 
     return (section: FlatNavSection) => {
-        const item = getSectionItemToOpen(section);
+        const item = getSectionItemToOpen(section, isSearchSelected && activeItem?.sectionID === section.id);
         if (!item) {
             return;
         }

@@ -432,7 +432,7 @@ describe('FlatNavSpendSections', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the approvals are asked for without reporting Search as focused, so the Reports row does not fall back
-            // to My reports and the draft transactions stay unwatched
+            // to all reports and the draft transactions stay unwatched
             expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true);
         });
 
@@ -655,16 +655,45 @@ describe('FlatNavSpendSections', () => {
             );
         });
 
-        it('should do nothing when the search the section last had open is on screen', async () => {
-            // Given the user is on Needs approval, which Reports remembers
-            mockCurrentSearchKey = SEARCH_KEYS.APPROVE;
-            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE});
+        it.each([SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.APPROVE])('should open all reports from the Reports row while the remembered %s search is on screen', async (searchKey) => {
+            // Given the user is on a search of Reports, which Reports remembers
+            mockCurrentSearchKey = searchKey;
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: searchKey});
             await renderSections();
 
             // When the Reports row is pressed
             fireEvent.press(getRow(REPORTS()));
 
-            // Then nothing happens, instead of jumping to My reports
+            // Then all reports open and the row links there, since no subnav item lists all reports and the row is the
+            // only way back to them
+            expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.REPORTS});
+            expect(getRow(REPORTS()).props.href).toBe(`/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.REPORTS].searchQuery, searchKey: SEARCH_KEYS.REPORTS})}`);
+        });
+
+        it('should reopen the remembered search from the Reports row when coming from another section', async () => {
+            // Given the user left Reports on My reports and is now on Awaiting export
+            mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS});
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then My reports opens again, since the row of a section that is not on screen returns to where the user left it
+            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.MY_REPORTS});
+        });
+
+        it('should do nothing when the Reports row is pressed on all reports', async () => {
+            // Given the user is on all reports, which the Reports row opens
+            mockCurrentSearchKey = SEARCH_KEYS.REPORTS;
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS});
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then nothing happens, because the user is already looking at what the row opens
             expect(navigateToFlatNavItem).not.toHaveBeenCalled();
         });
 
