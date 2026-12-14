@@ -3,7 +3,7 @@ import useDefaultParticipants from '@hooks/useDefaultParticipants';
 import {setTransactionReport} from '@libs/actions/Transaction';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {getReportOrDraftReport} from '@libs/ReportUtils';
+import {getReportOrDraftReport, isMoneyRequestReport} from '@libs/ReportUtils';
 
 import {setMoneyRequestCurrency, setMoneyRequestParticipants} from '@userActions/IOU/MoneyRequest';
 
@@ -43,6 +43,7 @@ function useParticipantPickerState({transaction, iouType, action, reportID, repo
     const sourceReport = sourceReportID
         ? getReportOrDraftReport({reportID: sourceReportID, reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${sourceReportID}`] ?? {}})
         : undefined;
+    const isSourceReportMoneyRequestReport = isMoneyRequestReport(sourceReport);
     const {participants: resolvedDefaultParticipants, defaultPolicy, isLoading: isLoadingDefaultParticipants} = useDefaultParticipants({sourceReport, transaction, iouType});
     const hasSelectedParticipants = (transaction?.participants ?? []).some((participant) => participant?.selected);
 
@@ -92,7 +93,8 @@ function useParticipantPickerState({transaction, iouType, action, reportID, repo
         if (firstDefault?.isSelfDM) {
             setTransactionReport(transaction.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
             navigation.setParams({iouType: CONST.IOU.TYPE.TRACK});
-        } else if (firstDefault?.reportID) {
+        } else if (firstDefault?.reportID && !isSourceReportMoneyRequestReport) {
+            // Chat-derived participants must not replace an explicit expense report destination with its parent chat.
             setTransactionReport(transaction.transactionID, {reportID: firstDefault.reportID}, true);
         }
 
@@ -110,6 +112,7 @@ function useParticipantPickerState({transaction, iouType, action, reportID, repo
         transaction?.currency,
         defaultParticipants,
         defaultPolicy?.outputCurrency,
+        isSourceReportMoneyRequestReport,
         isManualRequest,
         navigation,
     ]);
