@@ -5,6 +5,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -28,7 +29,7 @@ import React from 'react';
 import InsightsBiggestChanges from './InsightsBiggestChanges';
 import InsightsComplianceSummary from './InsightsComplianceSummary';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
-import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
+import {getInsightsDetailsSectionStates, INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 import InsightsRecentHistory from './InsightsRecentHistory';
 import InsightsSpendSummary from './InsightsSpendSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
@@ -43,8 +44,9 @@ type InsightsDetailsPageProps = PlatformStackScreenProps<InsightsDetailsParamLis
 /** Details of a point clicked on an Insights chart, opened in the RHP. */
 function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, numberFormat} = useLocalize();
     const {isOffline} = useNetwork();
+    const {convertToDisplayString} = useCurrencyListActions();
 
     // The clicked item and the chart it was clicked on, from the URL
     const {graphKey, item: itemKey, start: periodStart, end: periodEnd, asOf} = route.params;
@@ -98,12 +100,17 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
-    // When Search loads the Top expenses, they stay on screen and the other sections show the error
-    const hasDetailsFailed = !!detailsQuery?.loadsTopExpenses && !isOffline && sectionStates.hasErrors;
+    // The sections GetInsightsDetails fills share one offline or error state, shown in their place. Top expenses loaded by Search stay on screen
+    const isDetailsOffline = shouldShowSummary && sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE;
+    const hasDetailsFailed = sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.ERROR || sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.STALE;
+    const shouldShowDetailsSections = !isDetailsOffline && !hasDetailsFailed;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
     const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
     const recentHistoryViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(recentHistoryQueryJSON, details?.eligiblePolicyIDs) : recentHistoryQueryJSON;
+
+    const formatHistoryTotal = (total: number) =>
+        isCompliance ? translate('insightsPage.headline.violationCount', {count: total, formattedCount: numberFormat(total)}) : convertToDisplayString(total, filters.groupCurrency);
 
     if (!chartSpec || !item || isComplianceScopeEmpty) {
         return (
@@ -131,60 +138,63 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
                     addBottomSafeAreaPadding
                 >
-                    {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
+                    {(sectionStates.isEverySectionOffline || isDetailsOffline) && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
-                            isStale={details?.detailsResponseJsonCode === CONST.JSON_CODE.NO_RESPONSE}
+                            isStale={sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.STALE}
+                            style={shouldShowTopExpenses && !detailsQuery?.loadsTopExpenses ? styles.pb0 : undefined}
                             onRetry={requestDetails}
                         />
                     )}
-                    {!sectionStates.isEverySectionOffline && !hasDetailsFailed && (
+                    {!sectionStates.isEverySectionOffline && (
                         <>
-                            {shouldShowSummary && isCompliance && (
-                                <InsightsComplianceSummary
-                                    query={detailsQuery}
-                                    summary={details?.summary}
-                                    state={sectionStates.summary}
-                                    onRetry={requestDetails}
-                                />
+                            {shouldShowDetailsSections && (
+                                <>
+                                    {shouldShowSummary && isCompliance && (
+                                        <InsightsComplianceSummary
+                                            query={detailsQuery}
+                                            summary={details?.summary}
+                                            state={sectionStates.summary}
+                                        />
+                                    )}
+                                    {shouldShowSummary && !isCompliance && (
+                                        <InsightsSpendSummary
+                                            query={detailsQuery}
+                                            currency={filters.groupCurrency}
+                                            summary={details?.summary}
+                                            state={sectionStates.summary}
+                                        />
+                                    )}
+                                    {shouldShowRecentHistory && (
+                                        <InsightsRecentHistory
+                                            query={detailsQuery}
+                                            history={details?.recentHistory}
+                                            summary={details?.summary}
+                                            state={sectionStates.recentHistory}
+                                            formatTotal={formatHistoryTotal}
+                                            color={itemColor}
+                                            itemTitle={item.title}
+                                            viewAllQuery={!item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined}
+                                            currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
+                                        />
+                                    )}
+                                    {shouldShowBiggestChanges && (
+                                        <InsightsBiggestChanges
+                                            changes={details?.biggestChanges?.[biggestChangesGroupBy]}
+                                            summary={details?.summary}
+                                            groupBy={biggestChangesGroupBy}
+                                            groupByOptions={biggestChangesGroupByOptions}
+                                            onGroupByChange={setBiggestChangesGroupBy}
+                                            state={sectionStates.biggestChanges}
+                                            onRetry={requestBiggestChanges}
+                                            asOfDate={asOf}
+                                            period={detailsQuery.period}
+                                            periodGroupBy={detailsQuery.periodGroupBy}
+                                        />
+                                    )}
+                                </>
                             )}
-                            {shouldShowSummary && !isCompliance && (
-                                <InsightsSpendSummary
-                                    query={detailsQuery}
-                                    currency={filters.groupCurrency}
-                                    summary={details?.summary}
-                                    state={sectionStates.summary}
-                                    onRetry={requestDetails}
-                                />
-                            )}
-                            {shouldShowRecentHistory && (
-                                <InsightsRecentHistory
-                                    query={detailsQuery}
-                                    history={details?.recentHistory}
-                                    summary={details?.summary}
-                                    state={sectionStates.recentHistory}
-                                    currency={filters.groupCurrency}
-                                    color={itemColor}
-                                    itemTitle={item.title}
-                                    viewAllQuery={!item.shouldHideViewAll && recentHistoryViewAllQueryJSON ? buildSearchQueryString(recentHistoryViewAllQueryJSON) : undefined}
-                                    currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
-                                />
-                            )}
-                            {shouldShowBiggestChanges && (
-                                <InsightsBiggestChanges
-                                    changes={details?.biggestChanges?.[biggestChangesGroupBy]}
-                                    summary={details?.summary}
-                                    groupBy={biggestChangesGroupBy}
-                                    groupByOptions={biggestChangesGroupByOptions}
-                                    onGroupByChange={setBiggestChangesGroupBy}
-                                    state={sectionStates.biggestChanges}
-                                    onRetry={requestBiggestChanges}
-                                    asOfDate={asOf}
-                                    period={detailsQuery.period}
-                                    periodGroupBy={detailsQuery.periodGroupBy}
-                                />
-                            )}
-                            {shouldShowTopExpenses && (
+                            {shouldShowTopExpenses && !(hasDetailsFailed && detailsQuery?.loadsTopExpenses) && (
                                 <InsightsTopExpenses
                                     expenses={topExpenses.expenses}
                                     violationsByTransactionID={topExpenses.violationsByTransactionID}

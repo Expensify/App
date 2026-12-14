@@ -18,10 +18,9 @@ type InsightsComplianceSummaryProps = {
     query: InsightsDetailsQuery;
     summary: InsightsDetailsSummary | undefined;
     state: InsightsDetailsSectionState;
-    onRetry: () => void;
 };
 
-function InsightsComplianceSummary({query, summary, state, onRetry}: InsightsComplianceSummaryProps) {
+function InsightsComplianceSummary({query, summary, state}: InsightsComplianceSummaryProps) {
     const {translate, preferredLocale} = useLocalize();
 
     const getContent = (loadedSummary: InsightsDetailsSummary) => {
@@ -64,7 +63,6 @@ function InsightsComplianceSummary({query, summary, state, onRetry}: InsightsCom
         <InsightsSummary.Container
             query={query}
             state={state}
-            onRetry={onRetry}
         >
             {!!summary && getContent(summary)}
         </InsightsSummary.Container>

@@ -228,15 +228,21 @@ function getPeriodsDuration(periodGroupBy: InsightsTimeGroupBy, count: number): 
 }
 
 /** Builds the Spend page query behind Recent history's View all: the item's expenses from the oldest period the average or the list covers through the summarized one, grouped by the panel's period. */
-function buildRecentHistoryQueryString(filters: InsightsFilters, periodGroupBy: InsightsTimeGroupBy, periodEnd: string, itemFilterQuery: string): SearchQueryString {
+function buildRecentHistoryQueryString(
+    filters: InsightsFilters,
+    periodGroupBy: InsightsTimeGroupBy,
+    periodEnd: string,
+    itemFilterQuery: string,
+    chart?: Pick<InsightsChartSpec, 'has' | 'dateFilterKey'>,
+): SearchQueryString {
     const end = parseISO(periodEnd);
     const oldestDay = format(min([subMonths(end, RECENT_HISTORY_MONTHS_BACK), sub(end, getPeriodsDuration(periodGroupBy, RECENT_HISTORY_PERIOD_COUNT - 1))]), CONST.DATE.FNS_FORMAT_STRING);
     const start = getCalendarPeriod(periodGroupBy, oldestDay)?.start ?? oldestDay;
     const query = buildQueryStringFromFilterFormValues(
         {
-            ...buildFilterFormValues(filters, false),
+            ...buildFilterFormValues({...filters, date: {from: start, to: periodEnd}}, true, chart?.dateFilterKey),
             type: CONST.SEARCH.DATA_TYPES.EXPENSE,
-            [FILTER_KEYS.DATE_RANGE]: getRangeQueryValue(start, periodEnd),
+            has: chart?.has,
             groupBy: periodGroupBy,
             view: CONST.SEARCH.VIEW.TABLE,
         },

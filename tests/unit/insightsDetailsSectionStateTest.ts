@@ -28,7 +28,6 @@ describe('getInsightsDetailsSectionStates', () => {
         // Then the Summary is ready, Recent history still loads since a cached Summary doesn't mean it was fetched,
         // and Biggest changes is ready only for the grouping that came back, even when its list is empty
         expect(byCategory).toEqual({
-            hasErrors: false,
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.READY,
@@ -47,7 +46,6 @@ describe('getInsightsDetailsSectionStates', () => {
 
         // Then the Summary stays on screen, while the sections without data show they can't load
         expect(states).toEqual({
-            hasErrors: false,
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
@@ -70,7 +68,6 @@ describe('getInsightsDetailsSectionStates', () => {
 
         // Then only Biggest changes offers a refresh, and the rest of the panel stays on screen
         expect(states).toEqual({
-            hasErrors: false,
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.STALE,
@@ -93,7 +90,6 @@ describe('getInsightsDetailsSectionStates', () => {
         const states = getStates(details, false, CONST.SEARCH.GROUP_BY.MERCHANT);
 
         // Then the panel still shows its error with a retry instead of loading forever, and each section reports its own request's failure
-        expect(states.hasErrors).toBe(true);
         expect(states.summary).toBe(INSIGHTS_DETAILS_SECTION_STATE.ERROR);
         expect(states.biggestChanges).toBe(INSIGHTS_DETAILS_SECTION_STATE.STALE);
     });

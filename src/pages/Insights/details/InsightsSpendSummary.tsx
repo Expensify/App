@@ -31,10 +31,9 @@ type InsightsSpendSummaryProps = {
     currency: string;
     summary: InsightsDetailsSummary | undefined;
     state: InsightsDetailsSectionState;
-    onRetry: () => void;
 };
 
-function InsightsSpendSummary({query, currency, summary, state, onRetry}: InsightsSpendSummaryProps) {
+function InsightsSpendSummary({query, currency, summary, state}: InsightsSpendSummaryProps) {
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
 
@@ -67,7 +66,6 @@ function InsightsSpendSummary({query, currency, summary, state, onRetry}: Insigh
         <InsightsSummary.Container
             query={query}
             state={state}
-            onRetry={onRetry}
         >
             {!!summary && getContent(summary)}
         </InsightsSummary.Container>

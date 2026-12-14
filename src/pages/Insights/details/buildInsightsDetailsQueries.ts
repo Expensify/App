@@ -81,7 +81,8 @@ function buildInsightsDetailsQueries({
     const requestFilters: InsightsFilters = isNarrowedToPeriod ? {...filters, date: {from: periodStart, to: periodEnd}} : filters;
 
     // Search queries for the item's expenses, through the dashboard's last day
-    const queryJSONThroughToday = buildSearchQueryJSON(applyInsightsFilters(chartSpec, {...requestFilters, policyIDs: compliancePolicyIDs ?? requestFilters.policyIDs}, undefined, lastDay));
+    const searchFilters: InsightsFilters = {...requestFilters, policyIDs: compliancePolicyIDs ?? requestFilters.policyIDs};
+    const queryJSONThroughToday = buildSearchQueryJSON(applyInsightsFilters(chartSpec, searchFilters, undefined, lastDay));
     const drillDownQuery = queryJSONThroughToday ? buildChartDrillDownQuery(queryJSONThroughToday, item.filterQuery) : undefined;
     const topExpensesQueryJSON = drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
@@ -111,7 +112,7 @@ function buildInsightsDetailsQueries({
         drillDownQuery,
         topExpensesQueryJSON,
         recentHistoryQueryJSON: detailsQuery
-            ? buildSearchQueryJSON(buildRecentHistoryQueryString(requestFilters, detailsQuery.periodGroupBy, detailsQuery.period.end, item.filterQuery))
+            ? buildSearchQueryJSON(buildRecentHistoryQueryString(searchFilters, detailsQuery.periodGroupBy, detailsQuery.period.end, item.filterQuery, chartSpec))
             : undefined,
         detailsQuery,
         biggestChangesQuery: chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES)

@@ -780,6 +780,20 @@ describe('insightsQueries', () => {
             expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE}>=2023-01-01`);
             expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE}<=2026-11-24`);
         });
+        it("keeps a Compliance chart's violations and counts the periods by its action date", () => {
+            // Given a Violations by submitter chart, which counts submitted violations by submission date
+            const chart = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.COMPLIANCE].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER);
+            const filters: InsightsFilters = {...FILTERS, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_MONTH}};
+
+            // When the query behind Recent history's View all is built for that chart
+            const query = buildRecentHistoryQueryString(filters, CONST.SEARCH.GROUP_BY.MONTH, '2026-11-24', 'from:123', chart);
+
+            // Then it lists the expenses with submitted violations, dated by submission rather than by expense date
+            expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS}:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION}`);
+            expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION}>=2025-11-01`);
+            expect(query).toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION}<=2026-11-24`);
+            expect(query).not.toContain(`${CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE}>=`);
+        });
     });
 
     describe('buildFutureExpensesQueryString', () => {

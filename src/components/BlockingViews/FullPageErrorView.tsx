@@ -39,6 +39,9 @@ type FullPageErrorViewProps = {
 
     containerStyle?: StyleProp<ViewStyle>;
 
+    /** Style of the view around the error, which by default leaves room at the bottom to center it below a page header */
+    style?: StyleProp<ViewStyle>;
+
     /** Translation key for an optional CTA button rendered below the subtitle */
     buttonTranslationKey?: TranslationPaths;
 
@@ -70,6 +73,7 @@ function FullPageErrorView({
     shouldForceFullScreen = false,
     subtitleStyle,
     containerStyle,
+    style,
     buttonTranslationKey,
     onButtonPress,
     linkTranslationKey,
@@ -85,7 +89,7 @@ function FullPageErrorView({
         return (
             <ForceFullScreenView shouldForceFullScreen={shouldForceFullScreen}>
                 <View
-                    style={[styles.flex1, styles.searchBlockingErrorViewContainer]}
+                    style={[styles.flex1, styles.searchBlockingErrorViewContainer, style]}
                     testID={testID}
                 >
                     <BlockingView
