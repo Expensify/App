@@ -16,6 +16,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {NavigationContainer} from '@react-navigation/native';
+import {useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import type {MockFetch} from '../utils/TestHelper';
@@ -103,6 +104,7 @@ describe('DynamicContactMethodDetailsPage', () => {
         mockFetch = globalFetchMock;
         mockIsFocused = true;
         jest.mocked(Navigation.goBack).mockClear();
+        jest.mocked(useAccessibilityAnnouncement).mockReset();
         jest.mocked(Navigation.getActiveRoute).mockReturnValue('');
         mockUseDynamicBackPath.mockReturnValue('');
         return Onyx.clear().then(waitForBatchedUpdates);
@@ -329,6 +331,66 @@ describe('DynamicContactMethodDetailsPage', () => {
         fireEvent.press(resendLink);
         expect(sendValidateCode).toHaveBeenCalledTimes(1);
         expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).not.toBeNull();
+    });
+
+    it('announces that resend is available only once the user is back online', async () => {
+        // Given the server accepts a new code in about a second, and the user goes offline before then
+        const retryDelayMs = 1000;
+        // Each component's hook speaks when its announcement switches on, so record those switches per component
+        let announcementCount = 0;
+        jest.mocked(useAccessibilityAnnouncement).mockImplementation((message, shouldAnnounceMessage) => {
+            const wasAnnouncingRef = useRef(false);
+            if (shouldAnnounceMessage && !wasAnnouncingRef.current) {
+                announcementCount++;
+            }
+            wasAnnouncingRef.current = shouldAnnounceMessage;
+        });
+        render(
+            <NavigationContainer>
+                <HTMLProviderWrapper>
+                    <BaseValidateCodeForm
+                        validateCodeActionErrorField="validateLogin"
+                        hasValidateCodeBeenSent={false}
+                        resendAvailableAt={Date.now() + retryDelayMs}
+                        sendValidateCode={jest.fn()}
+                        clearError={jest.fn()}
+                        handleSubmitForm={jest.fn()}
+                    />
+                </HTMLProviderWrapper>
+            </NavigationContainer>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true}));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the retry time passes while the user is still offline
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, retryDelayMs + 100);
+            });
+        });
+
+        // Then nothing is announced, because resend is still disabled while offline
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        expect(announcementCount).toBe(0);
+
+        // When the user reconnects
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then screen reader users hear that they can request a new code
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(false);
+        expect(announcementCount).toBe(1);
+
+        // When the user goes offline and back online again
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the announcement isn't repeated, since nothing changed about when they can request a code
+        expect(announcementCount).toBe(1);
     });
 
     it('goes back to the contact methods list when the screen is refocused after being validated under another screen', async () => {

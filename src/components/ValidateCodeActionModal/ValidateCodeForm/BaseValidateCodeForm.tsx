@@ -140,6 +140,7 @@ function BaseValidateCodeForm({
     // A code is sent (or resumed) on mount and re-sent on resend, so the resend countdown is running whenever a code was recently requested.
     const [isCountdownRunning, setIsCountdownRunning] = useState(true);
     const [wasResendThrottled, setWasResendThrottled] = useState(false);
+    const [didResendBecomeAvailable, setDidResendBecomeAvailable] = useState(false);
     const latestValidateCodeError = getLatestErrorField(validateCodeAction, validateCodeActionErrorField);
     const defaultValidateCodeError = getLatestErrorField(validateCodeAction, 'actionVerified');
     // A request stamps `lastValidateCodeRequestedAt` and reverts it to null on failure, so a present timestamp with no in-flight request and no error means the code was sent successfully.
@@ -274,6 +275,7 @@ function BaseValidateCodeForm({
 
         // The countdown announces its own expiry, so the throttle announcement must not repeat it
         setWasResendThrottled(false);
+        setDidResendBecomeAvailable(false);
     };
 
     /**
@@ -324,13 +326,20 @@ function BaseValidateCodeForm({
 
     // The server rejects new codes until resendAvailableAt, so the countdown is stopped and the disabled link shows instead.
     // Stopping it, rather than only hiding it, lets the link become usable as soon as the server accepts new codes again.
-    if (isResendThrottled && (isCountdownRunning || !wasResendThrottled)) {
+    if (isResendThrottled && (isCountdownRunning || !wasResendThrottled || didResendBecomeAvailable)) {
         setIsCountdownRunning(false);
         setWasResendThrottled(true);
+        setDidResendBecomeAvailable(false);
     }
 
-    // The stopped countdown can't announce its expiry, so screen reader users hear it here once the server accepts new codes again
-    useAccessibilityAnnouncement(translate('validateCodeForm.timeExpiredAnnouncement'), wasResendThrottled && !isResendThrottled && !isCountdownRunning, {
+    // The throttle can end while the user is offline, so this waits until resend is actually usable. It stays set afterwards, so
+    // going offline and back online again doesn't repeat the announcement.
+    if (wasResendThrottled && !isResendThrottled && !shouldDisableResendValidateCode && !didResendBecomeAvailable) {
+        setDidResendBecomeAvailable(true);
+    }
+
+    // The stopped countdown can't announce its expiry, so screen reader users hear it here once they can request a new code again
+    useAccessibilityAnnouncement(translate('validateCodeForm.timeExpiredAnnouncement'), didResendBecomeAvailable, {
         shouldAnnounceOnNative: true,
         shouldAnnounceOnWeb: true,
     });
