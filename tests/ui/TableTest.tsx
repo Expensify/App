@@ -378,6 +378,7 @@ jest.mock('@hooks/useThemeStyles', () =>
         colorMuted: {},
         getSelectionListPopoverHeight: jest.fn(() => ({})),
         searchBarWidth: jest.fn(() => ({})),
+        statusIndicatorColor: jest.fn(() => ({})),
         ml3: {marginLeft: 12},
     })),
 );
@@ -3324,7 +3325,8 @@ describe('Table', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the accessible Display control is available even at medium-only widths
-            const displayButton = layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.label') : screen.getByText('search.display.label');
+            const displayButton =
+                layout.shouldUseNarrowLayout || layout.isMediumScreenWidth ? screen.getByLabelText('search.display.label') : screen.getByText('search.display.labelWithCount');
             expect(displayButton).toBeOnTheScreen();
         });
 
@@ -3441,6 +3443,44 @@ describe('Table', () => {
             // Then the absent code cannot be selected, while the normal sorts remain available
             expect(screen.queryByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`)).toBeNull();
             expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}name`)).toBeOnTheScreen();
+        });
+
+        it.each(layouts)('resets a changed sort from the Display popup on $name layouts', async (layout) => {
+            // Given a Taxes table with its initial sort
+            setLayout(layout);
+            render(<TaxesWithDisplaySettings />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('common.reset')).toBeNull();
+
+            // When the user sorts by Tax code and then presses Reset in the Display popup
+            fireEvent.press(screen.getByText('search.display.sortBy'), {});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`));
+            fireEvent.press(screen.getByText('common.apply'));
+            expect(screen.getAllByText(/^(Alpha|Bravo|Charlie)$/).map((node) => String(node.props.children))).toEqual(['Bravo', 'Charlie', 'Alpha']);
+            fireEvent.press(screen.getByText('common.reset'));
+
+            // Then the table goes back to its initial sort and hides the Reset button
+            expect(screen.getAllByText(/^(Alpha|Bravo|Charlie)$/).map((node) => String(node.props.children))).toEqual(['Alpha', 'Bravo', 'Charlie']);
+            expect(screen.getByText(`common.name ${CONST.DOT_SEPARATOR} search.filters.sortOrder.asc`)).toBeOnTheScreen();
+            expect(screen.queryByText('common.reset')).toBeNull();
+        });
+
+        it.each(layouts.slice(1))('marks the Display icon after the sort changes on $name layouts', async (layout) => {
+            // Given a Taxes table on a layout that shows Display as an icon
+            setLayout(layout);
+            render(<TaxesWithDisplaySettings />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByTestId('TableDisplayChangedIndicator')).toBeNull();
+
+            // When the user sorts by Tax code
+            fireEvent.press(screen.getByText('search.display.sortBy'), {});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}taxCode`));
+            fireEvent.press(screen.getByText('common.apply'));
+
+            // Then the icon shows a dot
+            expect(screen.getByTestId('TableDisplayChangedIndicator')).toBeOnTheScreen();
         });
     });
 

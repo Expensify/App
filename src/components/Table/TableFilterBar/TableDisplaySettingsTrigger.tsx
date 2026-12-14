@@ -15,6 +15,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 
 import React from 'react';
+import {View} from 'react-native';
 
 import TableDisplaySettingsPopoverComponent from './TableDisplaySettingsPopoverComponent';
 
@@ -46,7 +47,8 @@ export default function TableDisplaySettingsTrigger() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Eye']);
-    const {columns, shouldUseNarrowTableLayout} = useTableContext();
+    const {columns, shouldUseNarrowTableLayout, isSortingChanged} = useTableContext();
+    const changedSettingsCount = isSortingChanged ? 1 : 0;
 
     if (!shouldShowTableDisplaySettingsTrigger({columns})) {
         return null;
@@ -67,11 +69,19 @@ export default function TableDisplaySettingsTrigger() {
                         style={[styles.justifyContentCenter, styles.alignItemsCenter, styles.componentSizeNormal, styles.borderRadiusCircle]}
                         onPress={onPress}
                     >
-                        <Icon
-                            size={CONST.ICON_SIZE.SMALL}
-                            src={icons.Eye}
-                            fill={theme.icon}
-                        />
+                        <View>
+                            <Icon
+                                size={CONST.ICON_SIZE.SMALL}
+                                src={icons.Eye}
+                                fill={theme.icon}
+                            />
+                            {changedSettingsCount > 0 && (
+                                <View
+                                    testID="TableDisplayChangedIndicator"
+                                    style={[styles.statusIndicator, styles.searchDisplayIndicator, styles.statusIndicatorColor(theme.success)]}
+                                />
+                            )}
+                        </View>
                     </PressableWithFeedback>
                 )}
             />
@@ -80,7 +90,7 @@ export default function TableDisplaySettingsTrigger() {
 
     return (
         <DropdownButton
-            label={translate('search.display.label')}
+            label={translate('search.display.labelWithCount', {count: changedSettingsCount})}
             sentryLabel={CONST.SENTRY_LABEL.TABLE.SETTINGS}
             value={null}
             wrapperStyle={styles.mt0Half}

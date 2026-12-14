@@ -175,4 +175,22 @@ describe('useSorting middleware', () => {
         expect(secondResult).not.toBe(firstResult);
         expect(secondResult.map((item) => item.name)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta']);
     });
+
+    it('reports whether the sorting changed', () => {
+        // Given a table with its initial sort
+        const {result} = renderSorting();
+        expect(result.current.isSortingChanged).toBe(false);
+
+        // When the user changes the order
+        act(() => result.current.methods.updateSorting({columnKey: NAME_COLUMN_KEY, order: CONST.SEARCH.SORT_ORDER.DESC}));
+
+        // Then the sorting counts as changed
+        expect(result.current.isSortingChanged).toBe(true);
+
+        // When the user changes the order back
+        act(() => result.current.methods.updateSorting({columnKey: NAME_COLUMN_KEY, order: CONST.SEARCH.SORT_ORDER.ASC}));
+
+        // Then the sorting counts as unchanged
+        expect(result.current.isSortingChanged).toBe(false);
+    });
 });
