@@ -112,76 +112,32 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
         }
     };
 
-    if (shouldUseNarrowLayout) {
-        const narrowStyle = [cardPaddingHorizontal, styles.tableRowVerticalPaddingCompact, styles.gap3, rowIndex > 0 && styles.borderTop];
-        const narrowContent = (
-            <>
-                <View style={[styles.flexRow, styles.alignItemsStart, styles.gap3]}>
-                    <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
-                        {children}
-                        <Text
-                            variant="label"
-                            style={styles.textSupporting}
-                        >
-                            {[formattedCount, formattedShare].join(` ${CONST.DOT_SEPARATOR} `)}
-                        </Text>
-                    </View>
-                    <View style={[styles.flexShrink0, styles.alignItemsEnd, styles.gap1]}>
-                        <Text>{valueText}</Text>
-                        {changeContent}
-                    </View>
+    const rowStyle = shouldUseNarrowLayout
+        ? [cardPaddingHorizontal, styles.tableRowVerticalPaddingCompact, styles.gap3, rowIndex > 0 && styles.borderTop]
+        : [styles.flexRow, styles.gap5, styles.tableRowHeight, cardPaddingHorizontal, rowIndex > 0 && styles.borderTop];
+    const rowContent = shouldUseNarrowLayout ? (
+        <>
+            <View style={[styles.flexRow, styles.alignItemsStart, styles.gap3]}>
+                <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
+                    {children}
+                    <Text
+                        variant="label"
+                        style={styles.textSupporting}
+                    >
+                        {[formattedCount, formattedShare].join(` ${CONST.DOT_SEPARATOR} `)}
+                    </Text>
                 </View>
-                <InsightsMeterBar
-                    widthPercent={barWidthPercent}
-                    averageWidthPercent={averageWidthPercent}
-                />
-            </>
-        );
-
-        if (!isPressable) {
-            return (
-                <View
-                    accessible
-                    accessibilityLabel={accessibilityLabel}
-                    style={narrowStyle}
-                >
-                    {narrowContent}
+                <View style={[styles.flexShrink0, styles.alignItemsEnd, styles.gap1]}>
+                    <Text>{valueText}</Text>
+                    {changeContent}
                 </View>
-            );
-        }
-
-        return (
-            <PressableWithFeedback
-                onPress={openRow}
-                accessibilityRole={CONST.ROLE.BUTTON}
-                accessibilityLabel={accessibilityLabel}
-                sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.TABLE_ROW}
-                style={narrowStyle}
-                hoverStyle={styles.hoveredComponentBG}
-            >
-                {narrowContent}
-            </PressableWithFeedback>
-        );
-    }
-
-    const valueCell = (
-        <View
-            style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd, cellStyle]}
-            {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.VALUE)}
-        >
-            <Text>{valueText}</Text>
-        </View>
-    );
-    const changeCell = !!change && (
-        <View
-            style={[styles.insightsRankingTableChangeColumn, cellStyle]}
-            {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.CHANGE)}
-        >
-            {changeContent}
-        </View>
-    );
-    const wideStyle = [styles.flexRow, styles.gap5, styles.tableRowHeight, cardPaddingHorizontal, rowIndex > 0 && styles.borderTop];
-    const wideContent = (
+            </View>
+            <InsightsMeterBar
+                widthPercent={barWidthPercent}
+                averageWidthPercent={averageWidthPercent}
+            />
+        </>
+    ) : (
         <>
             <View
                 style={[styles.flex1, styles.mnw0, cellStyle]}
@@ -209,21 +165,33 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
             >
                 <Text>{numberFormat(item.count)}</Text>
             </View>
-            {valueCell}
-            {changeCell}
+            <View
+                style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd, cellStyle]}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.VALUE)}
+            >
+                <Text>{valueText}</Text>
+            </View>
+            {!!change && (
+                <View
+                    style={[styles.insightsRankingTableChangeColumn, cellStyle]}
+                    {...getCellAccessibilityProps(isTableSemanticsEnabled, RANKING_TABLE_COLUMN.CHANGE)}
+                >
+                    {changeContent}
+                </View>
+            )}
         </>
     );
 
     if (!isPressable) {
         return (
             <View
-                style={wideStyle}
+                style={rowStyle}
                 // Without table semantics the row is one element, like the pressable row, so a screen reader reads it as a whole
                 accessible={!isTableSemanticsEnabled}
                 accessibilityLabel={isTableSemanticsEnabled ? undefined : accessibilityLabel}
                 {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
             >
-                {wideContent}
+                {rowContent}
             </View>
         );
     }
@@ -234,11 +202,11 @@ function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPre
             role={isTableSemanticsEnabled ? CONST.ROLE.ROW : CONST.ROLE.BUTTON}
             accessibilityLabel={accessibilityLabel}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.TABLE_ROW}
-            style={wideStyle}
+            style={rowStyle}
             hoverStyle={styles.hoveredComponentBG}
             {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
         >
-            {wideContent}
+            {rowContent}
         </PressableWithFeedback>
     );
 }
