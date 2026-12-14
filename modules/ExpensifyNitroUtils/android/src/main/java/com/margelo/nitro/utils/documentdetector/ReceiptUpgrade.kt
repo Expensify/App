@@ -8,9 +8,9 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 internal object ReceiptUpgrade {
-    fun enhanceAndSave(detector: HybridDocumentDetectorModule, photo: Bitmap, minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: Array<DocumentCorner>?): SavedReceipt? {
+    fun enhanceAndSave(detector: HybridDocumentDetectorModule, photo: Bitmap, minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: Array<DocumentCorner>?, timeLimitMs: Double): SavedReceipt? {
         val startedAt = SystemClock.elapsedRealtime()
-        val budget = ReceiptBudget(startedAt + UPGRADE_TIME_BUDGET_MS)
+        val budget = ReceiptBudget(startedAt + timeLimitMs.toLong() - UPGRADE_SAVE_MARGIN_MS)
         val detection = ReceiptCleanUp.attempt(TAG, "keeping the photo") {
             val owner = detector.open()
             try {
@@ -59,11 +59,7 @@ internal object ReceiptUpgrade {
         }
     }
 
-    private const val UPGRADE_ENHANCE_TIMEOUT_MS = 20_000L
-
     private const val UPGRADE_SAVE_MARGIN_MS = 3_000L
-
-    private const val UPGRADE_TIME_BUDGET_MS = UPGRADE_ENHANCE_TIMEOUT_MS - UPGRADE_SAVE_MARGIN_MS
 
     private const val TAG = "DocumentDetector"
 }

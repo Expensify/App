@@ -327,7 +327,7 @@ open class HybridDocumentDetectorModuleSpec_cxx {
   }
   
   @inline(__always)
-  public final func enhanceAndSaveReceipt(image: bridge.std__shared_ptr_margelo__nitro__image__HybridImageSpec_, minConfidence: Double, maxLongSide: Double, path: std.string, quality: Double, outline: bridge.std__optional_std__vector_DocumentCorner__) -> bridge.Result_std__shared_ptr_Promise_std__optional_SavedReceipt____ {
+  public final func enhanceAndSaveReceipt(image: bridge.std__shared_ptr_margelo__nitro__image__HybridImageSpec_, minConfidence: Double, maxLongSide: Double, path: std.string, quality: Double, outline: bridge.std__optional_std__vector_DocumentCorner__, timeLimitMs: Double) -> bridge.Result_std__shared_ptr_Promise_std__optional_SavedReceipt____ {
     do {
       let __result = try self.__implementation.enhanceAndSaveReceipt(image: { () -> any HybridImageSpec in
         let __unsafePointer = bridge.get_std__shared_ptr_margelo__nitro__image__HybridImageSpec_(image)
@@ -340,7 +340,7 @@ open class HybridDocumentDetectorModuleSpec_cxx {
         } else {
           return nil
         }
-      }())
+      }(), timeLimitMs: timeLimitMs)
       let __resultCpp = { () -> bridge.std__shared_ptr_Promise_std__optional_SavedReceipt___ in
         let __promise = bridge.create_std__shared_ptr_Promise_std__optional_SavedReceipt___()
         let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_std__optional_SavedReceipt___(__promise)

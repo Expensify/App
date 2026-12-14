@@ -195,8 +195,8 @@ namespace margelo::nitro::utils {
       return __promise;
     }();
   }
-  std::shared_ptr<Promise<std::optional<SavedReceipt>>> JHybridDocumentDetectorModuleSpec::enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<margelo::nitro::image::JHybridImageSpec::JavaPart> /* image */, double /* minConfidence */, double /* maxLongSide */, jni::alias_ref<jni::JString> /* path */, double /* quality */, jni::alias_ref<jni::JArrayClass<JDocumentCorner>> /* outline */)>("enhanceAndSaveReceipt");
+  std::shared_ptr<Promise<std::optional<SavedReceipt>>> JHybridDocumentDetectorModuleSpec::enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline, double timeLimitMs) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<margelo::nitro::image::JHybridImageSpec::JavaPart> /* image */, double /* minConfidence */, double /* maxLongSide */, jni::alias_ref<jni::JString> /* path */, double /* quality */, jni::alias_ref<jni::JArrayClass<JDocumentCorner>> /* outline */, double /* timeLimitMs */)>("enhanceAndSaveReceipt");
     auto __result = method(_javaPart, std::dynamic_pointer_cast<margelo::nitro::image::JHybridImageSpec>(image)->getJavaPart(), minConfidence, maxLongSide, jni::make_jstring(path), quality, outline.has_value() ? [&](auto&& __input) {
       size_t __size = __input.size();
       jni::local_ref<jni::JArrayClass<JDocumentCorner>> __array = jni::JArrayClass<JDocumentCorner>::newArray(__size);
@@ -206,7 +206,7 @@ namespace margelo::nitro::utils {
         __array->setElement(__i, *__elementJni);
       }
       return __array;
-    }(outline.value()) : nullptr);
+    }(outline.value()) : nullptr, timeLimitMs);
     return [&]() {
       auto __promise = Promise<std::optional<SavedReceipt>>::create();
       __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {

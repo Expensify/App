@@ -141,7 +141,7 @@ final class HybridDocumentDetectorModule: HybridDocumentDetectorModuleSpec {
         false
     }
 
-    func enhanceAndSaveReceipt(image: (any HybridImageSpec), minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: [DocumentCorner]?) throws -> Promise<SavedReceipt?> {
+    func enhanceAndSaveReceipt(image: (any HybridImageSpec), minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: [DocumentCorner]?, timeLimitMs: Double) throws -> Promise<SavedReceipt?> {
         return Promise.rejected(withError: RuntimeError.error(withMessage: "enhanceAndSaveReceipt is not supported on iOS"))
     }
 

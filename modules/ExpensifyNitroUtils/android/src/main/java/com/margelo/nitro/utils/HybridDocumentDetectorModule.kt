@@ -86,9 +86,10 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
         path: String,
         quality: Double,
         outline: Array<DocumentCorner>?,
+        timeLimitMs: Double,
     ): Promise<SavedReceipt?> {
         val photo = (image as? HybridImage)?.bitmap ?: throw IllegalArgumentException("enhanceAndSaveReceipt needs an Image from react-native-nitro-image")
-        return Promise.async { withModelsHeld { ReceiptUpgrade.enhanceAndSave(this@HybridDocumentDetectorModule, photo, minConfidence, maxLongSide, path, quality, outline) } }
+        return Promise.async { withModelsHeld { ReceiptUpgrade.enhanceAndSave(this@HybridDocumentDetectorModule, photo, minConfidence, maxLongSide, path, quality, outline, timeLimitMs) } }
     }
 
     override fun detectInImage(image: HybridImageSpec, outline: Array<DocumentCorner>?): Promise<DetectedDocument?> {

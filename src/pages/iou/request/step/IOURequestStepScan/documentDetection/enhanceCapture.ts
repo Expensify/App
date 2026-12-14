@@ -73,7 +73,9 @@ async function enhanceAndSaveNatively(
         });
     };
     // Started inside a promise, so a native call that throws before it begins becomes a failed run and keeps the photo as taken.
-    const native = Promise.resolve().then(() => detector.enhanceAndSaveReceipt(image, minConfidence, CONST.RECEIPT_CAMERA.PHOTO_WIDTH, enhancedPath, SNAPSHOT_JPEG_QUALITY, outline));
+    const native = Promise.resolve().then(() =>
+        detector.enhanceAndSaveReceipt(image, minConfidence, CONST.RECEIPT_CAMERA.PHOTO_WIDTH, enhancedPath, SNAPSHOT_JPEG_QUALITY, outline, UPGRADE_ENHANCE_TIMEOUT_MS),
+    );
     native.then(
         (saved) => {
             if (!timeLimit.hasExpired() || !saved) {

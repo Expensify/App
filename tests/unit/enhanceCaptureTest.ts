@@ -12,7 +12,7 @@ const mockWarpImage = jest.fn<Promise<Image>, [Image, DocumentCorner[], number]>
 const mockEvenLighting = jest.fn<Promise<Image>, [Image]>();
 const mockEnhanceTones = jest.fn<Promise<Image>, [Image]>();
 const mockCleanUpReceipt = jest.fn<Promise<CleanedReceipt>, [Image, number]>();
-const mockEnhanceAndSaveReceipt = jest.fn<Promise<SavedReceipt | undefined>, [Image, number, number, string, number, DocumentCorner[] | undefined]>();
+const mockEnhanceAndSaveReceipt = jest.fn<Promise<SavedReceipt | undefined>, [Image, number, number, string, number, DocumentCorner[] | undefined, number]>();
 const mockDiscard = jest.fn<Promise<void>, [string]>();
 const mockLogInfo = jest.fn<void, [string, boolean?, Record<string, unknown>?]>();
 let mockIsEnhanceAndSaveSupported = true;
@@ -184,6 +184,17 @@ describe('enhanceUpgradePhoto with the one-call native clean-up', () => {
 
         // Then the native call gets it, so the full-resolution crop is the receipt the outline showed, as on the iOS path
         expect(mockEnhanceAndSaveReceipt.mock.calls.at(0)?.[5]).toEqual(outline);
+    });
+
+    it('passes the JS time limit to the native call', async () => {
+        // Given a native clean-up that crops and saves the receipt
+        mockEnhanceAndSaveReceipt.mockResolvedValue(SAVED_RECEIPT);
+
+        // When the full-resolution photo is enhanced
+        await enhanceUpgradePhoto(createImage(3000, 4000), true, PHOTO_PATH);
+
+        // Then the native budget comes from the same limit JS waits for, so the two cannot drift apart
+        expect(mockEnhanceAndSaveReceipt.mock.calls.at(0)?.[6]).toBe(UPGRADE_ENHANCE_TIMEOUT_MS);
     });
 
     it('logs the text map and smudge fields from the native result', async () => {

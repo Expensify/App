@@ -76,7 +76,7 @@ abstract class HybridDocumentDetectorModuleSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
-  abstract fun enhanceAndSaveReceipt(image: com.margelo.nitro.image.HybridImageSpec, minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: Array<DocumentCorner>?): Promise<SavedReceipt?>
+  abstract fun enhanceAndSaveReceipt(image: com.margelo.nitro.image.HybridImageSpec, minConfidence: Double, maxLongSide: Double, path: String, quality: Double, outline: Array<DocumentCorner>?, timeLimitMs: Double): Promise<SavedReceipt?>
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

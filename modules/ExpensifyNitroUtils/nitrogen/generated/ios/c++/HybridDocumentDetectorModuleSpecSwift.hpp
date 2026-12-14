@@ -163,8 +163,8 @@ namespace margelo::nitro::utils {
       auto __value = std::move(__result.value());
       return __value;
     }
-    inline std::shared_ptr<Promise<std::optional<SavedReceipt>>> enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline) override {
-      auto __result = _swiftPart.enhanceAndSaveReceipt(image, std::forward<decltype(minConfidence)>(minConfidence), std::forward<decltype(maxLongSide)>(maxLongSide), path, std::forward<decltype(quality)>(quality), outline);
+    inline std::shared_ptr<Promise<std::optional<SavedReceipt>>> enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline, double timeLimitMs) override {
+      auto __result = _swiftPart.enhanceAndSaveReceipt(image, std::forward<decltype(minConfidence)>(minConfidence), std::forward<decltype(maxLongSide)>(maxLongSide), path, std::forward<decltype(quality)>(quality), outline, std::forward<decltype(timeLimitMs)>(timeLimitMs));
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

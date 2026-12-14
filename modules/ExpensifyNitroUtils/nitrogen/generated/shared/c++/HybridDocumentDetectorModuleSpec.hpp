@@ -78,7 +78,7 @@ namespace margelo::nitro::utils {
       virtual std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> evenLighting(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) = 0;
       virtual std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> enhanceTones(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) = 0;
       virtual std::shared_ptr<Promise<CleanedReceipt>> cleanUpReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double timeBudgetMs) = 0;
-      virtual std::shared_ptr<Promise<std::optional<SavedReceipt>>> enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline) = 0;
+      virtual std::shared_ptr<Promise<std::optional<SavedReceipt>>> enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline, double timeLimitMs) = 0;
 
     protected:
       // Hybrid Setup

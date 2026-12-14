@@ -117,7 +117,15 @@ interface DocumentDetectorModule extends HybridObject<{ios: 'swift'; android: 'k
 
     readonly isEnhanceAndSaveSupported: boolean;
 
-    enhanceAndSaveReceipt(image: Image, minConfidence: number, maxLongSide: number, path: string, quality: number, outline: DocumentCorner[] | undefined): Promise<SavedReceipt | undefined>;
+    enhanceAndSaveReceipt(
+        image: Image,
+        minConfidence: number,
+        maxLongSide: number,
+        path: string,
+        quality: number,
+        outline: DocumentCorner[] | undefined,
+        timeLimitMs: number,
+    ): Promise<SavedReceipt | undefined>;
 }
 
 export type {DocumentCorner, DetectedDocument, YuvFrame, SavedReceipt, CleanedReceipt, DocumentDetectorModule};
