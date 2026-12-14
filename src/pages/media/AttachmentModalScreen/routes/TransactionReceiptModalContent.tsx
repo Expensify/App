@@ -30,6 +30,7 @@ import {deleteDraftReceiptPage, replaceDraftReceiptPage} from '@libs/actions/IOU
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
+import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
@@ -65,7 +66,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {ReceiptSource} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {RotationDegrees} from 'react-fast-pdf';
@@ -73,52 +73,30 @@ import type {RotationDegrees} from 'react-fast-pdf';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {getParentReportActionSelector, transactionThreadReportIDSelector} from '@selectors/ReportAction';
 import {Str} from 'expensify-common';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useState} from 'react';
 import {View} from 'react-native';
 
 import useDownloadAttachment from './hooks/useDownloadAttachment';
 
-type FetchedBlobState = {
-    ownedUrl: string | undefined;
-    inFlightEditCounts: Map<string, number>;
-    pendingRevokes: Set<string>;
-};
+// The viewer and each pending edit need the same URL until they finish reading the image.
+function createFetchedImage(source: string, uri: string) {
+    let readers = 1;
 
-function revokeBlobUrl(url: string | undefined) {
-    if (typeof url !== 'string' || !url.startsWith('blob:')) {
-        return;
-    }
-    URL.revokeObjectURL(url);
-}
-
-function releaseOwnedBlobUrl(state: FetchedBlobState, url: string | undefined) {
-    if (!url) {
-        return;
-    }
-    if ((state.inFlightEditCounts.get(url) ?? 0) > 0) {
-        state.pendingRevokes.add(url);
-        return;
-    }
-    state.pendingRevokes.delete(url);
-    revokeBlobUrl(url);
-}
-
-function retainOwnedBlobUrlForEdit(state: FetchedBlobState, url: string): () => void {
-    if (url !== state.ownedUrl || !url.startsWith('blob:')) {
-        return () => {};
-    }
-    state.inFlightEditCounts.set(url, (state.inFlightEditCounts.get(url) ?? 0) + 1);
-    return () => {
-        const remaining = (state.inFlightEditCounts.get(url) ?? 1) - 1;
-        if (remaining > 0) {
-            state.inFlightEditCounts.set(url, remaining);
-            return;
+    function release() {
+        readers -= 1;
+        if (readers === 0 && uri.startsWith('blob:')) {
+            URL.revokeObjectURL(uri);
         }
-        state.inFlightEditCounts.delete(url);
-        if (state.pendingRevokes.has(url)) {
-            state.pendingRevokes.delete(url);
-            revokeBlobUrl(url);
-        }
+    }
+
+    return {
+        source,
+        uri,
+        release,
+        retain() {
+            readers += 1;
+            return release;
+        },
     };
 }
 
@@ -253,12 +231,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     // Use odometer image if imageType is provided (it's present only when we display odometer image) otherwise use receipt
     const receiptSource = isDraftTransaction ? ReceiptStorage.resolve(currentPage?.source ?? transactionDraft?.receipt?.source) : tryResolveUrlFromApiRoot(receiptURIs.image ?? '');
     const source = isOdometerImage ? odometerImageSource : receiptSource;
-    const [sourceUri, setSourceUri] = useState<ReceiptSource>('');
-    const fetchedBlobStateRef = useRef<FetchedBlobState>({
-        ownedUrl: undefined,
-        inFlightEditCounts: new Map(),
-        pendingRevokes: new Set(),
-    });
+    const [fetchedImage, setFetchedImage] = useState<ReturnType<typeof createFetchedImage>>();
     const [loadedScanningImageUri, setLoadedScanningImageUri] = useState<string>();
 
     const parentReportAction = getParentReportActionSelector(parentReportActions, report?.parentReportActionID);
@@ -329,75 +302,43 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => {
-        const blobState = fetchedBlobStateRef.current;
-        return () => {
-            const ownedUrl = blobState.ownedUrl;
-            blobState.ownedUrl = undefined;
-            releaseOwnedBlobUrl(blobState, ownedUrl);
-        };
-    }, []);
+    const needsDownload = isAuthTokenRequired && typeof source === 'string';
+    // An expired session can still have a token while the displayed image requests reauthentication.
+    const hasUsableToken = !!session?.encryptedAuthToken && (isDelegateSession(session) || (!!session.creationDate && !isExpiredSession(session.creationDate)));
+    const sourceToFetch = needsDownload && isImage && hasUsableToken ? source : undefined;
+    const getAuthToken = useEffectEvent(() => session?.encryptedAuthToken);
+    const currentImage = fetchedImage?.source === sourceToFetch ? fetchedImage : undefined;
+    const sourceUri = needsDownload ? currentImage?.uri : source;
 
     useEffect(() => {
-        const blobState = fetchedBlobStateRef.current;
-
-        if (!source || !isImage) {
-            if (blobState.ownedUrl) {
-                const previousUrl = blobState.ownedUrl;
-                blobState.ownedUrl = undefined;
-                releaseOwnedBlobUrl(blobState, previousUrl);
-                setSourceUri('');
-            }
+        const token = getAuthToken();
+        if (!sourceToFetch || !token) {
             return;
         }
 
-        if (!isAuthTokenRequired || typeof source !== 'string') {
-            const previousUrl = blobState.ownedUrl;
-            blobState.ownedUrl = undefined;
-            if (previousUrl && previousUrl !== source) {
-                releaseOwnedBlobUrl(blobState, previousUrl);
-            }
-            setSourceUri(source);
-            return;
-        }
-
-        if (!session?.encryptedAuthToken) {
-            return;
-        }
-
-        let isActive = true;
-
-        fetchImage(source, session?.encryptedAuthToken)
+        let cancelled = false;
+        let image: ReturnType<typeof createFetchedImage> | undefined;
+        fetchImage(sourceToFetch, token)
             .then((uri) => {
-                const isOwnedBlobUrl = typeof uri === 'string' && uri.startsWith('blob:') && uri !== source;
-                if (!isActive) {
-                    if (isOwnedBlobUrl) {
-                        URL.revokeObjectURL(uri);
-                    }
+                image = createFetchedImage(sourceToFetch, uri);
+                if (cancelled) {
+                    image.release();
                     return;
                 }
-
-                const previousUrl = blobState.ownedUrl;
-                blobState.ownedUrl = isOwnedBlobUrl ? uri : undefined;
-                setSourceUri(uri);
-                if (previousUrl && previousUrl !== uri) {
-                    releaseOwnedBlobUrl(blobState, previousUrl);
-                }
+                setFetchedImage(image);
             })
             .catch(() => {
-                if (!isActive) {
-                    return;
+                if (!cancelled) {
+                    setFetchedImage(undefined);
                 }
-                const previousUrl = blobState.ownedUrl;
-                blobState.ownedUrl = undefined;
-                releaseOwnedBlobUrl(blobState, previousUrl);
-                setSourceUri('');
             });
 
         return () => {
-            isActive = false;
+            cancelled = true;
+            image?.release();
+            setFetchedImage(undefined);
         };
-    }, [source, isAuthTokenRequired, session?.encryptedAuthToken, isDraftTransaction, isImage]);
+    }, [sourceToFetch]);
 
     const receiptPath = transaction?.receipt?.source;
 
@@ -543,7 +484,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
 
-        const releaseEditBlobUrl = retainOwnedBlobUrlForEdit(fetchedBlobStateRef.current, sourceUri);
+        const releaseImage = currentImage?.retain();
         setIsRotating(true);
         cropOrRotateImage(sourceUri, [{rotate: -90}], {
             compress: 1,
@@ -580,7 +521,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 setIsRotating(false);
                 logReceiptImageEditFailed({step: 'rotate', error});
             })
-            .finally(releaseEditBlobUrl);
+            .finally(releaseImage);
     };
 
     const shouldShowRotateAndCropReceiptButton =
@@ -611,7 +552,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
 
-        const releaseEditBlobUrl = retainOwnedBlobUrlForEdit(fetchedBlobStateRef.current, sourceUri);
+        const releaseImage = currentImage?.retain();
         setIsCropSaving(true);
         cropOrRotateImage(
             sourceUri,
@@ -662,7 +603,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 setIsCropSaving(false);
                 logReceiptImageEditFailed({step: 'crop', error});
             })
-            .finally(releaseEditBlobUrl);
+            .finally(releaseImage);
     };
 
     const threeDotsMenuItems: ThreeDotsMenuItemFactory = ({file, source: innerSource, isLocalSource}) => {
