@@ -21,7 +21,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
-import {setOptimisticWiseOnboardingInReview, setWisePaymentInstrument, setWisePaymentInstrumentMissingError} from '@userActions/Wise';
+import {setOptimisticWiseOnboardingInReview, setWisePaymentInstrument} from '@userActions/Wise';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -98,15 +98,11 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
             Log.warn('Dropped the Wise payment instrument from a redirect, since the onboarding is not open', {bankAccountID, onboardingStatus});
         }
 
-        // A redirect without an instrument comes from a KYC form that had no direct-debit page to end on, or from a direct-debit page that failed to name it. Only an onboarding
-        // still waiting for the KYC form takes its outcome, so an old redirect does not overwrite a status the server sent since
+        // A redirect without an instrument comes from a KYC form that had no direct-debit page to end on, or from a direct-debit page that failed to name it, which the redirect
+        // can't tell apart, so a status waiting on the authorization keeps its prompt. Only an onboarding still waiting for the KYC form takes its outcome, so an old redirect
+        // does not overwrite a status the server sent since
         if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
             setOptimisticWiseOnboardingInReview(bankAccountID);
-        }
-
-        // The server can't approve the account without the instrument, and the admin can only authorize again
-        if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED) {
-            setWisePaymentInstrumentMissingError(bankAccountID);
         }
         // The screen's own navigation reaches the route even on a cold start, when the navigators above it are not listening yet
         navigation.setParams({status: undefined, paymentInstrumentId: undefined});

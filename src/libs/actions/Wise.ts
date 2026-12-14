@@ -5,7 +5,6 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
-import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {canReuseWiseQuote, getWiseQuoteRequest} from '@libs/WiseQuoteUtils';
 
@@ -152,19 +151,6 @@ function clearWiseEmbeddedLink(key: WiseEmbeddedLinkKey) {
     Onyx.set(key, null);
 }
 
-/** Shows the authorization as failed when Wise's redirect after a finished authorization names no instrument, which leaves nothing to send the server */
-function setWisePaymentInstrumentMissingError(bankAccountID: number) {
-    Log.warn('Wise redirect after a finished direct-debit authorization has no payment instrument ID', {bankAccountID});
-    Onyx.merge(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {
-        [bankAccountID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')},
-    });
-}
-
-/** Drops the error of an authorization that named no instrument, once the admin authorizes again */
-function clearWisePaymentInstrumentError(bankAccountID: number) {
-    Onyx.merge(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {[bankAccountID]: null});
-}
-
 /**
  * Optimistic update with no API call: sets the account's Wise onboarding to in review on the device as soon as Wise's hosted KYC form ends with success.
  * Wise sends the form's real result only to our server, through a webhook, so the bank account the server sends next replaces this status with the real one.
@@ -175,13 +161,11 @@ function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
 
 export {
     clearWiseEmbeddedLink,
-    clearWisePaymentInstrumentError,
     downloadWiseTransferReceipt,
     getWiseKYCReviewEmbeddedLink,
     getWisePaymentInstrumentEmbeddedLink,
     getWiseQuote,
     setOptimisticWiseOnboardingInReview,
     setWisePaymentInstrument,
-    setWisePaymentInstrumentMissingError,
 };
 export type {WiseEmbeddedLinkKey};

@@ -324,16 +324,17 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         expect((await getOnyxValue(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS))?.[BANK_ACCOUNT_ID]).toBeUndefined();
     });
 
-    it('shows the authorization as failed when Wise returns after a finished authorization without the instrument', async () => {
+    it("asks for the authorization without an error when Wise returns as finished without the instrument, since a KYC form that skipped Wise's direct-debit page returns the same way", async () => {
         // Given Wise waits for the authorization
 
         // When Wise sends the admin back here as finished, but names no instrument
         await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success'});
 
-        // Then nothing is sent and the page says the authorization failed, since the server can't approve the account without the instrument and the admin can only authorize again
+        // Then nothing is sent, and the page asks for the authorization without saying one failed
         expect(mockFetch).not.toHaveBeenCalled();
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
-        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.title')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).not.toBeOnTheScreen();
         expect(navigationRef.getCurrentRoute()?.params).toEqual({bankAccountID: String(BANK_ACCOUNT_ID)});
     });
 

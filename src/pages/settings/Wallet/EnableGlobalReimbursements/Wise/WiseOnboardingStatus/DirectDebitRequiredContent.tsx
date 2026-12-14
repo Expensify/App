@@ -10,7 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWiseEmbeddedFlow from '@hooks/useWiseEmbeddedFlow';
 
-import {clearWisePaymentInstrumentError, getWisePaymentInstrumentEmbeddedLink, setWisePaymentInstrument} from '@userActions/Wise';
+import {getWisePaymentInstrumentEmbeddedLink, setWisePaymentInstrument} from '@userActions/Wise';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -57,7 +57,6 @@ function DirectDebitRequiredContent({bankAccountID, statusPath}: DirectDebitRequ
                             setWisePaymentInstrument(bankAccountID, unsavedPaymentInstrumentID);
                             return;
                         }
-                        clearWisePaymentInstrumentError(bankAccountID);
                         openEmbeddedFlow();
                     }}
                 />
