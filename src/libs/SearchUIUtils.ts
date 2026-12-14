@@ -3809,6 +3809,7 @@ function getSearchFeedLabelWithLiveNickname(
     const nicknames: Readonly<Record<string, string | undefined>> | undefined =
         cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${label.ownerAccountID}`]?.settings?.companyCardNicknames;
     const nickname = nicknames?.[bank.toLowerCase()] || nicknames?.[bank];
+    // Even when the nickname matches the default name, it should render without the "cards" suffix.
     return typeof nickname === 'string' && nickname && (label.type === 'default' || nickname !== label.name) ? {...label, type: 'literal', name: nickname} : label;
 }
 
