@@ -33,7 +33,7 @@ type UseCreateReportParams = {
     shouldSkipEmptyReportConfirmation?: boolean;
 };
 
-/** The callback to trigger when the user clicks "Create report" */
+/** The callback to trigger when the user clicks "Create report". The FAB menu passes menuHidden, which it awaits after the Onyx read and before it acts. */
 type UseCreateReportResult = (menuHidden?: Promise<void>) => Promise<void>;
 
 /**
