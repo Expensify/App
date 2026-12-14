@@ -6,6 +6,7 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import Icon from '@components/Icon';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import SelectionList from '@components/SelectionList';
@@ -14,6 +15,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useCanEnrollNewExpensifyCardProgram from '@hooks/useCanEnrollNewExpensifyCardProgram';
+import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultFundID from '@hooks/useDefaultFundID';
 import useExpensifyCardFeedsForFeedSelector from '@hooks/useExpensifyCardFeedsForFeedSelector';
@@ -26,12 +28,14 @@ import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearIssueNewCardFlow, clearIssueNewCardFormData, updateSelectedExpensifyCardFeed} from '@libs/actions/Card';
-import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {getErrorMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import type {ExpensifyCardFeedEntry} from '@libs/ExpensifyCardFeedSelectorUtils';
 import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
+import Log from '@libs/Log';
 import {isEmailPublicDomain} from '@libs/LoginUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {getIsOffline} from '@libs/NetworkState';
 import {canEditWorkspaceSettings, canMemberWrite} from '@libs/PolicyUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 
@@ -44,14 +48,13 @@ import variables from '@styles/variables';
 import {linkCardFeedToPolicy} from '@userActions/CompanyCards';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {isUserValidatedSelector} from '@selectors/Account';
-import React, {useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type ExpensifyFeedListItem = ListItem & {
@@ -60,10 +63,13 @@ type ExpensifyFeedListItem = ListItem & {
 
 type WorkspaceExpensifyCardFeedSelectorPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED>;
 
-function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardFeedSelectorPageProps) {
+function WorkspaceExpensifyCardFeedSelectorPage({route, navigation}: WorkspaceExpensifyCardFeedSelectorPageProps) {
     const {policyID} = route.params;
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
+    const {showConfirmModal, closeModalByID} = useConfirmModal();
+    const isSharingFeedRef = useRef(false);
+    const [isLinkingFeed, setIsLinkingFeed] = useState(false);
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardImage', 'Telescope']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus']);
@@ -90,6 +96,19 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
     const canWriteExpensifyCard = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.EXPENSIFY_CARD);
     const {canEnrollNewCardProgram} = useCanEnrollNewExpensifyCardProgram(policyID);
     const canStartBankAccountSetup = canEditWorkspaceSettings(policy, currentUserLogin);
+
+    const closeShareFeedModal = useEffectEvent(() => closeModalByID(route.key));
+    useEffect(() => {
+        if (!canWriteExpensifyCard) {
+            return;
+        }
+        // The global modal can outlive this picker when navigation or permissions change.
+        const unsubscribe = navigation.addListener('blur', () => closeShareFeedModal());
+        return () => {
+            unsubscribe();
+            closeShareFeedModal();
+        };
+    }, [canWriteExpensifyCard, navigation]);
 
     const getIssueCardFundID = () => {
         if (primaryFeeds.length === 0) {
@@ -154,7 +173,7 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
     };
 
     /** The user may first have to add or validate a work email, in which case that flow carries the fundID and finishes the selection on its own. */
-    const linkOtherWorkspaceFeed = (fundID: number) => {
+    const linkOtherWorkspaceFeed = async (fundID: number) => {
         const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
         if (!isUserValidated || isUserFromPublicDomain) {
             Navigation.navigate(ROUTES.WORKSPACE_EXPENSIFY_CARD_ADD_WORK_EMAIL.getRoute(policyID, fundID));
@@ -168,20 +187,17 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
             return;
         }
 
-        linkCardFeedToPolicy(fundID, policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.EXPENSIFY_CARD)
-            .then(() => {
-                updateSelectedExpensifyCardFeed(fundID, policyID);
-                goBack();
-            })
-            .catch((error: TranslationPaths) => {
-                setFeedWithError({
-                    fundID,
-                    error: getMicroSecondOnyxErrorWithTranslationKey(error),
-                });
-            });
+        await linkCardFeedToPolicy(fundID, policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.EXPENSIFY_CARD);
+        updateSelectedExpensifyCardFeed(fundID, policyID);
+        if (navigation.isFocused()) {
+            goBack();
+        }
     };
 
     const selectFeed = (feed: ExpensifyFeedListItem) => {
+        if (isSharingFeedRef.current) {
+            return;
+        }
         setFeedWithError(undefined);
         setDraftFundID(feed.value);
     };
@@ -189,28 +205,61 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
     const isOtherWorkspaceFeedStaged = otherFeeds.some((entry) => entry.fundID === currentSelectedFundID);
     const isStagedFeedOnPage = isOtherWorkspaceFeedStaged || primaryFeeds.some((entry) => entry.fundID === currentSelectedFundID);
 
-    const saveFeed = () => {
-        if (!currentSelectedFundID) {
-            return;
-        }
-        resetCardFlowState();
-        if (isOtherWorkspaceFeedStaged) {
-            linkOtherWorkspaceFeed(currentSelectedFundID);
-            return;
-        }
-        updateSelectedExpensifyCardFeed(currentSelectedFundID, policyID);
-        goBack();
-    };
-
     // Membership rather than inequality, because with no primary feeds the default fund resolves to the workspace account ID rather than to any listed feed.
     // Linking an other-workspace feed has to be something the user picked, and it needs a connection because the link request never settles offline.
-    const isSaveDisabled = !isStagedFeedOnPage || (isOtherWorkspaceFeedStaged && (draftFundID === undefined || isOffline));
+    const isSaveDisabled = isLinkingFeed || !isStagedFeedOnPage || (isOtherWorkspaceFeedStaged && (draftFundID === undefined || isOffline));
+
+    const saveFeed = async () => {
+        if (!currentSelectedFundID || isSaveDisabled || isSharingFeedRef.current) {
+            return;
+        }
+        if (!isOtherWorkspaceFeedStaged) {
+            resetCardFlowState();
+            updateSelectedExpensifyCardFeed(currentSelectedFundID, policyID);
+            goBack();
+            return;
+        }
+
+        isSharingFeedRef.current = true;
+        try {
+            const {action} = await showConfirmModal({
+                id: route.key,
+                title: translate('workspace.expensifyCard.addCardFeed'),
+                prompt: translate('workspace.expensifyCard.shareCardFeedPrompt'),
+                confirmText: translate('common.confirm'),
+                cancelText: translate('common.cancel'),
+                shouldDisableConfirmButtonWhenOffline: true,
+                shouldEnableConfirmShortcut: false,
+            });
+            if (action === ModalActions.CONFIRM && navigation.isFocused()) {
+                if (getIsOffline()) {
+                    setFeedWithError({
+                        fundID: currentSelectedFundID,
+                        error: getMicroSecondOnyxErrorWithTranslationKey('common.youAppearToBeOffline'),
+                    });
+                } else {
+                    setIsLinkingFeed(true);
+                    resetCardFlowState();
+                    await linkOtherWorkspaceFeed(currentSelectedFundID);
+                }
+            }
+        } catch (error) {
+            Log.hmmm('Unable to share the Expensify card feed', {error: getErrorMessage(error)});
+            setFeedWithError({
+                fundID: currentSelectedFundID,
+                error: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+            });
+        }
+        isSharingFeedRef.current = false;
+        setIsLinkingFeed(false);
+    };
 
     const confirmButtonOptions = {
         showButton: true,
         text: translate('common.save'),
         onConfirm: saveFeed,
         isDisabled: isSaveDisabled,
+        isLoading: isLinkingFeed,
     };
 
     const primaryListData = primaryFeeds.map((entry) => toListItem(entry, false));
@@ -230,6 +279,7 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
                     title={translate('workspace.expensifyCard.issueNewCard')}
                     icon={expensifyIcons.Plus}
                     onPress={handleSetUpNewProgramPress}
+                    isDisabled={isLinkingFeed}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.ISSUE_CARD_BUTTON}
                 />
             )}
@@ -240,7 +290,7 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
                         const item = toListItem(entry, true);
                         return (
                             <SingleSelectListItem
-                                isDisabled={isOffline}
+                                isDisabled={isOffline || isLinkingFeed}
                                 onDismissError={onDismissError}
                                 key={item.keyForList}
                                 showTooltip={false}
@@ -267,6 +317,7 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
                     alternateNumberOfSupportedLines={2}
                     initiallyFocusedItemKey={lastSelectedExpensifyCardFeedID.toString()}
                     confirmButtonOptions={confirmButtonOptions}
+                    isDisabled={isLinkingFeed}
                     addBottomSafeAreaPadding
                     listFooterContent={issueNewCardAndOtherFeedsFooter}
                     onDismissError={onDismissError}
@@ -296,6 +347,7 @@ function WorkspaceExpensifyCardFeedSelectorPage({route}: WorkspaceExpensifyCardF
                                 style={styles.w100}
                                 onPress={saveFeed}
                                 isDisabled={isSaveDisabled}
+                                isLoading={isLinkingFeed}
                             >
                                 <Button.Text>{translate('common.save')}</Button.Text>
                             </Button>

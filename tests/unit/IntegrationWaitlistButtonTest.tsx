@@ -1,5 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -83,6 +84,7 @@ describe('Integration waitlist signup', () => {
         rerender(<ExactOnlineButton policy={otherPolicy} />);
         await waitForBatchedUpdatesWithAct();
         expect(screen.getByRole('button', {name: 'Join waitlist', disabled: true})).toBeOnTheScreen();
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
 
         // When the request fails and its optimistic account value is rolled back
         await act(() =>
@@ -107,6 +109,8 @@ describe('Integration waitlist signup', () => {
         await act(() => Onyx.set(ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST, '2026-10-14 12:00:00'));
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         await act(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
         await act(() => Onyx.merge(ONYXKEYS.ACCOUNT, {pendingFields: {exactOnlineWaitlist: null}}));
         rerender(<ExactOnlineButton policy={policy} />);
         await waitForBatchedUpdatesWithAct();

@@ -52,6 +52,13 @@ type SelectionListWithSectionsProps<TItem extends ListItem> = BaseSelectionListP
      * keyboard the way a tap outside a field is expected to.
      */
     keyboardShouldPersistTaps?: ScrollViewProps['keyboardShouldPersistTaps'];
+
+    /**
+     * Whether the rows are choices, so pressing one picks it, even when the app then navigates. Defaults to `true`:
+     * single-select rows take the option role, and on web the list becomes their listbox. A list whose rows are fields
+     * that open an editor, like the recipient row on the expense confirmation, passes `false`, so its rows stay buttons.
+     */
+    shouldUseOptionRole?: boolean;
 };
 
 type MeasurableInput = unknown;

@@ -869,6 +869,35 @@ describe('actions/PolicyTax', () => {
             );
         });
 
+        it('updates only distance rates that reference the renamed tax code', async () => {
+            // Given two distance rates that use different tax codes
+            const customUnitID = 'distance';
+            const matchingRateID = 'standard';
+            const otherRateID = 'reduced';
+            const otherTaxCode = 'id_TAX_EXEMPT';
+            const distanceRateCustomUnit = {
+                name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                customUnitID,
+                rates: {
+                    [matchingRateID]: {customUnitRateID: matchingRateID, attributes: {taxRateExternalID: oldTaxCode}},
+                    [otherRateID]: {customUnitRateID: otherRateID, attributes: {taxRateExternalID: otherTaxCode}},
+                },
+            };
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}` as const;
+            await Onyx.merge(policyKey, {customUnits: {[customUnitID]: distanceRateCustomUnit}});
+
+            // When the tax code is renamed while the request is still pending
+            mockFetch.pause();
+            setPolicyTaxCode(fakePolicy.id, oldTaxCode, newTaxCode, {name: 'Standard tax', value: '10%'}, undefined, undefined, distanceRateCustomUnit);
+            await waitForBatchedUpdates();
+
+            // Then the matching rate resolves to the new code without affecting the other rate
+            const policy = await getOnyxValue(policyKey);
+            const rates = policy?.customUnits?.[customUnitID]?.rates;
+            expect(rates?.[matchingRateID]?.attributes?.taxRateExternalID).toBe(newTaxCode);
+            expect(rates?.[otherRateID]).toEqual(distanceRateCustomUnit.rates[otherRateID]);
+        });
+
         describe('expense rules', () => {
             const buildRule = (categoryName: string, taxID: string): ExpenseRule => ({
                 // eslint-disable-next-line @typescript-eslint/naming-convention

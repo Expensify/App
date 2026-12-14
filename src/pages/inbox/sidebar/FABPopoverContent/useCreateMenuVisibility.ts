@@ -4,11 +4,19 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useState} from 'react';
 
-/** Open state of the create menu, shared by every button that opens it so they open and close it the same way. */
-function useCreateMenuVisibility() {
+/** Whether a create menu is open, with the way to change that, as `useState` gives it. */
+type CreateMenuActiveState = [isCreateMenuActive: boolean, setIsCreateMenuActive: (isCreateMenuActive: boolean) => void];
+
+/**
+ * Open state of the create menu, shared by every button that opens it so they open and close it the same way.
+ *
+ * @param externalActiveState - Where the state is kept, for a menu that has to outlive the button that opens it. Defaults to the state of the calling component.
+ */
+function useCreateMenuVisibility(externalActiveState?: CreateMenuActiveState) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFocused = useIsFocused();
-    const [isCreateMenuActive, setIsCreateMenuActive] = useState(false);
+    const ownActiveState = useState(false);
+    const [isCreateMenuActive, setIsCreateMenuActive] = externalActiveState ?? ownActiveState;
 
     const showCreateMenu = () => {
         if (!isFocused && shouldUseNarrowLayout) {
@@ -48,3 +56,4 @@ function useCreateMenuVisibility() {
 }
 
 export default useCreateMenuVisibility;
+export type {CreateMenuActiveState};

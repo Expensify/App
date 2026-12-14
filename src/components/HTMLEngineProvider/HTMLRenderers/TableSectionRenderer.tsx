@@ -1,4 +1,4 @@
-import type {CustomRendererProps, TBlock} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock} from '@native-html/render';
 
 import TableChildrenRenderer from './TableChildrenRenderer';
 

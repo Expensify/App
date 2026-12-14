@@ -48,7 +48,7 @@ async function getIsResolved(promise: Promise<void>): Promise<boolean> {
 function resizeViewport(width: number, height: number) {
     window.innerWidth = width;
     visualViewport.height = height;
-    for (const listener of [...resizeListeners]) {
+    for (const listener of Array.from(resizeListeners)) {
         listener();
     }
 }

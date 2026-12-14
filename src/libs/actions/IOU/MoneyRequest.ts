@@ -82,7 +82,7 @@ import Onyx from 'react-native-onyx';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
-import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, commitTrackExpense, planRequestMoney, planTrackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
     transactions: Transaction[];
@@ -205,7 +205,7 @@ function createTransaction({
             iouType,
         });
         if (iouType === CONST.IOU.TYPE.TRACK && report) {
-            const result = trackExpense({
+            const trackExpensePlan = planTrackExpense({
                 report,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -249,10 +249,14 @@ function createTransaction({
                 reportActionsList: undefined,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 shouldDeferAutoSubmit,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (trackExpensePlan) {
+                commitTrackExpense(trackExpensePlan);
+            }
+            existingIOUReport = trackExpensePlan?.iouReport;
+            existingReportPreviewAction = trackExpensePlan?.reportPreviewAction;
         } else {
             const existingTransactionID = getExistingTransactionID(transaction?.linkedTrackedExpenseReportAction);
             const existingTransactionDraft = existingTransactionID ? allTransactionDrafts?.[existingTransactionID] : undefined;
@@ -349,7 +353,7 @@ function getMoneyRequestParticipantOptions({
     return selectedParticipants.map((participant) => {
         const participantAccountID = participant?.accountID ?? CONST.DEFAULT_NUMBER_ID;
         return participantAccountID
-            ? getParticipantsOption(participant, personalDetails, translate)
+            ? getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber)
             : getReportOption({
                   participant,
                   privateIsArchived,

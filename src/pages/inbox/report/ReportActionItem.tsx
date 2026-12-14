@@ -15,6 +15,7 @@ import UnreadActionIndicator from '@components/UnreadActionIndicator';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -247,8 +248,6 @@ function ReportActionItem({
 
     const {editingMessage, editingReportAction} = useReportActionActiveEdit();
 
-    const isConciergeGreeting = action.reportActionID === CONST.CONCIERGE_GREETING_ACTION_ID;
-    const shouldDisplayContextMenuValue = shouldDisplayContextMenu && !isConciergeGreeting;
     const {transitionActionSheetState} = ActionSheetAwareScrollView.useActionSheetAwareScrollViewActions();
     const {translate, datetimeToCalendarTime, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
@@ -258,6 +257,7 @@ function ReportActionItem({
     const shouldEditInComposer = useShouldEditInComposer();
     const theme = useTheme();
     const styles = useThemeStyles();
+    const isInSidePanel = useIsInSidePanel();
     const StyleUtils = useStyleUtils();
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
     const [isEmojiPickerActive, setIsEmojiPickerActive] = useReportActionItemState<boolean | undefined>(undefined);
@@ -376,6 +376,8 @@ function ReportActionItem({
     };
 
     const onClose = () => {
+        // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         const errors = linkedTransactionRouteError ?? getLatestErrorMessageField(action as OnyxDataWithErrors);
         const errorEntries = Object.entries(errors ?? {});
         const errorMessages = mapValues(Object.fromEntries(errorEntries), (error) => error);
@@ -448,7 +450,7 @@ function ReportActionItem({
     // Receipt upload errors should still allow the context menu so the user can access "Delete expense"
     const hasOnlyReceiptErrors = hasActionErrors && Object.values(visibleActionErrors ?? {}).every((error) => error === null || isReceiptError(error));
 
-    const isContextMenuDisabled = hasDraft || (hasActionErrors && !hasOnlyReceiptErrors) || !shouldDisplayContextMenuValue;
+    const isContextMenuDisabled = hasDraft || (hasActionErrors && !hasOnlyReceiptErrors) || !shouldDisplayContextMenu;
 
     /**
      * Show the ReportActionContextMenu modal popover.
@@ -480,9 +482,10 @@ function ReportActionItem({
                 callbacks: {
                     onShow: toggleContextMenuFromActiveReportAction,
                     onHide: toggleContextMenuFromActiveReportAction,
-                    setIsEmojiPickerActive: setIsEmojiPickerActive as () => void,
+                    setIsEmojiPickerActive,
                 },
                 disabledOptions: disabledActions,
+                isInSidePanel,
             });
         });
     };
@@ -493,8 +496,9 @@ function ReportActionItem({
         action,
         transactionThreadReport,
         isDisabled: false,
-        shouldDisplayContextMenu: shouldDisplayContextMenuValue,
+        shouldDisplayContextMenu,
         originalReportID,
+        isInSidePanel,
     };
 
     const contextMenuActionsValue: ShowContextMenuActionsContextType = {
@@ -620,7 +624,7 @@ function ReportActionItem({
                                         {shouldDisplayNewMarker && (!shouldUseThreadDividerLine || !isFirstVisibleReportAction) && (
                                             <UnreadActionIndicator reportActionID={action.reportActionID} />
                                         )}
-                                        {shouldDisplayContextMenuValue && (hovered || !!isEmojiPickerActive || isContextMenuActive) && !hasDraft && !hasActionErrors && (
+                                        {shouldDisplayContextMenu && (hovered || !!isEmojiPickerActive || isContextMenuActive) && !hasDraft && !hasActionErrors && (
                                             <MiniReportActionContextMenu
                                                 reportID={reportID}
                                                 reportActionID={action.reportActionID}
@@ -630,6 +634,7 @@ function ReportActionItem({
                                                 disabledActions={disabledActions}
                                                 isVisible={hovered}
                                                 isThreadReportParentAction={isThreadReportParentAction}
+                                                isInSidePanel={isInSidePanel}
                                                 checkIfContextMenuActive={toggleContextMenuFromActiveReportAction}
                                                 setIsEmojiPickerActive={setIsEmojiPickerActive}
                                             />
@@ -651,6 +656,8 @@ function ReportActionItem({
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
                                                 shouldHideOnDelete={!isDeletedParentAction}
+                                                // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
+                                                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                                                 errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}

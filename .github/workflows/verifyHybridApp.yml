@@ -46,7 +46,7 @@ jobs:
     name: Comment on all PRs that are forks
     # Only run on pull requests that *are* a fork
     if: ${{ github.event.pull_request.head.repo.fork && github.event_name == 'pull_request_target' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       - name: Comment on forks
         run: |

@@ -17,10 +17,13 @@ type Login = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Epoch-ms time until which the server rejects new validate code requests for this login because too many were sent */
         validateCodeRetryAt?: number;
 
+        /** Whether this login gets the account's time-sensitive alerts instead of the default contact method */
+        isAlertLogin?: boolean;
+
         /** Field-specific server side errors keyed by microtime */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    'defaultLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin'
 >;
 
 /** Record of user login data, indexed by partnerUserID */
