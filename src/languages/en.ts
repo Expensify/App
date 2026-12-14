@@ -651,6 +651,7 @@ const translations = {
         restrictions: 'Restrictions',
         tagGLCode: 'Tag GL code',
         concierge: {
+            title: 'Concierge',
             subtitle: 'Your personal AI assistant',
             welcomeDescription: 'Concierge can answer questions, update expenses, and more.',
             viewChatHistory: 'View chat history',
@@ -14026,6 +14027,7 @@ const translations = {
         markAllAsRead: '<tooltip>Right-click to <strong>mark all as read</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Long-press to <strong>mark all as read</strong>.</tooltip>',
         connectionsMoved: 'All your connections in one place',
+        conciergeHistory: 'Find your past Concierge chats here',
     },
     discardChangesConfirmation: {
         title: 'Discard changes?',

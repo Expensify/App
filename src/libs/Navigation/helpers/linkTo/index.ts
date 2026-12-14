@@ -1,3 +1,4 @@
+import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import getMatchingFullScreenRoute from '@libs/Navigation/helpers/getMatchingFullScreenRoute';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {isFullScreenName} from '@libs/Navigation/helpers/isNavigatorName';
@@ -248,7 +249,9 @@ export default function linkTo(navigation: NavigationContainerRef<RootNavigatorP
     const targetTopRoute = stateFromPath.routes?.at(-1);
     const currentActiveScreen = currentTopRoute?.name === NAVIGATORS.TAB_NAVIGATOR ? getActiveScreenInRoute(currentTopRoute) : undefined;
     const targetActiveScreen = targetTopRoute?.name === NAVIGATORS.TAB_NAVIGATOR ? getActiveScreenInRoute(targetTopRoute) : undefined;
-    const isTargetAtTabRoot = ROOT_TAB_SCREENS.has(focusedRouteFromPath?.name ?? '');
+    // The Concierge page is a tab only on wide layouts. Narrow layouts have no Concierge tab, so it opens on top of the current screen.
+    const isTargetConciergeTab = focusedRouteFromPath?.name === SCREENS.CONCIERGE_SIDEBAR && !getIsNarrowLayout();
+    const isTargetAtTabRoot = ROOT_TAB_SCREENS.has(focusedRouteFromPath?.name ?? '') || isTargetConciergeTab;
     if (currentActiveScreen && targetActiveScreen && currentActiveScreen !== targetActiveScreen && !isTargetAtTabRoot) {
         action.type = CONST.NAVIGATION.ACTION_TYPE.PUSH;
         navigation.dispatch(shouldSkipInitialSplitNavigatorSidebar ? addSkipInitialSidebarParamToAction(action) : action);

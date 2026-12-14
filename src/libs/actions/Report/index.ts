@@ -81,6 +81,7 @@ import {isEmailPublicDomain} from '@libs/LoginUtils';
 import {getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getReportRouteForCurrentContext from '@libs/Navigation/helpers/getReportRouteForCurrentContext';
+import isConciergeTopmostFullScreenRoute from '@libs/Navigation/helpers/isConciergeTopmostFullScreenRoute';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import type {LinkToOptions} from '@libs/Navigation/helpers/linkTo/types';
 import Navigation from '@libs/Navigation/Navigation';
@@ -5101,6 +5102,11 @@ function navigateToConciergeChat({
         }
         return Promise.resolve();
     }
+    // The Concierge page shows its own Concierge chat, so the user stays on it
+    if (isConciergeTopmostFullScreenRoute()) {
+        Navigation.navigate(ROUTES.CONCIERGE_CONVERSATION.getRoute(conciergeReportID), linkToOptions);
+        return Promise.resolve();
+    }
     Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(conciergeReportID, undefined, undefined, undefined, undefined, undefined, sourceReportID, sourcePolicyID), linkToOptions);
     return Promise.resolve();
 }
@@ -6297,6 +6303,13 @@ function leaveRoom(
         Navigation.dismissModal();
         return;
     }
+
+    // The Concierge page lists the conversations the user has not left, so leaving one opens a new conversation there
+    if (conciergeReportID && isConciergeTopmostFullScreenRoute()) {
+        Navigation.goBack(ROUTES.CONCIERGE_CONVERSATION.getRoute(conciergeReportID));
+        return;
+    }
+
     // In other cases, the report is deleted and we should move the user to another report.
     navigateToMostRecentReport(
         report,
@@ -10325,6 +10338,7 @@ export {
     flagReportNavigatedAway,
     clearReportNavigatedAway,
     navigateToAndOpenChildReport,
+    createChildReport,
     navigateToAndOpenReport,
     navigateToAndOpenReportWithAccountIDs,
     navigateToAndCreateGroupChat,

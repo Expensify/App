@@ -1,11 +1,13 @@
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useIsInConciergePage from '@hooks/useIsInConciergePage';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 
+import {openConciergeConversation} from '@libs/actions/ConciergeThreads';
 import {addAttachmentWithComment, addComment, clearAgentZeroProcessingIndicator} from '@libs/actions/Report';
 import {createTaskFromMarkdown} from '@libs/actions/Task';
 import {rand64} from '@libs/NumberUtils';
@@ -32,6 +34,7 @@ import useSidePanelContext from './useSidePanelContext';
 function useComposerSubmit(reportID: string) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const isInSidePanel = useIsInSidePanel();
+    const isInConciergePage = useIsInConciergePage();
     const sidePanelContext = useSidePanelContext(reportID);
     const {openSidePanel} = useSidePanelActions();
     const route = useRoute();
@@ -105,8 +108,20 @@ function useComposerSubmit(reportID: string) {
             return;
         }
 
-        if (createTaskFromMarkdown({text: draftMessageTrimmed, parentReport: report, currentUserPersonalDetails, quickAction, delegateAccountID, ancestors: reportAncestors})) {
-            if (shouldRespondInThread) {
+        // On the Concierge page a task is its own conversation, so it opens there once created
+        const shouldOpenTask = shouldRespondInThread && isInConciergePage;
+        if (
+            createTaskFromMarkdown({
+                text: draftMessageTrimmed,
+                parentReport: report,
+                currentUserPersonalDetails,
+                quickAction,
+                delegateAccountID,
+                ancestors: reportAncestors,
+                onTaskCreated: shouldOpenTask ? openConciergeConversation : undefined,
+            })
+        ) {
+            if (shouldRespondInThread && !isInConciergePage) {
                 setShowFullHistory(true);
             }
             return;

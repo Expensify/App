@@ -2,14 +2,17 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInConciergePage from '@hooks/useIsInConciergePage';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {isConciergePageThread} from '@libs/isInConciergeConversation';
 import {getOriginalMessage, isMoneyRequestAction, replaceBaseURLInPolicyChangeLogAction} from '@libs/ReportActionsUtils';
-import {shouldExcludeAncestorReportAction} from '@libs/ReportUtils';
+import {isArchivedReport, shouldExcludeAncestorReportAction} from '@libs/ReportUtils';
 
 import type {ReportHierarchyInfo} from '@userActions/ClearReportActionErrors';
 import {navigateToConciergeChatAndDeleteReport} from '@userActions/Report';
@@ -25,6 +28,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import AncestorReportActionItem from './AncestorReportActionItem';
+import AncestorThreadDivider from './AncestorThreadDivider';
 import AnimatedEmptyStateBackground from './AnimatedEmptyStateBackground';
 import RepliesDivider from './RepliesDivider';
 
@@ -88,6 +92,12 @@ function ReportActionItemParentAction({
     });
 
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    // A Concierge thread reads as one conversation that opens with Concierge's message, so that message has no
+    // background or divider setting it apart from the replies
+    const {isBetaEnabled} = usePermissions();
+    const isConciergeConversationThread = isBetaEnabled(CONST.BETAS.FLAT_NAV) && isConciergePageThread(report, conciergeReportID);
+    // The Concierge page shows only the welcome screen for the Concierge DM, so its message at the top of a thread opens the Concierge thread instead
+    const isInConciergePage = useIsInConciergePage();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
@@ -109,40 +119,57 @@ function ReportActionItemParentAction({
         );
     };
 
+    const threadError =
+        report?.errorFields?.createChatThread ?? (report?.errorFields?.createChat ? getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage') : null);
+
     return (
         <View style={[styles.pRelative]}>
-            <AnimatedEmptyStateBackground />
+            {!isConciergeConversationThread && <AnimatedEmptyStateBackground />}
             <OfflineWithFeedback
                 shouldDisableOpacity
-                errors={
-                    report?.errorFields?.createChatThread ?? (report?.errorFields?.createChat ? getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage') : null)
-                }
+                errors={threadError}
                 errorRowStyles={styles.ml10}
                 onClose={onCloseParentReportActionItem}
             >
-                {ancestors.map(({report: ancestorReport, reportAction: ancestorReportAction, shouldDisplayNewMarker}) => (
-                    <AncestorReportActionItem
-                        key={ancestorReportAction.reportActionID}
-                        report={ancestorReport}
-                        // Ancestors come straight from Onyx, so resolve policy link placeholders as the main list does.
-                        reportAction={replaceBaseURLInPolicyChangeLogAction(ancestorReportAction)}
-                        shouldDisplayNewMarker={shouldDisplayNewMarker}
-                        reportNameValuePairs={ancestorsReportNameValuePairs}
-                        conciergePersonalDetail={conciergePersonalDetail}
-                        conciergeReportID={conciergeReportID}
-                        currentUserAccountID={currentUserAccountID}
-                        introSelected={introSelected}
-                        isReportArchived={isReportArchived}
-                        isSelfTourViewed={isSelfTourViewed}
-                        hasCompletedGuidedSetupFlow={hasCompletedGuidedSetupFlow}
-                        parentReportAction={parentReportAction}
-                        transactionThreadReport={transactionThreadReport}
-                        isFirstVisibleReportAction={isFirstVisibleReportAction}
-                        shouldUseThreadDividerLine={shouldUseThreadDividerLine}
-                        linkedTransactionRouteError={linkedTransactionRouteError}
-                        reportsParentHierarchy={reportsParentHierarchy}
-                    />
-                ))}
+                {ancestors.map(({report: ancestorReport, reportAction: ancestorReportAction, shouldDisplayNewMarker}) => {
+                    const isConciergeThreadOpeningMessage = isInConciergePage && ancestorReport.reportID === conciergeReportID;
+                    return (
+                        <AncestorReportActionItem
+                            key={ancestorReportAction.reportActionID}
+                            report={ancestorReport}
+                            // Ancestors come straight from Onyx, so resolve policy link placeholders as the main list does.
+                            reportAction={replaceBaseURLInPolicyChangeLogAction(ancestorReportAction)}
+                            shouldDisplayNewMarker={shouldDisplayNewMarker}
+                            reportNameValuePairs={ancestorsReportNameValuePairs}
+                            conciergePersonalDetail={conciergePersonalDetail}
+                            conciergeReportID={conciergeReportID}
+                            currentUserAccountID={currentUserAccountID}
+                            introSelected={introSelected}
+                            isReportArchived={isReportArchived}
+                            isSelfTourViewed={isSelfTourViewed}
+                            hasCompletedGuidedSetupFlow={hasCompletedGuidedSetupFlow}
+                            parentReportAction={parentReportAction}
+                            transactionThreadReport={transactionThreadReport}
+                            isFirstVisibleReportAction={isFirstVisibleReportAction}
+                            shouldUseThreadDividerLine={shouldUseThreadDividerLine}
+                            linkedTransactionRouteError={linkedTransactionRouteError}
+                            reportsParentHierarchy={reportsParentHierarchy}
+                            isConciergeThreadOpeningMessage={isConciergeThreadOpeningMessage}
+                            isConciergeThreadOnScreen={ancestorReportAction.childReportID === report?.reportID}
+                            // A message that fails to send also fails to create its Concierge thread, so the thread's error is the one the user dismisses
+                            shouldHideErrors={isConciergeThreadOpeningMessage && !!threadError}
+                        >
+                            {!isConciergeThreadOpeningMessage && (
+                                <AncestorThreadDivider
+                                    report={ancestorReport}
+                                    reportAction={ancestorReportAction}
+                                    shouldDisplayNewMarker={shouldDisplayNewMarker}
+                                    isAncestorReportArchived={isArchivedReport(ancestorsReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${ancestorReport.reportID}`])}
+                                />
+                            )}
+                        </AncestorReportActionItem>
+                    );
+                })}
             </OfflineWithFeedback>
             {shouldDisplayReplyDivider && <RepliesDivider shouldHideThreadDividerLine={shouldHideThreadDividerLine} />}
         </View>
