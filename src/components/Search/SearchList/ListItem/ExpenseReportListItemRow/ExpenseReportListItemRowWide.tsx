@@ -47,7 +47,6 @@ function ExpenseReportListItemRowWide({
     columns = [],
     shouldDisableActionPointerEvents = false,
     shouldShowMarkAsDoneCopy,
-    rowPaddingStyle,
 }: ExpenseReportListItemRowWideProps) {
     const getSearchColumnStyles = useSearchColumnStyles();
     const styles = useThemeStyles();
@@ -379,7 +378,6 @@ function ExpenseReportListItemRowWide({
                         disabled={isDisabledCheckbox}
                         accessibilityLabel={item.reportName ?? ''}
                         shouldStopMouseDownPropagation
-                        rowPaddingStyle={rowPaddingStyle}
                         style={[styles.cursorUnset, isDisabledCheckbox && styles.cursorDisabled]}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPENSE_REPORT_CHECKBOX}
                     />

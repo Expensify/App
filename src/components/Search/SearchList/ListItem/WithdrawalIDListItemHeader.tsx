@@ -214,7 +214,7 @@ function WithdrawalIDListItemHeader({
     return (
         // On wide screens the header fills the table row's height, so the checkbox's click area can too
         <View style={isLargeScreenWidth && styles.flex1}>
-            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.pv1, styles.gap3, styles.flex1] : [styles.p4, styles.gap3]]}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.gap3, styles.flex1] : [styles.p4, styles.gap3]]}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3, isLargeScreenWidth && styles.alignSelfStretch]}>
                     {!!canSelectMultiple && (
                         <TableCheckbox
@@ -224,7 +224,6 @@ function WithdrawalIDListItemHeader({
                             disabled={!!isDisabled || withdrawalIDItem.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
                             isIndeterminate={isIndeterminate}
-                            rowPaddingStyle={isLargeScreenWidth ? styles.pv1 : undefined}
                         />
                     )}
                     {!isLargeScreenWidth && (

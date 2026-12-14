@@ -3095,8 +3095,21 @@ const staticStyles = (theme: ThemeColors) =>
             paddingVertical: variables.tableRowPaddingVerticalCompact,
         },
 
+        // Let a stretched selection cell reach through the row's vertical padding, so its checkbox spans the row's full height
+        tableRowSelectionCellPaddingBleed: {
+            marginVertical: -variables.tableRowPaddingVertical,
+        },
+        tableRowSelectionCellPaddingBleedCompact: {
+            marginVertical: -variables.tableRowPaddingVerticalCompact,
+        },
+
         tableRowContentHeight: {
             minHeight: variables.tableRowHeight - variables.tableRowPaddingVertical * 2 - variables.borderTopWidth,
+        },
+
+        // A row with a message below its content gives the row's bottom padding to the message.
+        tableRowContentHeightAboveMessage: {
+            minHeight: variables.tableRowHeight - variables.tableRowPaddingVertical,
         },
 
         tableRowContentHeightCompact: {
@@ -3719,18 +3732,13 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.checkBox,
         },
 
-        tableGroupRowMinHeight: {
-            minHeight: variables.tableGroupRowHeight,
-        },
-
         checkboxContainer: {
             borderWidth: 1,
             borderColor: theme.buttonHoveredBG,
         },
 
         // The negative margins keep the box where it was, so the padding takes over the row padding and column gap
-        // around it instead of pushing the columns over. The box is centered in whatever height the wrapper gets
-        // from `getCheckboxTableHitAreaWrapperStyle`.
+        // around it instead of pushing the columns over. The box is centered in the full height of the row.
         checkboxTableHitArea: {
             flex: 1,
             justifyContent: 'center',

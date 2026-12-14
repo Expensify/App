@@ -609,19 +609,6 @@ function getBorderColorStyle(borderColor: ColorValue): ViewStyle {
 }
 
 /**
- * Stretches a table checkbox's wrapper over the row's full height, reaching through the vertical padding of
- * `rowPaddingStyle` (the style the row itself applies), so the whole leading column of the row toggles the checkbox.
- * Used by `TableCheckbox`, and by a table cell that wraps one.
- */
-function getCheckboxTableHitAreaWrapperStyle(rowPaddingStyle?: ViewStyle): ViewStyle {
-    const rowPaddingVertical = typeof rowPaddingStyle?.paddingVertical === 'number' ? rowPaddingStyle.paddingVertical : 0;
-    return {
-        alignSelf: 'stretch',
-        marginVertical: -rowPaddingVertical,
-    };
-}
-
-/**
  * Returns the width style for the wordmark logo on the sign in page
  */
 function getSignInWordmarkWidthStyle(isSmallScreenWidth: boolean, environment: ValueOf<typeof CONST.ENVIRONMENT>): ViewStyle {
@@ -1566,7 +1553,6 @@ const staticStyleUtils = {
     getReportWelcomeBackgroundContainerStyle,
     getBaseAutoCompleteSuggestionContainerStyle,
     getBorderColorStyle,
-    getCheckboxTableHitAreaWrapperStyle,
     getSelectionButtonPressableStyle,
     getComposeTextAreaPadding,
     getColorStyle,

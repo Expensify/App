@@ -1,8 +1,10 @@
+import Checkbox from '@components/Checkbox';
 import {PINNED_HEADER_ROW_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {PinnedGroupBackgroundContext, PinnedHeaderLeadingContext, useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
 import SearchSelectAllMenu from '@components/Search/SearchList/SearchSelectAllMenu';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
+import TableCheckbox from '@components/Table/TableCheckbox';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -60,8 +62,8 @@ function SelectionTopBar({
     SearchTableHeader,
 }: SelectionTopBarProps) {
     const styles = useThemeStyles();
-    // A table header row has no vertical padding of its own, so the headings and their resize handles span its full
-    // height. The checkbox carries that padding, and the row keeps the same height without one.
+    // A table header row has no vertical padding of its own, so the headings, their resize handles and the checkbox span
+    // its full height. Its min height sets that height.
     const isTableHeader = !!SearchTableHeader;
     const columnResize = useColumnResizeController();
     // Header keeps the checkbox in its group, beside the pinned headings.
@@ -70,7 +72,7 @@ function SelectionTopBar({
     const selectAllCheckbox = canSelectMultiple && (
         // In a table header it fills the header's height, and is raised above the column headings, whose left padding the
         // checkbox's click area reaches into.
-        <View style={[styles.flexRow, styles.alignItemsCenter, isTableHeader && [styles.pv2, styles.alignSelfStretch, styles.zIndex1]]}>
+        <View style={[styles.flexRow, styles.alignItemsCenter, isTableHeader && [styles.alignSelfStretch, styles.zIndex1]]}>
             <SearchSelectAllMenu
                 isSelectAllChecked={isSelectAllChecked}
                 isIndeterminate={selectedItemsLength > 0 && (selectedItemsLength !== totalItems || !hasLoadedAllTransactions)}
@@ -78,7 +80,7 @@ function SelectionTopBar({
                 totalItems={totalItems}
                 shouldShowTextButton={selectAllButtonVisible}
                 onAllCheckboxPress={onAllCheckboxPress}
-                tableHeaderPaddingStyle={isTableHeader ? styles.pv2 : undefined}
+                CheckboxComponent={isTableHeader ? TableCheckbox : Checkbox}
             />
         </View>
     );

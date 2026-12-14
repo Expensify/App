@@ -1,12 +1,12 @@
 import Checkbox from '@components/Checkbox';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
-import type {CheckboxProps} from '@components/SelectionButton';
 import TableCheckbox from '@components/Table/TableCheckbox';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -14,6 +14,7 @@ import {getDecodedFullCategoryName} from '@libs/CategoryUtils';
 import {getCommaSeparatedTagNameWithSanitizedColons} from '@libs/PolicyUtils';
 
 import {fontScale, lineHeightScale} from '@styles/typography';
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {GroupedTransactions} from '@src/types/onyx';
@@ -69,6 +70,7 @@ function MoneyRequestReportGroupHeader({
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
     const theme = useTheme();
+    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout: shouldUseNarrowLayoutHook} = useResponsiveLayoutOnWideRHP();
     const shouldUseNarrowLayout = shouldUseNarrowLayoutProp ?? shouldUseNarrowLayoutHook;
@@ -84,37 +86,35 @@ function MoneyRequestReportGroupHeader({
         onToggleSelection?.(groupKey);
     };
 
-    const groupCheckboxProps: CheckboxProps = {
-        sentryLabel: CONST.SENTRY_LABEL.REPORT.GROUP_HEADER_CHECKBOX,
-        isChecked: isSelected,
-        isIndeterminate,
-        disabled: isDisabled,
-        onPress: handleToggleSelection,
-        accessibilityLabel: translate('reportLayout.selectGroup', {groupName: displayName}),
-    };
+    const GroupCheckbox = shouldUseNarrowLayout ? Checkbox : TableCheckbox;
 
     const groupHeaderStyle = !shouldUseNarrowLayout
-        ? [styles.tableGroupRowMinHeight, styles.justifyContentCenter, styles.highlightBG, styles.pv2, styles.ph3, styles.borderBottom, isSelected && {borderColor: theme.buttonHoveredBG}]
+        ? [
+              StyleUtils.getMinimumHeight(variables.tableGroupRowHeight),
+              styles.justifyContentCenter,
+              styles.highlightBG,
+              styles.ph3,
+              styles.borderBottom,
+              isSelected && StyleUtils.getBorderColorStyle(theme.buttonHoveredBG),
+          ]
         : [styles.ph4, styles.pv3, styles.borderBottom];
 
     return (
         <OfflineWithFeedback pendingAction={pendingAction}>
             <View style={groupHeaderStyle}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
-                    {shouldShowCheckbox &&
-                        (shouldUseNarrowLayout ? (
-                            <Checkbox
-                                {...groupCheckboxProps}
-                                style={styles.mr2}
-                            />
-                        ) : (
-                            <TableCheckbox
-                                {...groupCheckboxProps}
-                                rowPaddingStyle={styles.pv2}
-                                // The click area's right padding keeps the 12px gap before the group name
-                                style={styles.mr0}
-                            />
-                        ))}
+                    {shouldShowCheckbox && (
+                        <GroupCheckbox
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.GROUP_HEADER_CHECKBOX}
+                            isChecked={isSelected}
+                            isIndeterminate={isIndeterminate}
+                            disabled={isDisabled}
+                            onPress={handleToggleSelection}
+                            accessibilityLabel={translate('reportLayout.selectGroup', {groupName: displayName})}
+                            // In the table, the click area's right padding keeps the 12px gap before the group name
+                            style={shouldUseNarrowLayout ? styles.mr2 : styles.mr0}
+                        />
+                    )}
                     <Text
                         style={[styles.textBold, textStyle, styles.flexShrink1, shouldShowCheckbox && shouldUseNarrowLayout && styles.ml2]}
                         numberOfLines={1}

@@ -3,8 +3,6 @@ import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {PressableWithFeedback} from '@components/Pressable';
 import {useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
-import type {CheckboxProps} from '@components/SelectionButton';
-import TableCheckbox from '@components/Table/TableCheckbox';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -15,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {View, ViewStyle} from 'react-native';
+import type {View} from 'react-native';
 
 import React, {useRef, useState} from 'react';
 
@@ -27,8 +25,8 @@ type SearchSelectAllMenuProps = {
     shouldShowTextButton: boolean;
     onAllCheckboxPress: () => void;
 
-    /** When the menu sits in a table header, the style that pads the header vertically. The checkbox then reacts across the header's full height */
-    tableHeaderPaddingStyle?: ViewStyle;
+    /** Renders the select-all checkbox, e.g. TableCheckbox in a table header so it reacts across the header's full height */
+    CheckboxComponent?: typeof Checkbox;
 };
 
 function SearchSelectAllMenu({
@@ -38,7 +36,7 @@ function SearchSelectAllMenu({
     totalItems,
     shouldShowTextButton,
     onAllCheckboxPress,
-    tableHeaderPaddingStyle,
+    CheckboxComponent = Checkbox,
 }: SearchSelectAllMenuProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -102,17 +100,6 @@ function SearchSelectAllMenu({
         onAllCheckboxPress();
     };
 
-    const selectAllCheckboxProps: CheckboxProps = {
-        ref: selectAllAnchorRef,
-        accessibilityLabel: translate('accessibilityHints.selectAllItems'),
-        isChecked: isSelectAllChecked,
-        isIndeterminate,
-        onPress: handleSelectAllPress,
-        disabled: totalItems === 0,
-        style: styles.br1,
-        sentryLabel: CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX,
-    };
-
     return (
         <>
             <PopoverMenu
@@ -128,17 +115,17 @@ function SearchSelectAllMenu({
                 }}
                 enableEdgeToEdgeBottomSafeAreaPadding
             />
-            {tableHeaderPaddingStyle ? (
-                <TableCheckbox
-                    {...selectAllCheckboxProps}
-                    rowPaddingStyle={tableHeaderPaddingStyle}
-                />
-            ) : (
-                <Checkbox
-                    {...selectAllCheckboxProps}
-                    containerStyle={styles.m0}
-                />
-            )}
+            <CheckboxComponent
+                ref={selectAllAnchorRef}
+                accessibilityLabel={translate('accessibilityHints.selectAllItems')}
+                isChecked={isSelectAllChecked}
+                isIndeterminate={isIndeterminate}
+                onPress={handleSelectAllPress}
+                disabled={totalItems === 0}
+                containerStyle={styles.m0}
+                style={styles.br1}
+                sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
+            />
             {shouldShowTextButton && (
                 <PressableWithFeedback
                     style={[styles.userSelectNone, styles.alignItemsCenter]}

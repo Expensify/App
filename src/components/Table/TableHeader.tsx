@@ -201,7 +201,7 @@ function TableHeader<DataType extends TableData, ColumnKey extends string = stri
                         // column count matches the data rows, which include the selection checkbox cell. The
                         // accessibility props are empty otherwise, leaving the checkbox's layout unchanged.
                         <View
-                            style={[styles.flexRow, styles.alignItemsCenter, isTableSemanticsEnabled && styles.pv2]}
+                            style={[styles.flexRow, styles.alignItemsCenter]}
                             {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, 1)}
                         >
                             <TableCheckbox
@@ -212,7 +212,6 @@ function TableHeader<DataType extends TableData, ColumnKey extends string = stri
                                 onPress={tableMethods.handleSelectAll}
                                 accessibilityLabel={translate('workspace.common.selectAll')}
                                 tabIndex={isAccessibilityHidden ? -1 : undefined}
-                                rowPaddingStyle={isTableSemanticsEnabled ? styles.pv2 : undefined}
                             />
                         </View>
                     )}

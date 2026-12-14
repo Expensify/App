@@ -183,6 +183,7 @@ export default function TableRow({
     // height, and keeps the same padding on every layout.
     let rowHeightStyle: ViewStyle | undefined = styles.tableRowHeight;
     let rowVerticalPaddingStyle: ViewStyle = styles.tableRowVerticalPadding;
+    let selectionCellPaddingBleedStyle: ViewStyle = styles.tableRowSelectionCellPaddingBleed;
     let rowContentHeightStyle: ViewStyle | undefined = styles.tableRowContentHeight;
     if (isGroupHeader) {
         rowHeightStyle = undefined;
@@ -190,6 +191,7 @@ export default function TableRow({
     } else if (shouldUseNarrowTableLayout) {
         rowHeightStyle = styles.tableRowHeightCompact;
         rowVerticalPaddingStyle = styles.tableRowVerticalPaddingCompact;
+        selectionCellPaddingBleedStyle = styles.tableRowSelectionCellPaddingBleedCompact;
         rowContentHeightStyle = styles.tableRowContentHeightCompact;
     }
 
@@ -269,7 +271,7 @@ export default function TableRow({
                 // and skip preventDefault. Spend checkboxes do the same.
                 shouldStopMouseDownPropagation={!isEditingCell}
                 // The table cell below reaches through the row padding itself, so the checkbox only fills it
-                rowPaddingStyle={isTableSemanticsEnabled ? undefined : rowVerticalPaddingStyle}
+                wrapperStyle={isTableSemanticsEnabled ? undefined : selectionCellPaddingBleedStyle}
                 isChecked={!!item.selected}
                 disabled={isAccessibilityHidden || !!item.disabled || !!item.isSelectionDisabled}
                 accessibilityLabel={translate('common.select')}
@@ -289,7 +291,7 @@ export default function TableRow({
 
         return (
             <View
-                style={[StyleUtils.getCheckboxTableHitAreaWrapperStyle(rowVerticalPaddingStyle), styles.flexRow, styles.alignItemsCenter]}
+                style={[styles.alignSelfStretch, selectionCellPaddingBleedStyle, styles.flexRow, styles.alignItemsCenter]}
                 {...getCellAccessibilityProps(true)}
             >
                 {checkbox}
