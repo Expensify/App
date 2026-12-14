@@ -3991,7 +3991,7 @@ ${amount} para ${merchant} - ${date}`,
         editAvatar: 'Cambiar avatar',
         defaultAgentName: (displayName: string) => `Agente de ${displayName}`,
         defaultPrompt:
-            'Clasifica los gastos de cafetería en mi categoría de comidas.\n\nPara cada viaje en VTC, pon la descripción "Viaje de cliente".\n\nComenta en cualquier comida de más de 100 $ preguntando quién asistió.\n\nMarca cualquier gasto que no tenga recibo para que pueda añadir uno antes de enviarlo.',
+            'Para cada estancia en hotel, pon como descripción la ciudad que visité.\n\nPara cada viaje en VTC, pon la descripción "Viaje de cliente".\n\nComenta en cualquier comida de más de 100 $ preguntando quién asistió.\n\nMarca cualquier gasto que no tenga recibo para que pueda añadir uno antes de enviarlo.',
         copilotNote: 'Este agente se añadirá como copiloto con acceso completo a tu cuenta, para que pueda actuar en tu nombre.',
     },
     editAgentPage: {
