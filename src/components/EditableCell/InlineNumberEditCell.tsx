@@ -12,6 +12,7 @@ import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -94,6 +95,7 @@ function InlineNumberEditCell({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {preferredLocale} = useLocalize();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const inputRef = useRef<BaseTextInputRef | null>(null);
     const isRightAligned = textAlign === 'right';
 
@@ -102,7 +104,7 @@ function InlineNumberEditCell({
     };
 
     const {isEditing, isAwaitingConfirm, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(canEdit, value, onSave, isEqual, refocusInput);
-    const hasSymbolSpaceInPreview = hasSpaceBetweenSymbolAndAmount(preferredLocale, currency);
+    const hasSymbolSpaceInPreview = hasSpaceBetweenSymbolAndAmount(preferredLocale, currency, getCurrencyDecimals);
 
     const focusOnMount = (ref: BaseTextInputRef | null) => {
         inputRef.current = ref;

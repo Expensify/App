@@ -191,6 +191,9 @@ test('[Workflows] should not re-render the approvals tab when a user outside the
         await waitForBatchedUpdatesWithAct();
         await screen.findByLabelText(TestHelper.translateLocal('workflowsPage.findWorkflow'));
 
+        // And the list has finished its follow-up commits, so they don't count as caused by the writes
+        await waitForBatchedUpdatesWithAct();
+
         // When a user who is not in the workspace is renamed 10 times
         const pageCommitCountBeforeWrites = pageCommitCount;
         await renameUnrelatedUser();

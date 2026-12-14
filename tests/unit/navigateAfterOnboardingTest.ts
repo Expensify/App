@@ -1,4 +1,5 @@
 import {
+    exitOnboardingAfterAccountMerge,
     navigateAfterOnboarding,
     navigateAfterOnboardingWithMicrotaskQueue,
     navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue,
@@ -402,6 +403,65 @@ describe('navigateAfterOnboarding', () => {
         // Then the report stays where it is, and the side panel is not opened over it
         expect(navigate).not.toHaveBeenCalled();
         expect(openSidePanel).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('restores Escape and resumes a pending share only after the merge exit settles (share: %s)', async (hasPendingShare) => {
+        // Given onboarding disabled Escape and may have deferred a receipt shared before sign-up.
+        await Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape: true});
+        const navigate = jest.spyOn(Navigation, 'navigate');
+        const openSidePanel = jest.spyOn(SidePanelActions, 'openSidePanel');
+        if (hasPendingShare) {
+            setPendingNativeShare();
+            deferPendingNativeShareUntilOnboardingExit();
+        }
+        let finishDismissal: (() => void) | undefined;
+        let runQueuedAction: (() => void) | undefined;
+        jest.mocked(dismissOnboardingModalBeforeExit).mockImplementation((afterTransition) => {
+            finishDismissal = afterTransition;
+        });
+        const queueNavigation = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((action) => {
+            runQueuedAction = action;
+        });
+
+        // When an established account exits onboarding, cleanup waits for dismissal and the navigation queue.
+        exitOnboardingAfterAccountMerge();
+        expect(dismissOnboardingModalBeforeExit).toHaveBeenCalledTimes(1);
+        expect(queueNavigation).not.toHaveBeenCalled();
+        expect((await getOnyxValue(ONYXKEYS.MODAL))?.disableDismissOnEscape).toBe(true);
+        finishDismissal?.();
+        expect(queueNavigation).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+        expect((await getOnyxValue(ONYXKEYS.MODAL))?.disableDismissOnEscape).toBe(true);
+        runQueuedAction?.();
+        await waitForBatchedUpdates();
+
+        // Then Escape works again and only a pending share opens, without changing the merged account's landing route.
+        expect((await getOnyxValue(ONYXKEYS.MODAL))?.disableDismissOnEscape).toBe(false);
+        expect(openSidePanel).not.toHaveBeenCalled();
+        if (hasPendingShare) {
+            expect(navigate).toHaveBeenCalledTimes(1);
+            expect(navigate).toHaveBeenCalledWith(ROUTES.SHARE_ROOT, {waitForTransition: true});
+        } else {
+            expect(navigate).not.toHaveBeenCalled();
+        }
+        expect(openPendingNativeShare({afterOnboarding: true})).toBe(false);
+        queueNavigation.mockRestore();
+    });
+
+    it('opens a deep link parked before sign-up when the merge closes onboarding', () => {
+        // Given a route the user opened before signing up, parked while onboarding owned the screen.
+        const openDeepLink = jest.fn(() => true);
+        setDeepLinkToOpenAfterOnboarding(openDeepLink);
+        jest.mocked(dismissOnboardingModalBeforeExit).mockImplementation((afterTransition) => afterTransition());
+        const queueNavigation = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((action) => action());
+
+        // When an established account exits onboarding after the merge, twice to check the link isn't replayed.
+        exitOnboardingAfterAccountMerge();
+        exitOnboardingAfterAccountMerge();
+
+        // Then the parked route opens once, the same way the regular onboarding exit replays it.
+        expect(openDeepLink).toHaveBeenCalledTimes(1);
+        queueNavigation.mockRestore();
     });
 
     describe('parked native share', () => {
