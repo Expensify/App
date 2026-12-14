@@ -10,7 +10,7 @@ import type {AuthorizationCodeExchange} from '@libs/CloudflareAccess/OAuthClient
 import {savePendingAuthFlow} from '@libs/CloudflareAccess/PendingAuthFlowStorage';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
-import type CloudflareSession from '@src/types/onyx/CloudflareSession';
+import type {CloudflareSession} from '@src/types/onyx';
 
 import {readCloudflareSession, removeCloudflareSession, saveCloudflareSession} from './CloudflareSessionStorage';
 
