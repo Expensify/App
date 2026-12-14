@@ -32,7 +32,7 @@ function DynamicWorkspaceExpensifyCardDeactivatedPage({route}: DynamicWorkspaceE
     const {policyID} = route.params;
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const illustrations = useMemoizedLazyIllustrations(['CardDenied']);
+    const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardX']);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path);
 
     const closePage = () => {
@@ -61,7 +61,7 @@ function DynamicWorkspaceExpensifyCardDeactivatedPage({route}: DynamicWorkspaceE
                 />
                 <ConfirmationPage>
                     <ConfirmationPage.Content>
-                        <ConfirmationPage.Illustration illustration={illustrations.CardDenied} />
+                        <ConfirmationPage.Illustration illustration={illustrations.ExpensifyCardX} />
                         <ConfirmationPage.Heading>{translate('workspace.card.deactivatedCard.heading')}</ConfirmationPage.Heading>
                         <ConfirmationPage.Description style={styles.textSupporting}>{translate('workspace.card.deactivatedCard.description')}</ConfirmationPage.Description>
                     </ConfirmationPage.Content>
