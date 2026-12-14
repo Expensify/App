@@ -1,6 +1,5 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
@@ -14,6 +13,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.EXPENSE;
 
@@ -22,11 +22,18 @@ type ExpenseMenuItemProps = {
 };
 
 function ExpenseMenuItem({reportID}: ExpenseMenuItemProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Coins', 'Receipt', 'Cash', 'Transfer', 'MoneyCircle']);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
+
+    const createExpense = async (menuHidden?: Promise<void>) => {
+        const [session, draftTransactions] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+        await menuHidden;
+        interceptAnonymousUser(() => {
+            startMoneyRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, undefined, undefined, undefined, true);
+        }, session);
+    };
 
     return (
         <FABFocusableMenuItem
@@ -35,12 +42,9 @@ function ExpenseMenuItem({reportID}: ExpenseMenuItemProps) {
             pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.CREATE_EXPENSE}
             icon={getIconForAction(CONST.IOU.TYPE.CREATE, icons)}
             title={translate('iou.createExpense')}
-            onPress={() =>
-                interceptAnonymousUser(() => {
-                    startMoneyRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, undefined, undefined, undefined, true);
-                }, session)
-            }
+            onPress={createExpense}
             shouldCallAfterModalHide={shouldUseNarrowLayout}
+            shouldPassMenuHidden
         />
     );
 }

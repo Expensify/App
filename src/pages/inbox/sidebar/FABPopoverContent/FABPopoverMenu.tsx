@@ -23,6 +23,8 @@ import type {ActivityProps, ComponentRef, RefObject} from 'react';
 import React, {Activity, useState} from 'react';
 import {View} from 'react-native';
 
+import type {FABMenuContextType} from './FABMenuContext';
+
 import {FABMenuContext} from './FABMenuContext';
 
 const FAB_ITEM_ORDER = [
@@ -135,9 +137,14 @@ function FABPopoverMenu({
         onClose();
     };
 
-    const onItemPress = (onSelected: () => void | Promise<void>, options?: {shouldCallAfterModalHide?: boolean}) => {
+    const onItemPress: FABMenuContextType['onItemPress'] = (onSelected, options) => {
         onClose();
-        if (options?.shouldCallAfterModalHide && !isSafari()) {
+        const shouldWaitForMenuToHide = options?.shouldCallAfterModalHide && !isSafari();
+        if (shouldWaitForMenuToHide && options?.shouldPassMenuHidden) {
+            const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
+            close(resolve);
+            onSelected(menuHidden);
+        } else if (shouldWaitForMenuToHide) {
             close(() => {
                 onSelected();
             });

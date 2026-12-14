@@ -88,6 +88,7 @@ function CreateReportMenuItem() {
             title={translate('report.newReport.createReport')}
             onPress={createReport}
             shouldCallAfterModalHide={shouldUseNarrowLayout}
+            shouldPassMenuHidden
         />
     );
 }

@@ -16,6 +16,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.TRACK_DISTANCE;
 
@@ -24,20 +25,30 @@ type TrackDistanceMenuItemProps = {
 };
 
 function TrackDistanceMenuItem({reportID}: TrackDistanceMenuItemProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Location']);
-    const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const policy = usePolicy(report?.policyID);
-    const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
 
     const blockDistanceRequestIfNeeded = useBlockDistanceRequest({
         policyID: report?.policyID,
         isDistanceRequest: true,
     });
+
+    const trackDistance = async (menuHidden?: Promise<void>) => {
+        const [session, lastDistanceExpenseType, draftTransactions] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+        const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
+        await menuHidden;
+        interceptAnonymousUser(() => {
+            if (blockDistanceRequestIfNeeded()) {
+                return;
+            }
+            // Start the flow to start tracking a distance request
+            startDistanceRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, distanceExpenseType, undefined, undefined, true);
+        }, session);
+    };
 
     return (
         <FABFocusableMenuItem
@@ -46,16 +57,9 @@ function TrackDistanceMenuItem({reportID}: TrackDistanceMenuItemProps) {
             pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.TRACK_DISTANCE}
             icon={icons.Location}
             title={translate('iou.trackDistance')}
-            onPress={() =>
-                interceptAnonymousUser(() => {
-                    if (blockDistanceRequestIfNeeded()) {
-                        return;
-                    }
-                    // Start the flow to start tracking a distance request
-                    startDistanceRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, distanceExpenseType, undefined, undefined, true);
-                }, session)
-            }
+            onPress={trackDistance}
             shouldCallAfterModalHide={shouldUseNarrowLayout}
+            shouldPassMenuHidden
         />
     );
 }

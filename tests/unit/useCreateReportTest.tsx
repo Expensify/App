@@ -18,6 +18,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
 
@@ -452,6 +453,57 @@ describe('useCreateReport', () => {
                 AMOUNT_OWED,
                 expect.anything(),
             );
+        });
+
+        it('waits for menuHidden before acting and keeps the values stored when it was pressed', async () => {
+            // Given stored session and billing data, and a menu that has not closed yet
+            const policy = makePaidPolicy();
+            const onCreateReport = jest.fn();
+            setEligiblePolicies([policy]);
+            await Onyx.multiSet({
+                [ONYXKEYS.SESSION]: SESSION,
+                [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: OWNER_BILLING_GRACE_PERIOD_END,
+                [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: AMOUNT_OWED,
+                [USER_BILLING_GRACE_PERIOD_END_KEY]: USER_BILLING_GRACE_PERIOD_END,
+            });
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
+            const {promise: menuHidden, resolve: hideMenu} = Promise.withResolvers<void>();
+
+            // When they press "Create report", and the stored data changes while the menu is still closing
+            let creation: Promise<void> = Promise.resolve();
+            await act(async () => {
+                creation = result.current(menuHidden);
+                await waitForBatchedUpdates();
+            });
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {accountID: 43, email: 'other@test.com'},
+                    [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: OWNER_BILLING_GRACE_PERIOD_END + 1,
+                    [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: AMOUNT_OWED + 1,
+                });
+            });
+
+            // Then nothing acts until the menu has closed, because the report would open under the closing menu otherwise
+            expect(interceptAnonymousUser).not.toHaveBeenCalled();
+            expect(onCreateReport).not.toHaveBeenCalled();
+
+            // When the menu has closed
+            await act(async () => {
+                hideMenu();
+                await creation;
+            });
+
+            // Then the action runs once with the values stored at the press, not the ones stored later
+            expect(interceptAnonymousUser).toHaveBeenCalledTimes(1);
+            expect(interceptAnonymousUser).toHaveBeenCalledWith(expect.any(Function), SESSION);
+            expect(mockShouldRestrictUserBillableActions).toHaveBeenCalledWith(
+                policy,
+                OWNER_BILLING_GRACE_PERIOD_END,
+                {[USER_BILLING_GRACE_PERIOD_END_KEY]: USER_BILLING_GRACE_PERIOD_END},
+                AMOUNT_OWED,
+                expect.anything(),
+            );
+            expect(onCreateReport).toHaveBeenCalledTimes(1);
         });
 
         it('calls onCreateReport directly when workspace is valid and no confirmation needed', async () => {

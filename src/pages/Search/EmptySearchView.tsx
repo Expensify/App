@@ -324,7 +324,7 @@ function EmptySearchViewContent({
                             {
                                 buttonText: translate('quickAction.createReport'),
                                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
-                                buttonAction: createReport,
+                                buttonAction: () => createReport(),
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                             },
                         ],

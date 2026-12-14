@@ -34,9 +34,10 @@ import type * as OnyxTypes from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.QUICK_ACTION;
 
@@ -45,7 +46,6 @@ type QuickActionMenuItemProps = {
 };
 
 function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -53,14 +53,12 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const icons = useMemoizedLazyExpensifyIcons(['CalendarSolid', 'ReceiptScan', 'Car', 'Task', 'Clock', 'MoneyCircle', 'Coins', 'Receipt', 'Cash', 'Transfer']);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const workspaceChatsSelector = (reports: OnyxCollection<OnyxTypes.Report>) => getWorkspaceChats(activePolicyID, [currentUserPersonalDetails.accountID], reports);
     const [policyChats = getEmptyArray<OnyxTypes.Report>()] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: workspaceChatsSelector});
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [quickActionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${quickAction?.chatReportID}`);
     const [personalDetails] = useAllPersonalDetails();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
@@ -68,9 +66,6 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const {isRestrictedToPreferredPolicy} = usePreferredPolicy();
     const quickActionPolicyID = quickAction?.action === CONST.QUICK_ACTIONS.TRACK_PER_DIEM && quickAction?.perDiemPolicyID ? quickAction?.perDiemPolicyID : quickActionReport?.policyID;
     const [quickActionPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${quickActionPolicyID}`);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
 
     const isValidReport = !(isEmptyObject(quickActionReport) || isReportArchived);
 
@@ -139,7 +134,13 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
 
     const quickActionSubtitle = !hideQABSubtitle ? getReportName(quickActionReport, derivedQuickActionReportName) || translate('quickAction.updateDestination') : '';
 
-    const selectOption = (onSelected: () => void, shouldRestrictAction: boolean) => {
+    const selectOption = (
+        onSelected: () => void,
+        shouldRestrictAction: boolean,
+        ownerBillingGracePeriodEnd: OnyxEntry<number>,
+        userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>,
+        amountOwed: OnyxEntry<number>,
+    ) => {
         if (
             shouldRestrictAction &&
             quickActionReportPolicyID &&
@@ -174,7 +175,17 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                 rightIconAccountID={quickActionAvatars.at(0)?.id ?? CONST.DEFAULT_NUMBER_ID}
                 description={quickActionSubtitle}
                 rightIconReportID={quickActionReport?.reportID}
-                onPress={() =>
+                onPress={async (menuHidden) => {
+                    const [session, lastDistanceExpenseType, draftTransactions, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+                        ONYXKEYS.SESSION,
+                        ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
+                        ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+                        ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                        ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                        ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                    ]);
+                    const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+                    await menuHidden;
                     interceptAnonymousUser(() => {
                         if (quickAction?.action === CONST.QUICK_ACTIONS.SEND_MONEY && isDelegateAccessRestricted) {
                             showDelegateNoAccessModal();
@@ -188,16 +199,18 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                         navigateToQuickAction({
                             isValidReport,
                             quickAction,
-                            selectOption,
+                            selectOption: (onSelected, shouldRestrictAction) =>
+                                selectOption(onSelected, shouldRestrictAction, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed),
                             lastDistanceExpenseType,
                             targetAccountPersonalDetails,
                             currentUserAccountID: currentUserPersonalDetails.accountID,
                             draftTransactionIDs,
                             isFromFloatingActionButton: true,
                         });
-                    }, session)
-                }
+                    }, session);
+                }}
                 shouldCallAfterModalHide={shouldUseNarrowLayout}
+                shouldPassMenuHidden
             />
         );
     }
@@ -221,7 +234,16 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
             title={translate('quickAction.scanReceipt')}
             description={getReportName(policyChatForActivePolicy, derivedPolicyChatReportName)}
             rightIconReportID={policyChatForActivePolicy?.reportID}
-            onPress={() =>
+            onPress={async (menuHidden) => {
+                const [session, draftTransactions, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+                    ONYXKEYS.SESSION,
+                    ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+                    ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                    ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                    ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                ]);
+                const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+                await menuHidden;
                 interceptAnonymousUser(() => {
                     if (
                         policyChatForActivePolicyPolicyID &&
@@ -240,9 +262,10 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
 
                     const quickActionReportID = getNonEmptyStringOnyxID(policyChatForActivePolicy?.reportID) ?? reportID;
                     startMoneyRequest(CONST.IOU.TYPE.SUBMIT, quickActionReportID, draftTransactionIDs, CONST.IOU.REQUEST_TYPE.SCAN, true, undefined, true);
-                }, session)
-            }
+                }, session);
+            }}
             shouldCallAfterModalHide={shouldUseNarrowLayout}
+            shouldPassMenuHidden
         />
     );
 }

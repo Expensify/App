@@ -26,11 +26,11 @@ import type {ImageContentFit} from 'expo-image';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.NEW_WORKSPACE;
 
 function NewWorkspaceMenuItem() {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['NewWorkspace']);
@@ -43,6 +43,12 @@ function NewWorkspaceMenuItem() {
         !isRestrictedPolicyCreation && Object.values(allPolicies ?? {}).every((policy) => !shouldShowPolicy(policy as OnyxEntry<OnyxTypes.Policy>, !!isOffline, sessionEmail));
 
     const isVisible = !isLoading && shouldShowNewWorkspaceButton;
+
+    const createWorkspace = async (menuHidden?: Promise<void>) => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        await menuHidden;
+        interceptAnonymousUser(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION.path)), session);
+    };
 
     return (
         <FABFocusableMenuItem
@@ -57,8 +63,9 @@ function NewWorkspaceMenuItem() {
             iconHeight={variables.h40}
             title={translate('workspace.new.newWorkspace')}
             description={translate('workspace.new.getTheExpensifyCardAndMore')}
-            onPress={() => interceptAnonymousUser(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION.path)), session)}
+            onPress={createWorkspace}
             shouldCallAfterModalHide={shouldUseNarrowLayout}
+            shouldPassMenuHidden
             shouldIgnoreCompactStyle
         />
     );
