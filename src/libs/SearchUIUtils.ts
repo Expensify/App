@@ -5959,13 +5959,10 @@ function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchType
 }
 
 /**
- * Removes the suggested searches that exist only for a beta, by default those of the flatNav beta. The searches keep
+ * Removes the suggested searches that exist only for a beta. The searches keep
  * their lazy getters, because only the top level is copied.
  */
-function omitSuggestedSearches(
-    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
-    keysToOmit: ReadonlySet<SearchKey> = FLAT_NAV_ONLY_SEARCH_KEYS,
-): Partial<Record<SearchKey, SearchTypeMenuItem>> {
+function omitSuggestedSearches(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, keysToOmit: ReadonlySet<SearchKey>): Partial<Record<SearchKey, SearchTypeMenuItem>> {
     const availableSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = {};
     for (const searchKey of ObjectUtils.typedKeys(suggestedSearches)) {
         if (!keysToOmit.has(searchKey)) {
