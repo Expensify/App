@@ -31,6 +31,9 @@ type MenuItemFieldRowProps = PropsWithChildren<
         /** Value the field holds. Omit it, or pass an empty string, for a field not filled in yet */
         value?: string;
 
+        /** How many lines the name may take. Defaults to 2, and `0` lets it grow unbounded */
+        numberOfLinesName?: number;
+
         /** How many lines the value may take. Defaults to 1, and `0` lets it grow unbounded */
         numberOfLinesValue?: number;
 
@@ -45,6 +48,9 @@ type MenuItemFieldContentProps = {
     /** Name of the field */
     name: string;
 
+    /** How many lines the name may take. Defaults to 2, and `0` lets it grow unbounded */
+    numberOfLinesName?: number;
+
     /** The value leaf, e.g. `MenuItem.FieldValue` or `MenuItem.FieldValueHTML`. Leave it out for a field not filled in yet */
     children?: ReactNode;
 };
@@ -53,16 +59,16 @@ type MenuItemFieldContentProps = {
  * The content cell of a field: its name over its value, or the name alone standing in for a missing value.
  * Reach for it when the value needs a leaf other than `MenuItem.FieldValue`.
  */
-function MenuItemFieldContent({name, children}: MenuItemFieldContentProps) {
+function MenuItemFieldContent({name, numberOfLinesName, children}: MenuItemFieldContentProps) {
     return (
         <MenuItemContent>
             {hasRenderableChildren(children) ? (
                 <>
-                    <MenuItemFieldName>{name}</MenuItemFieldName>
+                    <MenuItemFieldName numberOfLines={numberOfLinesName}>{name}</MenuItemFieldName>
                     {children}
                 </>
             ) : (
-                <MenuItemFieldNamePlaceholder>{name}</MenuItemFieldNamePlaceholder>
+                <MenuItemFieldNamePlaceholder numberOfLines={numberOfLinesName}>{name}</MenuItemFieldNamePlaceholder>
             )}
         </MenuItemContent>
     );
@@ -73,10 +79,13 @@ function MenuItemFieldContent({name, children}: MenuItemFieldContentProps) {
  * `MenuItemField` preset when the row needs siblings inside the same `Root` (an error or a hint
  * line under the row).
  */
-function MenuItemFieldRow({name, value, numberOfLinesValue, isValueSelectable = false, forwardedFSClass, children}: MenuItemFieldRowProps) {
+function MenuItemFieldRow({name, value, numberOfLinesName, numberOfLinesValue, isValueSelectable = false, forwardedFSClass, children}: MenuItemFieldRowProps) {
     return (
         <MenuItemRow>
-            <MenuItemFieldContent name={name}>
+            <MenuItemFieldContent
+                name={name}
+                numberOfLinesName={numberOfLinesName}
+            >
                 {!!value && (
                     <MenuItemFieldValue
                         numberOfLines={numberOfLinesValue}

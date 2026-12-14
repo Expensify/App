@@ -22,6 +22,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
 import {bankAccountByIDSelector} from '@selectors/BankAccount';
+import corpayOnboardingFieldsCountrySelector from '@selectors/CorpayOnboardingFields';
 import React, {useEffect} from 'react';
 
 import type {BusinessInfoSubPageProps} from './types';
@@ -51,6 +52,7 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
     const country = (route.params?.bankCountry ?? bankAccount?.bankCountry ?? '') as Country;
     const currency = route.params?.bankCurrency ?? bankAccount?.bankCurrency ?? '';
+    const [loadedOnboardingFieldsCountry] = useOnyx(ONYXKEYS.CORPAY_ONBOARDING_FIELDS, {selector: corpayOnboardingFieldsCountrySelector});
 
     const persistedRouteParams = {
         bankCountry: country || undefined,
@@ -75,8 +77,12 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
     });
 
     useEffect(() => {
+        // The fields only depend on the country, so moving between the pages of the flow doesn't fetch them again
+        if (loadedOnboardingFieldsCountry === country) {
+            return;
+        }
         getCorpayOnboardingFields(country);
-    }, [country]);
+    }, [country, loadedOnboardingFieldsCountry]);
 
     useEffect(() => {
         return clearErrors(ONYXKEYS.FORMS.ENABLE_GLOBAL_REIMBURSEMENTS);
