@@ -257,6 +257,23 @@ describe('FlatNavTabPressListeners', () => {
         expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
     });
 
+    it.each([
+        {focusedRouteName: SCREENS.HOME, searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE},
+        {focusedRouteName: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES},
+        {focusedRouteName: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, searchKey: CONST.SEARCH.SEARCH_KEYS.TRIPS},
+    ])('opens the remembered search when Reports is pressed from $focusedRouteName with Search on $searchKey', async ({focusedRouteName, searchKey}) => {
+        // Given Needs approval remembered in the Reports section, and either Search kept on it behind another tab, or
+        // Search focused on a search outside the Reports section
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(focusedRouteName, searchKey);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then Needs approval opens, since only a press made while Search shows a Reports search opens all reports
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE}), undefined, expect.any(Function));
+    });
+
     it('does nothing when Reports is pressed while Search shows all reports', async () => {
         // Given Search focused on all reports, with Needs approval remembered in the Reports section
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});

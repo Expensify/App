@@ -151,8 +151,8 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // tap on More closes it as well.
     const otherTabNavigations = state.routes.filter((tabRoute) => !FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES.has(tabRoute.name)).map((tabRoute) => descriptors[tabRoute.key]?.navigation);
 
-    // Like the Reports row of the wide layout, a press while Search shows a search of the Reports section opens all
-    // reports, which no type tab under Reports lists, rather than the remembered search.
+    // A press while Search shows a search of the Reports section opens all reports rather than the remembered search,
+    // as the Reports row of the wide layout does.
     const openReportsSearch = (search: SpendTabSearch, lastSearchQuery: string | undefined) => {
         closeMoreMenu();
         const isReportsSectionOnScreen = !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
