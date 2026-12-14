@@ -593,7 +593,7 @@
 "../../src/libs/actions/Search.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../src/libs/actions/Search.ts"	"@typescript-eslint/no-unsafe-type-assertion"	13
 "../../src/libs/actions/Session/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/libs/actions/Session/index.ts"	"no-restricted-syntax"	9
+"../../src/libs/actions/Session/index.ts"	"no-restricted-syntax"	8
 "../../src/libs/actions/StatsCounter.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/Subscription.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/actions/Subscription.ts"	"no-restricted-syntax"	1
