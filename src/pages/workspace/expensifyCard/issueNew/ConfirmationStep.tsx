@@ -66,7 +66,8 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
     });
 
     // The card ships under the legal name the admin entered
-    const cardholder = shippingAddress && isShippingAddressStepShown ? `${shippingAddress.legalFirstName} ${shippingAddress.legalLastName}` : cardholderDisplayName;
+    const hasEnteredCardholderName = !!shippingAddress && isShippingAddressStepShown;
+    const cardholder = hasEnteredCardholderName ? `${shippingAddress.legalFirstName} ${shippingAddress.legalLastName}` : cardholderDisplayName;
     const isSuccessful = issueNewCard?.isSuccessful;
     const hasApprovalError = !!policy?.errorFields?.approvalMode;
     const isSpendRuleApplied = !!issueNewCard?.data.spendRuleEnabled;
@@ -212,8 +213,8 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
                 <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>{translate(cardReadyTranslationKey)}</Text>
                 <MenuItemField
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.ISSUE_CONFIRM_CARDHOLDER}
-                    name={translate('workspace.card.issueNewCard.cardholder')}
-                    onPress={!issueNewCard?.isChangeAssigneeDisabled ? () => editStep(CONST.EXPENSIFY_CARD.STEP.ASSIGNEE) : undefined}
+                    name={translate(hasEnteredCardholderName ? 'workspace.card.issueNewCard.cardholderName' : 'workspace.card.issueNewCard.cardholder')}
+                    onPress={hasEnteredCardholderName ? () => editStep(CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS) : undefined}
                     value={cardholder}
                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                 />

@@ -8199,6 +8199,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 willBeReadyToUse: 'このカードはすぐに利用できるようになります。',
                 willBeReadyToShip: 'このカードはすぐに発送できる状態になります。',
                 cardholder: 'カード名義人',
+                cardholderName: 'カード名義人の氏名',
                 cardType: 'カードの種類',
                 limit: '上限',
                 limitType: '上限の種類',
