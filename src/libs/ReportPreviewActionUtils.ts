@@ -94,7 +94,7 @@ function canSubmit(
     // who still gets the action so SubmitActionButton can mount and render it disabled. Dropping the !isSubmitter
     // qualifier here would hide the preview's Submit entirely while the header shows a disabled one for the same report.
     // Only resolve approval rules when the cheap policy and submitter checks require it.
-    if (policy?.preventSelfApproval && !isSubmitter && isSubmittingToSelf(policy, report, ownerLogin, rules)) {
+    if (policy?.preventSelfApproval && !isSubmitter && isSubmittingToSelf(policy, report, ownerLogin, rules, transactions)) {
         return false;
     }
 

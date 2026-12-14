@@ -7,11 +7,11 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import {getHRAdvancedModeFinalApprover} from '@libs/merge/HRUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {isApprovalWorkflowRule, isRuleFilterComparison} from '@libs/RuleUtils';
-import {getAllSortedTransactions, getCategory, getTag} from '@libs/TransactionUtils';
+import {getAllSortedTransactions, getCategory, getTag, getSortedReportTransactions} from '@libs/TransactionUtils';
 import {isValidAccountRoute} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
-import type {OnyxInputOrEntry, Policy, Report} from '@src/types/onyx';
+import type {OnyxInputOrEntry, Policy, Report, Transaction} from '@src/types/onyx';
 import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type Rule from '@src/types/onyx/Rule';
@@ -149,10 +149,15 @@ function getFirstRuleApproverByValue(approvalRules: ApprovalRule[], field: typeo
     return approverByValue;
 }
 
-function getRuleApprovers(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Report>) {
+/**
+ * `reportTransactions` should be passed by the caller. Falling back to the deprecated `getAllSortedTransactions` lookup is temporary until all callers are migrated.
+ */
+function getRuleApprovers(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Report>, reportTransactions?: Transaction[]) {
     const categoryApprovers: string[] = [];
     const tagApprovers: string[] = [];
-    const allReportTransactions = getAllSortedTransactions(expenseReport?.reportID);
+    // Temporary fallback for callers that don't pass reportTransactions yet (#66418); removed once they are all migrated
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    const allReportTransactions = reportTransactions ? getSortedReportTransactions(reportTransactions) : getAllSortedTransactions(expenseReport?.reportID);
 
     // A report can hold many expenses, so the rules are indexed once instead of being scanned for each one
     const approvalRules = policy?.rules?.approvalRules ?? [];
@@ -180,7 +185,7 @@ function getRuleApprovers(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Re
     return [...new Set([...categoryApprovers, ...tagApprovers])];
 }
 
-function getFirstRuleApprover(approvalRules: ApprovalRule[], expenseReport: OnyxEntry<Report>, ownerLogin: string | undefined) {
+function getFirstRuleApprover(approvalRules: ApprovalRule[], expenseReport: OnyxEntry<Report>, ownerLogin: string | undefined, reportTransactions?: Transaction[]) {
     // Pre-build a lookup map of { category: { value → approver }, tag: { value → approver } }
     // from the policy's approval rules so that each transaction's category/tag can be resolved in O(1).
     const rulesMap: Record<'category' | 'tag', Record<string, string>> = {
@@ -208,7 +213,9 @@ function getFirstRuleApprover(approvalRules: ApprovalRule[], expenseReport: Onyx
         return '';
     }
 
-    const allReportTransactions = getAllSortedTransactions(expenseReport?.reportID);
+    // Temporary fallback for callers that don't pass reportTransactions yet (#66418); removed once they are all migrated
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    const allReportTransactions = reportTransactions ? getSortedReportTransactions(reportTransactions) : getAllSortedTransactions(expenseReport?.reportID);
 
     if (!allReportTransactions.length) {
         return '';
@@ -394,11 +401,12 @@ function getSubmitToEmail(
     ownerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     shouldFallBackWhenManagerIsNotMember = false,
+    reportTransactions?: Transaction[],
 ): string {
     const approvalRules = policy?.rules?.approvalRules;
 
     if (!isSubmitAndClose(policy) && approvalRules?.length) {
-        const ruleApprover = getFirstRuleApprover(approvalRules, expenseReport, ownerLogin);
+        const ruleApprover = getFirstRuleApprover(approvalRules, expenseReport, ownerLogin, reportTransactions);
         if (ruleApprover) {
             return ruleApprover;
         }
@@ -419,8 +427,14 @@ function getSubmitToEmail(
     return managerEmail;
 }
 
-function isSubmittingToSelf(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Report>, ownerLogin: string | undefined, rules: OnyxCollection<Rule>): boolean {
-    return !!ownerLogin && getSubmitToEmail(policy, expenseReport, ownerLogin, rules) === ownerLogin;
+function isSubmittingToSelf(
+    policy: OnyxEntry<Policy>,
+    expenseReport: OnyxEntry<Report>,
+    ownerLogin: string | undefined,
+    rules: OnyxCollection<Rule>,
+    reportTransactions?: Transaction[],
+): boolean {
+    return !!ownerLogin && getSubmitToEmail(policy, expenseReport, ownerLogin, rules, false, reportTransactions) === ownerLogin;
 }
 
 /**
@@ -432,8 +446,9 @@ function getSubmitToAccountID(
     ownerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetailsByLogins?: PersonalDetailsByLogin,
+    reportTransactions?: Transaction[],
 ): number {
-    const submitToEmail = getSubmitToEmail(policy, expenseReport, ownerLogin, rules);
+    const submitToEmail = getSubmitToEmail(policy, expenseReport, ownerLogin, rules, false, reportTransactions);
     return submitToEmail ? (getAccountIDsByLogins([submitToEmail], personalDetailsByLogins).at(0) ?? CONST.DEFAULT_NUMBER_ID) : CONST.DEFAULT_NUMBER_ID;
 }
 
@@ -443,9 +458,10 @@ function getSubmitReportManagerAccountID(
     submitterLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     personalDetailsByLogins: PersonalDetailsByLogin,
+    reportTransactions?: Transaction[],
 ): number | undefined {
     const approvalRules = policy?.rules?.approvalRules;
-    const ruleApprover = !isSubmitAndClose(policy) && approvalRules?.length ? getFirstRuleApprover(approvalRules, expenseReport, submitterLogin) : '';
+    const ruleApprover = !isSubmitAndClose(policy) && approvalRules?.length ? getFirstRuleApprover(approvalRules, expenseReport, submitterLogin, reportTransactions) : '';
     const hasReliablePolicyRoute =
         ([CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.POLICY.APPROVAL_MODE.BASIC] as Array<ValueOf<typeof CONST.POLICY.APPROVAL_MODE>>).includes(getApprovalWorkflow(policy)) ||
         !!ruleApprover ||
@@ -455,7 +471,7 @@ function getSubmitReportManagerAccountID(
         return undefined;
     }
 
-    const submitToEmail = getSubmitToEmail(policy, expenseReport, submitterLogin, rules, true);
+    const submitToEmail = getSubmitToEmail(policy, expenseReport, submitterLogin, rules, true, reportTransactions);
     const submitToAccountID = submitToEmail ? personalDetailsByLogins[submitToEmail]?.accountID : undefined;
     if (submitToAccountID === undefined || !isValidAccountRoute(submitToAccountID)) {
         return undefined;

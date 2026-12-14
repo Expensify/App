@@ -1205,10 +1205,10 @@ function getTransactionID(report?: OnyxEntry<Report>): string | undefined {
 }
 
 /**
- * Return the sorted list transactions of an iou report
+ * Return the given transactions of an iou report sorted by created date, then inserted date. The input array is not mutated.
  */
-function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transaction>> {
-    return getReportTransactions(iouReportID).sort((transA, transB) => {
+function getSortedReportTransactions(reportTransactions: Transaction[]): Array<OnyxEntry<Transaction>> {
+    return [...reportTransactions].sort((transA, transB) => {
         if (transA.created < transB.created) {
             return -1;
         }
@@ -1219,6 +1219,15 @@ function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transac
 
         return (transA.inserted ?? '') < (transB.inserted ?? '') ? -1 : 1;
     });
+}
+
+/**
+ * Return the sorted list transactions of an iou report
+ *
+ * @deprecated Reads the deprecated global `getReportTransactions`. Use `getSortedReportTransactions` and pass the report's transactions instead.
+ */
+function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transaction>> {
+    return getSortedReportTransactions(getReportTransactions(iouReportID));
 }
 
 function isExpenseSplit(transaction: OnyxEntry<Transaction>, originalTransaction?: OnyxEntry<Transaction>): boolean {
@@ -1737,6 +1746,7 @@ export {
     hasOdometerImageSource,
     shouldShowAttendees,
     getAllSortedTransactions,
+    getSortedReportTransactions,
     getFormattedPostedDate,
     getPostedDate,
     getCategoryTaxCode,
