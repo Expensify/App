@@ -1,5 +1,7 @@
 import {beforeAll, beforeEach, describe, expect, it} from '@jest/globals';
 
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import type * as NavigationModule from '@libs/Navigation/Navigation';
 
@@ -1534,5 +1536,72 @@ describe('replaceOptimisticReportWithActualReport', () => {
 
         // And it should be updated to point to the preexisting report
         expect(parentActions?.[reportActionID]?.childReportID).toBe(preexistingReportID);
+    });
+
+    describe('guided setup flag when refetching the parent one expense report', () => {
+        const IOU_REPORT_ID = '9999';
+        const OPTIMISTIC_REPORT_ID = '1234';
+        const PREEXISTING_REPORT_ID = '5555';
+        const REPORT_ACTION_ID = '1';
+
+        /** Puts the user on the parent of a one-transaction IOU report whose optimistic transaction thread was replaced */
+        async function setUpOptimisticThreadUnderOneTransactionReport(activeRoute: string, screenName: string) {
+            mockIsReady.mockReturnValue(true);
+            mockGetActiveRoute.mockReturnValue(activeRoute);
+            mockGetCurrentRoute.mockReturnValue({name: screenName, params: {}});
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, {
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.IOU,
+                transactionCount: 1,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, {
+                [REPORT_ACTION_ID]: {
+                    reportActionID: REPORT_ACTION_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'trans123'},
+                },
+            });
+
+            const optimisticReport = {
+                reportID: OPTIMISTIC_REPORT_ID,
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: IOU_REPORT_ID,
+                parentReportActionID: REPORT_ACTION_ID,
+                preexistingReportID: PREEXISTING_REPORT_ID,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OPTIMISTIC_REPORT_ID}`, optimisticReport);
+            await waitForBatchedUpdates();
+
+            return optimisticReport;
+        }
+
+        it('sends no guided setup data with the refetch even when the user has not finished onboarding', async () => {
+            // Given a user whose stored onboarding is still pending, with an intro choice that would normally add guided setup data.
+            // The real openReport runs here, and only the network request is stubbed, so the request built from the explicit
+            // undefined values can be inspected.
+            const actualReportActions = jest.requireActual<typeof ReportActions>('@src/libs/actions/Report');
+            const paginateSpy = jest.spyOn(API, 'paginate').mockImplementation(() => undefined);
+            try {
+                mockOpenReport.mockImplementation(actualReportActions.openReport);
+                await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+                await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false});
+                const optimisticReport = await setUpOptimisticThreadUnderOneTransactionReport(`/r/${IOU_REPORT_ID}`, SCREENS.REPORT);
+
+                // When the optimistic report is replaced while the user is on the parent report
+                replaceOptimisticReportWithActualReport(optimisticReport, undefined, 1);
+                await waitForBatchedUpdates();
+
+                // Then the refetch is a plain OpenReport for the parent, without guided setup data, because it is only a data
+                // refresh and must not start onboarding tasks whatever the stored onboarding state is
+                const openReportCall = paginateSpy.mock.calls.find(([, command]) => command === WRITE_COMMANDS.OPEN_REPORT);
+                const requestParams = openReportCall?.[2];
+                expect(requestParams).toEqual(expect.objectContaining({reportID: IOU_REPORT_ID}));
+                expect(requestParams).not.toHaveProperty('guidedSetupData');
+            } finally {
+                paginateSpy.mockRestore();
+                mockOpenReport.mockReset();
+            }
+        });
     });
 });

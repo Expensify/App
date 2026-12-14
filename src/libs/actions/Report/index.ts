@@ -173,6 +173,7 @@ import {
     isConciergeChatReport,
     isCurrentUserSubmitter,
     isExpenseReport,
+    isExportInProgress,
     isGroupChat as isGroupChatReportUtils,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -3654,7 +3655,17 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
         },
     ];
 
-    const reportActionID = reportAction?.reportActionID ?? latestReportActionFromOtherUsers?.reportActionID;
+    // An id from another report is rejected, and failureData then rolls the optimistic mark back. Only an action on
+    // this report can be sent. When the boundary action is not loaded here, omit the id so the server keeps lastReadTime.
+    let boundaryAction: ReportAction | undefined;
+    if (reportAction?.created) {
+        boundaryAction = reportAction;
+    } else if (otherUserActionTime && lastVisibleActionCreated && otherUserActionTime <= lastVisibleActionCreated) {
+        boundaryAction = latestReportActionFromOtherUsers ?? undefined;
+    } else if (lastVisibleActionCreated) {
+        boundaryAction = findActionAtLastVisibleTime([reportActions], lastVisibleActionCreated);
+    }
+    const reportActionID = boundaryAction?.reportActionID;
 
     const parameters: MarkAsUnreadParams = {
         reportID,
@@ -3664,6 +3675,88 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
 
     API.write(WRITE_COMMANDS.MARK_AS_UNREAD, parameters, {optimisticData, successData, failureData});
     DeviceEventEmitter.emit(`unreadAction_${reportID}`, lastReadTime);
+
+    // The row follows the newer of the two cursors, so a thread read past the newest line hides the parent mark.
+    // The server stores the time on the report in the request, so the rewind has to be a thread action.
+    const threadLastVisibleActionCreated = transactionThreadReport?.lastVisibleActionCreated;
+    const threadReadTime = transactionThreadReport?.lastReadTime ?? '';
+    if (transactionThreadReportID && lastVisibleActionCreated && threadReadTime >= lastVisibleActionCreated) {
+        const threadActions = ReportActionsUtils.getAllReportActions(transactionThreadReportID);
+        const threadBoundaryAction = findThreadMarkAnchor(threadActions, lastVisibleActionCreated, threadLastVisibleActionCreated);
+        if (threadBoundaryAction) {
+            const threadLastReadTime = DateUtils.subtractMillisecondsFromDateTime(threadBoundaryAction.created, 1);
+            const threadOptimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                    value: {lastReadTime: threadLastReadTime},
+                },
+            ];
+            const threadSuccessData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                    value: {lastReadTime: threadLastReadTime},
+                },
+            ];
+            const threadFailureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                    value: {lastReadTime: transactionThreadReport?.lastReadTime ?? null},
+                },
+            ];
+            // Read state is stored per report, so the thread's cursor can only move through a MarkAsUnread of its own
+            // report. The two writes are independent, not chained.
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            API.write(
+                WRITE_COMMANDS.MARK_AS_UNREAD,
+                {
+                    reportID: transactionThreadReportID,
+                    lastReadTime: threadLastReadTime,
+                    reportActionID: threadBoundaryAction.reportActionID,
+                },
+                {optimisticData: threadOptimisticData, successData: threadSuccessData, failureData: threadFailureData},
+            );
+            DeviceEventEmitter.emit(`unreadAction_${transactionThreadReportID}`, threadLastReadTime);
+        }
+    }
+}
+
+/**
+ * The server sets lastReadTime from reportActionID (created minus 1ms) and ignores the lastReadTime in the request.
+ * The id has to belong to the report in that request. An id from another report is rejected, and failureData rolls the
+ * mark back. It also has to be the action exactly at lastVisibleActionCreated. An older action would move the server's
+ * boundary behind the one the optimistic and success data write, so when no exact action is loaded the request goes
+ * without an id and the server keeps the lastReadTime parameter instead.
+ */
+function findActionAtLastVisibleTime(actionGroups: Array<OnyxEntry<ReportActions> | undefined>, lastVisibleActionCreated: string): ReportAction | undefined {
+    for (const actions of actionGroups) {
+        for (const action of Object.values(actions ?? {})) {
+            if (!ReportActionsUtils.isActionVisibleForUnreadMark(action) || action.created !== lastVisibleActionCreated) {
+                continue;
+            }
+            return action;
+        }
+    }
+    return undefined;
+}
+
+// When the parent's line is newer there is no thread action at the combined boundary, so the thread's own newest
+// action is the latest id that still puts its cursor behind that line.
+function findThreadMarkAnchor(
+    threadActions: OnyxEntry<ReportActions>,
+    combinedLastVisibleActionCreated: string,
+    threadLastVisibleActionCreated: string | undefined,
+): ReportAction | undefined {
+    const atCombinedBoundary = findActionAtLastVisibleTime([threadActions], combinedLastVisibleActionCreated);
+    if (atCombinedBoundary) {
+        return atCombinedBoundary;
+    }
+    if (!threadLastVisibleActionCreated || threadLastVisibleActionCreated >= combinedLastVisibleActionCreated) {
+        return undefined;
+    }
+    return findActionAtLastVisibleTime([threadActions], threadLastVisibleActionCreated);
 }
 
 /** Toggles the pinned state of the report. */
@@ -7436,6 +7529,103 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
     API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, failureData});
 }
 
+type FailedExportReport = {
+    reportID: string;
+    reportActions?: OnyxEntry<ReportActions>;
+    isExportPending?: boolean;
+};
+
+/**
+ * Retry failed reports listed in the workspace alert, including those the client has yet to load.
+ *
+ * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
+ */
+function reExportFailedReports(reports: FailedExportReport[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
+    const reportIDs = reports.filter(({reportActions, isExportPending}) => !isExportPending && !isExportInProgress(reportActions)).map(({reportID}) => reportID);
+    if (!reportIDs.length) {
+        return false;
+    }
+
+    const optimisticReportActions: Record<string, string> = {};
+    const retryStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: true, hasError: false}}},
+        },
+    ];
+    const failureData: typeof optimisticData = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: false, hasError: true}}},
+        },
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: null}},
+        },
+    ];
+
+    const exportStartedAt = getServerAnchoredDBTime();
+    for (const reportID of reportIDs) {
+        const action = {...buildOptimisticExportIntegrationAction(connectionName, false, exportLabel), created: exportStartedAt};
+        const optimisticReportActionID = action.reportActionID;
+        optimisticReportActions[reportID] = optimisticReportActionID;
+
+        optimisticData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticReportActionID]: action,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    pendingFields: {
+                        export: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                    },
+                },
+            },
+        );
+
+        failureData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticReportActionID]: null,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    pendingFields: {
+                        export: null,
+                    },
+                },
+            },
+        );
+    }
+
+    const params = {
+        reportIDList: reportIDs,
+        connectionName,
+        type: 'MANUAL',
+        optimisticReportActions: JSON.stringify(optimisticReportActions),
+    } satisfies ReportExportParams;
+
+    API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, successData, failureData});
+    return true;
+}
+
 /** A report to mark as exported, with the export state it had before, so a failed request can restore it */
 type ReportToMarkAsExported = Pick<Report, 'reportID' | 'isExportedToIntegration'>;
 
@@ -10114,6 +10304,7 @@ export {
     exportReportToPDF,
     shareReport,
     exportToIntegration,
+    reExportFailedReports,
     joinReportViaSecureLink,
     flagComment,
     getMostRecentReportID,

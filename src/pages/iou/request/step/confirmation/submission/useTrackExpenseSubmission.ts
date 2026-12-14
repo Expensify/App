@@ -5,7 +5,7 @@ import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import type {WriteReadyBarrier} from '@libs/API';
@@ -116,7 +116,7 @@ function useTrackExpenseSubmission({
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const activePolicy = useActivePolicy();
-    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {introSelected, isLookingAroundUser} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const {submitWithGpsPoint} = useGpsCapture();
@@ -284,7 +284,7 @@ function useTrackExpenseSubmission({
                 currentUserLocalCurrency: currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD,
                 delegateAccountID,
                 rules,
-                personalDetailsByLogins: employeePersonalDetails,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
                 reusableDistanceRoutes,
                 shouldDeferAutoSubmit,
             });
