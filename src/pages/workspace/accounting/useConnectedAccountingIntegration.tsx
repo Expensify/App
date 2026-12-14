@@ -51,11 +51,12 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import isIntuitEnterpriseSuiteConnectionPendingSelector from '@selectors/PendingIntuitEnterpriseSuiteConnections';
 import React, {useEffect} from 'react';
 
 import type {AccountingConfigurationRow, AccountingEntityRow} from './types';
 
-import {useAccountingActions, useAccountingState} from './AccountingContext';
+import {useAccountingActions} from './AccountingContext';
 import {getCertiniaSelectedCompanyID, isCertiniaFFAConnection} from './certinia/utils';
 import {getNetSuiteOAuthMigrationSeverity, hasNetSuiteOAuthConnection, shouldShowNetSuiteOAuthMigrationOption} from './netsuite/utils';
 import {
@@ -84,13 +85,15 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const hasReusablePoliciesConnectedToDualEntry = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.DUALENTRY, policyID);
     const hasReusablePoliciesConnectedToCampfire = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE, policyID);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
+    const [isIntuitEnterpriseSuiteConnectionPending = false] = useOnyx(ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS, {
+        selector: isIntuitEnterpriseSuiteConnectionPendingSelector(policyID),
+    });
     const styles = useThemeStyles();
     const {translate, datetimeToRelative: getDatetimeToRelative, getLocalDateFromDatetime, dateFnsLocale} = useLocalize();
     const {environment} = useEnvironment();
     const {isOffline} = useNetwork();
     const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
-    const {activeIntegration} = useAccountingState();
     const {startIntegrationFlow} = useAccountingActions();
     const workspaceAccountID = useWorkspaceAccountID(policyID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
@@ -142,7 +145,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const syncingAccountingIntegration = accountingIntegrations.find((integration) => integration === connectionSyncProgress?.connectionName);
     const connectedIntegration = getConnectedIntegration(policy, accountingIntegrations) ?? syncingAccountingIntegration;
     const isConnectedToIntuitEnterpriseSuite =
-        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, activeIntegration);
+        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, isIntuitEnterpriseSuiteConnectionPending);
     const connectedIntegrationDisplayName = connectedIntegration ? getAccountingIntegrationDisplayName(policy, connectedIntegration, translate) : undefined;
     const hasAccountingConnection = hasAccountingConnections(policy);
     const synchronizationError = connectedIntegration && getSynchronizationErrorMessage(policy, connectedIntegration, isSyncInProgress, translate, styles);

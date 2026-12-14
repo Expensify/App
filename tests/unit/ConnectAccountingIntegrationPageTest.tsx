@@ -3,11 +3,11 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as PolicyConnectionUtils from '@libs/PolicyUtils/connections';
 
-import type {ActiveIntegration} from '@pages/workspace/accounting/AccountingContext/types';
 import ConnectAccountingIntegrationPage from '@pages/workspace/accounting/ConnectAccountingIntegrationPage';
 import type * as AccountingUtils from '@pages/workspace/accounting/utils';
 
 import CONST from '@src/CONST';
+import type ONYXKEYS_TYPE from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
@@ -18,7 +18,7 @@ import createRandomPolicy from '../utils/collections/policies';
 const POLICY_ID = 'policy-1';
 
 const mockStartIntegrationFlow = jest.fn();
-let mockActiveIntegration: ActiveIntegration | undefined;
+let mockIsIntuitEnterpriseSuiteConnectionPending = false;
 let mockConnectedIntegration: ConnectionName | undefined;
 let mockValidConnectedIntegration: ConnectionName | undefined;
 let mockIsSyncInProgress = false;
@@ -28,7 +28,11 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     default: {navigate: jest.fn(), goBack: jest.fn(), dismissModal: jest.fn()},
 }));
 jest.mock('@hooks/useEnvironment', () => () => ({environment: 'production'}));
-jest.mock('@hooks/useOnyx', () => () => [undefined]);
+jest.mock('@hooks/useOnyx', () => (key: string) => [
+    key === jest.requireActual<{default: typeof ONYXKEYS_TYPE}>('@src/ONYXKEYS').default.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS
+        ? mockIsIntuitEnterpriseSuiteConnectionPending
+        : undefined,
+]);
 jest.mock('@libs/actions/connections', () => ({isConnectionInProgress: () => mockIsSyncInProgress}));
 jest.mock('@libs/PolicyUtils', () => ({
     getValidConnectedIntegration: () => mockValidConnectedIntegration,
@@ -38,7 +42,6 @@ jest.mock('@pages/workspace/accounting/AccountingContext', () => ({
     __esModule: true,
     AccountingContextProvider: ({children}: {children: React.ReactNode}) => children,
     useAccountingActions: () => ({startIntegrationFlow: mockStartIntegrationFlow}),
-    useAccountingState: () => ({activeIntegration: mockActiveIntegration, popoverAnchorRefs: {current: {}}}),
 }));
 jest.mock('@pages/workspace/accounting/utils', () => ({
     getActiveIntegrationToConnect: jest.requireActual<typeof AccountingUtils>('@pages/workspace/accounting/utils').getActiveIntegrationToConnect,
@@ -107,7 +110,7 @@ function pressConnect() {
 describe('ConnectAccountingIntegrationPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockActiveIntegration = undefined;
+        mockIsIntuitEnterpriseSuiteConnectionPending = false;
         mockConnectedIntegration = undefined;
         mockValidConnectedIntegration = undefined;
         mockIsSyncInProgress = false;
@@ -146,10 +149,10 @@ describe('ConnectAccountingIntegrationPage', () => {
     });
 
     it('closes once the Intuit Enterprise Suite sync it started is running, before the connection has the Intuit Enterprise Suite scope', () => {
-        // Given a QBO sync that this page started for Intuit Enterprise Suite, while the saved connection doesn't have the scope yet
+        // Given a QBO sync started for Intuit Enterprise Suite, while the saved connection doesn't have the scope yet
         mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.QBO;
         mockIsSyncInProgress = true;
-        mockActiveIntegration = {name: CONST.POLICY.CONNECTIONS.NAME.QBO, isIntuitEnterpriseSuite: true};
+        mockIsIntuitEnterpriseSuiteConnectionPending = true;
 
         // When the Intuit Enterprise Suite Connect page renders
         renderPage(CONST.POLICY.CONNECTIONS.NAME.QBO, true);
@@ -162,7 +165,6 @@ describe('ConnectAccountingIntegrationPage', () => {
         // Given a QBO sync that wasn't started for Intuit Enterprise Suite
         mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.QBO;
         mockIsSyncInProgress = true;
-        mockActiveIntegration = {name: CONST.POLICY.CONNECTIONS.NAME.QBO, isIntuitEnterpriseSuite: false};
 
         // When the Intuit Enterprise Suite Connect page renders
         renderPage(CONST.POLICY.CONNECTIONS.NAME.QBO, true);

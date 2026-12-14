@@ -32,6 +32,11 @@ function getQuickbooksOnlineSetupLink(policyID: string, isIntuitEnterpriseSuite 
     return commandURL + params.toString();
 }
 
+/** Records which of QuickBooks Online and Intuit Enterprise Suite the workspace's connect flow was started for */
+function setPendingIntuitEnterpriseSuiteConnection(policyID: string, isIntuitEnterpriseSuite: boolean) {
+    Onyx.merge(ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS, {[policyID]: isIntuitEnterpriseSuite ? true : null});
+}
+
 function selectIntuitEnterpriseSuiteEntity(policyID: string, entity: IntuitEnterpriseSuiteEntity, currentEntity: IntuitEnterpriseSuiteEntity | undefined) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -619,6 +624,7 @@ function updateQuickbooksOnlineTravelBillingPayableAccount(policyID: string, acc
 
 export {
     getQuickbooksOnlineSetupLink,
+    setPendingIntuitEnterpriseSuiteConnection,
     selectIntuitEnterpriseSuiteEntity,
     updateQuickbooksOnlineEnableNewCategories,
     updateQuickbooksOnlineAutoCreateVendor,

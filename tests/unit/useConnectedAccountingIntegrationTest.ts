@@ -77,7 +77,6 @@ jest.mock('@navigation/Navigation', () => ({__esModule: true, default: {navigate
 jest.mock('@userActions/Policy/Policy', () => ({openPolicyExpensifyCardsPage: jest.fn()}));
 jest.mock('@pages/workspace/accounting/AccountingContext', () => ({
     useAccountingActions: () => ({startIntegrationFlow: jest.fn()}),
-    useAccountingState: () => ({activeIntegration: undefined}),
 }));
 jest.mock('@pages/workspace/accounting/certinia/utils', () => ({
     getCertiniaSelectedCompanyID: () => undefined,

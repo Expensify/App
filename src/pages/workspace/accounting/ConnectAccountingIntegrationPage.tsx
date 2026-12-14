@@ -40,10 +40,11 @@ import type SCREENS from '@src/SCREENS';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type IconAsset from '@src/types/utils/IconAsset';
 
+import isIntuitEnterpriseSuiteConnectionPendingSelector from '@selectors/PendingIntuitEnterpriseSuiteConnections';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
-import {AccountingContextProvider, useAccountingActions, useAccountingState} from './AccountingContext';
+import {AccountingContextProvider, useAccountingActions} from './AccountingContext';
 import {canConnectToIntuitEnterpriseSuiteSandbox} from './qbo/utils';
 import {getActiveIntegrationToConnect, getAvailableAccountingIntegrations, getConnectedAndSyncingIntegrations, isIntuitEnterpriseSuiteConnectionOrSync} from './utils';
 
@@ -70,10 +71,12 @@ function ConnectAccountingIntegrationPage({route, policy}: ConnectAccountingInte
     const {translate} = useLocalize();
     const {environment} = useEnvironment();
     const {isBetaEnabled} = usePermissions();
-    const {activeIntegration} = useAccountingState();
     const {startIntegrationFlow} = useAccountingActions();
     const icons = useMemoizedLazyExpensifyIcons(['QBOSquare', 'IntuitSquare', 'XeroSquare', 'CertiniaSquare', 'Checkmark']);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
+    const [isIntuitEnterpriseSuiteConnectionPending = false] = useOnyx(ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS, {
+        selector: isIntuitEnterpriseSuiteConnectionPendingSelector(policyID),
+    });
 
     const accountingIntegrations = getAvailableAccountingIntegrations(policy, isBetaEnabled);
     const {connectedIntegration, syncingIntegration} = getConnectedAndSyncingIntegrations(policy, connectionSyncProgress, accountingIntegrations);
@@ -83,7 +86,8 @@ function ConnectAccountingIntegrationPage({route, policy}: ConnectAccountingInte
     // QBO and Intuit Enterprise Suite share a connection, so one isn't connected while the workspace uses the other
     const isThisIntegration = (integration: ConnectionName | undefined) =>
         integration === connectionName &&
-        (connectionName !== CONST.POLICY.CONNECTIONS.NAME.QBO || isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, activeIntegration) === isIntuitEnterpriseSuite);
+        (connectionName !== CONST.POLICY.CONNECTIONS.NAME.QBO ||
+            isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, isIntuitEnterpriseSuiteConnectionPending) === isIntuitEnterpriseSuite);
     const isConnectedToIntegration = isThisIntegration(verifiedIntegration);
 
     const integrationConfig: Record<ConnectPageConnectionName, IntegrationConfig> = {

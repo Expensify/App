@@ -12,6 +12,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePopoverPosition from '@hooks/usePopoverPosition';
 
 import {isAuthenticationError} from '@libs/actions/connections';
+import {setPendingIntuitEnterpriseSuiteConnection} from '@libs/actions/connections/QuickbooksOnline';
 
 import {useAccountingState} from '@pages/workspace/accounting/AccountingContext/contexts';
 import {canConnectToIntuitEnterpriseSuiteSandbox} from '@pages/workspace/accounting/qbo/utils';
@@ -54,6 +55,7 @@ function BaseConnectToQuickbooksOnlineFlow({policyID, isIntuitEnterpriseSuite, i
     const connectionButtonRef = popoverAnchorRefs?.current?.[integrationKey];
 
     const selectConnection = (shouldConnectToSandbox: boolean) => {
+        setPendingIntuitEnterpriseSuiteConnection(policyID, !!isIntuitEnterpriseSuite);
         onConnect(shouldConnectToSandbox);
         setIsConnectionOptionsPopoverOpen(false);
     };
@@ -68,9 +70,10 @@ function BaseConnectToQuickbooksOnlineFlow({policyID, isIntuitEnterpriseSuite, i
         enablePolicyTaxes(policyID, false, isVendorMatchingBetaEnabled, {});
         // Reconnect starts from the overflow menu, so there is no connection button to anchor this popover to.
         if (!shouldShowConnectionOptions) {
+            setPendingIntuitEnterpriseSuiteConnection(policyID, !!isIntuitEnterpriseSuite);
             onConnect(!!isSandbox);
         }
-    }, [onConnect, policyID, shouldShowConnectionOptions, isVendorMatchingBetaEnabled, isSandbox]);
+    }, [onConnect, policyID, shouldShowConnectionOptions, isVendorMatchingBetaEnabled, isSandbox, isIntuitEnterpriseSuite]);
 
     useLayoutEffect(() => {
         if (!isConnectionOptionsPopoverOpen) {

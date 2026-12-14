@@ -33,6 +33,8 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import isIntuitEnterpriseSuiteConnectionPendingSelector from '@selectors/PendingIntuitEnterpriseSuiteConnections';
+
 import type {ConnectionListing, ConnectionStatus} from './types';
 
 import {getSyncStatusMessage} from './utils';
@@ -53,8 +55,11 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     const {translate, datetimeToRelative, getLocalDateFromDatetime} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const {startIntegrationFlow} = useAccountingActions();
-    const {activeIntegration, popoverAnchorRefs} = useAccountingState();
+    const {popoverAnchorRefs} = useAccountingState();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
+    const [isIntuitEnterpriseSuiteConnectionPending = false] = useOnyx(ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS, {
+        selector: isIntuitEnterpriseSuiteConnectionPendingSelector(policyID),
+    });
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     const accountingIcons = useMemoizedLazyExpensifyIcons([
         'IntacctSquare',
@@ -85,7 +90,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     const accountingSyncProgress = syncingIntegration ? connectionSyncProgress : undefined;
     const isSyncInProgress = !!accountingSyncProgress && isConnectionInProgress(accountingSyncProgress, policy);
     const isConnectedToIntuitEnterpriseSuite =
-        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, activeIntegration);
+        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, isIntuitEnterpriseSuiteConnectionPending);
 
     const connect = (name: ConnectionName, isIntuitEnterpriseSuite?: boolean) => {
         if (!canWrite) {

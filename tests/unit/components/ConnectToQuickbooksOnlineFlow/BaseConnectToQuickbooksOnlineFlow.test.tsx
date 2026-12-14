@@ -6,6 +6,7 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import useEnvironment from '@hooks/useEnvironment';
 
 import {isAuthenticationError} from '@libs/actions/connections';
+import {setPendingIntuitEnterpriseSuiteConnection} from '@libs/actions/connections/QuickbooksOnline';
 
 import {enablePolicyTaxes} from '@userActions/Policy/Policy';
 
@@ -55,6 +56,10 @@ jest.mock('@libs/actions/connections', () => ({
     isAuthenticationError: jest.fn(() => false),
 }));
 
+jest.mock('@libs/actions/connections/QuickbooksOnline', () => ({
+    setPendingIntuitEnterpriseSuiteConnection: jest.fn(),
+}));
+
 jest.mock('@pages/workspace/accounting/AccountingContext/contexts', () => ({
     useAccountingState: jest.fn(() => ({popoverAnchorRefs: undefined})),
 }));
@@ -66,6 +71,7 @@ jest.mock('@userActions/Policy/Policy', () => ({
 const mockUseEnvironment = jest.mocked(useEnvironment);
 const mockIsAuthenticationError = jest.mocked(isAuthenticationError);
 const mockEnablePolicyTaxes = jest.mocked(enablePolicyTaxes);
+const mockSetPendingIntuitEnterpriseSuiteConnection = jest.mocked(setPendingIntuitEnterpriseSuiteConnection);
 
 function setEnvironment(environment: ValueOf<typeof CONST.ENVIRONMENT>) {
     mockUseEnvironment.mockReturnValue({
@@ -186,5 +192,41 @@ describe('BaseConnectToQuickbooksOnlineFlow', () => {
 
         // Then taxes are disabled without requesting optimistic government rates
         expect(mockEnablePolicyTaxes).toHaveBeenCalledWith(POLICY_ID, false, false, {});
+    });
+
+    it.each([
+        ['Intuit Enterprise Suite', true],
+        ['QuickBooks Online', false],
+    ])('records that the connection is for %s before it starts', async (_integrationName, isIntuitEnterpriseSuite) => {
+        // Given a flow that connects without asking for a sandbox, since the first sync starts before the connection has the Intuit Enterprise Suite scope
+        setEnvironment(CONST.ENVIRONMENT.PRODUCTION);
+
+        // When the flow starts
+        const onConnect = renderFlow({isIntuitEnterpriseSuite});
+
+        // Then the workspace is marked for the integration it connects, so every page shows the first sync on the right card
+        await waitFor(() => {
+            expect(onConnect).toHaveBeenCalledTimes(1);
+        });
+        expect(mockSetPendingIntuitEnterpriseSuiteConnection).toHaveBeenCalledWith(POLICY_ID, isIntuitEnterpriseSuite);
+    });
+
+    it('does not record an Intuit Enterprise Suite connection until a connection option is picked', async () => {
+        // Given Intuit Enterprise Suite on staging, where the admin first picks between the sandbox and the live account
+        setEnvironment(CONST.ENVIRONMENT.STAGING);
+        renderFlow({isIntuitEnterpriseSuite: true});
+        await waitFor(() => {
+            expect(mockPopoverMenu).toHaveBeenCalled();
+        });
+
+        // When the options are showing but nothing is picked yet
+        // Then nothing is recorded, since closing the options doesn't start a connection
+        expect(mockSetPendingIntuitEnterpriseSuiteConnection).not.toHaveBeenCalled();
+
+        // When the admin picks the sandbox
+        act(() => selectPopoverItem(1));
+
+        // Then the connection is recorded as Intuit Enterprise Suite
+        expect(mockSetPendingIntuitEnterpriseSuiteConnection).toHaveBeenCalledWith(POLICY_ID, true);
     });
 });

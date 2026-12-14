@@ -188,6 +188,7 @@ import type {DecisionName, OriginalMessageIOU} from './OriginalMessage';
 import type Pages from './Pages';
 import type PendingConciergeResponse from './PendingConciergeResponse';
 import type {PendingContactAction} from './PendingContactAction';
+import type PendingIntuitEnterpriseSuiteConnections from './PendingIntuitEnterpriseSuiteConnections';
 import type PersonalBankAccount from './PersonalBankAccount';
 import type {AddNewPersonalCard} from './PersonalCard';
 import type {PersonalDetailsList, PersonalDetailsLoadingState} from './PersonalDetails';
@@ -412,6 +413,7 @@ export type {
     Pages,
     ConciergePendingFollowupList,
     PendingConciergeResponse,
+    PendingIntuitEnterpriseSuiteConnections,
     PersonalBankAccount,
     PersonalDetails,
     PersonalDetailsList,

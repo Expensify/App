@@ -7,8 +7,9 @@ import type * as AccountingUtils from '@pages/workspace/accounting/utils';
 import useAccountingConnectionListings from '@pages/workspace/connections/useAccountingConnectionListings';
 
 import CONST from '@src/CONST';
+import type ONYXKEYS_TYPE from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, PolicyConnectionSyncProgress} from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -17,15 +18,23 @@ const mockStartIntegrationFlow = jest.fn();
 const mockShowReadOnlyModal = jest.fn();
 let mockCanWrite = true;
 let mockConnectedIntegration: ConnectionName | undefined;
+let mockConnectionSyncProgress: PolicyConnectionSyncProgress | undefined;
+let mockIsIntuitEnterpriseSuiteConnectionPending = false;
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, datetimeToRelative: () => '', getLocalDateFromDatetime: jest.fn()}));
 let mockEnabledBetas: string[] = [];
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: (beta: string) => mockEnabledBetas.includes(beta)}));
-jest.mock('@hooks/useOnyx', () => () => [undefined]);
+jest.mock('@hooks/useOnyx', () => (key: string) => {
+    const ONYXKEYS = jest.requireActual<{default: typeof ONYXKEYS_TYPE}>('@src/ONYXKEYS').default;
+    if (key === ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS) {
+        return [mockIsIntuitEnterpriseSuiteConnectionPending];
+    }
+    return [key.startsWith(ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS) ? mockConnectionSyncProgress : undefined];
+});
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: mockCanWrite, showReadOnlyModal: mockShowReadOnlyModal}));
-jest.mock('@libs/actions/connections', () => ({isConnectionInProgress: () => false, isConnectionUnverified: () => false}));
+jest.mock('@libs/actions/connections', () => ({isConnectionInProgress: () => !!mockConnectionSyncProgress, isConnectionUnverified: () => false}));
 
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
 jest.mock('@libs/PolicyUtils', () => ({
@@ -36,7 +45,7 @@ jest.mock('@libs/PolicyUtils', () => ({
 }));
 jest.mock('@pages/workspace/accounting/AccountingContext', () => ({
     useAccountingActions: () => ({startIntegrationFlow: mockStartIntegrationFlow}),
-    useAccountingState: () => ({activeIntegration: undefined, popoverAnchorRefs: {current: {}}}),
+    useAccountingState: () => ({popoverAnchorRefs: {current: {}}}),
 }));
 jest.mock('@pages/workspace/accounting/utils', () => ({
     getAccountingIntegrationData: (name: string) => ({title: name}),
@@ -59,6 +68,8 @@ describe('useAccountingConnectionListings', () => {
         jest.clearAllMocks();
         mockCanWrite = true;
         mockConnectedIntegration = undefined;
+        mockConnectionSyncProgress = undefined;
+        mockIsIntuitEnterpriseSuiteConnectionPending = false;
         mockEnabledBetas = [];
     });
 
@@ -136,6 +147,39 @@ describe('useAccountingConnectionListings', () => {
         // Then QuickBooks Online carries a healthy status, so it shows in the connected section with Configure
         expect(qbo?.status?.isBroken).toBe(false);
     });
+
+    it.each([
+        {
+            isIntuitEnterpriseSuiteConnectionPending: true,
+            syncingKey: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE,
+            idleKey: CONST.POLICY.CONNECTIONS.NAME.QBO,
+        },
+        {
+            isIntuitEnterpriseSuiteConnectionPending: false,
+            syncingKey: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            idleKey: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE,
+        },
+    ])(
+        'should show the first QBO sync on the $syncingKey card when the Intuit Enterprise Suite connect pending flag is $isIntuitEnterpriseSuiteConnectionPending',
+        ({isIntuitEnterpriseSuiteConnectionPending, syncingKey, idleKey}) => {
+            // Given a first QBO sync started from the Connect page, before the saved connection has the Intuit Enterprise Suite scope
+            mockConnectionSyncProgress = {
+                connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.STARTING_IMPORT_QBO,
+                timestamp: new Date().toISOString(),
+            };
+            mockIsIntuitEnterpriseSuiteConnectionPending = isIntuitEnterpriseSuiteConnectionPending;
+            const policyWithoutConnections: Policy = {...policy, connections: undefined};
+
+            // When the Connections grid builds its listings
+            const syncingListing = findListing(syncingKey, policyWithoutConnections);
+            const idleListing = findListing(idleKey, policyWithoutConnections);
+
+            // Then only the card the flow was started for shows the sync, and the other one still offers to connect
+            expect(syncingListing?.status?.isSyncing).toBe(true);
+            expect(idleListing?.status).toBeUndefined();
+        },
+    );
     it.each([{enabledBetas: []}, {enabledBetas: ['campfire']}])('should offer Campfire with beta enrollment $enabledBetas', ({enabledBetas}) => {
         // Given a workspace with no accounting connection
         mockEnabledBetas = enabledBetas;

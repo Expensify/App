@@ -218,6 +218,12 @@ const ONYXKEYS = {
      */
     ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS: 'accountingIntegrationWaitlistRequests',
 
+    /**
+     * Workspaces whose QuickBooks Online connect flow was started for Intuit Enterprise Suite. The first sync runs before
+     * the connection has the Intuit Enterprise Suite scope, so this is how every page knows which one is syncing.
+     */
+    PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS: 'pendingIntuitEnterpriseSuiteConnections',
+
     /** Whether the user is a member of a policy other than their personal */
     HAS_NON_PERSONAL_POLICY: 'hasNonPersonalPolicy',
 
@@ -2004,6 +2010,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_GREENHOUSE_WAITLIST]: string;
     [ONYXKEYS.NVP_ACCOUNTING_INTEGRATION_WAITLIST]: OnyxTypes.AccountingIntegrationWaitlist;
     [ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS]: OnyxTypes.AccountingIntegrationWaitlistRequests;
+    [ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS]: OnyxTypes.PendingIntuitEnterpriseSuiteConnections;
     [ONYXKEYS.NVP_RECENT_ATTENDEES]: Attendee[];
     [ONYXKEYS.NVP_TRY_FOCUS_MODE]: boolean;
     [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: boolean;
