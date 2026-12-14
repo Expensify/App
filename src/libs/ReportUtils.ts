@@ -5607,7 +5607,7 @@ function getReasonAndReportActionThatRequiresAttention({
             ? reports[`${ONYXKEYS.COLLECTION.REPORT}${optionOrReport.parentReportID}`]
             : getReportOrDraftReport({reportID: optionOrReport.parentReportID, reportDraft: {}});
         const tripData = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${optionOrReport.reportID}`]?.tripData;
-        if (!workspaceChat && canApproveAnyBooking(tripData, currentUserAccountID)) {
+        if (!workspaceChat?.reportID && canApproveAnyBooking(tripData, currentUserAccountID)) {
             return {
                 reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
                 actionBadge: CONST.REPORT.ACTION_BADGE.APPROVE,

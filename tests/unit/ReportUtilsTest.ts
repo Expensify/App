@@ -16553,6 +16553,19 @@ describe('ReportUtils', () => {
                 expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, false)).toBeNull();
             });
 
+            it('gives the trip room the Approve badge after the approver leaves the workspace chat', () => {
+                // Given an approver who left the workspace chat, which keeps only its name in Onyx
+                const reports = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom,
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- leaveRoom keeps only the reportName at the report key
+                    [`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`]: {reportName: 'Workspace chat'} as Report,
+                };
+
+                // When the Inbox checks the trip room
+                // Then it still asks them to Approve, since the workspace chat no longer shows them the trip
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+            });
+
             it('gives the workspace chat the Approve badge when the approver is in it', () => {
                 // Given an approver who is in the traveler's workspace chat, which holds the trip preview
                 const reports = {
