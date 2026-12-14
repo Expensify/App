@@ -22,7 +22,10 @@ import React, {useEffect} from 'react';
 
 import SessionExpiredPage from './ErrorPage/SessionExpiredPage';
 
-/** Whether Expensify Classic asked for no page in particular. It sends `/` then, which isn't one of this app's routes. */
+/**
+ * Whether Expensify Classic asked for no page in particular. Its redirect after a sign-in sends `/` then, which isn't one of this app's routes.
+ * An empty `exitTo` is different: it comes from a link to New Expensify the user followed in Classic, which opens Home.
+ */
 function isDefaultExitTo(exitTo: string | undefined): boolean {
     return exitTo === '/';
 }
@@ -58,7 +61,14 @@ function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenP
             Log.info('LogInWithShortLivedAuthTokenPage - Successfully received shortLivedAuthToken. Signing in...');
 
             // The page this tab opened before leaving for the Expensify Classic sign-in page, which only matters when Classic asked for no page in particular
-            const signInDestination = !isSAML && isDefaultExitTo(exitTo) ? takeClassicSignInDestination() : undefined;
+            const rememberedDestination = isSAML ? undefined : takeClassicSignInDestination();
+            const signInDestination = isDefaultExitTo(exitTo) ? rememberedDestination : undefined;
+            if (rememberedDestination && !signInDestination) {
+                // Only the path is logged, the query of a link can carry an access key
+                Log.info("LogInWithShortLivedAuthTokenPage - Not opening the page remembered before the Classic sign-in, the link's exitTo isn't the default one", false, {
+                    exitTo: exitTo?.split('?').at(0),
+                });
+            }
             const pathAfterSignIn = isSAML ? lastVisitedPath : signInDestination;
 
             // The destination opens only for the account Classic signed in, which the link names

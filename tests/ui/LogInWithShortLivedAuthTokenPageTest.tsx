@@ -3,6 +3,7 @@ import {act, render} from '@testing-library/react-native';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import {takeClassicSignInDestination} from '@libs/ClassicSignIn';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {PublicScreensParamList} from '@libs/Navigation/types';
@@ -162,19 +163,23 @@ describe('LogInWithShortLivedAuthTokenPage', () => {
         });
 
         it.each([
-            ['an explicit page', ROUTES.REPORT_WITH_ID.getRoute('456')],
-            ['an empty exitTo', ROUTES.ROOT],
-            ['no exitTo', undefined],
-        ])('leaves the landing page to the link when it carries %s', async (_, exitTo) => {
+            ['an explicit page', ROUTES.REPORT_WITH_ID.getRoute('456'), ROUTES.REPORT_WITH_ID.getRoute('456')],
+            ['a page with a query', ROUTES.SEARCH_ROOT.getRoute({query: 'type:expense'}), ROUTES.SEARCH_ROOT.route],
+            ['an empty exitTo', ROUTES.ROOT, ROUTES.ROOT],
+            ['no exitTo', undefined, undefined],
+        ])('leaves the landing page to the link when it carries %s', async (_, exitTo, loggedExitTo) => {
+            const logInfoSpy = jest.spyOn(Log, 'info');
+
             // Given a transition link that doesn't ask for the default page
             // When the page handles it
             renderPage({shortLivedAuthToken: 'token', exitTo, email: LINK_EMAIL, shouldForceLogin: ''});
             await waitForBatchedUpdatesWithAct();
 
-            // Then it signs in as before and the remembered page stays untouched
-            expect(takeClassicSignInDestination).not.toHaveBeenCalled();
+            // Then it signs in as before, and the log says why the remembered page didn't open
             expect(signInWithShortLivedAuthToken).toHaveBeenCalledWith('token', undefined, false, undefined, undefined);
             expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(logInfoSpy).toHaveBeenCalledWith(expect.stringContaining('Not opening the page remembered before the Classic sign-in'), false, {exitTo: loggedExitTo});
+            logInfoSpy.mockRestore();
         });
 
         it('keeps a SAML sign-in on the page a forced re-auth kept', async () => {
