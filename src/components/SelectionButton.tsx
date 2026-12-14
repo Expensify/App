@@ -45,13 +45,13 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
 
         onMouseDown?: MouseEventHandler;
 
-        /** The size of the indicator container. Defaults to 16 for checkboxes and 20 for radio buttons */
+        /** The size of the indicator container. Defaults to the size for the button's role */
         containerSize?: number;
 
         /** Override for the border radius of the indicator container (auto-derived from role by default) */
         containerBorderRadius?: number;
 
-        /** The size of the caret (checkmark). Defaults to 12 for checkboxes and 14 for radio buttons */
+        /** The size of the caret (checkmark). Defaults to the size for the button's role */
         caretSize?: number;
 
         accessibilityLabel: string;
@@ -249,7 +249,7 @@ function SelectionButton({
                     <View
                         style={[
                             StyleUtils.getSelectionButtonContainerStyle(indicatorSize, borderRadius),
-                            indicator.hasHoverBorder && styles.checkboxContainer,
+                            indicator.hasHoverBorder && styles.checkboxBorder,
                             indicator.hasHoverBorder && hovered && !disabled && StyleUtils.getBorderColorStyle(theme.success),
                             containerStyle,
                             isSelected && styles.checkedContainer,

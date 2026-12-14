@@ -376,7 +376,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
     if (descriptionMessages.length > 0) {
         getDescription = (
             <View
-                style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? styles.pb2 : styles.mt2, styles.userSelectNone]}
+                style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? styles.tableRowMessagePadding : styles.mt2, styles.userSelectNone]}
                 dataSet={{
                     [CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true,
                 }}

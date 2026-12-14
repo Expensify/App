@@ -9,9 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import React from 'react';
 
-type TableCheckboxProps = CheckboxProps;
-
-function TableCheckbox({style, containerStyle, wrapperStyle, ...props}: TableCheckboxProps) {
+function TableCheckbox({style, containerStyle, wrapperStyle, ...props}: CheckboxProps) {
     const styles = useThemeStyles();
 
     return (

@@ -3111,6 +3111,9 @@ const staticStyles = (theme: ThemeColors) =>
         tableRowContentHeightAboveMessage: {
             minHeight: variables.tableRowHeight - variables.tableRowPaddingVertical,
         },
+        tableRowMessagePadding: {
+            paddingBottom: variables.tableRowPaddingVertical,
+        },
 
         tableRowContentHeightCompact: {
             minHeight: variables.tableRowHeightCompact - variables.tableRowPaddingVerticalCompact * 2 - variables.borderTopWidth,
@@ -3732,7 +3735,7 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.checkBox,
         },
 
-        checkboxContainer: {
+        checkboxBorder: {
             borderWidth: 1,
             borderColor: theme.buttonHoveredBG,
         },
