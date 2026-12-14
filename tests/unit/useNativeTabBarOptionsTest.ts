@@ -87,8 +87,7 @@ describe.each([
         const inboxOptions = result.current.getTabOptions(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
         const homeOptions = result.current.getTabOptions(SCREENS.HOME);
 
-        // Then the dot, which is drawn into the icon and so is invisible to VoiceOver and TalkBack, is read after the
-        // Inbox name the way the JS tab bar read it, and a tab without a dot keeps its plain name
+        // Then the dot drawn into the icon is read after the Inbox name, and a tab without a dot keeps its plain name
         expect(inboxOptions.tabBarAccessibilityLabel).toBe('Inbox. Your review is required');
         expect(homeOptions.tabBarAccessibilityLabel).toBe('Home');
     });

@@ -864,8 +864,7 @@ describe('ConciergePromptBox', () => {
             // When the long copy fits one line
             measureLongPlaceholder(20);
 
-            // Then screen readers announce the input as a message field, since reading the example prompt as its name
-            // repeats the placeholder on iOS and hides what the field is for
+            // Then the input is named "Message", since the example prompt as its name hides what the field is for
             expect(getInput()).toHaveProp('placeholder', LONG_PLACEHOLDER);
             expect(screen.queryByLabelText(LONG_PLACEHOLDER)).toBeNull();
         });
