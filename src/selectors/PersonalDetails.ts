@@ -163,6 +163,17 @@ const accountIDSelector = (personalDetails: PersonalDetails | undefined) => pers
 
 const loginSelector = (personalDetails: PersonalDetails | undefined) => personalDetails?.login;
 
+const loginListSelector = (personalDetailsList: PersonalDetailsList): PersonalDetailsList => {
+    const loginList: PersonalDetailsList = {};
+    for (const [accountID, personalDetails] of Object.entries(personalDetailsList)) {
+        if (!personalDetails) {
+            continue;
+        }
+        loginList[accountID] = {accountID: personalDetails.accountID, login: personalDetails.login};
+    }
+    return loginList;
+};
+
 const avatarStyleColorSelector = (personalDetails: PersonalDetails | undefined) => personalDetails?.avatarStyle?.color;
 
 const doesPersonalDetailExist = (personalDetails: PersonalDetails | undefined) => !!personalDetails;
@@ -190,6 +201,7 @@ export {
     displayNameSelector,
     accountIDSelector,
     loginSelector,
+    loginListSelector,
     firstNameSelector,
     displayNameOrDefaultSelector,
     doesPersonalDetailExist,
