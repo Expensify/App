@@ -265,6 +265,7 @@ function useSplitSubmission({
                 participantsPolicyTags,
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                existingTransactionDraft,
             });
             if (shouldHandleNavigation) {
                 cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});

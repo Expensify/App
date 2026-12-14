@@ -112,7 +112,7 @@ function CardHolder({name, forwardedFSClass}: CardHolderProps) {
 }
 ```
 
-Most shared components already do: `TextInput`, `InputWrapper`, `MenuItem` (the whole row, apart from a top description), `MenuItemField`, `AddressForm`, `AddressSearch`, `StatePicker`, `StateSelector`, `DatePicker`, `ValuePicker`, `RadioButtons` and the sub-step forms listed below.
+Most shared components already do: `TextInput`, `InputWrapper`, `MenuItem` (the whole row, apart from a top description), `MenuItemField`, `AddressForm`, `AddressSearch`, `StatePicker`, `StateSelector`, `DatePicker`, `ValuePicker`, `PushRowWithModal`, `CopyableTextField`, `RadioButtons` and the sub-step forms listed below.
 
 ### Sub-step forms
 

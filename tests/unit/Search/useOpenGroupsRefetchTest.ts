@@ -54,10 +54,10 @@ const OFFICE_QUERY = buildSearchQueryJSON('type:expense category:Office');
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test fixtures are intentionally partial group rows
 const DATA = [
-    {keyForList: 'Food', category: 'Food', transactions: [], transactionsQueryJSON: FOOD_QUERY},
-    {keyForList: 'Travel', category: 'Travel', transactions: [], transactionsQueryJSON: TRAVEL_QUERY},
-    {keyForList: 'Office', category: 'Office', transactions: [], transactionsQueryJSON: OFFICE_QUERY},
-    {keyForList: 'Report', category: 'Food', transactions: []},
+    {keyForList: 'Food', groupedBy: CONST.SEARCH.GROUP_BY.CATEGORY, category: 'Food', transactions: [], transactionsQueryJSON: FOOD_QUERY},
+    {keyForList: 'Travel', groupedBy: CONST.SEARCH.GROUP_BY.CATEGORY, category: 'Travel', transactions: [], transactionsQueryJSON: TRAVEL_QUERY},
+    {keyForList: 'Office', groupedBy: CONST.SEARCH.GROUP_BY.CATEGORY, category: 'Office', transactions: [], transactionsQueryJSON: OFFICE_QUERY},
+    {keyForList: 'Report', groupedBy: CONST.SEARCH.GROUP_BY.CATEGORY, category: 'Food', transactions: []},
 ] as unknown as SearchListItem[];
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the fields the group matching reads

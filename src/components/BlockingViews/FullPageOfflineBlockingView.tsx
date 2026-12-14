@@ -2,6 +2,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useTheme from '@hooks/useTheme';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
@@ -20,6 +21,7 @@ function FullPageOfflineBlockingView({children, addBottomSafeAreaPadding = true,
     const icons = useMemoizedLazyExpensifyIcons(['OfflineCloud']);
 
     const theme = useTheme();
+    const styles = useThemeStyles();
 
     if (isOffline) {
         return (
@@ -27,7 +29,10 @@ function FullPageOfflineBlockingView({children, addBottomSafeAreaPadding = true,
                 icon={icons.OfflineCloud}
                 iconColor={theme.offline}
                 title={translate('common.youAppearToBeOffline')}
+                titleStyles={[styles.mt0, styles.mb2]}
                 subtitle={translate('common.thisFeatureRequiresInternet')}
+                subtitleStyle={styles.textSupporting}
+                containerStyle={styles.gap5}
                 addBottomSafeAreaPadding={addBottomSafeAreaPadding}
                 addOfflineIndicatorBottomSafeAreaPadding={addOfflineIndicatorBottomSafeAreaPadding}
             />
