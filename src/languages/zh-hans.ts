@@ -1092,7 +1092,11 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             emailDeliveryFailure: {title: '我们无法向你发送电子邮件通知', subtitle: '账户'},
             upgradeNetSuiteConnection: {title: '升级您的 NetSuite 连接'},
-            verifyWiseBankAccount: {title: '验证银行账户', subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `尾号为 ${bankAccountLastFour} 的银行账户`},
+            verifyWiseBankAccount: {
+                title: '验证银行账户',
+                subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `尾号为 ${bankAccountLastFour} 的银行账户`,
+                directDebitTitle: '授权直接借记',
+            },
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({
@@ -3418,6 +3422,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: '向全球付款', subtitle: '在您的美元账户中启用全球报销。'},
         wiseMoreInfoNeeded: '启用全球报销所需的更多信息',
         globalReimbursementsEnabled: '已启用全球报销',
+        wiseDirectDebitRequired: '授权直接借记以启用全球报销',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `将卡添加到 ${walletName}`,
