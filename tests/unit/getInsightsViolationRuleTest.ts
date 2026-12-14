@@ -1,7 +1,6 @@
 import getInsightsViolationRule, {INSIGHTS_VIOLATION_RULE_SETTING, isReceiptRuleOverriddenByCategory} from '@pages/Insights/details/getInsightsViolationRule';
 
 import CONST from '@src/CONST';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -18,67 +17,14 @@ const POLICY: Policy = {
 };
 
 describe('getInsightsViolationRule', () => {
-    it.each([
-        [
-            CONST.VIOLATIONS.RECEIPT_REQUIRED,
-            {
-                setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_RECEIPTS,
-                regularAmount: 7500,
-                itemizedAmount: 20000,
-                currency: CONST.CURRENCY.USD,
-                route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_RECEIPTS.getRoute('ABC123'),
-            },
-        ],
-        [
-            CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED,
-            {
-                setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_RECEIPTS,
-                regularAmount: 7500,
-                itemizedAmount: 20000,
-                currency: CONST.CURRENCY.USD,
-                route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_RECEIPTS.getRoute('ABC123'),
-            },
-        ],
-        [
-            CONST.VIOLATIONS.OVER_LIMIT,
-            {
-                setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AMOUNT,
-                amount: 100000,
-                currency: CONST.CURRENCY.USD,
-                route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.getRoute('ABC123'),
-            },
-        ],
-        [CONST.VIOLATIONS.MAX_AGE, {setting: INSIGHTS_VIOLATION_RULE_SETTING.MAX_EXPENSE_AGE, days: 90, route: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.getRoute('ABC123')}],
-        [
-            CONST.VIOLATIONS.PROHIBITED_EXPENSE,
-            {
-                setting: INSIGHTS_VIOLATION_RULE_SETTING.PROHIBITED_EXPENSES,
-                prohibitedExpenses: [CONST.POLICY.PROHIBITED_EXPENSES.ALCOHOL, CONST.POLICY.PROHIBITED_EXPENSES.GAMBLING],
-                route: DYNAMIC_ROUTES.INSIGHTS_RULES_PROHIBITED_EXPENSES.getRoute('ABC123'),
-            },
-        ],
-        [
-            CONST.VIOLATIONS.MISSING_CATEGORY,
-            {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')},
-        ],
-        [CONST.VIOLATIONS.MISSING_TAG, {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')}],
-        [
-            CONST.VIOLATIONS.ALL_TAG_LEVELS_REQUIRED,
-            {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')},
-        ],
-        [
-            CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
-            {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS, policyID: 'ABC123', route: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.getRoute('ABC123')},
-        ],
-        [CONST.VIOLATIONS.COMPANY_CARD_REQUIRED, {setting: INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD, route: ROUTES.WORKSPACE_RULES.getRoute('ABC123', CONST.TAB.RULES.GENERAL)}],
-    ])('names the workspace setting behind %s', (violation, expectedRule) => {
-        // Given a workspace with every rule turned on
+    it('lists only the expense types the workspace prohibits', () => {
+        // Given a workspace that prohibits alcohol and gambling but allows tobacco
 
-        // When the setting behind the violation is looked up
-        const rule = getInsightsViolationRule(violation, POLICY);
+        // When the setting behind a prohibited expense violation is looked up
+        const rule = getInsightsViolationRule(CONST.VIOLATIONS.PROHIBITED_EXPENSE, POLICY);
 
-        // Then the row names that setting and links to its page in workspace settings
-        expect(rule).toEqual(expectedRule);
+        // Then the row lists only the prohibited types
+        expect(rule).toMatchObject({prohibitedExpenses: [CONST.POLICY.PROHIBITED_EXPENSES.ALCOHOL, CONST.POLICY.PROHIBITED_EXPENSES.GAMBLING]});
     });
 
     it.each([

@@ -1,4 +1,4 @@
-/** Row naming the workspace setting behind a violation type, with a link to edit it. Shown only to the workspace's admins. */
+/** Row naming the workspace setting behind a violation type, with a link to edit it. */
 import Button from '@components/Button';
 import Text from '@components/Text';
 
@@ -46,7 +46,7 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
     const {login} = useCurrentUserPersonalDetails();
     const [adminPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
-            // A setting belongs to one workspace, so it can only be named when the dashboard reports on exactly one
+            // Picks the workspace the dashboard reports on, when it reports on exactly one
             const eligiblePolicyIDs = getEligiblePolicyIDs(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, getPoliciesInScope(policies, policyIDs), login);
             const policy = eligiblePolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${eligiblePolicyIDs.at(0)}`] : undefined;
             return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy, login) ? policy?.id : undefined;
