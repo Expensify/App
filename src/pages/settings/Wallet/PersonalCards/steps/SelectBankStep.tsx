@@ -34,7 +34,7 @@ function SelectBankStep() {
     const illustrations = useThemeIllustrations();
     const companyCardBankIcons = useCompanyCardBankIcons();
     const {isOffline} = useNetwork();
-    const {environment} = useEnvironment();
+    const {isProduction} = useEnvironment();
 
     const [addNewPersonalCard] = useOnyx(ONYXKEYS.ADD_NEW_PERSONAL_CARD);
     const [bankSelected, setBankSelected] = useState<ValueOf<typeof CONST.PERSONAL_CARDS.BANKS> | null | undefined>(addNewPersonalCard?.data?.selectedBank);
@@ -62,9 +62,8 @@ function SelectBankStep() {
 
     const data = Object.values(CONST.PERSONAL_CARDS.BANKS)
         .filter((bank) => {
-            // Mock Bank supports testing personal card imports in non-production environments.
             if (bank === CONST.PERSONAL_CARDS.BANKS.MOCK_BANK) {
-                return environment !== CONST.ENVIRONMENT.PRODUCTION;
+                return !isProduction;
             }
             return true;
         })
