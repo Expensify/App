@@ -1676,6 +1676,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: '已将此报销移动到另一份报表',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `已将此报销从 <a href="${reportUrl}">${reportName}</a> 中移出`,
         movedTransactionFromAnotherReport: '已将此报销从另一份报表中移出',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `已将 ${reportNames} 合并到此报表`,
+            other: (count: number) => `已将 ${count} 份报表合并到此报表：${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `已将此报销移动到你的<a href="${reportUrl}">个人空间</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -8025,6 +8029,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 willBeReadyToUse: '此卡将立即可用。',
                 willBeReadyToShip: '此卡将立即准备发货。',
                 cardholder: '持卡人',
+                cardholderContact: '持卡人联系方式',
                 cardType: '卡类型',
                 limit: '限额',
                 limitType: '限额类型',
@@ -11497,7 +11502,6 @@ ${reportName}`,
             myReports: '我的报告',
             expenses: '报销费用',
             myExpenses: '我的报销费用',
-            allExpenses: '所有报销费用',
             submit: '草稿',
             approve: '待审批',
             pay: '准备付款',

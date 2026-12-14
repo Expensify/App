@@ -10,7 +10,7 @@ import {
     getAccountingSubtabDefinition,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
-    getFlatNavSectionDefaultItem,
+    getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
@@ -418,32 +418,33 @@ describe('FlatNavUtils', () => {
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.rowItem).toBeUndefined();
         });
 
-        it('should list "My expenses" after "All expenses" under Expenses when the Spend menu has it', () => {
+        it('should list only "My expenses" under Expenses while the Expenses row opens all expenses', () => {
             // Given the Spend menu of a user who both submits and approves
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]);
 
             // When we build the sections
             const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
 
-            // Then Expenses holds both searches, and the first reads "All expenses" because the section's own label would repeat itself
-            const expensesItems = getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES).items;
-            expect(expensesItems.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES]);
-            expect(expensesItems.map((item) => (item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH ? item.translationPath : undefined))).toEqual([
-                'search.tabs.allExpenses',
-                'search.tabs.myExpenses',
-            ]);
+            // Then Expenses lists only My expenses, and its row opens all expenses, so no "All expenses" item repeats the row
+            const expenses = getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES);
+            expect(expenses.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_EXPENSES]);
+            expect(expenses.items.map((item) => (item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH ? item.translationPath : undefined))).toEqual(['search.tabs.myExpenses']);
+            expect(expenses.rowItem?.key).toBe(SEARCH_KEYS.EXPENSES);
+            expect(shouldShowFlatNavSectionSubnav(expenses)).toBe(true);
         });
 
-        it('should keep only the Expenses item for a user the Spend menu has no "My expenses" for', () => {
+        it('should keep the Expenses row without items for a user the Spend menu has no "My expenses" for', () => {
             // Given the Spend menu of a user without the dual role
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
 
             // When we build the sections
             const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
 
-            // Then Expenses lists a single search, so it has no subnav of its own to show
+            // Then Expenses still shows, its row opens all expenses, and it has no subnav since it lists nothing
             const expenses = getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES);
-            expect(expenses.items.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES]);
+            expect(expenses.items).toEqual([]);
+            expect(expenses.rowItem?.key).toBe(SEARCH_KEYS.EXPENSES);
+            expect(getFlatNavSectionItemToOpen(expenses)?.key).toBe(SEARCH_KEYS.EXPENSES);
             expect(shouldShowFlatNavSectionSubnav(expenses)).toBe(false);
         });
 
@@ -459,12 +460,13 @@ describe('FlatNavUtils', () => {
             };
             const sections = buildFlatNavSections(params);
 
-            // Then the item keeps what navigation needs to open it
-            const expensesItem = getSection(sections, FLAT_NAV.SECTION.EXPENSES)?.items.at(0);
+            // Then the row item keeps what navigation needs to open it
+            const expensesItem = getSection(sections, FLAT_NAV.SECTION.EXPENSES)?.rowItem;
             expect(expensesItem).toMatchObject({
                 type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
                 key: SEARCH_KEYS.EXPENSES,
                 sectionID: FLAT_NAV.SECTION.EXPENSES,
+                translationPath: suggestedSearches[SEARCH_KEYS.EXPENSES].translationPath,
                 searchQuery: suggestedSearches[SEARCH_KEYS.EXPENSES].searchQuery,
                 iconName: suggestedSearches[SEARCH_KEYS.EXPENSES].icon,
             });
@@ -506,7 +508,6 @@ describe('FlatNavUtils', () => {
             expect(badgeTextByKey[SEARCH_KEYS.APPROVE]).toBeUndefined();
             expect(badgeTextByKey[SEARCH_KEYS.PAY]).toBe('7');
             expect(badgeTextByKey[SEARCH_KEYS.EXPORT]).toBe('1');
-            expect(badgeTextByKey[SEARCH_KEYS.EXPENSES]).toBeUndefined();
             expect(badgeTextByKey[SEARCH_KEYS.STATEMENTS]).toBeUndefined();
         });
 
@@ -653,9 +654,9 @@ describe('FlatNavUtils', () => {
         });
 
         it('should return undefined from getFlatNavSectionBadgeText for items without a todo search', () => {
-            // Given the items of the Expenses section
+            // Given the Expenses section of a user who has My expenses, so it lists an item
             const sections = buildFlatNavSections({
-                typeMenuSections,
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]),
                 savedSearchItems: [],
                 todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3}),
             });
@@ -708,11 +709,27 @@ describe('FlatNavUtils', () => {
             });
 
             // When we resolve the active item of its key
-            // Then its own item is active in the Expenses section, not the item of all expenses
+            // Then its own item is active in the Expenses section
             expect(getActiveFlatNavItem(sectionsWithMyExpenses, SEARCH_KEYS.MY_EXPENSES)).toEqual({
                 sectionID: FLAT_NAV.SECTION.EXPENSES,
                 itemKey: SEARCH_KEYS.MY_EXPENSES,
             });
+        });
+
+        it('should highlight only the Expenses row while all expenses are open', () => {
+            // Given the sections of a user who has "My expenses", and the search the Expenses row opens, which no item lists
+            const sectionsWithMyExpenses = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]),
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            });
+
+            // When we resolve the active item
+            const activeItem = getActiveFlatNavItem(sectionsWithMyExpenses, SEARCH_KEYS.EXPENSES);
+
+            // Then Expenses is active and its key marks no listed row, so My expenses is not highlighted
+            expect(activeItem).toEqual({sectionID: FLAT_NAV.SECTION.EXPENSES, itemKey: SEARCH_KEYS.EXPENSES});
+            expect(getFlatNavSubnavMarkerTop(getRequiredSection(sectionsWithMyExpenses, FLAT_NAV.SECTION.EXPENSES).items, activeItem?.itemKey, {item: 36, marker: 16})).toBeUndefined();
         });
 
         it('should find the section and item of a visible saved search', () => {
@@ -763,7 +780,7 @@ describe('FlatNavUtils', () => {
         });
     });
 
-    describe('getFlatNavSectionDefaultItem', () => {
+    describe('getFlatNavSectionItemToOpen', () => {
         it('should return the first item of a section whose row has no search of its own', () => {
             // Given the Accounting section of an admin
             const sections = buildFlatNavSections({
@@ -773,7 +790,7 @@ describe('FlatNavUtils', () => {
             });
 
             // When we resolve what the section opens
-            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.ACCOUNTING));
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.ACCOUNTING));
 
             // Then it is the first item
             expect(defaultItem?.key).toBe(SEARCH_KEYS.EXPORT);
@@ -788,7 +805,7 @@ describe('FlatNavUtils', () => {
             });
 
             // When we resolve what the section opens
-            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS));
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS));
 
             // Then it is all reports, so landing on Reports shows every report before the user narrows it
             expect(defaultItem?.key).toBe(SEARCH_KEYS.REPORTS);
@@ -803,7 +820,7 @@ describe('FlatNavUtils', () => {
             });
 
             // When we resolve what the section opens
-            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES));
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES));
 
             // Then it is all expenses, as before "My expenses" existed
             expect(defaultItem?.key).toBe(SEARCH_KEYS.EXPENSES);
@@ -818,7 +835,7 @@ describe('FlatNavUtils', () => {
             });
 
             // When we resolve what the section opens
-            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.SAVED));
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.SAVED));
 
             // Then it is the first saved search that can be opened
             expect(defaultItem?.key).toBe(savedSearchIDToSearchKey('2'));
@@ -835,7 +852,67 @@ describe('FlatNavUtils', () => {
 
             // When we resolve what the section opens
             // Then there is nothing to open because pending delete items cannot be opened
-            expect(getFlatNavSectionDefaultItem(section)).toBeUndefined();
+            expect(getFlatNavSectionItemToOpen(section)).toBeUndefined();
+        });
+
+        it('should return the item the user last had open in the section', () => {
+            // Given the Reports section of an approver who last had Needs approval open
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE]),
+                savedSearchItems: [],
+            });
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS), SEARCH_KEYS.APPROVE);
+
+            // Then the user lands back on Needs approval instead of all reports
+            expect(defaultItem?.key).toBe(SEARCH_KEYS.APPROVE);
+        });
+
+        it.each([
+            ['no longer listed in the section', SEARCH_KEYS.PAY, [createSavedSearchItem('1')], SEARCH_KEYS.REPORTS],
+            ['a saved search pending delete', savedSearchIDToSearchKey('2'), [createSavedSearchItem('1'), createSavedSearchItem('2', {isDisabled: true})], savedSearchIDToSearchKey('1')],
+        ] as const)('should fall back to what the section opens by default when the last item is %s', (_, lastItemKey, savedSearchItems, expectedKey) => {
+            // Given a section whose remembered item cannot be opened anymore
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE], {hasSavedSearchesSection: true}),
+                savedSearchItems: [...savedSearchItems],
+            });
+            const sectionID = lastItemKey === SEARCH_KEYS.PAY ? FLAT_NAV.SECTION.REPORTS : FLAT_NAV.SECTION.SAVED;
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, sectionID), lastItemKey);
+
+            // Then it is the row's own search or the first item, as if nothing was remembered
+            expect(defaultItem?.key).toBe(expectedKey);
+        });
+
+        it('should return the row search of the section on screen instead of the remembered item', () => {
+            // Given the Reports section of an approver who last had My reports open
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE]),
+                savedSearchItems: [],
+            });
+            const reportsSection = getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS);
+
+            // When we resolve what the row opens with the section on screen and off screen
+            // Then on screen it is all reports, which no subnav item lists, and off screen the user returns to My reports
+            expect(getFlatNavSectionItemToOpen(reportsSection, SEARCH_KEYS.MY_REPORTS, true)?.key).toBe(SEARCH_KEYS.REPORTS);
+            expect(getFlatNavSectionItemToOpen(reportsSection, SEARCH_KEYS.MY_REPORTS, false)?.key).toBe(SEARCH_KEYS.MY_REPORTS);
+        });
+
+        it('should return the remembered item of the section on screen when its row has no search of its own', () => {
+            // Given the Accounting section, whose row has no search of its own, with Statements remembered
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.EXPORT, SEARCH_KEYS.STATEMENTS]),
+                savedSearchItems: [],
+            });
+
+            // When we resolve what the row opens with the section on screen
+            const defaultItem = getFlatNavSectionItemToOpen(getRequiredSection(sections, FLAT_NAV.SECTION.ACCOUNTING), SEARCH_KEYS.STATEMENTS, true);
+
+            // Then it stays on Statements, since only a row search is out of the subnav's reach
+            expect(defaultItem?.key).toBe(SEARCH_KEYS.STATEMENTS);
         });
     });
 
@@ -917,6 +994,17 @@ describe('FlatNavUtils', () => {
             // When the bar decides whether to list its searches under its row
             // Then it lists My reports, which the row, opening all reports, does not reach
             expect(shouldShowFlatNavSectionSubnav(reportsSection)).toBe(true);
+        });
+
+        it('should list nothing under a row that opens its own search when the section has no items', () => {
+            // Given a Reports section whose row opens all reports and which lists no item
+            const reportsSection = getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS);
+            const rowOnlySection: FlatNavSection = {...reportsSection, items: []};
+
+            // When the bar decides whether to list its searches under its row
+            // Then no empty subnav is shown, since the row already opens the only search
+            expect(rowOnlySection.rowItem?.key).toBe(SEARCH_KEYS.REPORTS);
+            expect(shouldShowFlatNavSectionSubnav(rowOnlySection)).toBe(false);
         });
 
         it('should list the Accounting subtabs even when there is only one', () => {
