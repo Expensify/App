@@ -2,7 +2,7 @@
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, PolicyCategories} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -46,6 +46,16 @@ type InsightsViolationRule =
 /** Returns the amount a rule flags expenses above, or undefined when the rule is off. */
 function getEnabledLimit(limit: number | undefined): number | undefined {
     return limit === undefined || limit === CONST.DISABLED_MAX_EXPENSE_VALUE ? undefined : limit;
+}
+
+/** Whether a category sets its own receipt amount for the violation, so the violation may not come from the workspace default. */
+function isReceiptRuleOverriddenByCategory(violation: string, categories: OnyxEntry<PolicyCategories>): boolean {
+    if (violation !== CONST.VIOLATIONS.RECEIPT_REQUIRED && violation !== CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED) {
+        return false;
+    }
+    return Object.values(categories ?? {}).some(
+        (category) => typeof (violation === CONST.VIOLATIONS.RECEIPT_REQUIRED ? category?.maxAmountNoReceipt : category?.maxAmountNoItemizedReceipt) === 'number',
+    );
 }
 
 /** Returns the workspace setting that raises the violation, or undefined when the violation doesn't come from a single setting. */
@@ -95,5 +105,5 @@ function getInsightsViolationRule(violation: string, policy: OnyxEntry<Policy>):
     }
 }
 
-export {INSIGHTS_VIOLATION_RULE_SETTING};
+export {INSIGHTS_VIOLATION_RULE_SETTING, isReceiptRuleOverriddenByCategory};
 export default getInsightsViolationRule;

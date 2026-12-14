@@ -25,7 +25,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import getInsightsViolationRule, {INSIGHTS_VIOLATION_RULE_SETTING} from './getInsightsViolationRule';
+import getInsightsViolationRule, {INSIGHTS_VIOLATION_RULE_SETTING, isReceiptRuleOverriddenByCategory} from './getInsightsViolationRule';
 
 type InsightsViolationRuleProps = {
     /** Workspaces picked in the Workspace filter, empty for all of them */
@@ -50,9 +50,12 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
             return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy) ? policy?.id : undefined;
         },
     });
-    const [hasCategoryRules] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicyID}`, {selector: hasAnyCategoryRules});
+    const [categoryRules] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicyID}`, {
+        selector: (categories) => ({hasAny: hasAnyCategoryRules(categories), overridesViolation: isReceiptRuleOverriddenByCategory(violation, categories)}),
+    });
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${adminPolicyID}`, {
-        selector: (policy) => (arePolicyRulesEnabled(policy, undefined, hasCategoryRules) ? getInsightsViolationRule(violation, policy) : undefined),
+        selector: (policy) =>
+            arePolicyRulesEnabled(policy, undefined, categoryRules?.hasAny) && !categoryRules?.overridesViolation ? getInsightsViolationRule(violation, policy) : undefined,
     });
     const requiredFieldsList = useRequiredFieldsList(rule?.setting === INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS ? rule.policyID : undefined);
 

@@ -1,8 +1,8 @@
-import getInsightsViolationRule, {INSIGHTS_VIOLATION_RULE_SETTING} from '@pages/Insights/details/getInsightsViolationRule';
+import getInsightsViolationRule, {INSIGHTS_VIOLATION_RULE_SETTING, isReceiptRuleOverriddenByCategory} from '@pages/Insights/details/getInsightsViolationRule';
 
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, PolicyCategories} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 
@@ -110,4 +110,42 @@ describe('getInsightsViolationRule', () => {
             expect(rule).toBeUndefined();
         },
     );
+
+    describe('isReceiptRuleOverriddenByCategory', () => {
+        const categories: PolicyCategories = {
+            Meals: {name: 'Meals', enabled: true, maxAmountNoItemizedReceipt: 5000},
+            Travel: {name: 'Travel', enabled: true, maxAmountNoReceipt: null},
+        };
+
+        it('returns true when a category sets its own amount for the receipt rule', () => {
+            // Given a category with its own itemized receipt amount
+
+            // When an itemized receipt violation is checked against the categories
+            const isOverridden = isReceiptRuleOverriddenByCategory(CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED, categories);
+
+            // Then it may come from that category, so the workspace default can't be named
+            expect(isOverridden).toBe(true);
+        });
+
+        it('returns false when no category sets its own amount for the receipt rule', () => {
+            // Given categories where the regular receipt amount is only cleared, not set
+
+            // When a regular receipt violation is checked against the categories
+            const isOverridden = isReceiptRuleOverriddenByCategory(CONST.VIOLATIONS.RECEIPT_REQUIRED, categories);
+
+            // Then only the workspace default can raise it
+            expect(isOverridden).toBe(false);
+        });
+
+        it("returns false for violations categories can't override", () => {
+            // Given a category with its own receipt amounts
+            const categoriesWithReceiptAmounts: PolicyCategories = {Meals: {name: 'Meals', enabled: true, maxAmountNoReceipt: 2500, maxAmountNoItemizedReceipt: 5000}};
+
+            // When a violation that has no category-level setting is checked
+            const isOverridden = isReceiptRuleOverriddenByCategory(CONST.VIOLATIONS.MAX_AGE, categoriesWithReceiptAmounts);
+
+            // Then the categories don't matter for it
+            expect(isOverridden).toBe(false);
+        });
+    });
 });
