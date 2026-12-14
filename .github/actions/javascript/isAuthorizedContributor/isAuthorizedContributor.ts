@@ -57,19 +57,19 @@ function logVerificationError(repoFullName: string, number: number, error: unkno
 /**
  * Returns whether a user is a member of a team whose members are authorized to contribute, logging the outcome.
  */
-async function isAuthorizedTeamMember(username: string, orgToken: string, teamSlug: string, teamLabel: string): Promise<boolean> {
+async function isAuthorizedTeamMember(username: string, orgToken: string, teamSlug: string): Promise<boolean> {
     GithubUtils.initOctokitWithToken(orgToken);
     const isMember = await isTeamMember(GithubUtils.octokit, CONST.GITHUB_OWNER, teamSlug, username);
-    console.log(isMember ? `${username} is a ${teamLabel} member. Authorized.` : `${username} is not a ${teamLabel} member.`);
+    console.log(isMember ? `${username} is a ${teamSlug} member. Authorized.` : `${username} is not a ${teamSlug} member.`);
     return isMember;
 }
 
 function isContributorPlusMember(username: string, orgToken: string): Promise<boolean> {
-    return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, 'Contributor+');
+    return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG);
 }
 
 function isBackendContributor(username: string, orgToken: string): Promise<boolean> {
-    return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG, 'backend contributors');
+    return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG);
 }
 
 /**

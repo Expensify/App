@@ -26627,17 +26627,17 @@ function logVerificationError(repoFullName, number, error2) {
   const message = error2 instanceof Error ? error2.message : String(error2);
   console.log(`Could not verify ${repoFullName}#${number}: ${message}`);
 }
-async function isAuthorizedTeamMember(username, orgToken, teamSlug, teamLabel) {
+async function isAuthorizedTeamMember(username, orgToken, teamSlug) {
   GithubUtils_default.initOctokitWithToken(orgToken);
   const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, teamSlug, username);
-  console.log(isMember ? `${username} is a ${teamLabel} member. Authorized.` : `${username} is not a ${teamLabel} member.`);
+  console.log(isMember ? `${username} is a ${teamSlug} member. Authorized.` : `${username} is not a ${teamSlug} member.`);
   return isMember;
 }
 function isContributorPlusMember(username, orgToken) {
-  return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG, "Contributor+");
+  return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG);
 }
 function isBackendContributor(username, orgToken) {
-  return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG, "backend contributors");
+  return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG);
 }
 async function isInternalExpensifyEngineer(username, orgToken) {
   GithubUtils_default.initOctokitWithToken(orgToken);
