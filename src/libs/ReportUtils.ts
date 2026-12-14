@@ -3883,7 +3883,7 @@ function getIOUReportActionWithBadge({
 
     for (const action of Object.values(chatReportActions ?? {})) {
         // A trip preview asks the approver to Approve while a booking in its trip room waits on them
-        if (isTravelApprovalEnabled && isTripPreview(action) && !isDeletedAction(action)) {
+        if (isTravelApprovalEnabled && isTripPreview(action)) {
             const tripData = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getOriginalMessage(action)?.linkedReportID}`]?.tripData;
             if (canApproveAnyBooking(tripData, currentUserAccountID) && (!earliestAction || isOlderReportAction(action, earliestAction))) {
                 earliestAction = action;

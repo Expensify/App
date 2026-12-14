@@ -16518,7 +16518,7 @@ describe('ReportUtils', () => {
                 actionName: CONST.REPORT.ACTIONS.TYPE.TRIP_PREVIEW,
                 created: '2026-12-01 00:00:00.000',
                 originalMessage: {linkedReportID: tripRoom.reportID},
-                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Oslo React Meetup', text: 'Oslo React Meetup'}],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '', text: ''}],
             };
             const buildNameValuePairs = (status: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.STATUS>): OnyxCollection<ReportNameValuePairs> => ({
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoom.reportID}`]: {
