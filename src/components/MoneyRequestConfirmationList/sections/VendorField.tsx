@@ -10,7 +10,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {findVendorByID} from '@libs/PolicyUtils';
+import {getVendorDisplayNameOrID} from '@libs/PolicyUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
 
@@ -46,15 +46,7 @@ function VendorField({policy, isReadOnly, transactionID, action, iouType, report
     const {didConfirm} = useConfirmationFields();
 
     const transactionVendor = useTransactionSelector(transactionID, vendorSliceSelector);
-    const matchedVendorName = findVendorByID(policy, transactionVendor?.externalID)?.name;
-    let vendorName = '';
-    if (matchedVendorName) {
-        vendorName = matchedVendorName;
-    } else if (transactionVendor?.name) {
-        vendorName = transactionVendor.name;
-    } else if (transactionVendor?.externalID) {
-        vendorName = transactionVendor.externalID;
-    }
+    const vendorName = getVendorDisplayNameOrID(policy, transactionVendor);
 
     const openVendorPage = () => {
         if (!transactionID) {

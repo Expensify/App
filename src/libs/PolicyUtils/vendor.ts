@@ -568,6 +568,10 @@ function getVendorDisplayName(policy: OnyxEntry<Policy>, vendor: TransactionComm
     return findVendorByID(policy, vendor.externalID)?.name ?? vendor.name ?? '';
 }
 
+function getVendorDisplayNameOrID(policy: OnyxEntry<Policy>, vendor: TransactionCommentVendor | undefined): string {
+    return findVendorByID(policy, vendor?.externalID)?.name || vendor?.name || vendor?.externalID || '';
+}
+
 /**
  * Resolves the text shown for a stored merchant-rule vendor ID. Prefer the active vendor-matching
  * source, use the unavailable label when its loaded list no longer contains the vendor, and retain
@@ -758,6 +762,7 @@ function isVendorReadOnly(vendor: PolicyVendor | undefined): boolean {
 export {
     findVendorByID,
     getVendorDisplayName,
+    getVendorDisplayNameOrID,
     getActiveVendorMatchingIntegration,
     getMatchingVendorByID,
     getMatchingVendors,
