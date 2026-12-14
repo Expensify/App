@@ -60,10 +60,10 @@ function MergeHRGroupsPage({
     const selectedIds = manualSelection ?? new Set(getValidMergeHRGroupIDs(policy));
     const [searchText, setSearchText] = useState('');
 
-    // The saved groups are captured once the policy has loaded and then left alone, so checking a row does not reorder the list.
+    // The policy can load before its groups. Wait for rows before fixing their order so checkbox changes don't move them.
     const [initialSelectedGroupIDs, setInitialSelectedGroupIDs] = useState<string[]>();
-    if (initialSelectedGroupIDs === undefined && policy) {
-        setInitialSelectedGroupIDs(getValidMergeHRGroupIDs(policy));
+    if (initialSelectedGroupIDs === undefined && hasAnyGroups) {
+        setInitialSelectedGroupIDs([...selectedIds]);
     }
 
     const filteredGroups = tokenizedSearch(availableGroups, searchText, (group) => [group.name, group.type]);

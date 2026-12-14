@@ -1,12 +1,17 @@
-import {render, screen} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import InlineSelectionListAdapter from '@components/DynamicForm/adapters/InlineSelectionListAdapter';
 import SelectionList from '@components/SelectionList';
 
 import CONST from '@src/CONST';
 
+import {useFocusEffect} from '@react-navigation/native';
 import React from 'react';
 
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof import('@react-navigation/native')>('@react-navigation/native'),
+    useFocusEffect: jest.fn(),
+}));
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => new Proxy({}, {get: () => ({})})));
 
@@ -86,7 +91,7 @@ describe('InlineSelectionListAdapter', () => {
         expect(onInputChange).toHaveBeenCalledWith('SERVICES');
     });
 
-    it('moves the answer the page opened with to the top of a searchable list and keeps it there', () => {
+    it('pins the current answer only when the searchable step opens or regains focus', () => {
         // Given a searchable list whose field already holds Services, the last option, which the keyboard could hide
         const {rerender} = render(
             <InlineSelectionListAdapter
@@ -110,6 +115,14 @@ describe('InlineSelectionListAdapter', () => {
         // Then Services is first on open, and the order stays the same after the change so rows do not move under the user's finger
         expect(keysOnOpen).toEqual(['SERVICES', 'RETAIL']);
         expect(keysAfterChange).toEqual(['SERVICES', 'RETAIL']);
+
+        // When the user advances and then returns to the same mounted step
+        act(() => {
+            jest.mocked(useFocusEffect).mock.lastCall?.[0]();
+        });
+
+        // Then the latest answer is visible above the keyboard
+        expect(mockedSelectionList.mock.lastCall?.[0]?.data.map((item) => item.keyForList)).toEqual(['RETAIL', 'SERVICES']);
     });
 
     it('keeps the given order when the list has no search input', () => {
