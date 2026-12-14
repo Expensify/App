@@ -172,7 +172,8 @@ function shouldBlockWhileModalActive(state: NavigationState, action: NavigationA
 /** Prevents redirect loops by detecting when we're already on or resetting to the modal. */
 function isNavigatingToMigratedUserModal(state: NavigationState, action: NavigationAction): boolean {
     const isOnModal = findFocusedRoute(state)?.name === SCREENS.MIGRATED_USER_WELCOME_MODAL.DYNAMIC_ROOT;
-    const isResettingToModal = action.type === 'RESET' && isNavigationStateWithRoutes(action.payload) && findFocusedRoute(action.payload)?.name === SCREENS.MIGRATED_USER_WELCOME_MODAL.DYNAMIC_ROOT;
+    const isResettingToModal =
+        action.type === 'RESET' && isNavigationStateWithRoutes(action.payload) && findFocusedRoute(action.payload)?.name === SCREENS.MIGRATED_USER_WELCOME_MODAL.DYNAMIC_ROOT;
 
     return isOnModal || isResettingToModal;
 }
