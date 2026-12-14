@@ -855,6 +855,8 @@ describe('WorkspaceMemberDetailsPage', () => {
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
 
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(expect.objectContaining({memberEmail: ownerEmail}));
+
         // When the member's approver row is pressed
         fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
         await waitForBatchedUpdatesWithAct();
@@ -862,7 +864,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Then the branch details stay accessible instead of opening a flat member-scoped editor
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policy.id, adminPayerEmail));
         expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, adminPayerEmail, undefined, invitedEmail));
-        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toBeNull();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toBeUndefined();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
