@@ -107,7 +107,7 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
             icon: icons.Building,
             text: translate('workspace.common.goToWorkspace'),
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.LIST.THREE_DOT_MENU_GO_TO_WORKSPACE,
-            onSelected: item.action,
+            onSelected: () => item.action(),
         },
     ];
 
