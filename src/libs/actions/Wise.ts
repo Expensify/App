@@ -43,13 +43,14 @@ function getWisePaymentInstrumentEmbeddedLink(bankAccountID: number, redirectURL
 /**
  * Records the payment instrument Wise created when the admin authorized direct debit, which Wise names only in its redirect back to the app.
  * The admin reaches Wise's direct-debit page either as a standalone step or at the end of Wise's KYC form, so a redirect from it means they finished, and the account
- * shows in review. The pending field keeps it there until the server answers, since updates missed during the redirect can replay first. A refused instrument asks for the authorization again.
+ * shows in review. The pending field keeps it there until the server answers, since updates missed during the redirect can replay first. A refused instrument asks for the
+ * authorization again, with its error kept apart from the bank account list.
  *
  * @param onboardingStatus - the account's status when Wise redirected. Only a status waiting on the admin changes optimistically, so an onboarding that moved on keeps what the server sent.
  */
 function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: string, onboardingStatus: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>) {
     const isWaitingForAdmin = isWiseOnboardingStatusWaitingOnAdmin(onboardingStatus);
-    const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST | typeof ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -58,9 +59,13 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
                     [bankAccountID]: {
                         ...(isWaitingForAdmin && {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}),
                         pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                        errorFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null},
                     },
                 },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
+                value: {[bankAccountID]: {errors: null}},
             },
         ],
         successData: [
@@ -68,6 +73,11 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
                 value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
+                value: {[bankAccountID]: null},
             },
         ],
         failureData: [
@@ -78,11 +88,13 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
                     [bankAccountID]: {
                         ...(isWaitingForAdmin && {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED}}}}),
                         pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null},
-                        errorFields: {
-                            [CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed'),
-                        },
                     },
                 },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
+                value: {[bankAccountID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')}},
             },
         ],
     };
@@ -159,16 +171,14 @@ function clearWiseEmbeddedLink(key: WiseEmbeddedLinkKey) {
 /** Shows the authorization as failed when Wise's redirect after a finished authorization names no instrument, which leaves nothing to send the server */
 function setWisePaymentInstrumentMissingError(bankAccountID: number) {
     Log.warn('Wise redirect after a finished direct-debit authorization has no payment instrument ID', {bankAccountID});
-    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        [bankAccountID]: {
-            errorFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')},
-        },
+    Onyx.merge(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {
+        [bankAccountID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')},
     });
 }
 
 /** Drops the error of an authorization the server could not record, once the admin authorizes again */
 function clearWisePaymentInstrumentError(bankAccountID: number) {
-    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {errorFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}});
+    Onyx.merge(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {[bankAccountID]: null});
 }
 
 /**

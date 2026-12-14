@@ -10,8 +10,6 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWiseEmbeddedFlow from '@hooks/useWiseEmbeddedFlow';
 
-import {getLatestErrorField} from '@libs/ErrorUtils';
-
 import {clearWisePaymentInstrumentError, getWisePaymentInstrumentEmbeddedLink} from '@userActions/Wise';
 
 import CONST from '@src/CONST';
@@ -31,15 +29,13 @@ function DirectDebitRequiredContent({bankAccountID, statusPath}: DirectDebitRequ
     const {embeddedLink, isOffline, openEmbeddedFlow} = useWiseEmbeddedFlow(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, statusPath, (redirectURL) =>
         getWisePaymentInstrumentEmbeddedLink(bankAccountID, redirectURL),
     );
-    const [authorizationErrors] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        selector: (bankAccountList) => getLatestErrorField(bankAccountList?.[bankAccountID], CONST.WISE.PAYMENT_INSTRUMENT_FIELD),
-    });
+    const [unsavedPaymentInstrument] = useOnyx(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {selector: (unsavedPaymentInstruments) => unsavedPaymentInstruments?.[bankAccountID]});
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['BankCheck']);
 
     // The server could not record the last authorization, which the admin fixes by authorizing again, so that error shows until they do
-    const errors = isEmptyObject(authorizationErrors) ? embeddedLink?.errors : authorizationErrors;
+    const errors = isEmptyObject(unsavedPaymentInstrument?.errors) ? embeddedLink?.errors : unsavedPaymentInstrument?.errors;
 
     return (
         <ConfirmationPage>

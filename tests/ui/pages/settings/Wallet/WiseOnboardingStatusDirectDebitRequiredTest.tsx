@@ -242,8 +242,7 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
 
         // Then the refusal leaves the server's status, since the redirect never changed it, and keeps the error for when Wise asks for the authorization
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
-        const bankAccountList = await getOnyxValue(ONYXKEYS.BANK_ACCOUNT_LIST);
-        expect(bankAccountList?.[BANK_ACCOUNT_ID]?.errorFields?.[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]).toBeTruthy();
+        expect((await getOnyxValue(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS))?.[BANK_ACCOUNT_ID]?.errors).toBeTruthy();
     });
 
     it('asks for the authorization again with the error when the server refuses the instrument', async () => {
@@ -256,6 +255,15 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
 
         // Then the page offers the authorization again and says why, since the admin fixes it by authorizing the right bank account
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+        expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
+
+        // When the Wallet reloads the bank account list, which replaces the account the app had changed
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
+            [BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID, additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED}}}},
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error stays, so the admin still sees why the authorization is asked again
         expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
 
         // When the admin presses Continue to authorize again
