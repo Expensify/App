@@ -2317,6 +2317,73 @@ describe('PolicyUtils', () => {
                 };
                 expect([...getPolicyApproverLogins(policy)]).toEqual(['director@test.com']);
             });
+
+            it.each([undefined, ''])('does not include the owner automatically when approver is %p', (approver) => {
+                // Given an owner who is not explicitly configured as an approver
+                const policy: Policy = {...createRandomPolicy(0), owner: 'owner@test.com', approver, employeeList: {}};
+
+                // When collecting approvers for the Members filter
+                const result = getPolicyApproverLogins(policy);
+
+                // Then ownership alone does not make them an approver
+                expect([...result]).toEqual([]);
+            });
+
+            it('includes rules-only approvers alongside legacy approvers without duplicates', () => {
+                // Given an optimistic workflow whose approvers have no employee routing fields
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    approver: 'boss@test.com',
+                    employeeList: {'employee@test.com': {email: 'employee@test.com', submitsTo: 'manager@test.com'}},
+                };
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {
+                            '1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'rules-only@test.com'},
+                            '2': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'manager@test.com'},
+                            '3': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'director@test.com'},
+                            '4': {name: CONST.RULES.ACTIONS.APPROVE_REPORT},
+                            '5': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ''},
+                        },
+                    },
+                };
+
+                // When collecting approvers before the workflow save completes
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then every forwarding target is available in the filter, but empty targets are not
+                expect([...result].sort()).toEqual(['boss@test.com', 'director@test.com', 'manager@test.com', 'rules-only@test.com']);
+            });
+
+            it.each<Partial<Pick<Rule, 'scopeID' | 'scope' | 'pendingAction'>>>([
+                {scopeID: 'other-policy'},
+                {scope: CONST.RULES.SCOPE.ACCOUNT},
+                {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ])('excludes approvers from unrelated or deleted rules: %p', (overrides) => {
+                // Given a ForwardTo action outside an active approval workflow on this policy
+                const policy: Policy = {...createRandomPolicy(0), approver: 'boss@test.com', employeeList: {}};
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'unrelated@test.com'}},
+                        ...overrides,
+                    },
+                };
+
+                // When collecting approvers for this workspace
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then the unrelated action cannot add a member to this workspace's Approvers filter
+                expect([...result]).toEqual(['boss@test.com']);
+            });
         });
     });
 

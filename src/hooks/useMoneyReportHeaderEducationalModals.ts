@@ -12,9 +12,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import {shouldFailAllRequestsSelector} from '@selectors/Network';
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -24,10 +21,14 @@ import useHoldSubmitterEducationalModal from './useHoldSubmitterEducationalModal
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 
+/** Onyx data for the hold that runs once the explanation is dismissed. It's read at the press, because the modal's hide callback can't read Onyx */
+type HoldFollowUpData = Pick<Parameters<typeof changeMoneyRequestHoldStatus>[0], 'isTrackIntentUser' | 'rules'> & {
+    shouldFailAllRequests: boolean;
+};
+
 /** Opens the hold/reject educational modals for the money report header and runs the follow-up action once the user dismisses them */
 function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
     const {isOffline} = useNetwork();
-    const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
 
     const {login: currentUserLogin, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -40,10 +41,8 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [requestParentReportActionChildReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(requestParentReportAction?.childReportID)}`);
     const [transactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(iouTransactionID)}`);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const dismissModalAndUpdateUseHold = () => {
+    const dismissModalAndUpdateUseHold = ({isTrackIntentUser, rules, shouldFailAllRequests}: HoldFollowUpData) => {
         setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
         if (requestParentReportAction) {
             changeMoneyRequestHoldStatus({
@@ -63,7 +62,7 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
         }
     };
 
-    const dismissRejectModalBasedOnAction = (rejectModalAction: RejectModalAction) => {
+    const dismissRejectModalBasedOnAction = (rejectModalAction: RejectModalAction, holdFollowUpData?: HoldFollowUpData) => {
         if (rejectModalAction === CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD) {
             dismissRejectUseExplanation();
             if (requestParentReportAction) {
@@ -77,9 +76,9 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
                     currentUserLogin: currentUserLogin ?? '',
                     currentUserAccountID,
                     transactionViolations,
-                    isTrackIntentUser,
+                    isTrackIntentUser: holdFollowUpData?.isTrackIntentUser,
                     delegateAccountID,
-                    rules,
+                    rules: holdFollowUpData?.rules,
                 });
             }
         } else if (rejectModalAction === CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT_BULK) {
@@ -108,9 +107,12 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
     const {showHoldSubmitterEducationalModal} = useHoldSubmitterEducationalModal();
 
     return {
-        openHoldEducational: () => showHoldSubmitterEducationalModal({isDM: isDM(chatReport)}).finally(dismissModalAndUpdateUseHold),
-        openRejectModal: (action: RejectModalAction) => showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(action)),
+        openHoldEducational: (holdFollowUpData: HoldFollowUpData) =>
+            showHoldSubmitterEducationalModal({isDM: isDM(chatReport)}).finally(() => dismissModalAndUpdateUseHold(holdFollowUpData)),
+        openRejectModal: (action: RejectModalAction, holdFollowUpData?: HoldFollowUpData) =>
+            showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(action, holdFollowUpData)),
     };
 }
 
 export default useMoneyReportHeaderEducationalModals;
+export type {HoldFollowUpData};
