@@ -33,7 +33,6 @@ jest.mock('@components/SelectionList/SelectionListWithSections', () => ({
 
 // Strip the chrome so the page renders in jsdom without navigation/safe-area plumbing.
 jest.mock('@components/ScreenWrapper', () => (props: {children: React.ReactNode}) => props.children);
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 
 // The page resolves its policyID from the search selection; pin it so we only exercise saveTag.
 jest.mock('@hooks/useSearchBulkEditPolicyID', () => ({__esModule: true, default: () => POLICY_ID}));

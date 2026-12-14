@@ -7,8 +7,9 @@ import ReceiptStorage from '@libs/ReceiptStorage';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
 
 import {setDeviceID} from '@userActions/Device';
+import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
-import {clearActiveTransactionIDs} from '@userActions/TransactionThreadNavigation';
+import {resetActiveTransactionIDsAfterReload} from '@userActions/TransactionThreadNavigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -142,11 +143,10 @@ export default function () {
 
     ReceiptStorage.sweepLeftovers();
 
-    // The carousel's sibling list belongs to the screen that seeded it, and that ownership lives in module state
-    // which dies with the JS runtime. A list that survives in storage is therefore orphaned the moment the app
-    // reloads: no mounted screen can refresh or release it, and an expense opened straight from a deeplink would
-    // pick it up and page through whatever the user last saw. Drop it before anything can read it.
-    clearActiveTransactionIDs();
+    // Runs before anything can read the carousel, so no screen sees the list left over from before the reload
+    resetActiveTransactionIDsAfterReload();
+
+    restoreHomeTodoReview();
 
     // Register the commands after Onyx is initialized so every JS runtime can process paginated
     // responses. Initial snapshots remain asynchronous and gate only pagination, not app startup.

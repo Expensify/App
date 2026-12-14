@@ -7,6 +7,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
+import type {Route} from '@src/ROUTES';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef} from 'react';
@@ -78,6 +79,9 @@ type FlatNavSubnavItemLinkProps = {
 
     onPress: () => void;
 
+    /** Route of the search, so the row can be opened in a new browser tab */
+    linkRoute?: Route;
+
     /** Drawn after the label, inside the pressable area, as a badge */
     children?: React.ReactNode;
 
@@ -85,7 +89,7 @@ type FlatNavSubnavItemLinkProps = {
     endInset?: number;
 };
 
-function FlatNavSubnavItemLink({label, isSelected, isDisabled = false, sentryLabel, onPress, children, endInset = 0}: FlatNavSubnavItemLinkProps) {
+function FlatNavSubnavItemLink({label, isSelected, isDisabled = false, sentryLabel, onPress, linkRoute, children, endInset = 0}: FlatNavSubnavItemLinkProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const isRowActive = useIsFlatNavSubnavRowActive();
@@ -93,6 +97,7 @@ function FlatNavSubnavItemLink({label, isSelected, isDisabled = false, sentryLab
     return (
         <PressableWithFeedback
             onPress={onPress}
+            linkRoute={linkRoute}
             disabled={isDisabled}
             role={CONST.ROLE.TAB}
             accessibilityLabel={label}
