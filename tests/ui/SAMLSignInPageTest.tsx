@@ -46,11 +46,6 @@ jest.mock('@libs/getPlatform', () => jest.fn());
 
 jest.mock('@hooks/useAndroidBackButtonHandler', () => jest.fn());
 
-jest.mock('react-native-quick-crypto', () => ({
-    getRandomValues: jest.fn(),
-    subtle: {},
-}));
-
 jest.mock('@libs/NativeSAMLHandoff.native', () => ({
     ...jest.requireActual<typeof NativeSAMLHandoff>('@libs/NativeSAMLHandoff.native'),
     startNativeSAMLAttempt: jest.fn(),

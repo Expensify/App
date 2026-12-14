@@ -3,16 +3,9 @@ import {getNativeSAMLCallbackCode, startNativeSAMLAttempt, supportsHTTPSCallback
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 
-import type * as NodeCrypto from 'node:crypto';
-
 import {createHash} from 'node:crypto';
 import {Platform} from 'react-native';
 import DeviceInfo from 'react-native-device-info';
-
-jest.mock('react-native-quick-crypto', () => {
-    const {webcrypto} = jest.requireActual<typeof NodeCrypto>('node:crypto');
-    return {getRandomValues: webcrypto.getRandomValues.bind(webcrypto), subtle: webcrypto.subtle};
-});
 
 const httpsCallbackURL = 'https://new.expensify.com/saml/native-callback';
 const idpURL = 'https://idp.example.com/sso';
