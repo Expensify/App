@@ -15,12 +15,12 @@ type UseMirroredInputValueResult = {
     /** Whether the input is being edited */
     isFocused: boolean;
 
-    /** Starts an edit. Outside changes to the stored value are held off once the user types */
+    /** Starts an edit. Outside changes to the stored value are held off while the input holds something other than the stored value */
     startEditing: () => void;
 
     /**
-     * Ends the edit. Returns what the input holds when the user changed it, and `undefined` when they left it as it
-     * was, in which case the input goes back to showing the stored value.
+     * Ends the edit. Returns what the input holds when it differs from the stored value the edit started from, and
+     * `undefined` when it does not, in which case the input goes back to showing the stored value.
      */
     finishEditing: () => string | undefined;
 };
@@ -36,7 +36,8 @@ function useMirroredInputValue(storedValue: string, onStoredValueShown?: () => v
     const [valueAtFocus, setValueAtFocus] = useState<string>();
 
     // Synced during render rather than in an effect, to avoid a render pass that shows the stale value. A focused input
-    // the user has not typed in yet holds no edit, so it follows the stored value too rather than show an outdated one.
+    // still showing the stored value holds no edit, so it follows the stored value too rather than show an outdated one.
+    // One holding a typed or refused value keeps it, since that is the user's pending edit.
     if (storedValue !== prevStoredValue) {
         setPrevStoredValue(storedValue);
         if (!isFocused || inputValue === valueAtFocus) {
@@ -48,7 +49,9 @@ function useMirroredInputValue(storedValue: string, onStoredValueShown?: () => v
 
     const startEditing = () => {
         setIsFocused(true);
-        setValueAtFocus(inputValue);
+        // The stored value rather than what the input holds: a value a caller refused stays in the input, and leaving the
+        // input again without typing must hand it back so it is refused again, not dropped for the stored value.
+        setValueAtFocus(storedValue);
     };
 
     const finishEditing = () => {

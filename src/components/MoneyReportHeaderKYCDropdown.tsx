@@ -1,6 +1,7 @@
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isSecondaryActionAPaymentOption, isSecondaryActionAWorkspacePolicyOption} from '@libs/PaymentUtils';
@@ -75,10 +76,13 @@ function MoneyReportHeaderKYCDropdown({
 }: MoneyReportHeaderKYCDropdownProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout, isMediumScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
+    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const {isOffline} = useNetwork();
 
     const shouldDisplayNarrowVersion = shouldUseNarrowLayout || isMediumScreenWidth;
+    // Without a primary action the More button fills a line of its own, but not the header or status row it shares with other content
+    const shouldMoreButtonTakeRemainingWidth = (shouldDisplayButtonsInSeparateLine || isMediumScreenWidth) && !primaryAction && !customText;
 
     return (
         <KYCWall
@@ -121,8 +125,8 @@ function MoneyReportHeaderKYCDropdown({
                     customText={customText ?? translate('common.more')}
                     options={applicableSecondaryActions}
                     isSplitButton={false}
-                    wrapperStyle={shouldDisplayNarrowVersion && [!primaryAction && !customText && !isInLandscapeMode && styles.w100, !!customText && styles.w100]}
-                    style={shouldDisplayNarrowVersion && !primaryAction && !customText && !isInLandscapeMode ? styles.w100 : undefined}
+                    wrapperStyle={[shouldMoreButtonTakeRemainingWidth && styles.w100, shouldDisplayNarrowVersion && !!customText && styles.w100]}
+                    style={shouldMoreButtonTakeRemainingWidth ? styles.w100 : undefined}
                     shouldUseModalPaddingStyle
                     onOptionsMenuShow={onOptionsMenuShow}
                     onOptionsMenuHide={onOptionsMenuHide}

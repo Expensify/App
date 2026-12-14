@@ -130,6 +130,22 @@ namespace margelo::nitro::utils {
       auto __value = std::move(__result.value());
       return __value;
     }
+    inline std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> evenLighting(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override {
+      auto __result = _swiftPart.evenLighting(image);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> enhanceTones(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override {
+      auto __result = _swiftPart.enhanceTones(image);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
 
   private:
     ExpensifyNitroUtils::HybridDocumentDetectorModuleSpec_cxx _swiftPart;

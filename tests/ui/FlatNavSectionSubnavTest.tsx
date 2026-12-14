@@ -16,6 +16,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 import {StyleSheet} from 'react-native';
@@ -114,6 +115,8 @@ describe('FlatNavSectionSubnav', () => {
         jest.clearAllMocks();
         mockIsOffline = false;
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+        await Onyx.set(ONYXKEYS.SESSION, null);
+        await Onyx.set(ONYXKEYS.SEARCH_FILTERS, null);
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -315,5 +318,45 @@ describe('FlatNavSectionSubnav', () => {
         expect(subnav.props['aria-hidden']).toBe(true);
         expect(subnav.props.accessibilityElementsHidden).toBe(true);
         expect(subnav.props.pointerEvents).toBe('none');
+    });
+
+    it('should link each row to the search it opens, so it can be opened in a new browser tab', async () => {
+        // Given a signed in user with no last queries, and a section holding a canned and a saved search
+        const savedItem = createSavedItem('1');
+
+        // When the subnav renders
+        render(<SubnavUnderTest items={[APPROVE_ITEM, savedItem]} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then each row links to the search its press opens, as the rows of the Spend column do
+        expect(getRow(translateLocal('common.approve')).props.href).toBe(`/${ROUTES.SEARCH_ROOT.getRoute({query: APPROVE_ITEM.searchQuery, searchKey: APPROVE_ITEM.key})}`);
+        expect(getRow(savedItem.title).props.href).toBe(`/${ROUTES.SEARCH_ROOT.getRoute({query: savedItem.query, name: savedItem.name, searchKey: savedItem.key})}`);
+    });
+
+    it('should not link the rows for an anonymous user', async () => {
+        // Given an anonymous user, whose press asks them to sign in, which a new browser tab would skip
+        await Onyx.set(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+        const savedItem = createSavedItem('1');
+
+        // When the subnav renders
+        render(<SubnavUnderTest items={[APPROVE_ITEM, savedItem]} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no row is a link
+        expect(getRow(translateLocal('common.approve')).props.href).toBeUndefined();
+        expect(getRow(savedItem.title).props.href).toBeUndefined();
+    });
+
+    it('should not link a saved search that cannot be opened', async () => {
+        // Given a saved search pending delete while offline, shown disabled
+        mockIsOffline = true;
+        const savedItem = createSavedItem('1', {isDisabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+        // When the subnav renders
+        render(<SubnavUnderTest items={[savedItem]} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row is no link, so a Cmd click cannot open what a plain press refuses to
+        expect(getRow(savedItem.title).props.href).toBeUndefined();
     });
 });

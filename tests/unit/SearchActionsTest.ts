@@ -849,7 +849,7 @@ describe('SearchActions', () => {
             );
         });
 
-        it('optimistically stamps the sources and clears any prior failure for the target currency', () => {
+        it('optimistically stamps the sources and clears any prior failure of what it converts', () => {
             const sources = {transactions: {transaction1: {USD: 42.5}}};
 
             getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR', sources});
@@ -857,40 +857,144 @@ describe('SearchActions', () => {
             const {optimisticData} = getReadOptions();
             const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
             expect(conversionUpdate).toBeDefined();
-            expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
+            expect(conversionUpdate?.value).toEqual({sources, failedTransactions: {transaction1: {EUR: null}}});
         });
 
-        it('clears the search total it re-stamps until the request answers', () => {
-            // Given a whole-search total stamped against new source figures, while an earlier answer is still cached
-            const sources = {searchTotals: {hash1: {EUR: 600}}};
+        it('clears the total of a query it tracks, and the failure recorded for that query, until the request answers', () => {
+            // Given an answer and a failure cached for a query's own total, as the union of the violation groups the footer shows has
+            const queryJSON = getQueryJSON();
 
-            // When the conversion is requested
-            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', sources});
+            // When that query's total is asked for again
+            getFooterConvertedAmounts({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', shouldTrackQueryTotal: true});
 
-            // Then the earlier answer is cleared with the new stamp, so neither the request in flight nor a failed one leaves it looking fresh
+            // Then both are cleared, so neither an earlier answer nor an earlier failure stands in for this request while it is in flight
             const {optimisticData} = getReadOptions();
             const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
-            expect(conversionUpdate?.value).toEqual({sources, searchTotals: {hash1: {EUR: null}}, failedCurrencies: {EUR: null}});
+            expect(conversionUpdate?.value).toEqual({
+                searchTotals: {[queryJSON.hash]: {EUR: null}},
+                failedSearchTotals: {[queryJSON.hash]: {EUR: null}},
+            });
         });
 
-        it('marks the target currency as failed on failureData', () => {
-            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
+        it('records the failure of a query it tracks under the query own hash', () => {
+            // Given a request for a query's own total
+            const queryJSON = getQueryJSON();
 
+            // When the request is sent
+            getFooterConvertedAmounts({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', shouldTrackQueryTotal: true});
+
+            // Then a failure is kept under the query's hash as well, where a later request for another query in the currency can't clear it
             const {failureData} = getReadOptions();
             const conversionUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
-            expect(conversionUpdate).toBeDefined();
-            expect(conversionUpdate?.value).toEqual({failedCurrencies: {EUR: true}});
+            expect(conversionUpdate?.value).toEqual({failedSearchTotals: {[queryJSON.hash]: {EUR: true}}});
+        });
+
+        it('records the failure of each transaction it converts under the transaction, and clears it when the transaction is asked for again', () => {
+            // Given a request converting two transactions by ID, stamping each one it sends
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                targetCurrency: 'EUR',
+                transactionIDList: 'transactionA,transactionB',
+                sources: {transactions: {transactionA: {EUR: -100}, transactionB: {EUR: -200}}},
+            });
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each transaction's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: null}, transactionB: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: true}, transactionB: {EUR: true}}}));
+        });
+
+        it('records the failure of each report it converts under the report, and clears it when the report is asked for again', () => {
+            // Given a request converting two reports by ID, stamping each one it sends
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                targetCurrency: 'EUR',
+                reportIDList: 'reportA,reportB',
+                sources: {reports: {reportA: {EUR: -100}, reportB: {EUR: -200}}},
+            });
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each report's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedReports: {reportA: {EUR: null}, reportB: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedReports: {reportA: {EUR: true}, reportB: {EUR: true}}}));
+        });
+
+        it('records the failure of each group it stamps under the group', () => {
+            // Given a grouped request, which converts every group of the query and stamps the groups it converts
+            const groupA = `${CONST.SEARCH.GROUP_PREFIX}a`;
+            const groupB = `${CONST.SEARCH.GROUP_PREFIX}b`;
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                targetCurrency: 'EUR',
+                sources: {groups: {[groupA]: {EUR: -500}, [groupB]: {EUR: -300}}},
+            });
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each stamped group's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedGroups: {[groupA]: {EUR: null}, [groupB]: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedGroups: {[groupA]: {EUR: true}, [groupB]: {EUR: true}}}));
         });
     });
 
     describe('openSearchPage', () => {
         it('does not persist a completion flag that a failed request could strand', () => {
+            // Given the Search page needs its bank account and workspace data
+            // When it asks for that data without a stale error to clear
             openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
 
-            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_SEARCH_PAGE, {
-                includePartiallySetupBankAccounts: false,
-                includeLockedBankAccounts: false,
-            });
+            // Then only a success marks the data fresh, and only in memory, so a failed request leaves nothing behind
+            // that could hide a loading state or stop the next focus from asking again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false},
+                {
+                    successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}],
+                },
+            );
+        });
+
+        it('clears the fresh flag when a later refresh fails', () => {
+            // Given data that already loaded once, so the fresh flag is set
+            // When a refresh, such as the one after reconnecting, asks for the data again
+            openSearch();
+
+            // Then a failure of that refresh clears the flag, so the next focus retries instead of keeping the old data
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                expect.anything(),
+                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}]}),
+            );
+        });
+
+        it('marks the data fresh after a request that also clears a stale error', () => {
+            // Given a snapshot left errored by an earlier session
+            const hashWithStaleError = 123;
+
+            // When the Search page asks for its data and clears that error
+            openSearch(undefined, hashWithStaleError);
+
+            // Then a success also marks the data fresh, so later focuses don't download it again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: true, includeLockedBankAccounts: true},
+                expect.objectContaining({successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}]}),
+            );
         });
     });
 

@@ -283,6 +283,28 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
         });
 
+        it('keeps the error and the refused merchant when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose merchant was replaced by one the field refused
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused merchant stay until a valid merchant is typed, rather than the saved merchant
+            // coming back as if the edit had gone through
+            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Merchant').props.value).toBe(CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+        });
+
         it('shows the violation it is handed while the typed value is fine', async () => {
             // Given a saved expense with a merchant violation
             // When the field renders
@@ -514,6 +536,29 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
+        it('keeps the error and the refused description when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose description was replaced by one over the length limit, which the field refused
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, tooLongDescription);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused description stay until a valid one is typed, rather than the saved
+            // description coming back as if the edit had gone through
+            expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
+            expect(screen.getByLabelText('Description').props.value).toBe(tooLongDescription);
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
         it('shows the violation in place of the hint and reads both with the row, as the input does', async () => {
             // Given a saved description with a category hint and a violation
             const hint = 'Add the attendees';
@@ -711,6 +756,15 @@ describe('saved expense inline fields', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the field reports it under the input and the expense keeps its amount
+            expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error stays until a valid amount is typed
             expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });
