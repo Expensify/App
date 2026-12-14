@@ -133,7 +133,7 @@ import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThrea
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
+import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
@@ -3820,6 +3820,13 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
 }
 
 /**
+ * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
+ */
+function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
+    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
+}
+
+/**
  * @private
  * Organizes data into List Sections grouped by card for display, for the TransactionGroupListItemType of Search Results.
  *
@@ -3846,7 +3853,10 @@ function getCardSections(
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
             const card = cardList?.[cardGroup.cardID];
-            const resolvedName = card?.nameValuePairs?.cardTitle;
+            // Travel cards are skipped because Search sends a fixed label for them instead of a title.
+            const resolvedName = isTravelCardTransaction(cardGroup.feedCountry, card)
+                ? undefined
+                : (card?.nameValuePairs?.cardTitle ?? (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK ? getSearchExpensifyCardTitle(cardGroup.cardName) : undefined));
             let formattedCardName: string;
             if (resolvedName !== undefined) {
                 formattedCardName = cardGroup.lastFourPAN ? formattedCardNameWithDotAndLastFour(resolvedName, cardGroup.lastFourPAN) : resolvedName;
