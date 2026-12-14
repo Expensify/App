@@ -10,11 +10,14 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import Log from '@libs/Log';
+import {canUseSingleExpenseTableView} from '@libs/MoneyRequestReportUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {isOneTransactionReport} from '@libs/ReportUtils';
 import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
@@ -57,6 +60,7 @@ function RecentlyAddedSection() {
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [fullPolicySnapshotLastModifiedByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT, {selector: fullPolicySnapshotLastModifiedByPolicyIDSelector});
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const hasExpenses = transactions.length > 0;
     const listBottomPadding = shouldUseNarrowLayout ? styles.pb2 : styles.pb5;
@@ -98,7 +102,14 @@ function RecentlyAddedSection() {
             personalDetails,
             fullPolicySnapshotLastModifiedByPolicyID,
         };
-        const reportID = getReportIDToOpenForExpense(expense, resolveContext);
+        // In the table view a single-expense report lists its expense as a row, so its thread is no longer the same
+        // screen as the report. Open the report instead, the same way Spend does, so the expense shows in the view the
+        // user chose. The count comes from the report, because only this one expense is known here.
+        const shouldOpenSingleExpenseReport =
+            shouldUseSingleExpenseTableView &&
+            isOneTransactionReport(expense.report) &&
+            canUseSingleExpenseTableView(expense.report, [expense.transaction], expense.reportAction ? [expense.reportAction] : []);
+        const reportID = shouldOpenSingleExpenseReport ? expense.reportID : getReportIDToOpenForExpense(expense, resolveContext);
 
         // A pending-delete row keeps its ID but gets no descriptor. The carousel hides it while the delete is
         // pending and re-adds it if the delete rolls back, both from its live transaction. A descriptor would keep
@@ -120,7 +131,8 @@ function RecentlyAddedSection() {
         // arrows are available. Marking the report as an expense lets the RHP open wide immediately, before its
         // data loads, instead of flickering from narrow to wide.
         setActiveTransactionIDs(siblingTransactionIDs, {source: CAROUSEL_SOURCE.homeRecentlyAdded, descriptors: siblingDescriptorsByTransactionID}).then(() => {
-            markReportRHPWidth(reportID, 'wide');
+            // The table opens super wide, so mark it now instead of growing the RHP once the report loads
+            markReportRHPWidth(reportID, shouldOpenSingleExpenseReport ? 'super-wide' : 'wide');
             // The anchor is what lets the header show the carousel on a cold open: getReportIDToOpenForExpense
             // resolves the snapshot's childReportID without materializing the thread, so the header has no
             // transaction of its own until OpenReport round-trips, and the counter would pop in only after that.

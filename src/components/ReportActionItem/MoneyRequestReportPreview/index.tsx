@@ -10,6 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionViolations from '@hooks/useTransactionViolations';
@@ -17,6 +18,7 @@ import useTransactionViolations from '@hooks/useTransactionViolations';
 import {createTransactionThreadReport, openReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {CAROUSEL_SOURCE, clearActiveTransactionIDsForSource, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {canUseSingleExpenseTableView} from '@libs/MoneyRequestReportUtils';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 import {
@@ -131,6 +133,7 @@ function MoneyRequestReportPreview({
     const lastTransactionViolations = useTransactionViolations(lastTransaction?.transactionID, true, undefined, policy?.id === iouReport?.policyID ? policy : undefined);
     const isTrackExpenseAction = isTrackExpenseActionReportActionsUtils(action);
     const isSplitBillAction = isSplitBillActionReportActionsUtils(action);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const widthsRef = useRef<{currentWidth: number | null; currentWrapperWidth: number | null}>({currentWidth: null, currentWrapperWidth: null});
     const [widths, setWidths] = useState({currentWidth: 0, currentWrapperWidth: 0});
@@ -161,6 +164,13 @@ function MoneyRequestReportPreview({
     const reportPreviewStyles = StyleUtils.getMoneyRequestReportPreviewStyle(shouldUseNarrowLayout, transactions.length, widths.currentWidth, widths.currentWrapperWidth);
     const shouldShowPayerAndReceiver =
         !(!isIOUReport(iouReport) && action.childType !== CONST.REPORT.TYPE.IOU) && transactions.some((transaction) => (Number(transaction?.modifiedAmount) || transaction?.amount) < 0);
+
+    // A single-expense report shows its expense itself, so pressing the expense opens the report. In the table view the
+    // report lists it as a row instead, so the press opens the expense, as it does on a report with several expenses.
+    // The report actions are read when the press is handled, because a sent-money report keeps showing its expense and
+    // only its pay action tells it apart.
+    const isExpenseShownByReport = () =>
+        transactions.length <= 1 && !(shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(iouReport, transactions, Object.values(getAllReportActions(iouReportID))));
 
     // The expenses a press on this preview can page through, in the order the preview shows them.
     const getOpenableTransactionIDs = () =>
@@ -351,7 +361,7 @@ function MoneyRequestReportPreview({
             cascadeTimerRef.current = null;
         }
 
-        if (transactions.length <= 1) {
+        if (isExpenseShownByReport()) {
             openReportFromPreview();
             return;
         }
@@ -420,14 +430,16 @@ function MoneyRequestReportPreview({
         }
         const pendingTransaction = pendingPress.transaction;
         const childReportID = resolveChildReportID(pendingTransaction, pendingPress.conciergeChat, getAllPersonalDetails());
-        if (childReportID) {
+        // The press may have come before the report actions loaded, which is when a sent-money report looks like any
+        // other single-expense report
+        if (childReportID && !isExpenseShownByReport()) {
             pendingExpenseTransactionRef.current = null;
             navigateToExpense(childReportID, pendingPress.originRoute);
             return;
         }
         pendingExpenseTransactionRef.current = null;
         openReportFromPreview();
-    }, [pendingPressActionCount, isFocused, isLoadingInitialIOUReportActions, navigateToExpense, openReportFromPreview, resolveChildReportID]);
+    }, [pendingPressActionCount, isFocused, isLoadingInitialIOUReportActions, navigateToExpense, openReportFromPreview, resolveChildReportID, isExpenseShownByReport]);
 
     useEffect(
         () => () => {

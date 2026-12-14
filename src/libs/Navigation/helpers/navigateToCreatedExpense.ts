@@ -28,6 +28,9 @@ type NavigateToCreatedExpenseParams = {
 
     /** Transactions currently belonging to the IOU report. */
     reportTransactions: Transaction[];
+
+    /** Whether the IOU report shows a table instead of the expense when it holds only one, because the user chose the table view for single-expense reports. */
+    isSingleExpenseTableView?: boolean;
 };
 
 // Created dates are ISO strings, so comparing them as strings orders them chronologically
@@ -52,7 +55,14 @@ function getCurrentRouteBackTo() {
  * Opens a just-created expense when "View" is pressed on the "Expense added" growl. The user may have
  * switched tabs while the growl was up, so the destination follows wherever they are now.
  */
-function navigateToCreatedExpense({threadReportID, transactionID, iouReportID, isOneTransactionIOUReport = false, reportTransactions}: NavigateToCreatedExpenseParams) {
+function navigateToCreatedExpense({
+    threadReportID,
+    transactionID,
+    iouReportID,
+    isOneTransactionIOUReport = false,
+    reportTransactions,
+    isSingleExpenseTableView = false,
+}: NavigateToCreatedExpenseParams) {
     // Oldest first, so the prev/next arrows follow the expense dates. Grouped layouts (e.g. by category) list them
     // differently, which only the report view knows.
     const openableTransactionIDs = reportTransactions
@@ -61,6 +71,10 @@ function navigateToCreatedExpense({threadReportID, transactionID, iouReportID, i
         .map((transaction) => transaction.transactionID);
     const hasMultipleReportTransactions = iouReportID ? openableTransactionIDs.length > 1 : false;
     const isOnSpend = isSearchTopmostFullScreenRoute();
+
+    // A single-expense report's thread is replaced by the report, which shows the expense itself. In the table view the
+    // report shows a table instead, so the thread stays, and the report has to be opened directly for the table to show.
+    const shouldOpenSingleExpenseReport = !!iouReportID && isSingleExpenseTableView && isOneTransactionIOUReport && !hasMultipleReportTransactions;
 
     // Don't reopen an expense the user is already looking at. getState() can miss a just-opened RHP's nested state,
     // so read the full tree.
@@ -79,9 +93,9 @@ function navigateToCreatedExpense({threadReportID, transactionID, iouReportID, i
     const backTo = forceReplace ? getCurrentRouteBackTo() : Navigation.getActiveRoute();
 
     if (!openOnInbox) {
-        if (iouReportID && isOneTransactionIOUReport && !hasMultipleReportTransactions && isOnSpend) {
-            // The Spend carousel can prevent the thread's redirect. Check the report's count because its cached
-            // transactions may be incomplete, then open the report with its actions directly.
+        if (iouReportID && isOneTransactionIOUReport && !hasMultipleReportTransactions && (isOnSpend || shouldOpenSingleExpenseReport)) {
+            // The Spend carousel can prevent the thread's redirect, and so does the table view. Check the report's count
+            // because its cached transactions may be incomplete, then open the report with its actions directly.
             Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID: iouReportID, backTo}), {forceReplace});
             return;
         }
@@ -123,7 +137,7 @@ function navigateToCreatedExpense({threadReportID, transactionID, iouReportID, i
     }
 
     if (getIsNarrowLayout()) {
-        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(threadReportID, undefined, undefined, backTo), {forceReplace});
+        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(shouldOpenSingleExpenseReport ? iouReportID : threadReportID, undefined, undefined, backTo), {forceReplace});
         return;
     }
     if (iouReportID) {

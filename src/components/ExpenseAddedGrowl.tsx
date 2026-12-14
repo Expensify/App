@@ -3,12 +3,14 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import {close} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {mergeExpenseAddedGrowlTransactionIDs} from '@libs/actions/Transaction';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
+import {canUseSingleExpenseTableView} from '@libs/MoneyRequestReportUtils';
 import navigateToCreatedExpense from '@libs/Navigation/helpers/navigateToCreatedExpense';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
@@ -97,6 +99,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
     const iouReport = isMoneyRequestReport(report) || isInvoiceReport(report) ? report : undefined;
     const iouReportID = iouReport?.reportID;
     const reportTransactions = useReportTransactions(iouReportID);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(iouReport?.policyID)}`, {
         selector: fullPolicySnapshotLastModifiedSelector,
     });
@@ -161,9 +164,19 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
             Log.warn('[ExpenseAddedGrowl] Unable to resolve transaction thread reportID on View press.');
             return;
         }
+        // Invoices and sent-money reports keep showing their only expense in the table view. Whether this expense is the
+        // report's only one is checked when navigating, from the report's count.
+        const isSingleExpenseTableView = shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(iouReport, [transaction], Object.values(reportActions ?? {}));
         // The growl sits above popovers, so close any open one first, the same as tapping a notification.
         close(() =>
-            navigateToCreatedExpense({threadReportID, transactionID: active.transactionID, iouReportID, reportTransactions, isOneTransactionIOUReport: isOneTransactionReport(iouReport)}),
+            navigateToCreatedExpense({
+                threadReportID,
+                transactionID: active.transactionID,
+                iouReportID,
+                reportTransactions,
+                isOneTransactionIOUReport: isOneTransactionReport(iouReport),
+                isSingleExpenseTableView,
+            }),
         );
     };
 

@@ -1491,6 +1491,78 @@ describe('MoneyRequestReportPreview', () => {
             expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockTransaction.transactionID}`, backTo: ''}));
         });
 
+        const setSingleExpenseTableView = async (reportActions: Record<string, ReportAction> = {}) => {
+            // The press reads the report's actions to tell a sent-money report apart
+            jest.spyOn(ReportActionUtils, 'getAllReportActions').mockReturnValue(reportActions);
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
+                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+        };
+
+        it('opens the report and then the lone expense on top of it in the table view', async () => {
+            // Given a user who views single-expense reports in the table view, where the report lists its expense as a row
+            jest.useRealTimers();
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            setReportPreviewData({transactions: [mockTransaction]});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            await setSingleExpenseTableView();
+
+            await renderAndPopulateCarousel();
+
+            // When the lone expense is pressed
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            fireEvent.press(screen.getByText(transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+            });
+
+            // Then the expense opens on top of its report, the same as on a report with several expenses, because the
+            // report's table no longer shows the expense itself
+            const reportRoute = ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''});
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+            expect(navigateSpy).toHaveBeenNthCalledWith(1, reportRoute);
+            expect(navigateSpy).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockTransaction.transactionID}`, backTo: reportRoute}));
+        });
+
+        it('keeps opening a sent-money report in the table view', async () => {
+            // Given a user who views single-expense reports in the table view, and a sent-money report, which keeps
+            // showing its expense in that view
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            setReportPreviewData({transactions: [mockTransaction]});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            await setSingleExpenseTableView({
+                payAction: {
+                    ...mockAction,
+                    reportActionID: 'payAction',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    originalMessage: {
+                        type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                        IOUTransactionID: mockTransaction.transactionID,
+                        IOUDetails: {amount: mockTransaction.amount, currency: mockTransaction.currency, comment: ''},
+                    },
+                },
+            });
+
+            await renderAndPopulateCarousel();
+
+            // When the lone expense is pressed
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            fireEvent.press(screen.getByText(transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+            await settleCascade();
+
+            // Then only the report opens, because it still shows the expense itself
+            expect(navigateSpy).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
         it('takes the carousel over from another screen when opening a single-expense report', async () => {
             // Given a carousel seeded by the Spend page's results, which also hold an expense outside this report
             mockResponsiveLayoutOverride = wideResponsiveLayout;
