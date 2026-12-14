@@ -3,6 +3,7 @@ import Log from '@libs/Log';
 import createScheduleOnce from '@libs/Navigation/helpers/createScheduleOnce';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getValidDynamicRouteBasePath from '@libs/Navigation/helpers/getValidDynamicRouteBasePath';
+import isNavigationStateWithRoutes from '@libs/Navigation/helpers/isNavigationStateWithRoutes';
 import Navigation, {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
 import isProductTrainingElementDismissed from '@libs/TooltipUtils';
 
@@ -171,7 +172,7 @@ function shouldBlockWhileModalActive(state: NavigationState, action: NavigationA
 /** Prevents redirect loops by detecting when we're already on or resetting to the modal. */
 function isNavigatingToMigratedUserModal(state: NavigationState, action: NavigationAction): boolean {
     const isOnModal = findFocusedRoute(state)?.name === SCREENS.MIGRATED_USER_WELCOME_MODAL.DYNAMIC_ROOT;
-    const isResettingToModal = action.type === 'RESET' && !!action.payload && findFocusedRoute(action.payload as NavigationState)?.name === SCREENS.MIGRATED_USER_WELCOME_MODAL.DYNAMIC_ROOT;
+    const isResettingToModal = action.type === 'RESET' && isNavigationStateWithRoutes(action.payload) && findFocusedRoute(action.payload)?.name === SCREENS.MIGRATED_USER_WELCOME_MODAL.DYNAMIC_ROOT;
 
     return isOnModal || isResettingToModal;
 }

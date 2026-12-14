@@ -4,6 +4,7 @@ import {config} from '@libs/Navigation/linkingConfig/config';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Screen} from '@src/SCREENS';
 import SCREENS from '@src/SCREENS';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {NavigationState, PartialState} from '@react-navigation/native';
 
@@ -29,30 +30,29 @@ function getStateFromPath(path: string): PartialState<NavigationState> {
     // named "gl-code") coincides with a registered static suffix like WORKSPACE_CATEGORY_GL_CODE.
     const allSuffixMatches = findAllMatchingDynamicSuffixes(normalizedPathAfterRedirection);
 
-    type DynamicRouteKey = keyof typeof DYNAMIC_ROUTES;
-    const dynamicRouteKeys = Object.keys(DYNAMIC_ROUTES) as DynamicRouteKey[];
+    const dynamicRouteKeys = ObjectUtils.typedKeys(DYNAMIC_ROUTES);
 
     for (const suffixMatch of allSuffixMatches) {
         const {pattern, actualSuffix, pathParams, pathUsedForMatching, strippedTabPath} = suffixMatch;
         const pathWithoutDynamicSuffix = getPathWithoutDynamicSuffix(pathUsedForMatching, actualSuffix, pattern);
 
         // Find the DYNAMIC_ROUTES config key whose path matches the extracted pattern.
-        const dynamicRoute = dynamicRouteKeys.find((key) => DYNAMIC_ROUTES[key].path === pattern) ?? '';
+        const dynamicRoute = dynamicRouteKeys.find((key) => DYNAMIC_ROUTES[key].path === pattern);
 
         // Recursively parse the base path (without suffix) to determine which screen is "underneath".
         // The focused route tells us which screen the user is on, so we can verify it's allowed
         // to open this dynamic route (via entryScreens).
         const focusedRoute = findFocusedRouteWithOnyxTabGuard(getStateFromPath(pathWithoutDynamicSuffix) ?? {});
-        const entryScreens: ReadonlyArray<Screen | '*'> = DYNAMIC_ROUTES[dynamicRoute as DynamicRouteKey]?.entryScreens ?? [];
+        const entryScreens: ReadonlyArray<Screen | '*'> = dynamicRoute ? DYNAMIC_ROUTES[dynamicRoute].entryScreens : [];
 
-        if (focusedRoute?.name && entryScreens.some((s) => s === '*' || s === focusedRoute.name)) {
+        if (dynamicRoute && focusedRoute?.name && entryScreens.some((s) => s === '*' || s === focusedRoute.name)) {
             // Merge the base route's params with params extracted from the dynamic suffix.
             // This gives the dynamic route screen access to all context it needs.
-            const mergedParams = {
-                ...(focusedRoute?.params as Record<string, unknown> | undefined),
+            const mergedParams: Record<string, unknown> = {
+                ...focusedRoute?.params,
                 ...pathParams,
             };
-            return getStateForDynamicRoute(normalizedPath, dynamicRoute as DynamicRouteKey, mergedParams, strippedTabPath);
+            return getStateForDynamicRoute(normalizedPath, dynamicRoute, mergedParams, strippedTabPath);
         }
 
         // If the base path is empty there's no underlying screen - show Not Found immediately.

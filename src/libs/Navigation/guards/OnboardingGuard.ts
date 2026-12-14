@@ -2,6 +2,7 @@ import AccountUtils from '@libs/AccountUtils';
 import {setOnboardingErrorMessage} from '@libs/actions/Welcome';
 import {canDecideOnboarding} from '@libs/actions/Welcome/AppDataSync';
 import Log from '@libs/Log';
+import isNavigationStateWithRoutes from '@libs/Navigation/helpers/isNavigationStateWithRoutes';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
 import {keepNativeShareForOnboardingExit} from '@libs/Navigation/helpers/pendingNativeShare';
 import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
@@ -130,6 +131,7 @@ Onyx.connectWithoutView({
  * Helper to get the correct onboarding route based on current progress
  */
 function getOnboardingRoute(): Route {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path can be the onboarding path saved in Onyx; Route is a union of literal routes and nothing checks a string against it at runtime
     return getOnboardingInitialPath({
         onboardingValuesParam: onboarding,
         isUserFromPublicDomain: !!account?.isFromPublicDomain,
@@ -185,7 +187,7 @@ function shouldPreventReset(state: NavigationState, action: NavigationAction) {
     }
 
     const currentFocusedRoute = findFocusedRoute(state);
-    const targetFocusedRoute = findFocusedRoute(action?.payload as NavigationState);
+    const targetFocusedRoute = isNavigationStateWithRoutes(action.payload) ? findFocusedRoute(action.payload) : undefined;
     const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboarding) ?? false;
 
     // Allow required 2FA setup navigation even when the user is currently on onboarding.

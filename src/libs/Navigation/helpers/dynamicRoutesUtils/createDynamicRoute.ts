@@ -48,19 +48,19 @@ const mergeQueryStrings = (baseQuery = '', suffixQuery = ''): string => {
  *
  * @private - Internal helper. Do not export or use outside this file.
  */
-const combinePathAndSuffix = (basePath: string, suffixWithQuery: string): Route => {
+const combinePathAndSuffix = (basePath: string, suffixWithQuery: string): string => {
     const [normalizedBasePath, baseQuery] = splitPathAndQuery(basePath);
     const [suffixPath, suffixQuery] = splitPathAndQuery(suffixWithQuery);
 
     if (!normalizedBasePath) {
         Log.warn('[createDynamicRoute.ts] Path is undefined or empty, returning suffix only', {basePath, suffixWithQuery});
-        return suffixWithQuery as Route;
+        return suffixWithQuery;
     }
 
     const combinedPath = joinPathSegments(normalizedBasePath, `${suffixPath}`);
     const mergedQuery = mergeQueryStrings(baseQuery, suffixQuery);
 
-    return `${combinedPath}${mergedQuery}` as Route;
+    return `${combinedPath}${mergedQuery}`;
 };
 
 /** Adds dynamic route name (with optional query params) to the current URL and returns it
@@ -81,7 +81,8 @@ const createDynamicRoute = (dynamicRouteSuffixWithParams: string, basePath?: str
     }
 
     const routePath = basePath ?? getActiveRoute();
-    return combinePathAndSuffix(routePath, dynamicRouteSuffixWithParams);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the route is built at runtime from the current path and the suffix; Route is a union of literal routes and nothing checks a string against it at runtime
+    return combinePathAndSuffix(routePath, dynamicRouteSuffixWithParams) as Route;
 };
 
 export default createDynamicRoute;
