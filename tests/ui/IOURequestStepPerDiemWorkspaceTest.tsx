@@ -271,27 +271,33 @@ describe('IOURequestStepPerDiemWorkspace', () => {
         expect(jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(false);
     });
 
-    it('selects the workspace picked in the form over a row marked before it', async () => {
-        // Given two per diem workspaces and a draft on workspace B, whose row the user marked before moving on to the form
+    it.each([{policyIDs: [POLICY_B_ID]}, {policyIDs: [POLICY_A_ID, POLICY_B_ID]}])('selects A after confirming $policyIDs and switching to A on the form', async ({policyIDs}) => {
+        // Given the picker stays mounted while the user confirms workspaces and returns from the form
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_A_ID}`, createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_B_ID}`, createPerDiemPolicy(POLICY_B_ID, UNIT_B_ID));
         });
-        const draftOnWorkspaceB: Transaction = {...createEmptyDraft(), participants: [{policyID: POLICY_B_ID, isPolicyExpenseChat: true, selected: true, reportID: '2'}]};
-        await renderPage(draftOnWorkspaceB, true);
-        const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
-        const rowB = picker?.data.find((row) => row.keyForList === POLICY_B_ID);
-        if (!rowB) {
-            throw new Error('Expected a row for workspace B');
-        }
-        await act(async () => picker?.onSelectRow?.(rowB));
-
-        // When the form's "To" row moves the draft to workspace A while the picker stays mounted under it
         const draftOnWorkspaceA: Transaction = {...createEmptyDraft(), participants: [{policyID: POLICY_A_ID, isPolicyExpenseChat: true, selected: true, reportID: '1'}]};
+        const draftOnWorkspaceB: Transaction = {...createEmptyDraft(), participants: [{policyID: POLICY_B_ID, isPolicyExpenseChat: true, selected: true, reportID: '2'}]};
+        await renderPage(createEmptyDraft(), true);
+        for (const policyID of policyIDs) {
+            const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
+            const row = picker?.data.find((item) => item.keyForList === policyID);
+            if (!row) {
+                throw new Error(`Expected a row for workspace ${policyID}`);
+            }
+            await act(async () => picker?.onSelectRow?.(row));
+            await act(async () => jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+            expect(resetPerDiemCustomUnit).toHaveBeenLastCalledWith(TRANSACTION_ID, policyID === POLICY_A_ID ? UNIT_A_ID : UNIT_B_ID, policyID);
+            screen.rerender(buildPage(policyID === POLICY_A_ID ? draftOnWorkspaceA : draftOnWorkspaceB));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        // When the user changes "To" from B to A on the form and goes back
         screen.rerender(buildPage(draftOnWorkspaceA));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the picker shows workspace A as selected, because the mark was made for a draft that has since moved on
+        // Then only A is selected, even if the user marked B while the draft was on A
         const selectedRows = jest.mocked(SelectionList).mock.lastCall?.[0].data.filter((row) => row.isSelected);
         expect(selectedRows?.map((row) => row.keyForList)).toEqual([POLICY_A_ID]);
     });

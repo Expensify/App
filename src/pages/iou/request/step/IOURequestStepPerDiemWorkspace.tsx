@@ -9,7 +9,6 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import useRequestStepWorkspaceList from '@hooks/useRequestStepWorkspaceList';
-import type {MarkedWorkspace} from '@hooks/useRequestStepWorkspaceList';
 
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -54,7 +53,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
     const {isOffline} = useNetwork();
-    const [markedWorkspace, setMarkedWorkspace] = useState<MarkedWorkspace>();
+    const [markedPolicyID, setMarkedPolicyID] = useState<string>();
     const [pendingWorkspace, setPendingWorkspace] = useState<PendingWorkspace>();
     const pendingPolicyID = pendingWorkspace?.policyID;
     const [pendingPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${pendingPolicyID}`);
@@ -85,6 +84,9 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
         if (!targetReport || !perDiemUnit) {
             return;
         }
+
+        // Once confirmed, the draft drives the selection because the form can change the workspace.
+        setMarkedPolicyID(undefined);
 
         // Per diem unit IDs are generated per workspace, so the unit alone tells the workspace apart. The participants can't,
         // since the self DM a draft from global create sits on has no policyID.
@@ -143,7 +145,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
         transaction,
         getPolicies: getActivePoliciesWithExpenseChatAndPerDiemEnabled,
         onSelectWorkspace: selectWorkspace,
-        markedWorkspace,
+        markedPolicyID,
     });
 
     const applyPendingWorkspace = useEffectEvent(() => {
@@ -201,7 +203,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
             <SelectionList
                 key={initiallyFocusedKey}
                 data={filteredWorkspaceOptions}
-                onSelectRow={(item) => setMarkedWorkspace({policyID: item.policyID, draftPolicyID: initiallyFocusedKey})}
+                onSelectRow={(item) => setMarkedPolicyID(item.policyID)}
                 confirmButtonOptions={{
                     showButton: true,
                     text: translate('common.next'),
