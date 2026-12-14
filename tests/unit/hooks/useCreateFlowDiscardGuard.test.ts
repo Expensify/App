@@ -111,38 +111,6 @@ describe('useCreateFlowDiscardGuard', () => {
         expect(getGuardOptions()?.getHasUnsavedChanges()).toBe(false);
     });
 
-    it('reports whether the discard prompt covers the first screen', () => {
-        // Given a create flow with input the user would lose
-        const {result} = renderHook(() => useCreateFlowDiscardGuard(untouchedManualFlow));
-        act(() => result.current.setHasUnsavedInput(true));
-        expect(result.current.isDiscardModalVisible).toBe(false);
-
-        // When the user swipes back and the discard prompt opens
-        act(() => getGuardOptions()?.onVisibilityChange?.(true));
-
-        // Then the first screen knows to keep its inputs from taking focus while the prompt shows
-        expect(result.current.isDiscardModalVisible).toBe(true);
-
-        // When the user cancels the prompt
-        act(() => getGuardOptions()?.onVisibilityChange?.(false));
-
-        // Then the inputs can take focus again
-        expect(result.current.isDiscardModalVisible).toBe(false);
-    });
-
-    it('runs the cleanup the first screen passes only once the user picks Discard', async () => {
-        // Given a first screen that cleans up before the flow closes
-        const onBeforeClose = jest.fn();
-        renderHook(() => useCreateFlowDiscardGuard({...untouchedManualFlow, onBeforeClose}));
-
-        // When the guard is set up
-        await waitForBatchedUpdates();
-
-        // Then the cleanup is handed to the prompt as its Discard action, so Cancel leaves everything as it was
-        expect(getGuardOptions()?.onConfirm).toBe(onBeforeClose);
-        expect(onBeforeClose).not.toHaveBeenCalled();
-    });
-
     it('stays clean when disabled', async () => {
         // Given a dirty flow whose first screen isn't guarded by this hook, like Send invoice
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {

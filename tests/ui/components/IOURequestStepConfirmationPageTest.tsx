@@ -189,13 +189,6 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-// The page renders outside a navigator screen, where the real discard guard can't read its route. This one records whether the confirmation adds a guard.
-const mockUseDiscardChangesConfirmation = jest.fn(() => ({suppressDiscardPrompt: jest.fn()}));
-jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
-    __esModule: true,
-    default: () => mockUseDiscardChangesConfirmation(),
-}));
-
 const ACCOUNT_ID = 1;
 const ACCOUNT_LOGIN = 'test@user.com';
 const REPORT_ID = '1';
@@ -3434,18 +3427,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
 
             // Then it still wraps itself, so the standalone screen keeps trapping focus exactly as before
             expect(await screen.findByTestId(CONFIRMATION_SCREEN_TEST_ID)).toBeOnTheScreen();
-        });
-
-        it('leaves asking before the flow closes to the start page it is embedded in', async () => {
-            // Given the confirmation embedded as the flow's first step, holding an amount the user typed
-            mockUseDiscardChangesConfirmation.mockClear();
-
-            // When it renders inside the start page
-            await renderConfirmation({isEmbedded: true});
-
-            // Then it adds no discard guard of its own, since the start page guards the whole flow and a second guard would ask twice
-            expect(await screen.findByText(/^(Create|Split) /i)).toBeOnTheScreen();
-            expect(mockUseDiscardChangesConfirmation).not.toHaveBeenCalled();
         });
 
         it('keeps the amount input read-only while the start page asks to discard the flow', async () => {

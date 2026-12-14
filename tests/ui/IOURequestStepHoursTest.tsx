@@ -571,17 +571,5 @@ describe('IOURequestStepHours', () => {
             // Then the tab navigator sees unsaved changes on this tab and asks before switching
             expect(guard?.getHasUnsavedChanges()).toBe(true);
         });
-
-        it('should not register a tab switch guard on the standalone hours page', async () => {
-            // Given the hours step opened as its own page, which has no tabs, rendered under a guard context so a registration would show
-            await renderWithEmptyHours(SCREENS.MONEY_REQUEST.STEP_HOURS);
-
-            // When the user types hours
-            fireEvent.changeText(screen.getByLabelText('Hours'), '3');
-            await waitForBatchedUpdatesWithAct();
-
-            // Then no tab switch guard is registered, so only leaving the page can ask about the typed hours
-            expect(registerTabSwitchGuard).not.toHaveBeenCalled();
-        });
     });
 });

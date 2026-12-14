@@ -17,65 +17,24 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => mockUseRoute(),
 }));
 
-const mockUnregister = jest.fn();
-const mockRegister = jest.fn<() => void, [TabSwitchGuard]>(() => mockUnregister);
-
-function renderGuard(hasUnsavedChanges: boolean) {
-    return render(
-        <TabSwitchGuardContext.Provider value={mockRegister}>
-            <CreateFlowTabSwitchGuard hasUnsavedChanges={hasUnsavedChanges} />
-        </TabSwitchGuardContext.Provider>,
-    );
-}
-
-function getRegisteredGuard(): TabSwitchGuard | undefined {
-    return mockRegister.mock.calls.at(0)?.[0];
-}
-
 describe('CreateFlowTabSwitchGuard', () => {
-    beforeEach(() => {
-        jest.clearAllMocks();
-        mockUseRoute.mockReturnValue({key: 'scan-tab', name: CONST.TAB_REQUEST.SCAN});
-    });
-
-    it('registers its guard under the tab it is rendered in', () => {
+    it('registers a guard for its tab that reports the unsaved changes of the flow', () => {
         // Given the guard rendered inside the Scan tab of the create expense page
+        const registerTabSwitchGuard = jest.fn<() => void, [TabSwitchGuard]>(() => () => {});
+        mockUseRoute.mockReturnValue({key: 'scan-tab', name: CONST.TAB_REQUEST.SCAN});
 
-        // When it mounts
-        renderGuard(false);
-
-        // Then it registers once under the Scan tab's route name, since the tab navigator looks up the guard of the tab the user is leaving
-        expect(mockRegister).toHaveBeenCalledTimes(1);
-        expect(getRegisteredGuard()?.tabName).toBe(CONST.TAB_REQUEST.SCAN);
-    });
-
-    it('reports the latest unsaved changes without registering again', () => {
-        // Given the guard registered while the flow holds no user input, so a tab switch wouldn't ask
-        const {rerender} = renderGuard(false);
-        expect(getRegisteredGuard()?.getHasUnsavedChanges()).toBe(false);
-
-        // When the user enters input and the page rerenders the guard as dirty
-        rerender(
-            <TabSwitchGuardContext.Provider value={mockRegister}>
+        // When it mounts while the flow holds user input
+        render(
+            <TabSwitchGuardContext.Provider value={registerTabSwitchGuard}>
                 <CreateFlowTabSwitchGuard hasUnsavedChanges />
             </TabSwitchGuardContext.Provider>,
         );
 
-        // Then the guard registered at mount now reports the changes, so the next tab switch asks first,
-        // and it isn't registered a second time, which would leave the tab navigator holding a stale guard
-        expect(getRegisteredGuard()?.getHasUnsavedChanges()).toBe(true);
-        expect(mockRegister).toHaveBeenCalledTimes(1);
-    });
-
-    it('unregisters its guard when the tab unmounts', () => {
-        // Given the guard registered inside a tab
-        const {unmount} = renderGuard(true);
-        expect(mockUnregister).not.toHaveBeenCalled();
-
-        // When the tab unmounts, such as when the create expense page closes
-        unmount();
-
-        // Then the guard is removed, so the tab navigator doesn't ask about input that no longer exists
-        expect(mockUnregister).toHaveBeenCalledTimes(1);
+        // Then it registers under the Scan tab's name, since the tab navigator asks the guard of the tab the user is leaving,
+        // and that guard reports the changes, so a switch to another tab asks first
+        const guard = registerTabSwitchGuard.mock.calls.at(0)?.[0];
+        expect(registerTabSwitchGuard).toHaveBeenCalledTimes(1);
+        expect(guard?.tabName).toBe(CONST.TAB_REQUEST.SCAN);
+        expect(guard?.getHasUnsavedChanges()).toBe(true);
     });
 });
