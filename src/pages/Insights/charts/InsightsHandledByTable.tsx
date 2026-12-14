@@ -93,6 +93,7 @@ function InsightsHandledByTable({
                             tableSpec={tableSpec}
                             countDimension={countDimension}
                             isComparingPreviousPeriod={isComparingPreviousPeriod}
+                            shouldShowChangeAfterCount
                         />
                         <InsightsRankingTableLayout.Body>
                             {rows.map((row, index) => (
@@ -103,6 +104,7 @@ function InsightsHandledByTable({
                                     countDimension={countDimension}
                                     tableSpec={tableSpec}
                                     rowIndex={index}
+                                    shouldShowChangeAfterCount
                                 >
                                     {row.item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && (
                                         <InsightsHandledBySource

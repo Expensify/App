@@ -66,7 +66,6 @@ function InsightsRankingTableChange({change, isIncreaseGood}: InsightsRankingTab
             text={text}
             isIncrease={change.type === RANKING_TABLE_CHANGE.INCREASE}
             isIncreaseGood={isIncreaseGood}
-            style={styles.alignSelfEnd}
         />
     );
 }

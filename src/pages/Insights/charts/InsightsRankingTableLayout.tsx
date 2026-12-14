@@ -22,8 +22,11 @@ import CONST from '@src/CONST';
 import React from 'react';
 import {View} from 'react-native';
 
-import {RANKING_TABLE_COLUMN} from './InsightsRankingTableRow';
+import {getRankingTableColumns} from './InsightsRankingTableRow';
 import useRankingTableValueColumn from './useRankingTableValueColumn';
+
+/** Columns every ranking table has: the group, its share, its count and the value */
+const BASE_COLUMN_COUNT = 4;
 
 type InsightsRankingTableLayoutContainerProps = {
     /** Names the table to screen readers */
@@ -46,7 +49,7 @@ function InsightsRankingTableLayoutContainer({title, rowCount, isComparingPrevio
         return <View style={styles.borderTop}>{children}</View>;
     }
 
-    const columnCount = isComparingPreviousPeriod ? RANKING_TABLE_COLUMN.CHANGE : RANKING_TABLE_COLUMN.VALUE;
+    const columnCount = BASE_COLUMN_COUNT + (isComparingPreviousPeriod ? 1 : 0);
 
     return (
         <View
@@ -67,10 +70,13 @@ type InsightsRankingTableLayoutHeaderProps = {
 
     /** Whether the page compares against the previous period, which adds the change column */
     isComparingPreviousPeriod: boolean;
+
+    /** Puts the change column right after the count it compares, rather than last */
+    shouldShowChangeAfterCount?: boolean;
 };
 
 /** The column headers, which only the wide layout shows */
-function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparingPreviousPeriod}: InsightsRankingTableLayoutHeaderProps) {
+function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparingPreviousPeriod, shouldShowChangeAfterCount = false}: InsightsRankingTableLayoutHeaderProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {cardPaddingHorizontal} = useLayoutSpacing();
@@ -83,6 +89,33 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowLayout);
     const headerLabelStyle = [styles.tableHeaderContentHeight, styles.pv2];
+    const columns = getRankingTableColumns(shouldShowChangeAfterCount && isComparingPreviousPeriod);
+    const valueHeader = (
+        <View
+            style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd]}
+            {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, columns.VALUE)}
+        >
+            <SortableHeaderLabel
+                text={valueColumn.title}
+                isActive={false}
+                sortOrder={CONST.SEARCH.SORT_ORDER.DESC}
+                innerContainerStyle={headerLabelStyle}
+            />
+        </View>
+    );
+    const changeHeader = isComparingPreviousPeriod && (
+        <View
+            style={[styles.insightsRankingTableChangeColumn, shouldShowChangeAfterCount && styles.alignItemsStart]}
+            {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, columns.CHANGE)}
+        >
+            <SortableHeaderLabel
+                text={translate('insightsPage.compare.percentChange')}
+                isActive={false}
+                sortOrder={CONST.SEARCH.SORT_ORDER.DESC}
+                innerContainerStyle={headerLabelStyle}
+            />
+        </View>
+    );
 
     return (
         <View
@@ -91,7 +124,7 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
         >
             <View
                 style={[styles.flex1, styles.mnw0]}
-                {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, RANKING_TABLE_COLUMN.GROUP)}
+                {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, columns.GROUP)}
             >
                 <SortableHeaderLabel
                     text={translate(tableSpec.groupColumnTitleKey)}
@@ -102,7 +135,7 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
             </View>
             <View
                 style={styles.insightsRankingTableShareColumn}
-                {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, RANKING_TABLE_COLUMN.SHARE)}
+                {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, columns.SHARE)}
             >
                 <View style={styles.flex1}>
                     <SortableHeaderLabel
@@ -115,7 +148,7 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
             </View>
             <View
                 style={styles.insightsRankingTableNumberColumn}
-                {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, true, true, CONST.SEARCH.SORT_ORDER.DESC, RANKING_TABLE_COLUMN.COUNT)}
+                {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, true, true, CONST.SEARCH.SORT_ORDER.DESC, columns.COUNT)}
             >
                 <SortableHeaderLabel
                     text={translate(COUNT_COLUMN_TITLE_KEYS[countDimension])}
@@ -124,30 +157,9 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
                     innerContainerStyle={headerLabelStyle}
                 />
             </View>
-            <View
-                style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd]}
-                {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, RANKING_TABLE_COLUMN.VALUE)}
-            >
-                <SortableHeaderLabel
-                    text={valueColumn.title}
-                    isActive={false}
-                    sortOrder={CONST.SEARCH.SORT_ORDER.DESC}
-                    innerContainerStyle={headerLabelStyle}
-                />
-            </View>
-            {isComparingPreviousPeriod && (
-                <View
-                    style={styles.insightsRankingTableChangeColumn}
-                    {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, RANKING_TABLE_COLUMN.CHANGE)}
-                >
-                    <SortableHeaderLabel
-                        text={translate('insightsPage.compare.percentChange')}
-                        isActive={false}
-                        sortOrder={CONST.SEARCH.SORT_ORDER.DESC}
-                        innerContainerStyle={headerLabelStyle}
-                    />
-                </View>
-            )}
+            {shouldShowChangeAfterCount && changeHeader}
+            {valueHeader}
+            {!shouldShowChangeAfterCount && changeHeader}
         </View>
     );
 }
