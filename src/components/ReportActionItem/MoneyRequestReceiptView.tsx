@@ -46,6 +46,7 @@ import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import {shouldApplyPendingOpacity} from '@libs/OfflineFeedbackUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isGroupPolicyByType} from '@libs/PolicyUtils';
 import ReceiptStorage from '@libs/ReceiptStorage';
@@ -93,7 +94,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {ReceiptError, ReceiptSource, TransactionPendingFieldsKey} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -656,6 +657,8 @@ function MoneyRequestReceiptView({
 
     const receiptPendingAction = isDistanceRequest ? getPendingFieldAction('waypoints') : getPendingFieldAction('receipt');
     const isReceiptOfflinePending = isOffline && !!receiptPendingAction;
+    const doesReceiptFeedbackApplyOpacity = !canExpandReceipt && shouldApplyPendingOpacity(isOffline, receiptPendingAction, !isEmptyValueObject(errors ?? {}));
+    const shouldApplyReceiptOpacity = isReceiptOfflinePending && !doesReceiptFeedbackApplyOpacity;
     const receiptAuditMessagesRow = (
         <View style={[styles.mt3, !hasErrors && isDisplayedInWideRHP && styles.mb3]}>
             <ReceiptAuditMessages notes={receiptImageViolations} />
@@ -787,8 +790,8 @@ function MoneyRequestReceiptView({
                             }}
                             onMouseLeave={hoverBind.onMouseLeave}
                         >
-                            {/* Before zoom is available, the outer feedback already dims the receipt. */}
-                            <View style={[styles.flex1, canExpandReceipt && isReceiptOfflinePending && styles.offlineFeedbackPending]}>
+                            {/* Defer to outer feedback only when its pending action and errors actually produce opacity. */}
+                            <View style={[styles.flex1, shouldApplyReceiptOpacity && styles.offlineFeedbackPending]}>
                                 <ReceiptHoverZoom
                                     isEnabled={canHoverZoomReceipt}
                                     hoverContainerRef={receiptContainerRef}

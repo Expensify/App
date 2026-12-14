@@ -388,6 +388,57 @@ describe('MoneyRequestReceiptView', () => {
         },
     );
 
+    it.each([
+        {isLoading: true, readonly: false, hasParentPendingAction: false, errorValue: 'Edit failed', expectedLayers: 1},
+        {isLoading: false, readonly: false, hasParentPendingAction: false, errorValue: 'Edit failed', expectedLayers: 1},
+        {isLoading: true, readonly: true, hasParentPendingAction: false, errorValue: 'Edit failed', expectedLayers: 1},
+        {isLoading: false, readonly: true, hasParentPendingAction: false, errorValue: 'Edit failed', expectedLayers: 1},
+        {isLoading: true, readonly: false, hasParentPendingAction: true, errorValue: 'Edit failed', expectedLayers: 0},
+        {isLoading: false, readonly: false, hasParentPendingAction: true, errorValue: 'Edit failed', expectedLayers: 0},
+    ])(
+        'keeps retry feedback while loading=$isLoading readonly=$readonly parent=$hasParentPendingAction error=$errorValue',
+        async ({isLoading, readonly, hasParentPendingAction, errorValue, expectedLayers}) => {
+            // Given an offline retry whose previous error is retained until success
+            mockReceiptImage.shouldCompleteLoad = !isLoading;
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`, {
+                    ...transactionWithMultiPagePDFReceipt,
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    errors: {edit: errorValue},
+                });
+            });
+
+            // When the receipt is loading, loaded, or cannot expand because it is read-only
+            const view = render(
+                <Wrapper>
+                    <OfflineWithFeedback pendingAction={hasParentPendingAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined}>
+                        <MoneyRequestReceiptView
+                            report={testReport}
+                            isDisplayedInWideRHP
+                            readonly={readonly}
+                            hasParentPendingAction={hasParentPendingAction}
+                        />
+                    </OfflineWithFeedback>
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then pending opacity remains exactly once, without hiding the original error feedback
+            const receiptFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).find((feedback) => feedback.props.shouldDisableOpacity !== undefined);
+            expect(receiptFeedback).toBeDefined();
+            // React Test Renderer leaves native View styles untyped.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+            const dimmedViews = receiptFeedback?.findAll((node) => node.type === View && StyleSheet.flatten<ViewStyle>(node.props.style)?.opacity === 0.5);
+            expect(dimmedViews).toHaveLength(expectedLayers);
+            expect(receiptFeedback?.props.errors).toEqual(expect.objectContaining({edit: errorValue}));
+            expect(screen.getAllByText(errorValue).length).toBeGreaterThan(0);
+            if (hasParentPendingAction) {
+                expect(view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction)).toHaveLength(1);
+            }
+        },
+    );
+
     it.each([false, true])('handles a moved expense receipt with parent feedback %s', async (hasParentPendingAction) => {
         // Given an expense moved offline, with no receipt attached
         await act(async () => {
