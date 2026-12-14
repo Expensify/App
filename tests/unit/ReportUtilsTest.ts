@@ -17131,7 +17131,7 @@ describe('ReportUtils', () => {
                     isReportArchived: false,
                 });
 
-                // Then Add does not come back on its own, because the empty report never sets the chat flag by itself
+                // Then neither a green dot nor Add shows, because Add only labels a green dot that already exists and never creates one
                 expect(requiresAttentionFromCurrentUser(workspaceChat, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
                 expect(result?.actionBadge).not.toBe(CONST.REPORT.ACTION_BADGE.ADD);
             });
