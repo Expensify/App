@@ -1425,6 +1425,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Πολύ πάνω από',
             farBelow: 'Πολύ κάτω από',
             average: 'τον μέσο όρο',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} επισημασμένη δαπάνη`,
+                other: (count: number) => `${formattedCount ?? count} επισημασμένες δαπάνες`,
+            }),
+            violationRate: (percentage: string) => `ποσοστό παραβάσεων ${percentage}`,
         },
         generatingAIInsights: 'Δημιουργία AI Insights...',
         generatingAIInsightsSubtitle: 'Αυτό δεν θα πάρει πάνω από ένα λεπτό',
@@ -1802,6 +1807,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'μετέφερε αυτή τη δαπάνη σε άλλη αναφορά',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `μετέφερε αυτή την δαπάνη από την αναφορά <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'μετακίνησε αυτήν τη δαπάνη από άλλη αναφορά',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `συγχώνευσε ${reportNames} σε αυτήν την αναφορά`,
+            other: (count: number) => `συγχώνευσε ${count} αναφορές σε αυτήν την αναφορά: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `μετέφερε αυτήν την δαπάνη στον <a href="${reportUrl}">προσωπικό σας χώρο</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -5772,6 +5781,11 @@ ${amount} για ${merchant} - ${date}`,
             hotelBlockCard:
                 'Γνωρίζατε ότι μπορείτε να κλείνετε και να διαχειρίζεστε ομαδικά ταξίδια όπως αυτό απευθείας στο Expensify; Γλιτώστε ταλαιπωρία την επόμενη φορά και δοκιμάστε το εργαλείο μας <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Η δυνατότητα ταξιδιών είναι απενεργοποιημένη για εσάς',
+            message: 'Ο διαχειριστής του χώρου εργασίας σας έχει απενεργοποιήσει το Expensify Travel για εσάς. Επικοινωνήστε με τον διαχειριστή σας για να αποκτήσετε πρόσβαση.',
+            adminMessage: 'Το Expensify Travel είναι απενεργοποιημένο για εσάς σε αυτόν τον χώρο εργασίας. Μπορείτε να το ενεργοποιήσετε από Μέλη > Πρόσβαση στο ταξίδι.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Δεν μπορείτε ακόμη να κάνετε κράτηση ταξιδιού',
             message:
@@ -7674,6 +7688,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             remaining: 'Υπόλοιπο',
             noCardFeedsAvailable: 'Δεν υπάρχουν διαθέσιμες ροές καρτών',
             noCardFeedsAvailableDescription: 'Δεν υπάρχουν διαθέσιμες ροές καρτών για αυτόν τον χώρο εργασίας.',
+            addCardFeed: 'Προσθήκη ροής κάρτας',
+            shareCardFeedPrompt: 'Επιβεβαιώστε ότι θέλετε να κοινοποιήσετε αυτήν τη ροή κάρτας και τις συναλλαγές στους διαχειριστές αυτού του χώρου εργασίας.',
         },
         categories: {
             deleteCategories: 'Διαγραφή κατηγοριών',
@@ -7761,6 +7777,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Οργανώστε',
                 subtitle: 'Ομαδοποιήστε και αναλύστε τις δαπάνες, καταγράψτε κάθε φόρο που πληρώθηκε.',
             },
+            configureSection: {
+                title: 'Ρύθμιση',
+            },
             distanceRates: {
                 title: 'Τιμές χιλιομετρικής αποζημίωσης',
                 subtitle: 'Προσθέστε, ενημερώστε και εφαρμόστε τιμές.',
@@ -7804,6 +7823,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             'Σπρώξτε τις κατηγορίες, τις ετικέτες και τα πεδία αναφοράς αυτού του χώρου εργασίας στο Expensify Travel, ώστε οι ταξιδιώτες να τα απαντούν κατά την ώρα της κράτησης.',
                     },
                 },
+                members: {offDescription: 'Δεν είναι δυνατή η κράτηση ταξιδιού', onDescription: 'Μπορεί να κλείνει ταξίδια', travelAccess: 'Πρόσβαση ταξιδιού'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Κράτηση ταξιδιού',
@@ -8034,6 +8054,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Ώρα',
                 subtitle: 'Ορίστε χρέωση ανά ώρα για χρονοπαρακολούθηση.',
                 defaultHourlyRate: 'Προεπιλεγμένη ωριαία χρέωση',
+            },
+            hr: {
+                subtitle: 'Συνδέστε εργαλεία HR και διατηρείτε τις εγκρίσεις εργαζομένων συγχρονισμένες.',
             },
             vendors: {
                 title: 'Προμηθευτές',
@@ -8528,6 +8551,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 willBeReadyToUse: 'Αυτή η κάρτα θα είναι έτοιμη για χρήση αμέσως.',
                 willBeReadyToShip: 'Αυτή η κάρτα θα είναι έτοιμη για αποστολή άμεσα.',
                 cardholder: 'Κάτοχος κάρτας',
+                cardholderContact: 'Στοιχεία επικοινωνίας κατόχου κάρτας',
                 cardType: 'Τύπος κάρτας',
                 limit: 'Όριο',
                 limitType: 'Τύπος ορίου',
@@ -11741,6 +11765,8 @@ ${reportName}`,
                 : `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να σταματήσει η προώθηση αναφορών πάνω από ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} (προηγουμένως ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `ενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}` : `απενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `άλλαξε τη ρύθμιση εργασίας του/της ${displayName} σε ${newArrangement} (προηγουμένως: ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11856,7 +11882,6 @@ ${reportName}`,
             myReports: 'Οι αναφορές μου',
             expenses: 'Έξοδα',
             myExpenses: 'Τα έξοδά μου',
-            allExpenses: 'Όλα τα έξοδα',
             submit: 'Πρόχειρα',
             approve: 'Χρειάζεται έγκριση',
             pay: 'Έτοιμο για πληρωμή',

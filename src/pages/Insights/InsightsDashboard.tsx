@@ -3,6 +3,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import {ChartCaptureContext} from '@components/Charts/context/ChartCaptureContext';
+import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import TabRootScrollViewMarker from '@components/Navigation/TabBarBottomContent/TabRootScrollViewMarker';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
@@ -12,7 +13,6 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useIsTabVisible from '@hooks/useIsTabVisible';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -36,15 +36,13 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import SCREENS from '@src/SCREENS';
 import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {useIsFocused} from '@react-navigation/native';
-import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
@@ -61,6 +59,7 @@ import InsightsAICardRow from './ai/InsightsAICardRow';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
+import InsightsFlatNavControls from './controls/InsightsFlatNavControls';
 import InsightsHandledByStageControl from './controls/InsightsHandledByStageControl';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
@@ -74,6 +73,7 @@ import INSIGHTS_DASHBOARD_SPECS, {
     isPolicyIDInScope,
     shouldUpsellControlPlan,
 } from './dashboardSpecs';
+import InsightsDashboardVisibilityTracker from './InsightsDashboardVisibilityTracker';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
@@ -84,7 +84,7 @@ import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDas
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
 import InsightsUpsellState from './states/InsightsUpsellState';
-import useInsightsDashboardSpans, {getInsightsLoadKey} from './useInsightsDashboardSpans';
+import {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
@@ -470,9 +470,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const {translate} = useLocalize();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.INSIGHTS);
     const {isOffline} = useNetwork();
-    const isFocused = useIsFocused();
-    const isDashboardVisible = useIsTabVisible(SCREENS.INSIGHTS);
-    const previousRequestConditionsRef = useRef<{key: string; isFocused: boolean} | undefined>(undefined);
     const {login} = useCurrentUserPersonalDetails();
     const isSpendDashboard = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND;
     // Both policy selectors return IDs and chart keys rather than policies, so a policy write that changes none of them doesn't render the dashboard
@@ -544,10 +541,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         setLastRequest({hash, requestID});
         getInsights(dashboardID, hash, query.jsonQuery, query.snapshotHashes, queryType, requestID, query.inputQuery);
     };
-
-    const onRequestConditionsChanged = useEffectEvent(() => {
-        requestDashboard();
-    });
+    // Changes whenever the dashboard needs a new request. Compare mode needs no request. Include the snapshot hashes because the dashboard hash does not cover the effective bucket or eligible charts.
+    const requestKey = [dashboardID, hash, queryGroupBy, snapshotHashes, isOffline].join(':');
 
     const [responseTagLevels] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboardID}_${hash}`);
     // A stored response can predate a workspace's new tag levels, so the selected level is only checked against the levels the response to the latest request for these filters listed.
@@ -625,24 +620,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         hadPreviousPeriodResponseID && !previousPeriodHasResponseID && !!headlineChart.previousPeriodSnapshot?.data && filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
     // Search can replace rows without an Insights response ID. Refresh once when that happens to the chart on screen.
     const shouldRefreshHeadline = previousHash === hash && (didLoseCurrentPeriodResponseID || didLosePreviousPeriodResponseID);
-    // Compare mode needs no request. Include the snapshot hashes because the dashboard hash does not cover the effective bucket or eligible charts.
-    const requestConditionsKey = [dashboardID, hash, queryGroupBy, snapshotHashes, isDashboardVisible, isFocused, isOffline].join(':');
-    useEffect(() => {
-        const previous = previousRequestConditionsRef.current;
-        previousRequestConditionsRef.current = {key: requestConditionsKey, isFocused};
-        // Opening a side panel can leave the dashboard visible. Refetch on close, since the panel may have changed expenses.
-        if (!isDashboardVisible || (previous?.isFocused && !isFocused)) {
-            return;
-        }
-        if (previous?.key === requestConditionsKey && !(isFocused && shouldRefreshHeadline)) {
-            return;
-        }
-        onRequestConditionsChanged();
-    }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused]);
-
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
-    // Kept below the request effect, so the effect in here sees a request sent in the same commit
-    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, failureRetryCountRef});
 
     // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
     const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages, nextPickedHandledByStages: InsightsHandledByStages) => {
@@ -690,28 +668,39 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         setPickedHandledByStages((currentStages) => ({...currentStages, [graphKey]: stage}));
     };
 
+    // The flat navigation bar lists the dashboards and Reports-style controls replace the page's own, so the page carries neither tabs nor the right-hand controls there.
+    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
+
     const tabSelector =
-        accessibleDashboards.length > 1 ? (
+        !shouldUseFlatNavigationBar && accessibleDashboards.length > 1 ? (
             <InsightsTabSelector
                 activeDashboardID={dashboardID}
                 dashboardIDs={accessibleDashboards}
             />
         ) : null;
 
-    const pageControls =
-        state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING ? (
+    const shouldShowPageControls = state !== INSIGHTS_DASHBOARD_STATE.NO_EXPENSES && state !== INSIGHTS_DASHBOARD_STATE.LOADING;
+    const pageControlsProps = {
+        filters,
+        defaultFilters,
+        onChange: updateFilters,
+        isPolicyAvailable,
+        captureRef: controlsRef,
+        onExport: exportDashboard,
+        isExporting,
+        isExportDisabled: isChartLoading,
+    };
+    let pageControls: React.ReactNode = null;
+    if (shouldShowPageControls && shouldUseFlatNavigationBar) {
+        pageControls = <InsightsFlatNavControls {...pageControlsProps} />;
+    } else if (shouldShowPageControls) {
+        pageControls = (
             <InsightsPageControls
-                filters={filters}
-                defaultFilters={defaultFilters}
-                onChange={updateFilters}
-                isPolicyAvailable={isPolicyAvailable}
+                {...pageControlsProps}
                 shouldShowWorkspaceControl={shouldShowWorkspaceControl}
-                captureRef={controlsRef}
-                onExport={exportDashboard}
-                isExporting={isExporting}
-                isExportDisabled={isChartLoading}
             />
-        ) : null;
+        );
+    }
 
     const dashboardControls = shouldUseNarrowLayout ? (
         <>
@@ -751,7 +740,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     collapsable={false}
                 >
                     <TopBar
-                        breadcrumbLabel={translate('common.insights')}
+                        breadcrumbLabel={translate(shouldUseFlatNavigationBar ? INSIGHTS_DASHBOARD_SPECS[dashboardID].labelKey : 'common.insights')}
                         shouldDisplayHelpButton
                     />
                 </View>
@@ -791,6 +780,18 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     </Animated.View>
                 </ChartTooltipPortalHost>
             </ScreenWrapper>
+            <InsightsDashboardVisibilityTracker
+                dashboardID={dashboardID}
+                requestKey={requestKey}
+                isOffline={isOffline}
+                shouldRefreshHeadline={shouldRefreshHeadline}
+                requestDashboard={requestDashboard}
+                loadKey={loadKey}
+                state={state}
+                charts={charts}
+                filters={filters}
+                failureRetryCountRef={failureRetryCountRef}
+            />
         </ChartCaptureContext.Provider>
     );
 }

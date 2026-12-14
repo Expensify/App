@@ -1389,6 +1389,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Bien au-dessus',
             farBelow: 'Bien en dessous',
             average: 'de la moyenne',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} dépense signalée`,
+                other: (count: number) => `${formattedCount ?? count} dépenses signalées`,
+            }),
+            violationRate: (percentage: string) => `Taux de violation de ${percentage}`,
         },
         generatingAIInsights: 'Génération d’analyses IA...',
         generatingAIInsightsSubtitle: 'Cela ne devrait pas prendre plus d’une minute',
@@ -1767,6 +1772,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'a déplacé cette dépense vers un autre rapport',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `a déplacé cette dépense depuis <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'a déplacé cette dépense depuis un autre rapport',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `a fusionné ${reportNames} dans ce rapport`,
+            other: (count: number) => `a fusionné ${count} rapports dans ce rapport : ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `a déplacé cette dépense vers votre <a href="${reportUrl}">espace personnel</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -5718,6 +5727,11 @@ ${amount} pour ${merchant} - ${date}`,
             hotelBlockCard:
                 'Saviez-vous que vous pouvez réserver et gérer des voyages de groupe comme celui-ci directement dans Expensify ? Évitez-vous des ennuis la prochaine fois et essayez notre outil <a href="https://help.expensify.com/travel/hubs/event-management/">Événements de voyage</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Voyages est désactivé pour vous',
+            message: 'L’administrateur de votre espace de travail a désactivé Expensify Travel pour vous. Contactez votre administrateur pour obtenir l’accès.',
+            adminMessage: 'Expensify Travel est désactivé pour vous dans cet espace de travail. Vous pouvez l’activer dans Membres > Accès à Travel.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Vous ne pouvez pas encore réserver de voyage',
             message:
@@ -7582,6 +7596,8 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Aucun flux de carte disponible',
             noCardFeedsAvailableDescription: 'Aucun flux de carte n’est disponible pour cet espace de travail.',
+            addCardFeed: 'Ajouter un flux de cartes',
+            shareCardFeedPrompt: 'Confirmez que vous souhaitez partager ce flux de carte et ces transactions avec les administrateurs de cet espace de travail.',
         },
         categories: {
             deleteCategories: 'Supprimer des catégories',
@@ -7669,6 +7685,9 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 title: 'Organiser',
                 subtitle: 'Regroupez et analysez les dépenses, enregistrez chaque taxe payée.',
             },
+            configureSection: {
+                title: 'Configurer',
+            },
             distanceRates: {
                 title: 'Taux de distance',
                 subtitle: 'Ajoutez, mettez à jour et appliquez les taux.',
@@ -7712,6 +7731,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                             'Envoyez les catégories, tags et champs de note de frais de cet espace de travail vers Expensify Travel pour que les voyageurs y répondent au moment de la réservation.',
                     },
                 },
+                members: {offDescription: 'Impossible de réserver un voyage', onDescription: 'Peut réserver des voyages', travelAccess: 'Accès aux déplacements'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Réservation de voyage',
@@ -7942,6 +7962,9 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 title: 'Heure',
                 subtitle: 'Définissez un taux horaire facturable pour le suivi du temps.',
                 defaultHourlyRate: 'Taux horaire par défaut',
+            },
+            hr: {
+                subtitle: 'Connectez vos outils RH et synchronisez les approbations des employés.',
             },
             vendors: {
                 title: 'Fournisseurs',
@@ -8433,6 +8456,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 willBeReadyToUse: 'Cette carte sera prête à être utilisée immédiatement.',
                 willBeReadyToShip: 'Cette carte sera prête à être expédiée immédiatement.',
                 cardholder: 'Titulaire de la carte',
+                cardholderContact: 'Coordonnées du titulaire de la carte',
                 cardType: 'Type de carte',
                 limit: 'Limite',
                 limitType: 'Type de limite',
@@ -11598,6 +11622,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 : `a modifié le flux d'approbation pour ${member} afin d'arrêter de transférer les notes de frais au-delà de ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `a modifié le circuit d’approbation pour ${member} afin de transférer les notes de frais supérieures à ${limit} (auparavant ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `a activé la réservation de voyages pour ${displayName}` : `a désactivé la réservation de voyage pour ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `a modifié l’organisation du travail de ${displayName} en ${newArrangement} (auparavant ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -12088,7 +12114,6 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             myReports: 'Mes rapports',
             expenses: 'Dépenses',
             myExpenses: 'Mes dépenses',
-            allExpenses: 'Toutes les dépenses',
             submit: 'Brouillons',
             approve: 'Nécessite une approbation',
             pay: 'Prêt à payer',
