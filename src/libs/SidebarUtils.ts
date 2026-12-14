@@ -67,7 +67,7 @@ import {
     isChatRoom,
     isChatThread,
     isConciergeChatReport,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isExpenseRequest,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -260,6 +260,7 @@ function shouldDisplayReportInLHN({
         currentUserAccountID,
         conciergeReportID,
         hasGuidesEmails,
+        isOffline,
     });
 
     return {shouldDisplay};
@@ -836,6 +837,7 @@ function getOptionData({
     reportMetadata: reportMetadataParam,
     hasPendingJoinRequest,
     lastActionTransaction,
+    accountIDToName,
 }: {
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
@@ -879,6 +881,7 @@ function getOptionData({
 
     /** The transaction of `lastAction`. Pass it from a subscription for the same reason as `reportMetadata`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
+    accountIDToName?: Record<string, string>;
 }): OptionData | undefined {
     // When a user signs out, Onyx is cleared. Due to the lazy rendering with a virtual list, it's possible for
     // this method to be called after the Onyx data has been cleared out. In that case, it's fine to do
@@ -975,9 +978,9 @@ function getOptionData({
     result.isConciergeThread = isChatThread(report) && !!conciergeReportID && report.parentReportID === conciergeReportID;
     result.participants = report.participants;
 
-    const isExpense = isExpenseReport(report);
+    const isExpense = isExpenseOrBillReport(report);
     const hasMultipleParticipants = participantPersonalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || isExpense;
-    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
+    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
 
     const status = personalDetail?.status ?? '';
 
@@ -1034,6 +1037,7 @@ function getOptionData({
         rules,
         bankAccountList,
         lastActionTransaction,
+        accountIDToName,
     });
 
     result.isIOUReportOwner = isIOUOwnedByCurrentUser(result as Report);
@@ -1111,7 +1115,8 @@ function getOptionData({
 function getIsUnreadReportForInboxTab(report: Report, oneTransactionThreadReport: OnyxEntry<Report>, isReportArchived: boolean, derivedIsEmptyReport: boolean | undefined): boolean {
     // isUnread() gates on isEmptyReport, so a chat whose only visible message was deleted never reaches this tab.
     // Comments on a single-expense report land on its hidden transaction thread, so the thread decides if the report is unread too.
-    return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) && getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE;
+    // The muted check comes first because it only reads the report, while isUnread can read the report's actions.
+    return getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE && isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport);
 }
 
 /** Gets the transaction thread of a single-expense report, which the LHN hides in favor of the report itself. */

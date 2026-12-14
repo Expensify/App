@@ -165,9 +165,12 @@ describe('KeypadAmountLayout', () => {
         expect(body).not.toContainElement(screen.getByTestId(FOOTER_TEST_ID));
         expect(screen.getByTestId(ROOT_TEST_ID).props.contentContainerStyle).toBeUndefined();
 
-        // Then the main column is centred in the row at its content height rather than stretched to the row's height, so the
-        // growing amount container has no free space to push the actions and error down to the bottom of the screen
-        expect(screen.getByTestId(MAIN_TEST_ID)).toHaveStyle({...styles.alignSelfCenter, ...styles.numberWithSymbolFormInputContainerLandscape});
+        // Then the fixed-width main column centres its content vertically, as the legacy landscape layout did
+        expect(screen.getByTestId(MAIN_TEST_ID)).toHaveStyle({...styles.justifyContentCenter, ...styles.numberWithSymbolFormInputContainerLandscape});
+
+        // Then the amount container does not grow, so the amount, actions and error stay centred as one group instead of the
+        // free space pushing the actions and error down to the bottom of the screen
+        expect(StyleSheet.flatten(screen.getByTestId(AMOUNT_TEST_ID).props.style)).not.toHaveProperty('flexGrow');
     });
 
     it('switches between one and two columns when the phone rotates', async () => {

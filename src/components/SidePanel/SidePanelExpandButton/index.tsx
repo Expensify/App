@@ -11,7 +11,6 @@ import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useSidePanelActions from '@hooks/useSidePanelActions';
-import useSidePanelState from '@hooks/useSidePanelState';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -34,11 +33,10 @@ function SidePanelExpandButton({reportID}: SidePanelExpandButtonProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Expand']);
     const isInSidePanel = useIsInSidePanel();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {isSidePanelResizable} = useSidePanelState();
     const {closeSidePanel} = useSidePanelActions();
     const focusedReportID = useRootNavigationState((state) => Navigation.getFocusedReportId(state));
 
-    if (!isInSidePanel || shouldUseNarrowLayout || !isSidePanelResizable || !reportID || focusedReportID === reportID) {
+    if (!isInSidePanel || shouldUseNarrowLayout || !reportID || focusedReportID === reportID) {
         return null;
     }
 

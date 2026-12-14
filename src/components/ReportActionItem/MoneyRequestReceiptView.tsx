@@ -85,7 +85,7 @@ import {clearAllRelatedReportActionErrors} from '@userActions/ClearReportActionE
 import {cleanUpMoneyRequest} from '@userActions/IOU/DeleteMoneyRequest';
 import {clearReceiptUploadError, replaceReceipt} from '@userActions/IOU/Receipt';
 import {addAttachmentWithComment, navigateToConciergeChatAndDeleteReport, setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
-import {clearError, getLastModifiedExpense, revert} from '@userActions/Transaction';
+import {clearError, getLastFailedModifiedExpense, revert} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -107,6 +107,7 @@ import {Str} from 'expensify-common';
 import mapValues from 'lodash/mapValues';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import HoveredDistanceEReceipt from './HoveredDistanceEReceipt';
 import {isElementHovered, resetButtonHoverState} from './receiptHoverUtils';
@@ -352,7 +353,7 @@ function MoneyRequestReceiptView({
     const doesTransactionHaveReceipt = !!transactionToCheck?.receipt && !isEmptyObject(transactionToCheck?.receipt);
     // Empty state for invoices should be displayed only in WideRHP
     const shouldShowReceiptEmptyState = (isDisplayedInWideRHP || !isInvoice) && !hasReceipt && !!transactionToCheck && !doesTransactionHaveReceipt;
-    const isMarkAsCash = parentReport && currentUserLogin ? isMarkAsCashActionForTransaction(currentUserLogin, parentReport, transactionViolations, policy) : false;
+    const isMarkAsCash = parentReport && currentUserLogin ? isMarkAsCashActionForTransaction(currentUserLogin, currentUserAccountID, parentReport, transactionViolations, policy) : false;
 
     const routeDistanceMeters = transaction?.comment?.customUnit?.routeDistanceMeters;
     const distanceUnit = transaction?.comment?.customUnit?.distanceUnit;
@@ -445,7 +446,6 @@ function MoneyRequestReceiptView({
               policyParams: {policy, policyCategories, policyTagList},
               isVendorMatchingBetaEnabled,
               rules,
-              conciergeReportID,
               isSelfTourViewed: !!isSelfTourViewed,
               isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
               isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
@@ -462,19 +462,25 @@ function MoneyRequestReceiptView({
 
     const canRetryUpload = !!receiptRetryContext && canRetryReceiptUpload(receiptRetryContext);
 
-    const retryReceiptUploadAndClearError = () => {
+    const retryReceiptUploadAndClearError = async () => {
         if (!receiptRetryContext) {
             return;
         }
 
-        retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins: getPersonalDetailsByLogin()}, () =>
-            clearReceiptUploadError({
-                transactionID: transaction?.transactionID,
-                reportID: parentReportAction?.reportID ?? report?.reportID,
-                reportActionID: parentReportAction?.reportActionID,
-                reportIDWithCreationError: report?.reportID,
-            }),
-        ).catch((error: unknown) => Log.alert('[ReceiptRetry] Retry failed unexpectedly', {error}));
+        const personalDetailsByLogins = getPersonalDetailsByLogin();
+        try {
+            const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+            await retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins, conciergeChat}, () =>
+                clearReceiptUploadError({
+                    transactionID: transaction?.transactionID,
+                    reportID: parentReportAction?.reportID ?? report?.reportID,
+                    reportActionID: parentReportAction?.reportActionID,
+                    reportIDWithCreationError: report?.reportID,
+                }),
+            );
+        } catch (error: unknown) {
+            Log.alert('[ReceiptRetry] Retry failed unexpectedly', {error});
+        }
     };
 
     const transactionAndReportActionErrors = {
@@ -557,6 +563,7 @@ function MoneyRequestReceiptView({
                     isSingleTransactionView: true,
                     policy,
                     parentHierarchicalReports: reportsParentHierarchy,
+                    relatedReportActions,
                     chatReportActions: chatIOUReportActions,
                 });
                 return;
@@ -579,7 +586,7 @@ function MoneyRequestReceiptView({
             return;
         }
         if (!isEmptyObject(transactionAndReportActionErrors)) {
-            revert(transaction, getLastModifiedExpense(report?.reportID));
+            revert(transaction, getLastFailedModifiedExpense(report?.reportID));
         }
         if (!isEmptyObject(errorsWithoutReportCreation)) {
             clearError(transaction.transactionID);

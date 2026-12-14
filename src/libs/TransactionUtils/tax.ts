@@ -62,10 +62,16 @@ function hasSelectableRateTaxCode(policy: OnyxEntry<Policy>, customUnitRateID: s
 /**
  * The tax rate a category's expense default asks for, or undefined when the category has no rule.
  *
+ * Category tax rules only apply while Rules is on. The server treats an undefined flag as off, so match it with a
+ * strict check rather than arePolicyRulesEnabled, which reads undefined as on for migrated workspaces.
+ *
  * Disabling a tax rate leaves the rule pointing at it, so a rule the user can no longer pick falls back to the given
  * default rather than putting a rate on the expense that it cannot carry.
  */
 function getSelectableCategoryTaxCode(policy: OnyxEntry<Policy>, rules: OnyxCollection<Rule>, category: string, defaultTaxCode: string | undefined): string | undefined {
+    if (policy?.areRulesEnabled !== true) {
+        return undefined;
+    }
     const categoryTaxCode = getCategoryOnlyExpenseDefaultTaxID(rules, policy?.id, category);
     if (!categoryTaxCode) {
         return undefined;
@@ -327,7 +333,7 @@ function getCategoryTaxDetails(
         } = getDistanceRateTaxUpdates(policy, transaction, getRateID(transaction), rules, getCurrencyDecimals, undefined, category);
         // `taxCode` is the rate's own default, which is the fallback the manual branch below applies, and the
         // amount has already been charged at it.
-        const resolvedTaxCode = distanceCategoryTaxCode ?? (hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? taxCode : undefined);
+        const resolvedTaxCode = distanceCategoryTaxCode ?? (policy?.areRulesEnabled === true && hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? taxCode : undefined);
         if (!resolvedTaxCode) {
             return unresolvedTaxDetails;
         }
@@ -336,7 +342,7 @@ function getCategoryTaxDetails(
 
     const categoryTaxCode =
         getCategoryTaxCode(category, transaction, policy, rules, currency) ??
-        (hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? getDefaultTaxCode(policy, transaction, currency ?? getCurrency(transaction)) : undefined);
+        (policy?.areRulesEnabled === true && hasCategoryExpenseDefaultTaxRule(rules, policy?.id) ? getDefaultTaxCode(policy, transaction, currency ?? getCurrency(transaction)) : undefined);
     if (!categoryTaxCode) {
         return unresolvedTaxDetails;
     }

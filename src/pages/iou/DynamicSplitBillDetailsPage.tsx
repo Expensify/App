@@ -1,11 +1,12 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import {ImageBehaviorContextProvider} from '@components/Image/ImageBehaviorContextProvider';
 import MoneyRequestConfirmationList from '@components/MoneyRequestConfirmationList';
 import MoneyRequestHeaderStatusBar from '@components/MoneyRequestHeaderStatusBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -68,6 +69,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
 
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(IOUTransactionID)}`);
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${IOUTransactionID}`);
+    const accountIDToName = useMentionedAccountIDToNameMap(draftTransaction?.comment?.comment);
     const [personalDetails] = useAllPersonalDetails();
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
     const [session] = useOnyx(ONYXKEYS.SESSION);
@@ -89,6 +91,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   },
                   personalDetails,
                   translate,
+                  formatPhoneNumber,
               ),
               getPolicyExpenseReportOption(
                   {
@@ -120,6 +123,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   },
                   personalDetails,
                   translate,
+                  formatPhoneNumber,
               ),
           );
     const actorAccountID = reportAction?.actorAccountID ?? CONST.DEFAULT_NUMBER_ID;
@@ -161,6 +165,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             formatPhoneNumber,
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
+            accountIDToName,
         });
         cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
         dismissModalAndOpenReportInInboxTab(reportID, undefined, hasChatReportTransactions);
@@ -169,7 +174,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     return (
         <ScreenWrapper testID="DynamicSplitBillDetailsPage">
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(reportAction) || isEmptyObject(transaction)}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.details')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
@@ -218,6 +223,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                                     setDraftSplitTransaction(translate, transaction?.transactionID, draftTransaction ?? transaction, {billable}, getCurrencyDecimals, getCurrencySymbol);
                                 }}
                                 isConfirmed={isConfirmed}
+                                isDiscardModalVisible={false}
                             />
                         )}
                     </ImageBehaviorContextProvider>

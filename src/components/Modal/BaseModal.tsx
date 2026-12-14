@@ -8,9 +8,11 @@ import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/Scre
 import ScreenWrapperTopInsetHeaderContext from '@components/ScreenWrapper/ScreenWrapperTopInsetHeaderContext';
 import ScrollView from '@components/ScrollView';
 
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useLocalize from '@hooks/useLocalize';
 import usePrevious from '@hooks/usePrevious';
+import useRecordModalForFrameDrops from '@hooks/useRecordModalForFrameDrops';
 import useResizableSingleRHP from '@hooks/useResizableSingleRHP';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
@@ -83,6 +85,7 @@ function BaseModal({
     swipeThreshold = 150,
     swipeDirection,
     shouldPreventScrollOnFocus = false,
+    shouldDeactivateFocusTrapOnOutsideInteraction = true,
     enableEdgeToEdgeBottomSafeAreaPadding,
     shouldApplySidePanelOffset: shouldApplySidePanelOffsetProp,
     hasBackdrop,
@@ -119,6 +122,7 @@ function BaseModal({
     const [modalHeight, setModalHeight] = useState(0);
 
     const insets = useSafeAreaInsets();
+    const hasVerticalBar = useHasVerticalBar();
 
     const shouldCallHideModalOnUnmount = useRef(false);
     const hideModalCallbackRef = useRef<(callHideCallback: boolean) => void>(undefined);
@@ -201,6 +205,8 @@ function BaseModal({
         isVisibleRef.current = isVisible;
     }, [isVisible]);
 
+    useRecordModalForFrameDrops(isVisible, type);
+
     // The covering entry must not outlive the component, whatever path unmounts it.
     useEffect(() => () => setModalCovering(coveringModalID, false), [coveringModalID]);
 
@@ -281,6 +287,7 @@ function BaseModal({
         shouldAddBottomSafeAreaMargin,
         shouldAddTopSafeAreaPadding,
         shouldAddBottomSafeAreaPadding,
+        shouldAddSideSafeAreaPadding,
         hideBackdrop,
     } = StyleUtils.getModalStyles({
         type,
@@ -289,6 +296,7 @@ function BaseModal({
             windowHeight,
             isSmallScreenWidth,
             shouldUseNarrowLayout,
+            isInLandscapeMode,
         },
         popoverAnchorPosition,
         innerContainerStyle,
@@ -315,6 +323,8 @@ function BaseModal({
         shouldAddTopSafeAreaPadding,
         modalContainerStyle,
         insets,
+        shouldAddSideSafeAreaPadding,
+        hasVerticalBar,
     });
     const modalPaddingStyles = shouldUseModalPaddingStyle ? paddings : {paddingLeft: paddings.paddingLeft, paddingRight: paddings.paddingRight};
 
@@ -389,6 +399,7 @@ function BaseModal({
                         onSwipeComplete={onClose}
                         swipeDirection={swipeDirection}
                         shouldPreventScrollOnFocus={shouldPreventScrollOnFocus}
+                        shouldDeactivateFocusTrapOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
                         initialFocus={modalInitialFocus}
                         swipeThreshold={swipeThreshold}
                         isVisible={isVisible}

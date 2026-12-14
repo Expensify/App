@@ -134,6 +134,31 @@ function resolveCurrentTaxCode(policy: OnyxEntry<PolicyWithTaxRates>, taxCode: s
 }
 
 /**
+ * Every tax code a rate has answered to, which is what a rule matching on that rate has to compare against. An
+ * expense keeps the code its rate carried when the expense was coded, so matching on the current code alone would
+ * miss everything coded before a rename.
+ *
+ * A code another rate has since taken over is left out, because matching on it would pull in that rate's expenses.
+ */
+function getMatchableTaxCodes(policy: OnyxEntry<PolicyWithTaxRates>, taxCode: string): string[] {
+    const currentTaxCode = resolveCurrentTaxCode(policy, taxCode);
+    const taxes = policy?.taxRates?.taxes;
+    const taxRate = taxes?.[currentTaxCode];
+
+    const matchableTaxCodes = new Set([currentTaxCode]);
+    // `optimisticPreviousTaxCode` is set only while a rename is in flight, and `previousTaxCode` holds just the most
+    // recent old code, so both are read alongside the full chain.
+    for (const previousTaxCode of [taxCode, taxRate?.previousTaxCode, taxRate?.optimisticPreviousTaxCode, ...(taxRate?.previousTaxCodes ?? [])]) {
+        if (!previousTaxCode || taxes?.[previousTaxCode]) {
+            continue;
+        }
+        matchableTaxCodes.add(previousTaxCode);
+    }
+
+    return [...matchableTaxCodes];
+}
+
+/**
  * Whether a tax code still points to a rate the user can pick. A disabled or pending-delete rate still resolves, but
  * it is no longer an option, so it counts the same as a removed rate.
  */
@@ -179,6 +204,7 @@ export {
     canDisableOrDeleteTaxRate,
     getCurrentTaxID,
     resolveCurrentTaxCode,
+    getMatchableTaxCodes,
     isSelectableTaxCode,
     isPolicyTaxEnabled,
     isPolicyTaxImported,

@@ -1,5 +1,6 @@
 import AnimatedPressableWithoutFeedback from '@components/AnimatedPressableWithoutFeedback';
 import TransparentOverlay from '@components/AutoCompleteSuggestions/AutoCompleteSuggestionsPortal/TransparentOverlay/TransparentOverlay';
+import FSClassContext from '@components/FSClassView/FSClassContext';
 import Text from '@components/Text';
 
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -10,8 +11,8 @@ import type {ComponentRef} from 'react';
 import type {LayoutChangeEvent, View as RNView} from 'react-native';
 
 import {Portal} from '@gorhom/portal';
-import React, {useMemo, useRef, useState} from 'react';
-import {View} from 'react-native';
+import React, {useContext, useMemo, useRef, useState} from 'react';
+import {PixelRatio, View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 
 import type {BaseGenericTooltipProps} from './types';
@@ -59,6 +60,9 @@ function BaseGenericTooltip({
     const rootWrapper = useRef<ComponentRef<typeof RNView>>(null);
 
     const StyleUtils = useStyleUtils();
+    // The tooltip renders in a portal, away from the screen it's anchored to, so it reads that screen's class here. A link's tooltip
+    // shows its URL, which would be recorded in a masked chat otherwise.
+    const fsClass = useContext(FSClassContext) ?? CONST.FULLSTORY.CLASS.UNMASK;
     const {rootWrapperStyle, textStyle, pointerWrapperStyle, pointerStyle} = useMemo(
         () =>
             StyleUtils.getTooltipStyles({
@@ -79,6 +83,8 @@ function BaseGenericTooltip({
                 shouldAddHorizontalPadding: false,
                 isEducationTooltip,
                 computeHorizontalShiftForNative,
+                // Setting the measured width would keep the tooltip at its old width when maxWidth grows (e.g. rotating back to portrait)
+                shouldSetWidth: false,
             }),
         [
             StyleUtils,
@@ -110,13 +116,13 @@ function BaseGenericTooltip({
 
     let content;
     if (renderTooltipContent) {
-        content = <View fsClass={CONST.FULLSTORY.CLASS.UNMASK}>{renderTooltipContent()}</View>;
+        content = <View fsClass={fsClass}>{renderTooltipContent()}</View>;
     } else {
         content = (
             <Text
                 numberOfLines={numberOfLines}
                 style={textStyle}
-                fsClass={CONST.FULLSTORY.CLASS.UNMASK}
+                fsClass={fsClass}
             >
                 <Text style={textStyle}>{text}</Text>
             </Text>
@@ -125,7 +131,10 @@ function BaseGenericTooltip({
 
     const onWrapperLayout = (e: LayoutChangeEvent) => {
         const {height, width} = e.nativeEvent.layout;
-        if (height === wrapperMeasuredHeightAnimated.get()) {
+        // The wrapper's left edge is computed from its last measured width, and rounding that edge to the pixel grid can make the
+        // natural width flip by one pixel on every layout. Treat a change of one pixel or less as no change, so measuring settles.
+        const widthChangeInPixels = Math.abs(PixelRatio.getPixelSizeForLayoutSize(width) - PixelRatio.getPixelSizeForLayoutSize(contentMeasuredWidthAnimated.get()));
+        if (widthChangeInPixels <= 1 && height === wrapperMeasuredHeightAnimated.get()) {
             return;
         }
         // To avoid unnecessary re-renders of the content container when passing state values to useAnimatedStyle,
@@ -164,7 +173,8 @@ function BaseGenericTooltip({
                     ref={rootWrapper}
                     onPress={onTooltipPress}
                     role={CONST.ROLE.TOOLTIP}
-                    accessibilityLabel={CONST.ROLE.TOOLTIP}
+                    // Not one accessible element, so VoiceOver reaches the tooltip's text and its close button one by one
+                    accessible={false}
                     onLayout={onWrapperLayout}
                 >
                     {wrapperChildren}

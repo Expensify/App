@@ -18,7 +18,6 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {activeModalKindSelector} from '@selectors/Modal';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
@@ -72,17 +71,17 @@ function ProductTrainingContextProvider({children}: ChildrenProps) {
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
     const hasBeenAddedToNudgeMigration = !!tryNewDot?.nudgeMigration?.timestamp;
-    const [isOnboardingCompleted = true, isOnboardingCompletedMetadata] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
+    const [isOnboardingCompleted = true] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
         selector: hasCompletedGuidedSetupFlowSelector,
     });
 
-    const [currentUserLogin, currentUserLoginMetadata] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const [policyFlags, allPoliciesMetadata] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+    const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [policyFlags] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => productTrainingPolicyFlagsSelector(policies, currentUserLogin),
     });
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
 
-    const isPolicyDataReady = !!policyFlags && !!currentUserLogin && !isLoadingOnyxValue(allPoliciesMetadata, currentUserLoginMetadata);
+    const isPolicyDataReady = !!policyFlags && !!currentUserLogin;
     const isUserPolicyEmployee = isPolicyDataReady && policyFlags.isUserPolicyEmployee;
     const isUserPolicyAdmin = isPolicyDataReady && policyFlags.isUserPolicyAdmin;
     const isUserInPaidPolicy = isPolicyDataReady && policyFlags.isUserInPaidPolicy;
@@ -119,7 +118,7 @@ function ProductTrainingContextProvider({children}: ChildrenProps) {
     };
 
     const shouldTooltipBeVisible = (tooltipName: ProductTrainingTooltipName) => {
-        if (isLoadingOnyxValue(isOnboardingCompletedMetadata) || isLoadingApp) {
+        if (isLoadingApp) {
             return false;
         }
 

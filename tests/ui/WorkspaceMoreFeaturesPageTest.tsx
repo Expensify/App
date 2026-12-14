@@ -17,8 +17,11 @@ import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
+import getWorkspaceMenuItems from '@pages/workspace/getWorkspaceMenuItems';
 import WorkspaceMoreFeaturesPage from '@pages/workspace/WorkspaceMoreFeaturesPage';
+import MoreFeatureToggle from '@pages/workspace/WorkspaceMoreFeaturesPage/MoreFeatureToggle';
 
+import * as PolicyActions from '@userActions/Policy/Policy';
 import * as ReportActions from '@userActions/Report';
 
 import CONST from '@src/CONST';
@@ -130,8 +133,9 @@ function escapeRegExp(value: string): string {
 const findLockedSwitch = (subtitleKey: Parameters<typeof TestHelper.translateLocal>[0]) =>
     screen.findByRole(CONST.ROLE.SWITCH, {name: new RegExp(`${escapeRegExp(TestHelper.translateLocal(subtitleKey))}.*Locked`, 'i')});
 
-/** Resolves to the unlocked switch row for the given subtitle (no `, Locked` suffix). */
-const findUnlockedSwitch = (subtitleKey: Parameters<typeof TestHelper.translateLocal>[0]) => screen.findByRole(CONST.ROLE.SWITCH, {name: TestHelper.translateLocal(subtitleKey)});
+/** Resolves to the unlocked switch row for the given subtitle: the name ends with the subtitle, so it has no `, Locked` suffix. */
+const findUnlockedSwitch = (subtitleKey: Parameters<typeof TestHelper.translateLocal>[0]) =>
+    screen.findByRole(CONST.ROLE.SWITCH, {name: new RegExp(`${escapeRegExp(TestHelper.translateLocal(subtitleKey))}$`)});
 
 describe('WorkspaceMoreFeaturesPage', () => {
     const POLICY_ID = '1';
@@ -162,6 +166,55 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+    });
+
+    it('lists the features in the same relative order as the Workspace menu', async () => {
+        // Given an admin of a Control workspace with every toggleable feature enabled, so each feature also has a row in the Workspace menu
+        await TestHelper.signInWithTestUser();
+        const policy = buildPolicy(
+            createMock<ReturnType<typeof buildPolicy>>({
+                id: POLICY_ID,
+                areCategoriesEnabled: true,
+                areTagsEnabled: true,
+                tax: {trackingEnabled: true},
+                areWorkflowsEnabled: true,
+                areRulesEnabled: true,
+                areExpensifyCardsEnabled: true,
+                areCompanyCardsEnabled: true,
+                isTravelEnabled: true,
+                areDistanceRatesEnabled: true,
+                arePerDiemRatesEnabled: true,
+                units: {time: {enabled: true}},
+                areInvoicesEnabled: true,
+            }),
+        );
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+        });
+
+        // When the More features page renders and each toggle row is pressed to find the page it opens
+        renderPage({policyID: POLICY_ID});
+        await waitForBatchedUpdatesWithAct();
+        const toggleRoutes = [];
+        for (const toggle of screen.UNSAFE_getAllByType(MoreFeatureToggle)) {
+            // Clearing first means a row that opens nothing is recorded as undefined rather than as the previous row's page
+            navigateSpy.mockClear();
+            fireEvent(toggle, 'onPress');
+            toggleRoutes.push(navigateSpy.mock.calls.at(-1)?.[0]);
+        }
+        const toggleRouteSet = new Set(toggleRoutes);
+        const menuRoutes = getWorkspaceMenuItems({
+            policy,
+            policyID: POLICY_ID,
+            currentUserLogin: TEST_USER_LOGIN,
+            icons: createMock<Parameters<typeof getWorkspaceMenuItems>[0]['icons']>({}),
+            convertToDisplayString: () => '',
+        }).map((item) => item.getRoute());
+
+        // Then the pages the toggles open appear in the Workspace menu in the same order, because the two lists are ordered separately and would otherwise drift apart
+        expect(toggleRoutes.length).toBeGreaterThan(0);
+        expect(toggleRoutes).not.toContain(undefined);
+        expect(menuRoutes.filter((route) => toggleRouteSet.has(route))).toEqual(toggleRoutes);
     });
 
     describe('Distance rates toggle', () => {
@@ -236,6 +289,22 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await expect(findUnlockedSwitch('workspace.moreFeatures.workflows.subtitle')).resolves.toBeOnTheScreen();
         });
 
+        it('names the Workflows switch after the feature before its description', async () => {
+            // Given a workspace without a Smart-Limit card, so the Workflows switch is unlocked and its name has no lock suffix
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID}));
+            });
+
+            // When More Features renders
+            renderPage({policyID: POLICY_ID});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then a screen reader announces which feature the switch turns on, not only what the feature does
+            const expectedName = `${TestHelper.translateLocal('workspace.moreFeatures.workflows.title')}, ${TestHelper.translateLocal('workspace.moreFeatures.workflows.subtitle')}`;
+            await expect(screen.findByRole(CONST.ROLE.SWITCH, {name: expectedName})).resolves.toBeOnTheScreen();
+        });
+
         it('opens the Smart-Limit warning modal when the locked Workflows row is pressed', async () => {
             await TestHelper.signInWithTestUser();
             isSmartLimitEnabledMock.mockReturnValue(true);
@@ -291,12 +360,12 @@ describe('WorkspaceMoreFeaturesPage', () => {
         });
     });
 
-    describe('Travel toggle (locked when Travel Invoicing is enabled)', () => {
+    describe('Travel toggle (locked when Travel Billing is enabled)', () => {
         const workspaceAccountID = LHNTestUtils.getFakePolicy().policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
         const enableTravelBilling = () => Onyx.merge(getTravelBillingCardSettingsKey(workspaceAccountID), {[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: true}});
 
-        it('locks the Travel switch when Travel Invoicing is enabled', async () => {
+        it('locks the Travel switch when Travel Billing is enabled', async () => {
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, isTravelEnabled: true}));
@@ -309,7 +378,7 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await expect(findLockedSwitch('workspace.moreFeatures.travel.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('leaves the Travel switch interactive when Travel Invoicing is not enabled', async () => {
+        it('leaves the Travel switch interactive when Travel Billing is not enabled', async () => {
             await TestHelper.signInWithTestUser();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, isTravelEnabled: true}));
@@ -343,7 +412,11 @@ describe('WorkspaceMoreFeaturesPage', () => {
     });
 
     describe('Concierge-routed disable flows', () => {
+        const CONCIERGE_REPORT_ID = '456';
+        const TEST_USER_ACCOUNT_ID = 1;
+
         it('opens Concierge chat when the user confirms the Expensify Card disable warning', async () => {
+            // Given a workspace with an issued Expensify Card, which can only be disabled through Concierge, and a stored Concierge chat and onboarding state
             await TestHelper.signInWithTestUser();
             getCompanyFeedsMock.mockReturnValue({});
             await act(async () => {
@@ -352,10 +425,14 @@ describe('WorkspaceMoreFeaturesPage', () => {
                     someCardID: {nameValuePairs: {}},
                 });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}1`, {paymentBankAccountID: 1});
+                await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+                await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, selfTourViewed: true});
             });
 
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
+
+            // When the user presses the locked switch and confirms the warning
             fireEvent.press(await findLockedSwitch('workspace.moreFeatures.expensifyCard.subtitle'));
 
             await waitFor(() => {
@@ -364,18 +441,27 @@ describe('WorkspaceMoreFeaturesPage', () => {
             fireEvent.press(await screen.findByLabelText(TestHelper.translateLocal('workspace.moreFeatures.expensifyCard.disableCardButton')));
             await waitForBatchedUpdatesWithAct();
 
+            // Then Concierge opens once, with the chat, account and tour state read at press time
             expect(navigateToConciergeChatSpy).toHaveBeenCalledTimes(1);
+            expect(navigateToConciergeChatSpy).toHaveBeenCalledWith(
+                expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID, currentUserAccountID: TEST_USER_ACCOUNT_ID, isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false}),
+            );
         });
 
         it('opens Concierge chat when the user confirms the Company Cards disable warning', async () => {
+            // Given a workspace with a company card feed, which can only be disabled through Concierge, and a stored Concierge chat and onboarding state
             await TestHelper.signInWithTestUser();
             getCompanyFeedsMock.mockReturnValue({someFeed: {}} as ReturnType<typeof CardUtils.getCompanyFeeds>);
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, areCompanyCardsEnabled: true}));
+                await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+                await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, selfTourViewed: true});
             });
 
             renderPage({policyID: POLICY_ID});
             await waitForBatchedUpdatesWithAct();
+
+            // When the user presses the locked switch and confirms the warning
             fireEvent.press(await findLockedSwitch('workspace.moreFeatures.companyCards.subtitle'));
 
             await waitFor(() => {
@@ -384,7 +470,67 @@ describe('WorkspaceMoreFeaturesPage', () => {
             fireEvent.press(await screen.findByLabelText(TestHelper.translateLocal('workspace.moreFeatures.companyCards.disableCardButton')));
             await waitForBatchedUpdatesWithAct();
 
+            // Then Concierge opens once, with the chat, account and tour state read at press time
             expect(navigateToConciergeChatSpy).toHaveBeenCalledTimes(1);
+            expect(navigateToConciergeChatSpy).toHaveBeenCalledWith(
+                expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID, currentUserAccountID: TEST_USER_ACCOUNT_ID, isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false}),
+            );
+        });
+    });
+
+    describe('Per diem toggle', () => {
+        it('clears the stored per diem quick action when the switch is turned off', async () => {
+            // Given a Control workspace with per diem on and a global create quick action pointing at its workspace chat, which turning per diem off must clear
+            const WORKSPACE_CHAT_REPORT_ID = '123';
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID, arePerDiemRatesEnabled: true}));
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${WORKSPACE_CHAT_REPORT_ID}`, {
+                    reportID: WORKSPACE_CHAT_REPORT_ID,
+                    policyID: POLICY_ID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                });
+                await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, {action: CONST.QUICK_ACTIONS.PER_DIEM, chatReportID: WORKSPACE_CHAT_REPORT_ID});
+            });
+            renderPage({policyID: POLICY_ID});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user turns the per diem switch off
+            fireEvent.press(await findUnlockedSwitch('workspace.moreFeatures.perDiem.subtitle'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the stored quick action still reaches enablePerDiem, which clears it because it points at this workspace's chat
+            await waitFor(async () => {
+                expect(await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE)).toBeUndefined();
+            });
+        });
+    });
+
+    describe('Taxes toggle', () => {
+        it('passes the stored government mileage rates to enablePolicyTaxes when the switch is toggled', async () => {
+            // Given a workspace with taxes off and stored government mileage rates, which enablePolicyTaxes uses to add the government rates
+            const governmentMileageRates = [{sourceRateID: 'US_2026-01-01', currency: CONST.CURRENCY.USD, name: '2026 United States', rate: 70, startDate: '2026-01-01'}];
+            const enablePolicyTaxesSpy = jest.spyOn(PolicyActions, 'enablePolicyTaxes').mockImplementation(() => undefined);
+            try {
+                await TestHelper.signInWithTestUser();
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({id: POLICY_ID}));
+                    await Onyx.set(ONYXKEYS.GOVERNMENT_MILEAGE_RATES, governmentMileageRates);
+                });
+                renderPage({policyID: POLICY_ID});
+                await waitForBatchedUpdatesWithAct();
+
+                // When the user turns the taxes switch on
+                fireEvent.press(await findUnlockedSwitch('workspace.moreFeatures.taxes.subtitle'));
+
+                // Then the stored rates still reach enablePolicyTaxes, which needs them to add the government rates
+                await waitFor(() => {
+                    expect(enablePolicyTaxesSpy).toHaveBeenCalledWith(POLICY_ID, true, expect.anything(), expect.objectContaining({governmentMileageRates}));
+                });
+            } finally {
+                enablePolicyTaxesSpy.mockRestore();
+            }
         });
     });
 
@@ -622,7 +768,7 @@ describe('WorkspaceMoreFeaturesPage', () => {
             expect(vendorsSwitchQuery()).toBeNull();
         });
 
-        // Certinia FFA is beta-gated, so the row follows the vendorMatching beta.
+        // Certinia FFA is GA, so the row shows regardless of the vendorMatching beta while PSA stays hidden.
         it('shows the Vendors row for a configured Certinia FFA connection when the beta is enabled', async () => {
             // Given a configured Certinia FFA connection and vendor matching beta enabled
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: {config: {isConfigured: true, hasPSA: false}}};
@@ -634,15 +780,15 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
-        it('hides the Vendors row for a configured Certinia FFA connection when the beta is disabled', async () => {
+        it('shows the Vendors row for a configured Certinia FFA connection when the beta is disabled', async () => {
             // Given a configured Certinia FFA connection with vendor matching beta disabled
             const connections = {[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: {config: {isConfigured: true, hasPSA: false}}};
 
             // When the More features page renders
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row should be hidden
-            expect(vendorsSwitchQuery()).toBeNull();
+            // Then the Vendors row should still be visible because Certinia FFA is GA
+            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
         });
 
         it('hides the Vendors row for a Certinia PSA connection even when the beta is enabled', async () => {
@@ -739,6 +885,67 @@ describe('WorkspaceMoreFeaturesPage', () => {
             await renderWithVendorMatching(connections, true);
 
             // Then the Vendors row is hidden because legacy QBD connections lack the Codat apiProvider
+            expect(vendorsSwitchQuery()).toBeNull();
+        });
+
+        it('shows the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is enabled', async () => {
+            // Given a NetSuite REST connection with CREDIT_CARD_CHARGE export and the vendorMatching beta enabled
+            const connections = {
+                [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
+                    options: {
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                            nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                        },
+                    },
+                },
+            };
+
+            // When the More features page renders with the beta enabled
+            await renderWithVendorMatching(connections, true);
+
+            // Then the Vendors row is visible and active
+            const vendorsSwitch = await findLockedSwitch('workspace.moreFeatures.vendors.subtitle');
+            expect(vendorsSwitch).toBeChecked();
+        });
+
+        it('hides the Vendors row for a NetSuite REST + CREDIT_CARD_CHARGE connection when the beta is disabled', async () => {
+            // Given a NetSuite REST + CREDIT_CARD_CHARGE connection without the vendorMatching beta
+            const connections = {
+                [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
+                    options: {
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                            nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                        },
+                    },
+                },
+            };
+
+            // When the More features page renders without the beta
+            await renderWithVendorMatching(connections, false);
+
+            // Then the Vendors row is hidden because NetSuite has no discovery state
+            expect(vendorsSwitchQuery()).toBeNull();
+        });
+
+        it('hides the Vendors row for a NetSuite SOAP or VENDOR_BILL connection even when the beta is enabled', async () => {
+            // Given a NetSuite SOAP connection with CREDIT_CARD_CHARGE and a REST connection with VENDOR_BILL
+            const soapConnections = {
+                [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
+                    options: {
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.TOKEN_INPUT.AUTH_TYPE.TBA,
+                            nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                        },
+                    },
+                },
+            };
+
+            // When the More features page renders for the SOAP connection
+            await renderWithVendorMatching(soapConnections, true);
+
+            // Then the Vendors row is hidden
             expect(vendorsSwitchQuery()).toBeNull();
         });
     });

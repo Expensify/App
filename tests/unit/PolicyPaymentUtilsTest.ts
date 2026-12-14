@@ -1,9 +1,10 @@
-import {getPolicyReimburserAccountID, canAccessPolicyBankAccount, getAccessiblePolicyBankAccount, wasPaidWithPolicyBankAccount} from '@libs/PolicyPaymentUtils';
+import {getPolicyReimburserAccountID, getPolicyReimburserEmail, canAccessPolicyBankAccount, getAccessiblePolicyBankAccount, wasPaidWithPolicyBankAccount} from '@libs/PolicyPaymentUtils';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import createMock from '../utils/createMock';
 
 describe('canAccessPolicyBankAccount', () => {
     const PAYER_EMAIL = 'payer@test.com';
@@ -243,5 +244,40 @@ describe('getPolicyReimburserAccountID', () => {
 
         // Then the selected ID changes so payment attribution updates.
         expect(result).toBe(101);
+    });
+});
+
+describe('getPolicyReimburserEmail', () => {
+    it('prefers achAccount.reimburser over policy.reimburser', () => {
+        // Given a policy whose payer changed after the Search page loaded it, so only achAccount.reimburser has the new payer
+        const policy = createMock<Policy>({reimburser: 'old-payer@test.com', achAccount: {reimburser: 'new-payer@test.com'}});
+
+        // When the payer email is resolved
+        const reimburserEmail = getPolicyReimburserEmail(policy);
+
+        // Then the pushed achAccount.reimburser wins, so the stale policy.reimburser can't keep the old payer
+        expect(reimburserEmail).toBe('new-payer@test.com');
+    });
+
+    it('falls back to policy.reimburser when the policy has no achAccount', () => {
+        // Given a member's copy of the policy, which has no achAccount
+        const policy = createMock<Policy>({reimburser: 'payer@test.com'});
+
+        // When the payer email is resolved
+        const reimburserEmail = getPolicyReimburserEmail(policy);
+
+        // Then policy.reimburser is used, so the payer is still known without achAccount
+        expect(reimburserEmail).toBe('payer@test.com');
+    });
+
+    it('returns undefined when neither field names a payer', () => {
+        // Given a policy with no payer set in either field
+        const policy = createMock<Policy>({});
+
+        // When the payer email is resolved
+        const reimburserEmail = getPolicyReimburserEmail(policy);
+
+        // Then no payer is returned, so callers fall back to their own defaults
+        expect(reimburserEmail).toBeUndefined();
     });
 });

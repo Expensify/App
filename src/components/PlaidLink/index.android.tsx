@@ -1,5 +1,6 @@
+import NativeModules from '@libs/NativeModules';
+
 import {useState} from 'react';
-import {NativeModules} from 'react-native';
 
 import type PlaidLinkProps from './types';
 

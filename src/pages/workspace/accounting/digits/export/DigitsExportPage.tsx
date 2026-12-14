@@ -1,21 +1,30 @@
 /**
  * The Digits Export page, where an admin chooses who exports reports and how expenses land in Digits: reimbursable
- * expenses as vendor bills and company card expenses as transactions.
+ * expenses as vendor bills and company card expenses as transactions. Card expenses can also go to a different
+ * account per card feed or per card.
  */
+import Accordion from '@components/Accordion';
 import ConnectionLayout from '@components/ConnectionLayout';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Text from '@components/Text';
 
+import useAccordionAnimation from '@hooks/useAccordionAnimation';
+import useCardFeeds from '@hooks/useCardFeeds';
+import useCardsLists from '@hooks/useCardsLists';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearDigitsErrorField, updateDigitsExportToMultipleAccounts} from '@libs/actions/connections/Digits';
+import {areCardsCustomExportInErrorFields, findMatchingCards, getCardsCustomExportPendingAction, getCardsUsingCustomExportCount} from '@libs/CardFeedUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
+import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -37,6 +46,21 @@ function DigitsExportPage({policy}: WithPolicyConnectionsProps) {
     const exportNonReimbursable = digitsConfig?.export?.nonReimbursable ?? CONST.DIGITS_EXPORT_NON_REIMBURSABLE.TRANSACTION;
     const defaultCompanyCardVendor = digitsData?.vendors?.find((vendor) => vendor.id === digitsConfig?.export?.defaultVendorID);
     const companyCardAccount = getDigitsCompanyCardAccount(policy);
+    const [cardFeeds] = useCardFeeds(policyID);
+    const [cardLists] = useCardsLists();
+    const exportToMultipleAccounts = digitsConfig?.export?.exportToMultipleAccounts ?? false;
+    // A feed can be on several domains, so feeds are deduplicated before counting the ones with their own account
+    const cardProgramsUsingCustomAccountsCount = new Set(
+        Object.values(cardFeeds ?? {})
+            .map((cardFeed) => cardFeed.feed)
+            .filter((feed) => !!digitsConfig?.export?.cardProgramAccounts?.[feed] && findMatchingCards(cardFeeds ?? {}, cardLists, feed).length > 0),
+    ).size;
+    const cardProgramsOfflineFeedbackKeys = Object.values(cardFeeds ?? {}).map((program) => `${CONST.DIGITS_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`);
+    const cardsUsingCustomAccountsCount = getCardsUsingCustomExportCount(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT);
+    const hasActiveCards = findMatchingCards(cardFeeds ?? {}, cardLists).length > 0;
+
+    const {isAccordionExpanded: isExportToMultipleAccountsAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateExportToMultipleAccountsAccordionSection} =
+        useAccordionAnimation(exportToMultipleAccounts);
 
     return (
         <ConnectionLayout
@@ -124,6 +148,51 @@ function DigitsExportPage({policy}: WithPolicyConnectionsProps) {
                     )}
                 </MenuItemField>
             </OfflineWithFeedback>
+            {hasActiveCards && (
+                <>
+                    <ToggleSettingOptionRow
+                        title={translate('workspace.digits.exportToMultipleAccounts')}
+                        switchAccessibilityLabel={translate('workspace.digits.exportToMultipleAccounts')}
+                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.EXPORT_TO_MULTIPLE_ACCOUNTS_SWITCH}
+                        shouldPlaceSubtitleBelowSwitch
+                        wrapperStyle={[styles.mv3, styles.mh5]}
+                        isActive={exportToMultipleAccounts}
+                        onToggle={() => policyID && updateDigitsExportToMultipleAccounts(policyID, !exportToMultipleAccounts, exportToMultipleAccounts)}
+                        pendingAction={settingsPendingAction([CONST.DIGITS_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS], digitsConfig?.pendingFields)}
+                        errors={getLatestErrorField(digitsConfig ?? {}, CONST.DIGITS_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS)}
+                        onCloseError={() => policyID && clearDigitsErrorField(policyID, CONST.DIGITS_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS)}
+                    />
+                    <Accordion
+                        isExpanded={isExportToMultipleAccountsAccordionExpanded}
+                        isToggleTriggered={shouldAnimateExportToMultipleAccountsAccordionSection}
+                    >
+                        <OfflineWithFeedback pendingAction={settingsPendingAction(cardProgramsOfflineFeedbackKeys, digitsConfig?.pendingFields)}>
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.CARD_PROGRAM_ACCOUNT}
+                                name={translate('workspace.digits.cardProgramAccount.label')}
+                                onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_CARD_PROGRAM_ACCOUNT.getRoute(policyID)) : undefined)}
+                                value={translate('workspace.digits.cardProgramAccount.countInfo', {count: cardProgramsUsingCustomAccountsCount})}
+                            >
+                                {areSettingsInErrorFields(cardProgramsOfflineFeedbackKeys, digitsConfig?.errorFields) && (
+                                    <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                                )}
+                            </MenuItemField>
+                        </OfflineWithFeedback>
+                        <OfflineWithFeedback pendingAction={getCardsCustomExportPendingAction(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT)}>
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.CARD_ACCOUNT}
+                                name={translate('workspace.digits.cardAccount.label')}
+                                onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_CARD_ACCOUNT.getRoute(policyID)) : undefined)}
+                                value={translate('workspace.digits.cardAccount.countInfo', {count: cardsUsingCustomAccountsCount.totalCount})}
+                            >
+                                {areCardsCustomExportInErrorFields(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT) && (
+                                    <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                                )}
+                            </MenuItemField>
+                        </OfflineWithFeedback>
+                    </Accordion>
+                </>
+            )}
         </ConnectionLayout>
     );
 }

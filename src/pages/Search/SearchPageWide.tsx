@@ -1,4 +1,6 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
+import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import {useSearchSidebarContentOffsetStyle} from '@components/Navigation/SearchSidebarCollapseStore';
 import ReceiptScanDropZone from '@components/ReceiptScanDropZone';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -8,12 +10,14 @@ import {useSearchQueryContext, useSearchSelectionContext} from '@components/Sear
 import SearchLoadingSkeleton from '@components/Search/SearchLoadingSkeleton';
 import SearchActionsBarWide from '@components/Search/SearchPageHeader/SearchActionsBarWide';
 import SearchPageHeaderWide from '@components/Search/SearchPageHeader/SearchPageHeaderWide';
+import SearchResultsSwap from '@components/Search/SearchResultsSwap';
 import SearchSelectionFooter from '@components/Search/SearchSelectionFooter';
 import SearchWithNavigationDeferredMount from '@components/Search/SearchWithNavigationDeferredMount';
 import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 
 import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
 import usePrevious from '@hooks/usePrevious';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useSearchLoadingState from '@hooks/useSearchLoadingState';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -89,8 +93,10 @@ function SearchPageWide({
     const {saveScrollOffset} = useContext(ScrollOffsetContext);
 
     const endSubmitNavigationSpans = useEndSubmitNavigationSpans({requireLayout: false});
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
     const scrollHandler = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        recordScrollForFrameDrops();
         if (!e.nativeEvent.contentOffset.y) {
             return;
         }
@@ -102,12 +108,14 @@ function SearchPageWide({
 
     const handleOnBackButtonPress = () => Navigation.goBack(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
     const splitContainerAnimatedStyle = useSearchSidebarContentOffsetStyle();
+    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
     const receiptDropTargetRef = useRef<ComponentRef<typeof View>>(null);
 
     return (
         <Animated.View
             ref={receiptDropTargetRef}
-            style={[styles.searchSplitContainer, splitContainerAnimatedStyle]}
+            // Without the Spend column there is nothing to offset the page by, since the navigation bar reserves its own width.
+            style={[styles.searchSplitContainer, !shouldUseFlatNavigationBar && splitContainerAnimatedStyle]}
         >
             <ReceiptScanDropZone
                 dropZoneRef={receiptDropTargetRef}
@@ -133,32 +141,38 @@ function SearchPageWide({
                                     searchResults={searchResults}
                                     onSort={onSortPressedCallback}
                                 />
-                                <View style={styles.flex1}>
-                                    <Animated.View
-                                        key={contentQueryJSON.hash}
-                                        entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
-                                        style={StyleSheet.absoluteFill}
+                                <ChartTooltipPortalHost style={styles.flex1}>
+                                    <SearchResultsSwap
+                                        hash={contentQueryJSON.hash}
+                                        shouldWaitForResults={!shouldShowLoadingSkeleton}
                                     >
-                                        {shouldShowLoadingSkeleton ? (
-                                            <SearchLoadingSkeleton />
-                                        ) : (
-                                            <SearchWithNavigationDeferredMount
-                                                isReplacingContent={isReplacingPreviousContent}
-                                                queryJSON={contentQueryJSON}
-                                                searchResults={contentSearchResults}
-                                                handleSearch={handleSearchAction}
-                                                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                                                onSearchListScroll={scrollHandler}
-                                                onSortPressedCallback={onSortPressedCallback}
-                                                onDestinationVisible={endSubmitNavigationSpans}
-                                                onContentReady={onSearchContentReady}
-                                            />
-                                        )}
-                                    </Animated.View>
+                                        <Animated.View
+                                            key={contentQueryJSON.hash}
+                                            entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
+                                            style={StyleSheet.absoluteFill}
+                                        >
+                                            {shouldShowLoadingSkeleton ? (
+                                                <SearchLoadingSkeleton />
+                                            ) : (
+                                                <SearchWithNavigationDeferredMount
+                                                    isReplacingContent={isReplacingPreviousContent}
+                                                    shownQueryJSON={contentQueryJSON}
+                                                    currentSearchQueryJSON={queryJSON}
+                                                    searchResults={contentSearchResults}
+                                                    handleSearch={handleSearchAction}
+                                                    isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
+                                                    onSearchListScroll={scrollHandler}
+                                                    onSortPressedCallback={onSortPressedCallback}
+                                                    onDestinationVisible={endSubmitNavigationSpans}
+                                                    onContentReady={onSearchContentReady}
+                                                />
+                                            )}
+                                        </Animated.View>
+                                    </SearchResultsSwap>
                                     {!!searchOverlayContent && <View style={[StyleSheet.absoluteFill, styles.appBG]}>{searchOverlayContent}</View>}
                                     {/* Floats over the bottom of the list, which already ends above SearchSelectionFooter. */}
                                     <SearchBulkActionsBarWide queryJSON={queryJSON} />
-                                </View>
+                                </ChartTooltipPortalHost>
                                 <SearchSelectionFooter searchResults={searchResults} />
                             </>
                         )}

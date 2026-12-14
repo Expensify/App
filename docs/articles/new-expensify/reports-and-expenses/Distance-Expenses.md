@@ -1,7 +1,7 @@
 ---
 title: Distance Expenses
 description: Learn how to create a distance expense and understand reimbursement rates, home-and-office commute exclusions, and work arrangements in New Expensify.
-keywords: [New Expensify, distance expense, mileage, mileage reimbursement, create expense, distance rate, workspace rate, map route, reuse route, reuse prior route, reimbursement rate, manual mileage, manual distance, global create, track distance, GPS, GPS tracking, start GPS, track route, track mileage, mileage tracking, calculate mileage reimbursement, mileage rate, odometer, odometer reading, odometer image, odometer mileage, odometer distance, start reading, end reading, save for later, in-progress odometer, incomplete odometer, edit distance, edit waypoints, manual edit distance, edit stop, trim trip, edit GPS trip, shorten GPS route, GPS slider, total distance, stop GPS trip, stop without moving, resume GPS trip, discard GPS trip, zero distance trip, same start and stop location, no edit icon, can't create expense, change distance rate, edit distance rate, move distance expense, move expense to another workspace, rate not valid for this workspace, distance rate violation, frequent trips, recent routes, fix stop location, change stop address, auto-update government rate, require GPS or map entry, manual entry disabled, odometer disabled]
+keywords: [New Expensify, distance expense, mileage, mileage reimbursement, create expense, distance rate, workspace rate, map route, reuse route, reuse prior route, reimbursement rate, manual mileage, manual distance, global create, track distance, GPS, GPS tracking, start GPS, track route, track mileage, mileage tracking, calculate mileage reimbursement, mileage rate, odometer, odometer reading, odometer image, odometer mileage, odometer distance, start reading, end reading, save for later, in-progress odometer, incomplete odometer, edit distance, edit waypoints, manual edit distance, edit stop, trim trip, edit GPS trip, shorten GPS route, GPS slider, total distance, stop GPS trip, stop without moving, resume GPS trip, discard GPS trip, zero distance trip, same start and stop location, no edit icon, can't create expense, change distance rate, edit distance rate, move distance expense, move expense to another workspace, rate not valid for this workspace, distance rate violation, frequent trips, recent routes, fix stop location, change stop address, auto-update government rate, require GPS or map entry, manual entry disabled, odometer disabled, UK Advisory Fuel Rates, HMRC advisory fuel rates, VAT on mileage, fuel type, engine size]
 internalScope: Audience is all members. Covers creating Distance expenses using GPS tracking, map-based routes, manual entry, and odometer readings, plus how reimbursement rates are applied. Does not cover configuring Workspace distance rates in detail or broader report submission workflows.
 ---
 
@@ -204,6 +204,22 @@ On Control workspaces, workspace admins can enable **Auto-update government rate
 
 ---
 
+## How to choose a UK Advisory Fuel Rate for a distance expense
+
+UK workspaces that reclaim VAT on mileage can have a distance rate for each HMRC Advisory Fuel Rate, such as **Cars & Vans (Petrol/Hybrid) - Up to 1400cc**.
+
+1. On the confirmation screen of a Distance expense, select the **Rate** field.
+2. Choose the rate that matches your vehicle's fuel type and engine size.
+3. Select **Create expense**.
+
+Expensify remembers the last rate you chose on the workspace. When new rates take effect each quarter, check that the **Rate** field still shows your vehicle's rate.
+
+Every rate reimburses the same amount per mile. The rates differ only in how much of that amount is fuel, and the expense's tax is the VAT on that fuel. For example, 100 miles at £0.55 with a £0.14 Advisory Fuel Rate reimburses £55, which includes £14 of fuel and £2.33 of VAT.
+
+[Learn how UK workspaces get a distance rate for each Advisory Fuel Rate](/articles/new-expensify/workspaces/Set-distance-rates#how-uk-workspaces-get-a-distance-rate-for-each-advisory-fuel-rate)
+
+---
+
 # FAQ
 
 ## Can I reuse recent locations?
@@ -252,7 +268,7 @@ If a Workspace has rates with effective dates and you manually select a rate tha
 
 What happens depends on whether you move individual expenses or a whole report.
 
-**If you move individual expenses to a report on another Workspace:** when the expense’s rate does not exist on the new Workspace, or is disabled there, the expense automatically switches to that Workspace’s default distance rate. The unit, distance, amount, and currency are recalculated to match.
+**If you move individual expenses to a report on another workspace:** Expensify uses an enabled rate with the same value, currency, and distance unit that is valid for the expense date, keeping the amount unchanged. If no equivalent rate is available, Expensify selects a rate based on the expense date, or the workspace's default rate if none applies, and recalculates the expense.
 
 **If you move a whole report to another Workspace:** the expenses keep their original unit and rate. If a rate isn’t valid in the new Workspace, the expense shows a “Rate not valid for this workspace” violation.
 
