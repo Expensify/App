@@ -1031,6 +1031,37 @@ describe('AutoGrowHeightInputContainer', () => {
         expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
     });
 
+    it('never drops a capped Android input to one row as the keyboard opens in steps', async () => {
+        // Given a long input that fills its cap with another 24px reserved for helper text
+        platformReplaceProperty.replaceValue('android');
+        const renderedCaps: number[] = [];
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback((renderedCaps.at(-1) ?? variables.textInputAutoGrowMaxHeight) + 24);
+        });
+        render(
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedCaps.push(maxAutoGrowHeight);
+                    return <View />;
+                }}
+            </AutoGrowHeightInputContainer>,
+        );
+        const container = screen.UNSAFE_getByType(ScrollView);
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
+        await waitFor(() => expect(renderedCaps.at(-1)).toBe(776));
+        expect(renderedCaps).toContain(variables.componentSizeLarge);
+        const initialRenderCount = renderedCaps.length;
+
+        // When Android shrinks the available height twice while the keyboard opens
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 650, width: 300}}});
+        await waitFor(() => expect(renderedCaps.at(-1)).toBe(626));
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 500, width: 300}}});
+        await waitFor(() => expect(renderedCaps.at(-1)).toBe(476));
+
+        // Then neither step repeats the initial one-row measurement, even for a single render
+        expect(renderedCaps.slice(initialRenderCount)).not.toContain(variables.componentSizeLarge);
+    });
+
     it('follows only exact layouts on Android so the keyboard is never counted twice', async () => {
         // Given an Android screen whose layout shrinks for the keyboard before the keyboard state updates.
         platformReplaceProperty.replaceValue('android');
