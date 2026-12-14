@@ -213,10 +213,9 @@ function ReportFetchHandler() {
             return;
         }
 
-        // A draft-only report (created optimistically via createDraftWorkspace, e.g. the "Submit to my employer" Submit
-        // workspace when the user has none) exists only in REPORT_DRAFT and has no server counterpart. openReport would
-        // 403 "Report not found" and merge an errorFields.notFound stub into REPORT, shadowing the draft. It's persisted
-        // later by the confirmation's AddTrackedExpenseToPolicy request, so never openReport it here.
+        // A draft-only workspace report has no server counterpart until confirmation persists it.
+        // Calling openReport before then would return 403 and merge a notFound error into REPORT,
+        // shadowing REPORT_DRAFT, so skip fetching it.
         if (!reportOnyx?.reportID && !!reportDraftOnyx?.reportID) {
             return;
         }

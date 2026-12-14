@@ -116,7 +116,7 @@ function downloadVideo(fileUrl: string, fileName: string): Promise<PhotoIdentifi
         // Because CameraRoll doesn't allow direct downloads of video with remote URIs, we first download to the cache, then copy to photo lib and unlink the temporary file.
         downloadFile(fileUrl, fileName, RNFetchBlob.fs.dirs.CacheDir)
             .then((attachment) => {
-                tempPathUri = attachment.data as string | null;
+                tempPathUri = attachment.path();
                 if (!tempPathUri) {
                     throw new Error('Error downloading video');
                 }

@@ -573,6 +573,17 @@ describe('DebugUtils', () => {
                 });
 
                 describe('collection index type is valid', () => {
+                    it('throws SyntaxError when a collection value is null', () => {
+                        // Given a collection whose only value is null, which used to fail with a TypeError instead of a validation error
+                        const collection = DebugUtils.onyxDataToString({a: null});
+
+                        // When the collection is validated
+                        // Then it fails like any other value that is not an object, so the Debug page can show the expected type
+                        expect(() => {
+                            DebugUtils.validateObject(collection, {foo: 'string'}, 'string');
+                        }).toThrow(new SyntaxError('debug.invalidValue', {cause: {expectedValues: `${DebugUtils.stringifyJSON({string: {foo: 'string'}})} | undefined | ''`}}));
+                    });
+
                     describe('collection value type is not valid', () => {
                         it('throws SyntaxError', () => {
                             expect(() => {
@@ -847,6 +858,37 @@ describe('DebugUtils', () => {
             );
         });
 
+        it('throws SyntaxError naming the first required property when the JSON is null', () => {
+            // Given JSON that is null, which used to fail with a TypeError when its properties were read
+            // When it is validated
+            // Then it is reported as missing the first required property, like any other value that is not an object
+            expect(() => {
+                DebugUtils.validateReportActionJSON('null');
+            }).toThrow(new SyntaxError('debug.missingProperty', {cause: {propertyName: 'reportActionID'}}));
+        });
+
+        it('throws SyntaxError naming a required property that is empty', () => {
+            // Given a report action whose required created date is empty, which used to fail with a TypeError because that error has no expected values
+            const draftReportAction = DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, created: ''});
+
+            // When it is validated
+            // Then the empty required property is reported as missing
+            expect(() => {
+                DebugUtils.validateReportActionJSON(draftReportAction);
+            }).toThrow(new SyntaxError('debug.missingProperty', {cause: {propertyName: 'created'}}));
+        });
+
+        it('throws SyntaxError expecting JSON when an object property is plain text', () => {
+            // Given a report action whose receipt is text that is not JSON, which used to fail with a TypeError because JSON.parse gives no expected values
+            const draftReportAction = DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, receipt: 'not json'});
+
+            // When it is validated
+            // Then the receipt is reported as an invalid property that expects JSON
+            expect(() => {
+                DebugUtils.validateReportActionJSON(draftReportAction);
+            }).toThrow(new SyntaxError('debug.invalidProperty', {cause: {propertyName: 'receipt', expectedType: 'JSON'}}));
+        });
+
         it('throws SyntaxError when property is missing', () => {
             const reportAction = {
                 ...MOCK_REPORT_ACTION,
@@ -891,6 +933,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBeNull();
         });
@@ -906,6 +949,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasDraftComment');
         });
@@ -924,6 +968,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasGBR');
         });
@@ -941,6 +986,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.pinnedByUser');
         });
@@ -962,6 +1008,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasAddWorkspaceRoomErrors');
         });
@@ -991,6 +1038,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isUnread');
         });
@@ -1013,6 +1061,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isArchived');
         });
@@ -1030,6 +1079,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isSelfDM');
         });
@@ -1044,6 +1094,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isFocused');
         });
@@ -1107,6 +1158,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1170,6 +1222,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1185,6 +1238,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1206,6 +1260,7 @@ describe('DebugUtils', () => {
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
                 transactionViolations,
+                isOffline: false,
             });
 
             // Then the reason is not hasGBR, because the SUBMIT badge is suppressed when nothing is submittable, matching the LHN row
@@ -1232,7 +1287,6 @@ describe('DebugUtils', () => {
                     reportActionID: '0',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',
@@ -1325,7 +1379,6 @@ describe('DebugUtils', () => {
                     reportActionID: '1',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',

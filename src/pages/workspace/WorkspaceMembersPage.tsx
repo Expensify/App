@@ -54,7 +54,8 @@ import {
     setMembersSelectedForRoleChange,
     setWorkspaceMembersSelectedForBulkEdit,
 } from '@libs/actions/Policy/Member';
-import {removeApprovalWorkflow as removeApprovalWorkflowAction, updateApprovalWorkflow} from '@libs/actions/Workflow';
+import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
+import {saveApprovalWorkflowsOnApproversRemoval} from '@libs/actions/Workflow';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
 import {getConnectedHRProvider} from '@libs/merge/HRUtils';
@@ -80,6 +81,8 @@ import {
     getMemberAccountIDsForWorkspace,
     getPolicyApproverLogins,
     getReimburserEmail,
+    canChangeMemberTravelAccess,
+    canMemberUseTravel,
     getSelectableRoles,
     goBackFromInvalidPolicy,
     hasActiveExpensifyCard,
@@ -90,6 +93,7 @@ import {
     isPolicyOwner,
     canLeaveWorkspace,
     isSubmitPolicy,
+    isWorkspaceProvisionedForTravel,
     PAYER_ROLES,
     shouldHideDynamicExternalWorkflowPeople,
 } from '@libs/PolicyUtils';
@@ -97,7 +101,7 @@ import type {MemberEmailsToAccountIDs} from '@libs/PolicyUtils';
 import {getApproverAccountIDsOfOutstandingPolicyReports, getDisplayNameForParticipant} from '@libs/ReportUtils';
 import getShouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 import {generateAccountID} from '@libs/UserUtils';
-import {getFirstApproverByMemberEmail, hasMultiLevelApprovalWorkflow, updateWorkflowDataOnApproverRemoval} from '@libs/WorkflowUtils';
+import {getFirstApproverByMemberEmail, hasMultiLevelApprovalWorkflow} from '@libs/WorkflowUtils';
 
 import {close} from '@userActions/Modal';
 import {dismissAddedWithPrimaryLoginMessages} from '@userActions/Policy/Policy';
@@ -184,7 +188,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const privateIsArchivedMap = usePrivateIsArchivedMap();
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
-    const {approvalWorkflows, enforcedApprovalWorkflows, approverPendingActionByMemberEmail, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
+    const {approvalWorkflows, enforcedApprovalWorkflows, approverPendingActionByMemberEmail, shouldUseApprovalWorkflowRules, rulesCollection} = useApprovalWorkflows(policy);
 
     const shouldShowMemberBankAccounts = isPolicyAdmin(policy) && arePaymentsEnabled(policy);
     const getWorkspaceMembersEvent = useEffectEvent(() => getWorkspaceMembers());
@@ -259,6 +263,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const canManageMembers = isGroupPolicy(policy);
     const isLoading = !isOfflineAndNoMemberDataAvailable && (!arePersonalDetailsReady || isEmptyObject(policy?.employeeList));
 
+    const isProvisionedForTravel = isWorkspaceProvisionedForTravel(policy?.travelSettings);
     const canSelectMultiple = canWriteMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
 
     let confirmModalPrompt;
@@ -327,35 +332,20 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
      */
     const removeUsers = () => {
-        // Check if any of the members are approvers
-        const hasApprovers = selectedEmployees.some((email) => policyApproverLogins.has(email));
-
-        if (hasApprovers) {
-            // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
-            // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
-            const ownerEmail = ownerDetails?.login ?? policy?.owner;
-            let currentWorkflows = approvalWorkflows;
-            for (const login of selectedEmployees) {
-                if (!policyApproverLogins.has(login) || !ownerEmail) {
-                    continue;
-                }
-
-                const updatedWorkflows = updateWorkflowDataOnApproverRemoval({
-                    approvalWorkflows: currentWorkflows,
-                    removedApproverEmail: login,
-                    ownerEmail,
-                    ownerDetails,
-                });
-                currentWorkflows = updatedWorkflows.filter((workflow) => !workflow.removeApprovalWorkflow);
-                for (const workflow of updatedWorkflows) {
-                    if (workflow?.removeApprovalWorkflow) {
-                        const {removeApprovalWorkflow, ...updatedWorkflow} = workflow;
-                        removeApprovalWorkflowAction(updatedWorkflow, policy);
-                    } else {
-                        updateApprovalWorkflow(workflow, [], [], policy);
-                    }
-                }
-            }
+        // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
+        // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
+        const ownerEmail = ownerDetails?.login ?? policy?.owner;
+        if (ownerEmail) {
+            saveApprovalWorkflowsOnApproversRemoval({
+                policy,
+                approvalWorkflows,
+                removedMemberEmails: selectedEmployees,
+                ownerEmail,
+                ownerDetails,
+                rules: rulesCollection,
+                shouldUseApprovalWorkflowRules,
+                currentUserLogin,
+            });
         }
 
         setSelectedEmployees([]);
@@ -469,6 +459,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const shouldShowOfficeLocationColumn = !shouldUseNarrowLayout && shouldShowOfficeLocations;
     const officeLocations = getAssignableOfficeLocations(policy, translate, localeCompare);
     const shouldShowBankAccountColumn = !shouldUseNarrowLayout && !isMediumScreenWidth && shouldShowMemberBankAccounts;
+    const isTravelMemberAccessBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
+    const shouldShowTravelColumn = !shouldUseNarrowLayout && isProvisionedForTravel && isTravelMemberAccessBetaEnabled;
 
     // Unlike the custom fields, this column applies to every workspace type, so it isn't gated on Control.
     const isApprovalsEnabled = areApprovalsEnabled(policy);
@@ -487,7 +479,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
 
     const selectablePayerRoles = getSelectableRoles(policy, currentUserLogin ?? '', [...PAYER_ROLES]);
     const policyRoles = Object.values(CONST.POLICY.ROLE);
-    const data: WorkspaceMemberRowData[] = filteredMembers.map(({policyEmployee, accountID, details}) => {
+    const data: WorkspaceMemberRowData[] = filteredMembers.map(({policyEmployee, accountID, details, hasKnownAccountID}) => {
         const isPendingDeleteOrError = canEditWorkspaceSettings && (policyEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isEmptyObject(policyEmployee.errors));
         const employeeRole = policyRoles.find((policyRole) => policyRole === policyEmployee.role);
         const login = details.login ?? '';
@@ -539,10 +531,15 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             shouldShowEmployeeUserID: shouldShowCustomField1Column,
             shouldShowEmployeePayrollID: shouldShowCustomField2Column,
             errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
-            pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility,
+            pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility ?? policyEmployee.pendingFields?.canUseTravel,
             disabled: isPendingDeleteOrError,
             canEditRole,
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
+            canUseTravel: shouldShowTravelColumn ? canMemberUseTravel(policy, login) : undefined,
+            // A member without a loaded accountID would be sent to the server under an accountID it doesn't know
+            canEditTravelAccess:
+                canChangeMemberTravelAccess(policy, policyEmployee, isTravelMemberAccessBetaEnabled) && !isSelectionModeActive && !isPendingDeleteOrError && hasKnownAccountID,
+            onChangeTravelAccess: (canUseTravel) => setPolicyTravelMemberAccess(policy, [{email: login, accountID}], canUseTravel),
             // Note which secondary login was used to invite this primary login
             invitedSecondaryLogin: details?.login ? (invitedPrimaryToSecondaryLogins[details.login] ?? '') : '',
             action: () => openMemberDetails(accountID, login),
@@ -891,6 +888,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         shouldUseOrdinalApproverLabel={shouldUseOrdinalApproverLabel}
                         shouldShowOfficeLocationColumn={shouldShowOfficeLocationColumn}
                         shouldShowBankAccountColumn={shouldShowBankAccountColumn}
+                        shouldShowTravelColumn={shouldShowTravelColumn}
                         onRowSelectionChange={setSelectedEmployees}
                         headerComponent={tableHeaderComponent}
                         bulkActionOptions={canWriteMembers ? getBulkActionsButtonOptions() : undefined}

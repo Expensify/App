@@ -13,6 +13,7 @@ import {toTextStyle, toViewStyle} from '@libs/WebOnlyStyleUtils';
 import CONST from '@src/CONST';
 import type {Dimensions} from '@src/types/utils/Layout';
 
+import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
@@ -21,7 +22,6 @@ import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 import type {Animated, DimensionValue, ImageStyle, TextStyle, ViewStyle} from 'react-native';
 import type {PickerStyle} from 'react-native-picker-select';
 import type {SharedValue} from 'react-native-reanimated';
-import type {MixedStyleDeclaration, MixedStyleRecord} from 'react-native-render-html';
 import type {ValueOf} from 'type-fest';
 
 import lodashClamp from 'lodash/clamp';
@@ -134,9 +134,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 // on a union of the two is a type error, because their signatures differ.
 type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
 
-// React Native 0.88 drops the <T> from AnimatedAddition and AnimatedSubtraction, so no direct
-// spelling compiles on both 0.86 and 0.88. The return types of Animated.add/subtract do.
-type OverlayPositionValue = number | Animated.Value | ReturnType<typeof Animated.add> | ReturnType<typeof Animated.subtract>;
+type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
 /** A strip along the container's top or bottom edge, `height` px tall */
 type OverlayEdgeBand = {edge: 'top' | 'bottom'; height: number};
@@ -245,7 +243,7 @@ const headlineItalicFont = {
 
 const webViewStyles = (theme: ThemeColors) =>
     ({
-        // As of react-native-render-html v6, don't declare distinct styles for
+        // Since react-native-render-html v6 (now @native-html/render), don't declare distinct styles for
         // custom renderers, the API for custom renderers has changed. Declare the
         // styles in the below "tagStyles" instead. If you need to reuse those
         // styles from the renderer, just pass the "style" prop to the underlying
@@ -2185,6 +2183,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
         },
 
+        // A modal's bar: full height along the vertical bar's edge, over the content.
+        modalVerticalBar: {
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            zIndex: variables.modalVerticalBarZIndex,
+        },
+
         // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
         verticalBarItemButton: {
             width: variables.iosVerticalBarItemSize,
@@ -2201,6 +2207,18 @@ const staticStyles = (theme: ThemeColors) =>
         floatingActionButtonGlass: {
             backgroundColor: 'transparent',
             boxShadow: 'none',
+        },
+
+        // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
+        moreMenuCardGlass: {
+            backgroundColor: 'transparent',
+            boxShadow: 'none',
+            borderRadius: variables.componentBorderRadiusXLarge,
+        },
+
+        // The More menu card grows out of the More item, which ends the bar, and shrinks back into it.
+        moreMenuCardTransformOrigin: {
+            transformOrigin: 'bottom right',
         },
 
         floatingButtonGlass: {
@@ -3043,6 +3061,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
         },
 
+        tableTopLeftRadius: {
+            borderTopLeftRadius: variables.componentBorderRadius,
+        },
+
         tableBottomRadius: {
             borderBottomLeftRadius: variables.componentBorderRadius,
             borderBottomRightRadius: variables.componentBorderRadius,
@@ -3289,11 +3311,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: 'transparent',
         },
 
-        confirmModalPromptScrollable: {
-            maxHeight: 300,
-            paddingRight: 8,
-        },
-
         modalBackdrop: {
             position: 'absolute',
             top: 0,
@@ -3314,7 +3331,7 @@ const staticStyles = (theme: ThemeColors) =>
             width: 28,
             ...flex.alignItemsCenter,
             ...flex.justifyContentCenter,
-            ...{borderRadius: variables.buttonBorderRadius},
+            borderRadius: variables.buttonBorderRadius,
         },
 
         reportActionSystemMessageContainer: {
@@ -4221,6 +4238,10 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 1,
         },
 
+        zIndex0: {
+            zIndex: 0,
+        },
+
         searchListHeaderContainerStyle: {
             flexDirection: 'row',
             alignItems: 'center',
@@ -4421,6 +4442,13 @@ const staticStyles = (theme: ThemeColors) =>
         receiptPageCountBadge: {
             ...RECEIPT_PAGE_BADGE_POSITION,
             marginLeft: 0,
+        },
+
+        // Sits in the opposite corner from the page badge, at the same inset.
+        receiptAddPageButton: {
+            position: 'absolute',
+            bottom: RECEIPT_PAGE_BADGE_POSITION.bottom,
+            right: RECEIPT_PAGE_BADGE_POSITION.left,
         },
 
         // The pill grows with its label, so longer translations are never clipped and the buttons' focus outlines stay visible.
@@ -7439,6 +7467,36 @@ const dynamicStyles = (theme: ThemeColors) =>
                 fontSize: interpolate(scale.get(), [0, ACTIVE_LABEL_SCALE], [0, variables.fontSizeLabel]),
             } satisfies TextStyle;
         },
+
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
+        moreMenuArea: (bottom: number, left: number, right: number) =>
+            ({
+                ...StyleSheet.absoluteFill,
+                bottom,
+                left,
+                right,
+                zIndex: variables.moreMenuAreaZIndex,
+                justifyContent: 'flex-end',
+            }) satisfies ViewStyle,
+
+        // The card is as wide as the bar under it, short of the inset a floating bar keeps from the screen's sides where the bar
+        // spans the window. The area the card sits in can already keep out of a side inset, so the card's margins count from
+        // the area's edges.
+        moreMenuCard: (bottomOffset: number, tabBarInset: number, leftInset: number, rightInset: number, areaLeftInset: number, areaRightInset: number) =>
+            ({
+                marginLeft: Math.max(tabBarInset, leftInset, variables.floatingTabBarHorizontalInset) - areaLeftInset,
+                marginRight: Math.max(tabBarInset, rightInset, variables.floatingTabBarHorizontalInset) - areaRightInset,
+                marginBottom: bottomOffset + variables.moreMenuCardGap,
+                borderRadius: variables.componentBorderRadiusCard,
+                backgroundColor: theme.componentBG,
+                boxShadow: theme.shadow,
+            }) satisfies ViewStyle,
+
+        // A row's corners sit inside the card's at the card's padding, so they share the card's curve.
+        moreMenuRow: (isGlass: boolean) =>
+            ({
+                borderRadius: (isGlass ? variables.componentBorderRadiusXLarge : variables.componentBorderRadiusCard) - variables.moreMenuCardPadding,
+            }) satisfies ViewStyle,
 
         statusIndicatorColor: (backgroundColor: string = theme.danger) =>
             ({

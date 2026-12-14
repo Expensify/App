@@ -2,6 +2,7 @@ import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperti
 import {checkFileExistsWithReason} from '@libs/fileDownload/checkFileExists';
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
 import getReceiptsUploadFolderPath from '@libs/getReceiptsUploadFolderPath';
+import {isRecord} from '@libs/ObjectUtils';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {logReceiptDropped} from '@libs/telemetry/ReceiptObservability';
 import validateFormDataParameter from '@libs/validateFormDataParameter';
@@ -12,6 +13,30 @@ import type {Receipt} from '@src/types/onyx/Transaction';
 import RNFS from 'react-native-fs';
 
 import type PrepareRequestPayload from './types';
+
+/** The fields read from a file or receipt in the request data. A receipt's source can also be a bundled image id. */
+type FileParameter = Pick<Receipt, 'receiptTraceId' | 'source'> & {uri?: string; name?: string; type?: string};
+
+/** Request data is kept untyped, so only the fields read below are taken, each one only when it has the expected type. */
+function getFileParameter(value: unknown): FileParameter {
+    if (!isRecord(value)) {
+        return {};
+    }
+    const {uri, source, name, type, receiptTraceId} = value;
+    return {
+        uri: typeof uri === 'string' ? uri : undefined,
+        source: typeof source === 'string' || typeof source === 'number' ? source : undefined,
+        name: typeof name === 'string' ? name : undefined,
+        type: typeof type === 'string' ? type : undefined,
+        receiptTraceId: typeof receiptTraceId === 'string' ? receiptTraceId : undefined,
+    };
+}
+
+/** React Native's FormData sends {uri, name, type} objects as files and turns other values into strings, but the app is type-checked with the DOM FormData. */
+function appendToFormData(formData: FormData, key: string, value: unknown) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the DOM FormData type only allows strings and Blobs, and does not know React Native file objects
+    formData.append(key, value as string | Blob);
+}
 
 async function getReceiptsFolderState(): Promise<{exists: boolean; entryCount?: number}> {
     let folderPath: string;
@@ -48,14 +73,13 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data, initiatedOf
                 return Promise.resolve();
             }
 
-            // The assertion is FormData's signature being narrower than what request data can hold.
             const appendValueAsIs = () => {
                 validateFormDataParameter(command, key, value);
-                formData.append(key, value as string | Blob);
+                appendToFormData(formData, key, value);
             };
 
             if (key === 'receipt') {
-                const {source, name, type, receiptTraceId} = value as Omit<File, 'source'> & Pick<Receipt, 'receiptTraceId' | 'source'>;
+                const {source, name, type, receiptTraceId} = getFileParameter(value);
 
                 if (source) {
                     // A bundled placeholder image (distance, per diem) is a require() asset id, so no file exists on disk.
@@ -77,7 +101,7 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data, initiatedOf
                             type,
                         };
                         validateFormDataParameter(command, key, receiptFormData);
-                        formData.append(key, receiptFormData as File);
+                        appendToFormData(formData, key, receiptFormData);
                     });
                 }
 
@@ -87,11 +111,15 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data, initiatedOf
             }
 
             if ((key === 'file' || CONST.ADDITIONAL_ATTACHMENT_FILE_KEY_REGEX.test(key)) && initiatedOffline) {
-                const {uri: path = '', source, name, type} = value as File;
+                const {uri: path = '', source, name, type} = getFileParameter(value);
                 if (!source) {
                     validateFormDataParameter(command, key, value);
-                    formData.append(key, value as string | Blob);
+                    appendToFormData(formData, key, value);
 
+                    return Promise.resolve();
+                }
+                // A bundled image id has no file on disk, so reading it always failed and nothing was appended
+                if (typeof source === 'number') {
                     return Promise.resolve();
                 }
                 // Use the actual file name if available, otherwise fall back to extracting from path/uri

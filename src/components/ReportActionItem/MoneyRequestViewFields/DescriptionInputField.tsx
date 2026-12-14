@@ -31,6 +31,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
+import useCenterFocusedField from './useCenterFocusedField';
+
 /** Lines of the description the field shows before it scrolls, so a long description doesn't push the rest of the expense out of view */
 const MAX_VISIBLE_LINES = 4;
 
@@ -56,6 +58,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {updateDescription} = useUpdateTransactionDescription({transaction, updateParams});
+    const {fieldRef, centerField} = useCenterFocusedField();
     const [isEditing, setIsEditing] = useState(false);
     const [inputError, setInputError] = useState('');
     // The row and the input are never shown together, so they share one scroller ref.
@@ -104,7 +107,10 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
             shouldAllowFocusInLandscapeMode
             value={inputValue}
             onChangeText={setInputValue}
-            onFocus={startEditing}
+            onFocus={() => {
+                startEditing();
+                centerField();
+            }}
             onBlur={saveDescription}
             label={descriptionLabel}
             accessibilityLabel={descriptionLabel}
@@ -122,7 +128,10 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     );
 
     return (
-        <View style={[styles.mh4, styles.mv2]}>
+        <View
+            ref={fieldRef}
+            style={[styles.mh4, styles.mv2]}
+        >
             {!isEditing ? (
                 <>
                     <MenuItem.Root

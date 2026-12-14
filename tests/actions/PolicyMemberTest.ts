@@ -226,6 +226,70 @@ describe('actions/PolicyMember', () => {
             });
         });
 
+        it('restores each selected member’s previous role when a bulk role change fails', async () => {
+            // Given selected members with different roles and a member outside the selection
+            const editorEmail = 'editor@example.com';
+            const guestEmail = 'guest@example.com';
+            const otherEmail = 'other@example.com';
+            const employeeList = {
+                [editorEmail]: {role: CONST.POLICY.ROLE.USER},
+                [guestEmail]: {role: CONST.POLICY.ROLE.GUEST},
+                [otherEmail]: {role: CONST.POLICY.ROLE.USER},
+            };
+            const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), employeeList};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+
+            // When both members are promoted together and the server rejects the change
+            mockFetch.pause();
+            Member.updateWorkspaceMembersRole(policy, [editorEmail, guestEmail], [1, 2], CONST.POLICY.ROLE.ADMIN);
+            await waitForBatchedUpdates();
+
+            const optimisticPolicy = await getOnyxValue(policyKey);
+            const pendingAdmin = {role: CONST.POLICY.ROLE.ADMIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+            expect(optimisticPolicy?.employeeList).toEqual({
+                [editorEmail]: pendingAdmin,
+                [guestEmail]: pendingAdmin,
+                [otherEmail]: employeeList[otherEmail],
+            });
+
+            mockFetch.fail();
+            await mockFetch.resume();
+
+            // Then each selected member gets their own role back and an inline error, while the unselected member stays unchanged
+            const updatedPolicy = await getOnyxValue(policyKey);
+            const failureMessage = TestHelper.translateLocal('workspace.editor.genericFailureMessage');
+            expect(updatedPolicy?.employeeList).toEqual({
+                [editorEmail]: {...employeeList[editorEmail], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: TestHelper.anyObject},
+                [guestEmail]: {...employeeList[guestEmail], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: TestHelper.anyObject},
+                [otherEmail]: employeeList[otherEmail],
+            });
+            expect(Object.values(updatedPolicy?.employeeList?.[editorEmail]?.errors ?? {})).toEqual([failureMessage]);
+            expect(Object.values(updatedPolicy?.employeeList?.[guestEmail]?.errors ?? {})).toEqual([failureMessage]);
+        });
+
+        it('still includes members after an empty slot in the role update data', () => {
+            // Given a selection with a gap between two members
+            const firstEmail = 'first@example.com';
+            const secondEmail = 'second@example.com';
+            const selectedMemberEmails = [firstEmail];
+            selectedMemberEmails[2] = secondEmail;
+            const policy = createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE);
+
+            // When building the policy updates for that selection
+            const {optimisticData, successData, failureData} = Member.buildUpdateWorkspaceMembersRoleOnyxData(policy, selectedMemberEmails, [1, 2], CONST.POLICY.ROLE.ADMIN);
+
+            // Then all three outcomes update both selected members, without adding an entry for the gap
+            for (const updates of [optimisticData, successData, failureData]) {
+                const update = updates.find(({key}) => key === `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+                expect(update?.value).toEqual(
+                    expect.objectContaining({
+                        employeeList: {[firstEmail]: TestHelper.anyObject, [secondEmail]: TestHelper.anyObject},
+                    }),
+                );
+            }
+        });
+
         it('does not set errors in failureData when changing role to approve-only', () => {
             const member1 = 'member1@test.com';
             const member2 = 'member2@test.com';

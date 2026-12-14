@@ -62,8 +62,13 @@ function useSignOut() {
     };
 
     const signOutImmediately = async () => {
-        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
-        return signOutAndRedirectToSignIn(session, credentials);
+        const [session, credentials, stashedSession, stashedCredentials] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.CREDENTIALS,
+            ONYXKEYS.STASHED_SESSION,
+            ONYXKEYS.STASHED_CREDENTIALS,
+        ]);
+        return signOutAndRedirectToSignIn(session, credentials, stashedSession, stashedCredentials);
     };
 
     const runSignOut = async ({shouldAlwaysConfirm = false}: SignOutOptions = {}) => {
