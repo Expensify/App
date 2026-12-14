@@ -47,6 +47,8 @@ type ConfirmModalProps = {
     buttonVariant?: ButtonVariant;
     shouldDisableConfirmButtonWhenOffline?: boolean;
     shouldShowCancelButton?: boolean;
+    /** Allow Enter to confirm even when the confirm button is not focused. */
+    shouldEnableConfirmShortcut?: boolean;
 
     /** Callback method fired when the modal is hidden */
     onModalHide?: () => void;
@@ -135,6 +137,7 @@ function ConfirmModal({
     onBackdropPress,
     shouldDisableConfirmButtonWhenOffline = false,
     shouldShowCancelButton = true,
+    shouldEnableConfirmShortcut,
     shouldSetModalVisibility = true,
     title = '',
     iconSource,
@@ -215,6 +218,7 @@ function ConfirmModal({
                 isVisible={isVisible}
                 shouldDisableConfirmButtonWhenOffline={shouldDisableConfirmButtonWhenOffline}
                 shouldShowCancelButton={shouldShowCancelButton}
+                shouldEnableConfirmShortcut={shouldEnableConfirmShortcut}
                 shouldCenterContent={shouldCenterContent}
                 iconSource={iconSource}
                 contentStyles={isSmallScreenWidth && shouldShowDismissIcon ? styles.mt2 : undefined}

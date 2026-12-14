@@ -9,6 +9,7 @@ import type {ForwardedRef} from 'react';
 import React, {useEffect, useImperativeHandle, useRef} from 'react';
 import {View} from 'react-native';
 
+import type {SuggestionHotkeyEvent} from './ComposerContext';
 import type {SuggestionsRef} from './ReportActionCompose';
 
 import SuggestionEmoji from './SuggestionEmoji';
@@ -95,7 +96,7 @@ function Suggestions({
     /**
      * Listens for keyboard shortcuts and applies the action
      */
-    const triggerHotkeyActions = (e: KeyboardEvent) => {
+    const triggerHotkeyActions = (e: SuggestionHotkeyEvent) => {
         const emojiHandler = suggestionEmojiRef.current?.triggerHotkeyActions(e);
         const mentionHandler = suggestionMentionRef.current?.triggerHotkeyActions(e);
         return emojiHandler ?? mentionHandler;
