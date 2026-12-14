@@ -3,15 +3,16 @@ import {useSession} from '@components/OnyxListItemProvider';
 import useLocalize from '@hooks/useLocalize';
 
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
-import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getFileName} from '@libs/fileDownload/FileUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import type {DownloadAttachmentCallback} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/types';
 
+import {startAttachmentDownload} from '@userActions/Download';
+
 import CONST from '@src/CONST';
 
-import {useRef, useState} from 'react';
+import {useState} from 'react';
 import {Keyboard} from 'react-native';
 
 type UseDownloadAttachmentProps = {
@@ -26,18 +27,11 @@ function useDownloadAttachment({isAuthTokenRequired, type, draftTransactionID}: 
     const encryptedAuthToken = session?.encryptedAuthToken ?? '';
     // Tracked per source, because the carousel can show another attachment while one is still downloading
     const [downloadingSources, setDownloadingSources] = useState<AvatarSource[]>([]);
-    // The same sources, updated right away: two presses before the next render would both see the old state
-    const inFlightSources = useRef(new Set<AvatarSource>());
 
     /**
      * Download the currently viewed attachment.
      */
     const downloadAttachment: DownloadAttachmentCallback = ({source, file}) => {
-        // A disabled menu item can still be selected with the keyboard, so a repeated download is ignored here
-        if (inFlightSources.current.has(source)) {
-            return;
-        }
-
         let sourceURL = source;
         if (isAuthTokenRequired && typeof sourceURL === 'string') {
             sourceURL = addEncryptedAuthTokenToURL(sourceURL, encryptedAuthToken);
@@ -46,10 +40,9 @@ function useDownloadAttachment({isAuthTokenRequired, type, draftTransactionID}: 
         if (typeof sourceURL === 'string') {
             const fileName = type === CONST.ATTACHMENT_TYPE.SEARCH ? getFileName(`${sourceURL}`) : file?.name;
             const shouldUnlink = !draftTransactionID;
-            inFlightSources.current.add(source);
-            setDownloadingSources((sources) => [...sources, source]);
-            downloadAttachmentFile(translate, sourceURL, fileName ?? '', shouldUnlink).finally(() => {
-                inFlightSources.current.delete(source);
+            // A second press before the button is disabled joins the running download, so the source is added only once
+            setDownloadingSources((sources) => (sources.includes(source) ? sources : [...sources, source]));
+            startAttachmentDownload(translate, sourceURL, fileName ?? '', shouldUnlink).finally(() => {
                 setDownloadingSources((sources) => sources.filter((downloadingSource) => downloadingSource !== source));
             });
         }

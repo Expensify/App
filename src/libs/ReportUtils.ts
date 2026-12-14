@@ -15415,12 +15415,10 @@ function getReportLastVisibleActionCreated(report: OnyxEntry<Pick<Report, 'lastV
     return reportLastVisibleActionCreated > threadLastVisibleActionCreated ? reportLastVisibleActionCreated : threadLastVisibleActionCreated;
 }
 
-function getSourceIDFromReportAction(reportAction: OnyxEntry<ReportAction>): string {
+function getAttachmentSourceURLFromReportAction(reportAction: OnyxEntry<ReportAction>): string | undefined {
     const message = Array.isArray(reportAction?.message) ? (reportAction?.message?.at(-1) ?? null) : (reportAction?.message ?? null);
     const html = message?.html ?? '';
-    const {sourceURL} = getAttachmentDetails(html, reportAction?.reportActionID);
-    const sourceID = (sourceURL?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
-    return sourceID;
+    return getAttachmentDetails(html, reportAction?.reportActionID).sourceURL ?? undefined;
 }
 
 /** Every icon getIntegrationIcon can return, so a caller that shows any integration loads them all */
@@ -17169,7 +17167,7 @@ export {
     getReportLastMessage,
     getReportLastVisibleActionCreated,
     getMostRecentlyVisitedReport,
-    getSourceIDFromReportAction,
+    getAttachmentSourceURLFromReportAction,
     getIntegrationNameFromExportMessage,
     getApprovalChain,
     isIndividualInvoiceRoom,

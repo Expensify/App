@@ -11,6 +11,7 @@ import FSClassView from '@components/FSClassView';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -98,6 +99,8 @@ function AttachmentModalBaseContent({
     const [source, setSource] = useState<AvatarSource>(() => sourceProp);
     const isLocalSource = typeof source === 'string' && /^file:|^blob:/.test(source);
     const sourceForAttachmentView = source || sourceProp;
+    // A chat attachment can also be downloaded from the chat or the video player menu, and the header shows those downloads too
+    const isDownloadingElsewhere = useIsAttachmentDownloading(typeof source === 'string' ? source : undefined);
     useEffect(() => {
         setSource(() => sourceProp);
     }, [sourceProp]);
@@ -277,7 +280,7 @@ function AttachmentModalBaseContent({
                 title={headerTitle ?? translate('common.attachment')}
                 shouldShowBorderBottom
                 shouldShowDownloadButton={shouldShowDownloadButton}
-                isDownloading={!!downloadingSources?.includes(source)}
+                isDownloading={!!downloadingSources?.includes(source) || isDownloadingElsewhere}
                 shouldShowRotateButton={shouldShowRotateButton}
                 onRotateButtonPress={onRotateButtonPress}
                 isRotating={isRotating}

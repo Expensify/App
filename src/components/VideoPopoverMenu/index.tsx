@@ -41,7 +41,7 @@ function getPlaybackSpeedSentryLabel(speed: TupleToUnion<typeof CONST.VIDEO_PLAY
 function VideoPopoverMenu() {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
-    const {currentPlaybackSpeed, isLocalFile} = useVideoPopoverMenuState();
+    const {currentPlaybackSpeed, isLocalFile, isDownloading} = useVideoPopoverMenuState();
     const {updatePlaybackSpeed, downloadAttachment} = useVideoPopoverMenuActions();
     const icons = useMemoizedLazyExpensifyIcons(['Download', 'Meter']);
 
@@ -56,6 +56,8 @@ function VideoPopoverMenu() {
                     text={translate('common.download')}
                     icon={icons.Download}
                     onSelect={downloadAttachment}
+                    disabled={isDownloading}
+                    shouldShowLoadingSpinnerIcon={isDownloading}
                     sentryLabel={CONST.SENTRY_LABEL.VIDEO_PLAYER.MORE_MENU_DOWNLOAD}
                 />
             )}

@@ -16,7 +16,6 @@ import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
-import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
 import getPlatform from '@libs/getPlatform';
@@ -226,7 +225,7 @@ import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUp
 import {getTaskCreatedMessage, getTaskReportActionMessage} from '@libs/TaskUtils';
 import {isExpenseSplit, isPerDiemRequest} from '@libs/TransactionUtils';
 
-import {setDownload} from '@userActions/Download';
+import {startAttachmentDownload} from '@userActions/Download';
 import toggleEmojiReaction from '@userActions/EmojiReactions';
 import {openOldDotLink} from '@userActions/Link';
 import {
@@ -249,7 +248,6 @@ import type {
     BankAccountList,
     CardList,
     Card,
-    Download as DownloadOnyx,
     IntroSelected,
     OnyxInputOrEntry,
     PersonalDetailsList,
@@ -515,7 +513,7 @@ type ContextMenuAction = (ContextMenuActionWithContent | ContextMenuActionWithIc
     isAnonymousAction: boolean;
     shouldShow: ShouldShow;
     shouldPreventDefaultFocusOnPress?: boolean;
-    shouldDisable?: (download: OnyxEntry<DownloadOnyx>) => boolean;
+    shouldDisable?: (isDownloading: boolean) => boolean;
 };
 
 // A list of all the context actions in this menu.
@@ -1864,14 +1862,10 @@ const ContextMenuActions: ContextMenuAction[] = [
             const html = getActionHtml(reportAction);
             const {originalFileName, sourceURL} = getAttachmentDetails(html, reportAction?.reportActionID);
             const sourceURLWithAuth = addEncryptedAuthTokenToURL(sourceURL ?? '', encryptedAuthToken);
-            const sourceID = (sourceURL?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
-            setDownload(sourceID, true);
             const anchorRegex = CONST.REGEX_LINK_IN_ANCHOR;
             const isAnchorTag = anchorRegex.test(html);
             const startDownload = () =>
-                downloadAttachmentFile(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari()).then(() =>
-                    setDownload(sourceID, false),
-                );
+                startAttachmentDownload(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari());
             // The mini menu (web) has no popover to close
             if (!closePopover) {
                 startDownload();
@@ -1889,7 +1883,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             hideContextMenu(true, ReportActionComposeFocusManager.focus);
         },
         getDescription: () => {},
-        shouldDisable: (download) => download?.isDownloading ?? false,
+        shouldDisable: (isDownloading) => isDownloading,
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.DOWNLOAD,
     },
     {

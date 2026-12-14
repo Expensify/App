@@ -36,6 +36,9 @@ type VideoPopoverMenuStateContextType = {
 
     /** True when the source is a local URI; the download row is hidden. */
     isLocalFile: boolean;
+
+    /** True while the current source is downloading; the download row shows a spinner and can't be selected. */
+    isDownloading: boolean;
 };
 
 type VideoPopoverMenuActionsContextType = {

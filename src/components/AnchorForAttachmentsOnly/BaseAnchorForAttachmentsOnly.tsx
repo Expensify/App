@@ -3,20 +3,18 @@ import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {isMobileSafari} from '@libs/Browser';
-import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 
-import {setDownload} from '@userActions/Download';
+import {startAttachmentDownload} from '@userActions/Download';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React from 'react';
@@ -34,14 +32,14 @@ type BaseAnchorForAttachmentsOnlyProps = AnchorForAttachmentsOnlyProps & {
 function BaseAnchorForAttachmentsOnly({style, source = '', displayName = '', onPressIn, onPressOut, isDeleted}: BaseAnchorForAttachmentsOnlyProps) {
     const sourceID = (source.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
 
-    const [download] = useOnyx(`${ONYXKEYS.COLLECTION.DOWNLOAD}${sourceID}`);
+    // Shared with the other download buttons of this attachment, so a download started from any of them shows here
+    const isDownloading = useIsAttachmentDownloading(source);
     const session = useSession();
     const {translate} = useLocalize();
 
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
 
-    const isDownloading = download?.isDownloading ?? false;
     const encryptedAuthToken = session?.encryptedAuthToken ?? '';
     const sourceURLWithAuth = addEncryptedAuthTokenToURL(source, encryptedAuthToken);
 
@@ -55,8 +53,7 @@ function BaseAnchorForAttachmentsOnly({style, source = '', displayName = '', onP
                 if (isDownloading || isOffline || !sourceID) {
                     return;
                 }
-                setDownload(sourceID, true);
-                downloadAttachmentFile(translate, sourceURLWithAuth, getDownloadFileName(displayName, source), undefined, isMobileSafari()).then(() => setDownload(sourceID, false));
+                startAttachmentDownload(translate, sourceURLWithAuth, getDownloadFileName(displayName, source), undefined, isMobileSafari());
             }}
             onPressIn={onPressIn}
             onPressOut={onPressOut}

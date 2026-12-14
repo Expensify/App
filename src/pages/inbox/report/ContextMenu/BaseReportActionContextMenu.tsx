@@ -13,6 +13,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useEnvironment from '@hooks/useEnvironment';
 import useGetExpensifyCardFromReportAction from '@hooks/useGetExpensifyCardFromReportAction';
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -48,7 +49,7 @@ import {
     chatIncludesChronosWithID,
     getHarvestOriginalReportID,
     getReportNameValuePairsCollection,
-    getSourceIDFromReportAction,
+    getAttachmentSourceURLFromReportAction,
     isArchivedNonExpenseReport,
     isArchivedReport,
     isHarvestCreatedExpenseReport,
@@ -222,9 +223,7 @@ function BaseReportActionContextMenu({
     const [movedFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.FROM)}`);
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.TO)}`);
 
-    const sourceID = getSourceIDFromReportAction(reportAction);
-
-    const [download] = useOnyx(`${ONYXKEYS.COLLECTION.DOWNLOAD}${sourceID}`);
+    const isAttachmentDownloading = useIsAttachmentDownloading(getAttachmentSourceURLFromReportAction(reportAction));
 
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction?.childReportID}`);
     const [childReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAction?.childReportID}`);
@@ -529,8 +528,8 @@ function BaseReportActionContextMenu({
                                     shouldPreventDefaultFocusOnPress={contextAction.shouldPreventDefaultFocusOnPress}
                                     onFocus={() => setFocusedIndex(index)}
                                     onBlur={() => (index === filteredContextMenuActions.length - 1 || index === 1) && setFocusedIndex(-1)}
-                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
-                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
+                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
+                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
                                     sentryLabel={contextAction.sentryLabel}
                                 />
                             );

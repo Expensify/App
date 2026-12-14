@@ -7241,6 +7241,8 @@ const CONST = {
             ATTACHMENT_ID: /data-attachment-id=(["'])(.*?)\1/,
             // Retrive attachment source id from attachment source url link
             ATTACHMENT_SOURCE_ID: /chat-attachments\/(\d+)/,
+            // Retrieve the action ID and the file name from an attachment source url link, which together identify one attachment
+            ATTACHMENT_DOWNLOAD_ID: /chat-attachments\/(\d+)\/([^/?#]+)/,
             // Retrieve attachment source either local or remote
             ATTACHMENT_SOURCE: /(src|data-expensify-source|data-optimistic-src)="([^"]+)"/i,
         },

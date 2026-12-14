@@ -20,6 +20,19 @@ const ENCRYPTED_TOKEN = 'testEncryptedToken123';
 const FILE_URL = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}chat-attachments/123/file.jpg`;
 const ATTACKER_FILE_URL = 'https://attacker.example/file.pdf';
 const OTHER_FILE_URL = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}chat-attachments/456/other.jpg`;
+const SAME_MESSAGE_FILE_URL = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}chat-attachments/123/second.jpg`;
+
+// Downloads a test leaves running, finished after it so the next test does not join them
+let pendingDownloads: Array<() => void> = [];
+
+function mockPendingDownloads() {
+    mockDownloadAttachmentFile.mockImplementation(
+        () =>
+            new Promise<void>((resolve) => {
+                pendingDownloads.push(resolve);
+            }),
+    );
+}
 
 describe('useDownloadAttachment', () => {
     beforeAll(() => {
@@ -36,14 +49,22 @@ describe('useDownloadAttachment', () => {
         mockDownloadAttachmentFile.mockResolvedValue();
     });
 
-    afterEach(() => Onyx.clear());
+    afterEach(async () => {
+        await act(async () => {
+            for (const finishDownload of pendingDownloads) {
+                finishDownload();
+            }
+        });
+        pendingDownloads = [];
+        await Onyx.clear();
+    });
 
     it('should add encryptedAuthToken to URL when isAuthTokenRequired is true', async () => {
         const {result} = renderHook(() => useDownloadAttachment({isAuthTokenRequired: true}), {wrapper: OnyxListItemProvider});
 
         await act(async () => result.current.downloadAttachment({source: FILE_URL, file: {name: 'file.jpg'}}));
 
-        expect(mockDownloadAttachmentFile).toHaveBeenCalledWith(expect.anything(), `${FILE_URL}?encryptedAuthToken=${ENCRYPTED_TOKEN}`, 'file.jpg', true);
+        expect(mockDownloadAttachmentFile).toHaveBeenCalledWith(expect.anything(), `${FILE_URL}?encryptedAuthToken=${ENCRYPTED_TOKEN}`, 'file.jpg', true, undefined);
     });
 
     it('should NOT add encryptedAuthToken to URL when isAuthTokenRequired is false', async () => {
@@ -51,7 +72,7 @@ describe('useDownloadAttachment', () => {
 
         await act(async () => result.current.downloadAttachment({source: FILE_URL, file: {name: 'file.jpg'}}));
 
-        expect(mockDownloadAttachmentFile).toHaveBeenCalledWith(expect.anything(), FILE_URL, 'file.jpg', true);
+        expect(mockDownloadAttachmentFile).toHaveBeenCalledWith(expect.anything(), FILE_URL, 'file.jpg', true, undefined);
     });
 
     it('should NOT add encryptedAuthToken to a search attachment URL outside Expensify, even when isAuthTokenRequired is true', async () => {
@@ -69,7 +90,7 @@ describe('useDownloadAttachment', () => {
         await act(async () => result.current.downloadAttachment({source: ATTACKER_FILE_URL, file: {name: 'file.pdf'}}));
 
         // Then the download opens the URL unchanged, so the token never reaches that host
-        expect(mockDownloadAttachmentFile).toHaveBeenCalledWith(expect.anything(), ATTACKER_FILE_URL, 'file.pdf', true);
+        expect(mockDownloadAttachmentFile).toHaveBeenCalledWith(expect.anything(), ATTACKER_FILE_URL, 'file.pdf', true, undefined);
     });
 
     it('should show a download as in progress until it finishes and ignore repeated presses meanwhile', async () => {
@@ -103,7 +124,7 @@ describe('useDownloadAttachment', () => {
 
     it('should let another attachment download while one is still in progress', async () => {
         // Given a download of one attachment that has not finished yet
-        mockDownloadAttachmentFile.mockReturnValue(new Promise<void>(() => {}));
+        mockPendingDownloads();
         const {result} = renderHook(() => useDownloadAttachment(), {wrapper: OnyxListItemProvider});
         await act(async () => result.current.downloadAttachment({source: FILE_URL, file: {name: 'file.jpg'}}));
 
@@ -114,5 +135,43 @@ describe('useDownloadAttachment', () => {
         expect(mockDownloadAttachmentFile).toHaveBeenCalledTimes(2);
         expect(result.current.downloadingSources).toHaveLength(2);
         expect(result.current.downloadingSources).toEqual(expect.arrayContaining([FILE_URL, OTHER_FILE_URL]));
+    });
+
+    it('should share the download state of a chat attachment through Onyx while it downloads', async () => {
+        // Given a chat attachment download that has not finished yet
+        let finishDownload = () => {};
+        mockDownloadAttachmentFile.mockReturnValue(
+            new Promise<void>((resolve) => {
+                finishDownload = resolve;
+            }),
+        );
+        const {result} = renderHook(() => useDownloadAttachment(), {wrapper: OnyxListItemProvider});
+
+        // When the user downloads it from the attachment modal
+        await act(async () => result.current.downloadAttachment({source: FILE_URL, file: {name: 'file.jpg'}}));
+
+        // Then its Onyx download state is set, so the video player menu shows a spinner too
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.DOWNLOAD}123_file.jpg`)).toEqual({isDownloading: true});
+
+        // When the download finishes
+        await act(async () => finishDownload());
+
+        // Then the shared state is cleared, so the video player menu lets the user download again
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.DOWNLOAD}123_file.jpg`)).toEqual({isDownloading: false});
+    });
+
+    it('should keep the shared download state of each attachment in the same message apart', async () => {
+        // Given a message with two attachments, where the first one is still downloading
+        mockPendingDownloads();
+        const {result} = renderHook(() => useDownloadAttachment(), {wrapper: OnyxListItemProvider});
+        await act(async () => result.current.downloadAttachment({source: FILE_URL, file: {name: 'file.jpg'}}));
+
+        // When the user swipes to the second attachment of that message and downloads it
+        await act(async () => result.current.downloadAttachment({source: SAME_MESSAGE_FILE_URL, file: {name: 'second.jpg'}}));
+
+        // Then it starts its own download instead of joining the first one, and each keeps its own shared state
+        expect(mockDownloadAttachmentFile).toHaveBeenCalledTimes(2);
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.DOWNLOAD}123_file.jpg`)).toEqual({isDownloading: true});
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.DOWNLOAD}123_second.jpg`)).toEqual({isDownloading: true});
     });
 });
