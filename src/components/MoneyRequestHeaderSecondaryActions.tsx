@@ -36,7 +36,9 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThrottledButtonState from '@hooks/useThrottledButtonState';
 import useTransactionViolations from '@hooks/useTransactionViolations';
+import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 
+import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {duplicateExpenseTransaction as duplicateTransactionAction} from '@libs/actions/IOU/Duplicate';
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
@@ -49,6 +51,7 @@ import {getExistingTransactionID} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {ReportsSplitNavigatorParamList, RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {sortAndSectionPopoverMenuItems, TRANSACTION_MORE_MENU_SECTIONS} from '@libs/PopoverMenuSections';
@@ -129,6 +132,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {login: currentUserLogin, email: currentUserEmail, accountID, localCurrencyCode, displayName: currentUserDisplayName} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const workspaceCreationParams = useWorkspaceCreationParams();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -153,6 +157,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [parentOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
+    const [parentManagerLogin] = usePersonalDetail(parentReport?.managerID, loginSelector);
     const [grandParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReport?.parentReportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`);
@@ -315,6 +320,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 targetPolicyCategories: activePolicyCategoriesMap,
                 targetReport: duplicateTargetReport,
                 existingTransactionDraft,
+                optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 personalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -392,6 +398,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             currentUserAccountID: accountID,
             parentReport,
             parentReportOwnerLogin: parentOwnerLogin,
+            parentReportManagerLogin: parentManagerLogin,
             parentReportActions,
             reportTransaction: transaction,
             reportAction: parentReportAction,
@@ -623,6 +630,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                             chatReportID: report?.parentReportID,
                             chatReport: parentReport,
                             chatReportActions: parentReportActions,
+                            transactionThreadReport: report,
                             transactionThreadReportActions,
                             transactionID: transaction.transactionID,
                             reportAction: parentReportAction,
@@ -661,6 +669,12 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
 
                             removeTransaction(transaction.transactionID, {isDeleted: true});
                         };
+                    }
+                    // Deleting the last expense also deletes its report, so going back to the screen under this expense
+                    // would show the "Not here" page. The expense is deleted only after leaving, so the report is never shown deleted.
+                    if (navigateAwayFromDeletedLastExpenseReport(iouReport, iouReportTransactions)) {
+                        TransitionTracker.runAfterTransitions({callback: () => afterDelete?.(), waitForUpcomingTransition: true});
+                        return;
                     }
                     if (isInNarrowPaneModal) {
                         // The super wide RHP close animation was changed, and because of that the report was deleted right after
@@ -753,6 +767,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 createDraftTransactionAndNavigateToParticipantSelector({
                     ...sendTrackedExpenseParams,
                     submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER,
+                    workspaceCreationParams,
                     defaultWorkspaceName: generateDefaultWorkspaceName(currentUserEmail ?? '', currentUserDisplayName, lastWorkspaceNumber, translate),
                 });
             },

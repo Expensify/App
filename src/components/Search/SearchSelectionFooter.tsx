@@ -19,14 +19,15 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {accountIDSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {SearchFooterCount, SearchFooterTotal, SelectedTransactionInfo, SelectedTransactions} from './types';
 
+import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionContext} from './SearchContext';
 import SearchPageFooter from './SearchPageFooter';
-import {getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getClaimedGroupKeys, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchSelectionFooterProps = {
     /** The (sorting-aware) results the page is displaying; source of the footer's totals metadata. */
@@ -229,6 +230,9 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const isReportsSearch = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
     const isGroupedSearch = !isReportsSearch && !!currentSearchQueryJSON?.groupBy;
 
+    // Where one expense can sit in several groups, adding up the selected groups counts a shared expense once per group, so the footer shows the groups' union
+    const {sharedGroupUnion, currency: sharedGroupCurrency, answer: sharedGroupAnswer, status: sharedGroupUnionStatus} = useSharedGroupUnion();
+
     const metadata = searchResults?.search;
 
     const requestedFooterTotal = footerSelection.footerTotal ?? CONST.SEARCH.FOOTER_TOTAL.TOTAL;
@@ -382,8 +386,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         Object.entries(currentSearchResults?.data ?? {}).some(
             ([key, group]) => isGroupEntry(key) && !!group && typeof group === 'object' && 'isCashBack' in group && !!group.isCashBack && !selectedTransactions[key],
         );
+    // Groups that share expenses add up to more than they hold, so their sum can't tell whether every expense is selected.
     const areAllSelectedForFooter =
-        areAllMatchingItemsSelected || (selectedTransactionsKeys.length > 0 && metadataCount !== undefined && selectedExpenseCount === metadataCount && !hasUnselectedCashBackGroup);
+        areAllMatchingItemsSelected ||
+        (!sharedGroupUnion && selectedTransactionsKeys.length > 0 && metadataCount !== undefined && selectedExpenseCount === metadataCount && !hasUnselectedCashBackGroup);
     const hasPartialSelection = selectedTransactionsKeys.length > 0 && !areAllSelectedForFooter;
 
     // Both selectors stay available for whatever the footer is describing. A hand-picked selection is counted and summed
@@ -397,7 +403,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     //
     // It reaches the selection one of two ways: as a single group entry when its expenses are not loaded, or as those
     // expenses each flagged `isSelectedViaGroup` when they are. The flag is cleared as soon as one of them is toggled
-    // off, so a part-deselected group counts as an individual selection again and keeps both selectors.
+    // off, so a part-deselected group counts as an individual selection again and keeps both selectors. Where groups share expenses, an expense can
+    // also list the other groups whose header check covers it.
     //
     // Only a grouped search is affected. A Reports search carries the same flag, because a report row is a group row
     // there, but a report is that search's natural unit and its expenses are exactly what the selection holds.
@@ -405,8 +412,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         isGroupedSearch &&
         (selectedTransactionsKeys.some(isGroupEntry) ||
             excludedTransactionsKeys.some(isGroupEntry) ||
-            selectedTransactionsKeys.some((key) => selectedTransactions[key]?.isSelectedViaGroup) ||
-            excludedTransactionsKeys.some((key) => excludedTransactions[key]?.isSelectedViaGroup));
+            selectedTransactionsKeys.some((key) => getClaimedGroupKeys(selectedTransactions[key]).length > 0) ||
+            excludedTransactionsKeys.some((key) => getClaimedGroupKeys(excludedTransactions[key]).length > 0));
 
     // The other case with no answer to give: the whole-search report count comes from the server, and a search that
     // returned none of it (a grouped search, or a to-do search counting live Onyx data) has nothing to switch to.
@@ -443,6 +450,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
 
     // The most recent conversion request for this currency failed, so stop waiting on a converted value that isn't coming.
     const hasConversionFailed = hasCustomFooterCurrency && !!selectedCurrency && !!failedConversionCurrencies?.[selectedCurrency];
+    // The whole-search total's own failure, which a request for another figure in the currency can't clear
+    const hasSearchTotalFailed = hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedSearchTotals?.[currentSearchHash]?.[selectedCurrency];
 
     const selectedCurrencyConvertedTotal = hasCustomFooterCurrency && selectedCurrency ? convertedSearchTotal?.[selectedCurrency] : undefined;
 
@@ -497,8 +506,34 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         !hasConversionFailed &&
         hasCustomFooterCurrency &&
         (shouldUseClientTotal || canConvertExcludedReports) &&
-        (shouldUseClientTotal ? hasConvertibleSelection && !areAllSelectedConverted : !isSearchTotalFresh || ((hasExcludedExpenses || hasExcludedReports) && !areAllExcludedConverted));
+        (shouldUseClientTotal
+            ? hasConvertibleSelection && !areAllSelectedConverted
+            : (!isSearchTotalFresh && !hasSearchTotalFailed) || ((hasExcludedExpenses || hasExcludedReports) && !areAllExcludedConverted));
     const shouldShowFooter = (!areAllMatchingItemsSelected && selectedTransactionsKeys.length > 0) || (shouldAllowFooterTotals && !!metadata?.count);
+
+    // The union comes in the currency the query names, which a picked currency reaches a moment after the footer shows it. Expenses checked on their own
+    // are added to it, so in a picked currency they have to be converted first. Until then the union is treated as still loading.
+    const isSharedGroupUnionInFooterCurrency = !!sharedGroupCurrency && (!hasCustomFooterCurrency || selectedCurrency === sharedGroupCurrency);
+    const areSharedGroupLooseEntriesConverted =
+        !hasCustomFooterCurrency ||
+        (!!selectedCurrency &&
+            !!sharedGroupUnion?.looseEntries.every((transaction) => !!transaction.transaction?.transactionID && isTransactionFresh(transaction.transaction.transactionID, selectedCurrency)));
+    const sharedGroupAnswerToShow =
+        sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && isSharedGroupUnionInFooterCurrency && areSharedGroupLooseEntriesConverted ? sharedGroupAnswer : undefined;
+    // With no answer coming, the footer says how many groups are selected rather than a figure it can't know. That includes an answer it can't show yet
+    // while offline, or once the conversion of an expense checked on its own failed, since the conversion it waits on can't arrive either.
+    // Each expense's own failure is read, since the currency's failure is cleared by any later request in it, the union's included
+    const hasLooseEntryConversionFailed =
+        hasCustomFooterCurrency &&
+        !!selectedCurrency &&
+        !!sharedGroupUnion?.looseEntries.some(
+            (transaction) => !!transaction.transaction?.transactionID && !!footerConversion?.failedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency],
+        );
+    const shouldShowSelectedGroupCount =
+        sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE ||
+        (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && (isOffline || hasLooseEntryConversionFailed));
+    const isSharedGroupUnionLoading = !!sharedGroupUnion && !sharedGroupAnswerToShow && !shouldShowSelectedGroupCount;
+    const isSharedGroupUnionSelected = !!sharedGroupUnion;
 
     // Computed before the effects below so React Compiler can cache it. Moving it after them stops the caching.
     let footerData;
@@ -511,7 +546,22 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     } else {
         const selectedTransactionItems = Object.values(selectedTransactions);
         const fallbackCurrency = effectiveDefaultCurrency ?? selectedTransactionItems.at(0)?.groupCurrency ?? selectedTransactionItems.at(0)?.currency;
-        if (shouldUseClientTotal && hasGroupWithUnknownBreakdownTotal) {
+        if (shouldUseClientTotal && sharedGroupUnion) {
+            // The union is asked for the breakdown on display, so the expenses checked on their own add only the amounts it counts.
+            const looseTotal = sharedGroupUnion.looseEntries.reduce((total, transaction) => {
+                if (!doesTransactionMatchFooterTotal(transaction.transaction, footerTotalBreakdown)) {
+                    return total;
+                }
+                const transactionID = transaction.transaction?.transactionID;
+                const convertedAmount = hasCustomFooterCurrency && selectedCurrency && transactionID ? convertedTransactions?.[transactionID]?.[selectedCurrency] : undefined;
+                return total - (convertedAmount ?? getEntrySource(transaction, footerTotalBreakdown));
+            }, 0);
+            footerData = {
+                count: sharedGroupAnswerToShow ? sharedGroupAnswerToShow.count + sharedGroupUnion.looseEntries.length : undefined,
+                total: sharedGroupAnswerToShow ? sharedGroupAnswerToShow.total + looseTotal : undefined,
+                currency: sharedGroupCurrency,
+            };
+        } else if (shouldUseClientTotal && hasGroupWithUnknownBreakdownTotal) {
             footerData = {count: selectedExpenseCount, total: undefined, currency: fallbackCurrency};
         } else if (shouldUseClientTotal) {
             const shouldUseConvertedSelectedTotal = hasCustomFooterCurrency && areAllSelectedConverted && !hasConversionFailed && !!selectedCurrency;
@@ -650,7 +700,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
             // converted total, so no ID list is sent. Stamp every loaded group (selected ones from their entries, so
             // the request always settles its own fire condition) — later selections of other groups then reuse the
             // cached response instead of re-running the grouped query.
-            if (selectedGroupKeys.some((key) => !wasGroupRequested(key, selectedCurrency))) {
+            // Groups whose union the footer shows are converted as part of that union, so they need no conversion of their own
+            if (!isSharedGroupUnionSelected && selectedGroupKeys.some((key) => !wasGroupRequested(key, selectedCurrency))) {
                 const groupSources = {...loadedGroupSourceByKey, ...groupSourceByKey};
                 getFooterConvertedAmounts({
                     queryJSON: currentSearchQueryJSON,
@@ -730,6 +781,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 searchKey: currentSearchKey,
                 targetCurrency: selectedCurrency,
                 sources: metadataTotal !== undefined ? {searchTotals: {[currentSearchHash]: {[selectedCurrency]: metadataTotal}}} : undefined,
+                // The new stamp would otherwise vouch for the total an earlier request left, such as one from before an inline edit, so it is cleared until this request answers
+                shouldTrackQueryTotal: true,
             });
         }
     }, [
@@ -754,6 +807,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         rowsCheckedInExcludedGroupsTransactionIDs,
         selectedCurrency,
         selectedGroupKeys,
+        isSharedGroupUnionSelected,
         selectedReportIDs,
         selectedTransactionIDs,
         shouldUseClientTotal,
@@ -838,13 +892,36 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         applyFooterSelection({footerCount: nextCountType});
     };
 
+    // The union query is rebuilt from the selection on every render, so the request reads the latest one here and is sent again only when what it
+    // asks changes: which groups, their counts and totals, the breakdown (which is part of the query), and the currency. Reconnecting sends it again.
+    const sharedGroupUnionRef = useRef(sharedGroupUnion);
+    useLayoutEffect(() => {
+        sharedGroupUnionRef.current = sharedGroupUnion;
+    });
+    const sharedGroupUnionHash = sharedGroupUnion?.unionQueryJSON.hash;
+    const sharedGroupsFigures = sharedGroupUnion?.groupsFigures;
+    useEffect(() => {
+        const union = sharedGroupUnionRef.current;
+        if (isOffline || !union || !sharedGroupCurrency) {
+            return;
+        }
+        getFooterConvertedAmounts({
+            queryJSON: union.unionQueryJSON,
+            searchKey: currentSearchKey,
+            targetCurrency: sharedGroupCurrency,
+            shouldTrackQueryTotal: true,
+        });
+    }, [currentSearchKey, isOffline, sharedGroupCurrency, sharedGroupUnionHash, sharedGroupsFigures]);
+
     if (!shouldShowFooter) {
         return null;
     }
 
     // A partial selection shows a client-side subtotal that is ready immediately, so it never waits on a search.
     const isFooterTotalLoading =
-        isFooterTotalConverting || (!hasPartialSelection && (isAwaitingBreakdownTotal || isSnapshotTotalForOtherBreakdown || (!!metadata?.isLoading && metadata?.offset === 0)));
+        (!isSharedGroupUnionSelected && isFooterTotalConverting) ||
+        isSharedGroupUnionLoading ||
+        (!hasPartialSelection && (isAwaitingBreakdownTotal || isSnapshotTotalForOtherBreakdown || (!!metadata?.isLoading && metadata?.offset === 0)));
 
     // The reports a selection covers. The server's report count describes the whole search, so a selection needs its own:
     // on a Reports search that is the selected reports, elsewhere the distinct reports the selected expenses sit on.
@@ -875,6 +952,7 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 currency={footerData.currency}
                 defaultCurrency={searchTargetCurrency}
                 isTotalLoading={isFooterTotalLoading}
+                selectedGroupCount={shouldShowSelectedGroupCount ? sharedGroupUnion?.groupCount : undefined}
                 shouldShowTotalSelector={shouldShowTotalSelector}
                 onCurrencyChange={handleFooterCurrencyChange}
                 onCountChange={handleFooterCountChange}

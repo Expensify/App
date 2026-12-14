@@ -64,6 +64,8 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
             introSelected,
             conciergeChat,
             isSelfTourViewed: hasSeenTourSelector(onboarding),
+            // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+            hasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
             delegateAccountID,
             participantsPersonalDetails,
             timezone: personalDetail?.timezone,

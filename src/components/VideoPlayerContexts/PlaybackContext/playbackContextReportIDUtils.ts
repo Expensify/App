@@ -60,7 +60,7 @@ const screensWithReportID = [
 ];
 
 function hasReportIdInRouteParams(route: SearchRoute): route is RouteWithReportIDInParams<SearchRoute> {
-    return !!route && !!route.params && !!screensWithReportID.find((screen) => screen === route.name) && 'reportID' in route.params;
+    return !!route && !!route.params && screensWithReportID.some((screen) => screen === route.name) && 'reportID' in route.params;
 }
 
 /**

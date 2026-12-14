@@ -6,10 +6,12 @@ import {
     WINDOW_SIZE_CHANGE_DURATION_MS,
 } from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigatorComponent/ScreenActivityWrapper/windowSizeChangeStore';
 
-import type {ScaledSize} from 'react-native';
+import type {DisplayMetrics} from 'react-native';
 
 import {useSyncExternalStore} from 'react';
 import {Dimensions} from 'react-native';
+
+import {callDimensionsChangeHandler} from '../../../utils/ReactNativeMockUtils';
 
 // The react-native manual mock (__mocks__/react-native.ts) replaces Dimensions with an inert addEventListener,
 // so the tests capture the handler the store registers there and fire the change events through it directly.
@@ -19,7 +21,7 @@ const mockedAddEventListener = jest.mocked(Dimensions.addEventListener);
 const initialWindow = Dimensions.get('window');
 let unsubscribe: (() => void) | undefined;
 
-function makeScaledSize(width: number, height: number): ScaledSize {
+function makeScaledSize(width: number, height: number): DisplayMetrics {
     return {width, height, scale: 1, fontScale: 1};
 }
 
@@ -28,7 +30,7 @@ function emitDimensionsChange(width: number, height: number = initialWindow.heig
     if (!handler) {
         throw new Error('The store did not register a Dimensions listener');
     }
-    handler({window: makeScaledSize(width, height), screen: makeScaledSize(width, height)});
+    callDimensionsChangeHandler(handler, {window: makeScaledSize(width, height), screen: makeScaledSize(width, height)});
 }
 
 // The react-native mock hands out a fresh `{remove}` subscription per call, so a test can tell which of them

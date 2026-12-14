@@ -13,6 +13,7 @@ import type SCREENS from '@src/SCREENS';
 import type {ReactNode} from 'react';
 import type {ViewStyle} from 'react-native';
 
+import {PortalProvider} from '@gorhom/portal';
 import {StyleSheet} from 'react-native';
 
 import createMock from '../utils/createMock';
@@ -71,18 +72,20 @@ const ROUTE = createMock<PlatformStackRouteProp<SearchFullscreenNavigatorParamLi
 
 function renderSearchPageWide(queryJSON: SearchQueryJSON | undefined) {
     return render(
-        <SearchPageWide
-            queryJSON={queryJSON}
-            searchResults={undefined}
-            contentQueryJSON={queryJSON}
-            contentSearchResults={undefined}
-            isMobileSelectionModeEnabled={false}
-            handleSearchAction={() => {}}
-            onSortPressedCallback={() => {}}
-            route={ROUTE}
-            searchOverlayContent={null}
-            onSearchContentReady={() => {}}
-        />,
+        <PortalProvider>
+            <SearchPageWide
+                queryJSON={queryJSON}
+                searchResults={undefined}
+                contentQueryJSON={queryJSON}
+                contentSearchResults={undefined}
+                isMobileSelectionModeEnabled={false}
+                handleSearchAction={() => {}}
+                onSortPressedCallback={() => {}}
+                route={ROUTE}
+                searchOverlayContent={null}
+                onSearchContentReady={() => {}}
+            />
+        </PortalProvider>,
     );
 }
 

@@ -3,6 +3,7 @@
  * the query the user last left that search with, and More opens the More menu. The router never focuses these
  * placeholders, see tabRouterOverride, so their own navigation does nothing and the press is the whole tap.
  */
+import {createMoreMenuCardVisibility, startMoreMenuCardExit} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
@@ -21,10 +22,7 @@ import {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector} from '@
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useContext, useEffect, useRef, useState} from 'react';
-// Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
-// per frame, which Reanimated pauses while React commits, so the fade stalled while the tab a bar press opens rendered.
-// eslint-disable-next-line no-restricted-imports
-import {Animated} from 'react-native';
+import {Image} from 'react-native';
 
 import type {MoreMenuState} from './MoreMenuStateContext';
 import type {NativeTabLayoutProps} from './NativeTabLayout';
@@ -32,7 +30,7 @@ import type {NativeTabLayoutProps} from './NativeTabLayout';
 import MoreMenuStateContext from './MoreMenuStateContext';
 import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
 
-/** The items whose press this component handles itself. */
+/** Items with press listeners of their own below, which close or toggle the More menu themselves, so the listener that only closes it skips them. */
 const FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES = new Set<string>([SCREENS.NATIVE_TAB_ITEM.EXPENSES, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE]);
 
 function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProps, 'state' | 'descriptors'>) {
@@ -42,11 +40,12 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
     const [moreMenuState, setMoreMenuState] = useContext(MoreMenuStateContext);
-    // Each opening gets a value of its own. A menu opened again while it fades out is drawn afresh and plays its entrance
-    // again, and the end of the stopped fade, which native reports later, lands on the value of the old menu.
-    const [moreMenuOpacity, setMoreMenuOpacity] = useState(() => new Animated.Value(1));
+    // Each opening gets values of its own, whose entry the menu runs as it mounts. A menu opened again while it animates
+    // out is drawn afresh and plays its entrance again, and the end of the stopped exit, which native reports later, lands
+    // on the values of the old menu.
+    const [moreMenuVisibility, setMoreMenuVisibility] = useState(createMoreMenuCardVisibility);
     const [moreMenuOpeningCount, setMoreMenuOpeningCount] = useState(0);
-    // The tab the menu was opened over. A bar press switches the tab while the menu fades out, and the menu keeps
+    // The tab the menu was opened over. A bar press switches the tab while the menu animates out, and the menu keeps
     // highlighting the entry it was opened on until it is gone.
     const [moreMenuFocusedTabRouteName, setMoreMenuFocusedTabRouteName] = useState<string>();
     const getTabNavigation = (routeName: string) => descriptors[state.routes.find((tabRoute) => tabRoute.name === routeName)?.key ?? '']?.navigation;
@@ -114,30 +113,30 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     );
 
     const openMoreMenu = () => {
-        // A menu opened again while it fades out stops the fade, so its end does not unmount the menu.
-        moreMenuOpacity.stopAnimation();
-        setMoreMenuOpacity(new Animated.Value(1));
+        // A menu opened again while it animates out stops the exit, so its end does not unmount the menu.
+        moreMenuVisibility.exit.stopAnimation();
+        setMoreMenuVisibility(createMoreMenuCardVisibility());
         setMoreMenuFocusedTabRouteName(state.routes.at(state.index)?.name);
         setMoreMenuOpeningCount((count) => count + 1);
         setMoreMenuState('open');
     };
 
-    // The fade starts before the state changes: a bar press renders the tab it opens at the end of the press, together
-    // with this state, and the native driver starts the fade on the UI thread without waiting for that render.
-    const fadeOutMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>) => {
+    // The exit starts before the state changes: a bar press renders the tab it opens at the end of the press, together
+    // with this state, and the native driver starts the exit on the UI thread without waiting for that render.
+    const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>) => {
         if (moreMenuState !== 'open') {
             return;
         }
-        Animated.timing(moreMenuOpacity, {toValue: 0, duration: CONST.MODAL.ANIMATION_TIMING.FAB_OUT, useNativeDriver: true}).start(({finished}) => {
+        startMoreMenuCardExit(moreMenuVisibility, ({finished}) => {
             if (!finished) {
                 return;
             }
-            // The end of a finished fade can arrive after the menu was opened again, so it unmounts only a closing menu.
+            // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
             setMoreMenuState((previousState) => (previousState === 'open' ? previousState : 'closed'));
         });
         setMoreMenuState(closingState);
     };
-    const closeMoreMenu = () => fadeOutMoreMenu('closing');
+    const closeMoreMenu = () => exitMoreMenu('closing');
 
     // The menu leaves the bar in view, so a tap on any other item closes it while the item does what it always does, and a
     // tap on More closes it as well.
@@ -185,14 +184,23 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         return null;
     }
 
+    // Both selection states of an icon are drawn at one width, so either tells how wide the bar draws the item.
+    const tabBarItemIconWidths = state.routes.flatMap((tabRoute) => {
+        const {tabBarIcon, tabBarItemHidden} = descriptors[tabRoute.key]?.options ?? {};
+        const icon = typeof tabBarIcon === 'function' ? tabBarIcon({focused: false}) : tabBarIcon;
+        const iconWidth = !tabBarItemHidden && icon?.type === 'image' ? Image.resolveAssetSource(icon.source)?.width : undefined;
+        return iconWidth === undefined ? [] : [iconWidth];
+    });
+
     return (
         <MoreMenuPopover
             key={moreMenuOpeningCount}
             isVisible={moreMenuState === 'open'}
             onClose={closeMoreMenu}
-            onItemPicked={() => fadeOutMoreMenu('closingAfterPick')}
-            opacity={moreMenuOpacity}
+            onItemPicked={() => exitMoreMenu('closingAfterPick')}
+            visibility={moreMenuVisibility}
             focusedTabRouteName={moreMenuFocusedTabRouteName}
+            tabBarItemIconWidths={tabBarItemIconWidths}
         />
     );
 }

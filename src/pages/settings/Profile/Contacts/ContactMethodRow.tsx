@@ -1,0 +1,250 @@
+/**
+ * One contact method on the Contact methods page. A validated one shows what it's used for and a menu to make it the
+ * default, use it for alerts, or remove it. An unvalidated one opens its details page, where the user verifies it.
+ */
+import Badge from '@components/Badge';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
+import MenuItem from '@components/MenuItem';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
+import type {PopoverMenuItem} from '@components/PopoverMenu';
+import RenderHTML from '@components/RenderHTML';
+import ThreeDotsMenu from '@components/ThreeDotsMenu';
+
+import useConfirmRemoveContactMethod from '@hooks/useConfirmRemoveContactMethod';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
+import useThemeStyles from '@hooks/useThemeStyles';
+import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
+
+import {dismissContactMethodError, deleteContactMethod} from '@libs/actions/User';
+import {getLatestErrorField} from '@libs/ErrorUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
+import Parser from '@libs/Parser';
+import {expensifyLoginsSelector} from '@libs/UserUtils';
+import type {ContactMethodListOption} from '@libs/UserUtils';
+
+import FontUtils from '@styles/utils/FontUtils';
+
+import {close} from '@userActions/Modal';
+import {callIfAuthenticated} from '@userActions/Session';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
+
+import React from 'react';
+import {View} from 'react-native';
+
+// The menu's actions can fail after the user is back on the list, and a verified row has no details page to show the error on
+const ROW_ACTION_ERROR_FIELDS = ['defaultLogin', 'alertLogin', 'deletedLogin'] as const;
+
+type ContactMethodRowContentProps = {
+    title: string;
+    description: string;
+    isDefault: boolean;
+    isAlert: boolean;
+
+    /** Whether the description's links can be pressed, which they can't inside a row that is pressable itself */
+    shouldShowDescriptionLinks: boolean;
+};
+
+function ContactMethodRowContent({title, description, isDefault, isAlert, shouldShowDescriptionLinks}: ContactMethodRowContentProps) {
+    const styles = useThemeStyles();
+    const {translate} = useLocalize();
+
+    return (
+        <MenuItem.Content>
+            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
+                <MenuItem.Title
+                    style={FontUtils.fontFamily.platform.EXP_NEUE}
+                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                >
+                    {title}
+                </MenuItem.Title>
+                {isDefault && (
+                    <Badge
+                        text={translate('common.default')}
+                        isCondensed
+                        badgeStyles={[styles.ml0, styles.flexShrink0]}
+                    />
+                )}
+                {isAlert && (
+                    <Badge
+                        text={translate('contacts.alerts')}
+                        isCondensed
+                        badgeStyles={[styles.ml0, styles.flexShrink0]}
+                    />
+                )}
+            </View>
+            {!!description && shouldShowDescriptionLinks && <RenderHTML html={`<muted-text-label>${description}</muted-text-label>`} />}
+            {!!description && !shouldShowDescriptionLinks && <MenuItem.Description>{Parser.htmlToText(description)}</MenuItem.Description>}
+        </MenuItem.Content>
+    );
+}
+
+type ContactMethodRowProps = {
+    contactMethod: ContactMethodListOption;
+
+    /** The screen the contact methods page goes back to, kept when a menu action reopens the page */
+    backTo: string;
+};
+
+function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
+    const styles = useThemeStyles();
+    const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['Bell', 'Star', 'Trashcan']);
+    const session = useSession();
+    const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const {securityGroup} = useUserSecurityGroup();
+    const {isActingAsDelegate} = useDelegateNoAccessState();
+    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
+    const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
+
+    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated} = contactMethod;
+
+    const openDetails = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(partnerUserID)));
+
+    if (!isValidated) {
+        return (
+            <OfflineWithFeedback pendingAction={pendingAction}>
+                <MenuItem.Root
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_ROW}
+                    onPress={callIfAuthenticated(openDetails, session)}
+                    isDisabled={!!pendingAction}
+                >
+                    <MenuItem.Row>
+                        <ContactMethodRowContent
+                            title={menuItemTitle}
+                            description={description}
+                            isDefault={isDefault}
+                            isAlert={isAlert}
+                            shouldShowDescriptionLinks={false}
+                        />
+                        <MenuItem.Trailing>
+                            {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
+                            <MenuItem.Chevron />
+                        </MenuItem.Trailing>
+                    </MenuItem.Row>
+                </MenuItem.Root>
+            </OfflineWithFeedback>
+        );
+    }
+
+    const setAsDefault = () => {
+        if (isActingAsDelegate) {
+            showDelegateNoAccessModal();
+            return;
+        }
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        Navigation.navigate(ROUTES.SETTINGS_CONTACT_METHOD_SET_DEFAULT_CONFIRM.getRoute(partnerUserID, backTo));
+    };
+
+    const setAsAlertContactMethod = () => {
+        if (isActingAsDelegate) {
+            showDelegateNoAccessModal();
+            return;
+        }
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.getRoute(partnerUserID)));
+    };
+
+    const remove = async () => {
+        if (isActingAsDelegate) {
+            showDelegateNoAccessModal();
+            return;
+        }
+        if (!(await confirmRemoveContactMethod())) {
+            return;
+        }
+        deleteContactMethod(partnerUserID, loginList ?? {});
+    };
+
+    const rowActionErrors: Errors = {};
+    for (const field of ROW_ACTION_ERROR_FIELDS) {
+        Object.assign(rowActionErrors, getLatestErrorField(loginList?.[partnerUserID], field));
+    }
+
+    const isRestrictedPrimaryLogin = !!securityGroup?.enableRestrictedPrimaryLogin;
+
+    const menuItems: PopoverMenuItem[] = [];
+    if (!isDefault && !isRestrictedPrimaryLogin) {
+        menuItems.push({
+            icon: icons.Star,
+            text: translate('contacts.setAsDefault'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_SET_AS_DEFAULT,
+            onSelected: setAsDefault,
+        });
+    }
+    if (!isAlert) {
+        menuItems.push({
+            icon: icons.Bell,
+            text: translate('contacts.useForAlerts'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_USE_FOR_ALERTS,
+            onSelected: setAsAlertContactMethod,
+        });
+    }
+    if (!isDefault) {
+        menuItems.push({
+            icon: icons.Trashcan,
+            text: translate('common.remove'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_REMOVE,
+            onSelected: () => close(remove),
+        });
+    }
+
+    // A queued alert change greys the row out like the other pending changes, so no second change starts from stale data
+    const rowPendingAction = pendingAction ?? loginList?.[partnerUserID]?.pendingFields?.alertLogin;
+
+    return (
+        <OfflineWithFeedback
+            pendingAction={rowPendingAction}
+            errors={rowActionErrors}
+            errorRowStyles={[styles.ph5, styles.mtn2]}
+            onClose={() => dismissContactMethodError(partnerUserID, ROW_ACTION_ERROR_FIELDS)}
+        >
+            {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
+            <MenuItem.Root shouldBeAccessible={false}>
+                <MenuItem.Row>
+                    <ContactMethodRowContent
+                        title={menuItemTitle}
+                        description={description}
+                        isDefault={isDefault}
+                        isAlert={isAlert}
+                        shouldShowDescriptionLinks
+                    />
+                    <MenuItem.Trailing>
+                        {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
+                        {menuItems.length > 0 && (
+                            <ThreeDotsMenu
+                                shouldSelfPosition
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU}
+                                menuItems={menuItems}
+                                disabled={!!rowPendingAction}
+                                anchorAlignment={{
+                                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+                                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                                }}
+                            />
+                        )}
+                    </MenuItem.Trailing>
+                </MenuItem.Row>
+                {isDefault && isRestrictedPrimaryLogin && <MenuItem.HelpText message={translate('contacts.yourDefaultContactMethodRestrictedSwitch')} />}
+            </MenuItem.Root>
+        </OfflineWithFeedback>
+    );
+}
+
+export default ContactMethodRow;

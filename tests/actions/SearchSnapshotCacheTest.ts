@@ -1,7 +1,8 @@
 import {search} from '@libs/actions/Search';
 import {showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
 import * as API from '@libs/API';
-import ClearUntrackedSearchSnapshots from '@libs/migrations/ClearUntrackedSearchSnapshots';
+import SeedSearchSnapshotAccess from '@libs/migrations/SeedSearchSnapshotAccess';
+import readOnceOnyxValue from '@libs/readOnceOnyxValue';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -117,6 +118,52 @@ describe('trackSearchSnapshotAccess', () => {
         expect(hashes).toHaveLength(MAX);
     });
 
+    it('keeps a hidden snapshot over searches run while it was shown', async () => {
+        // Given Spend shows a cached query while the user opens Insights dashboards, which track more snapshots than the cap
+        await writeSnapshot(500);
+        const hideSpend = showSearchSnapshots([500]);
+        await cacheSearches(range(2000, MAX + 20));
+
+        // When The user comes back and changes a filter, so Spend hides the query and runs a new search
+        hideSpend();
+        await cacheSearches([MAX + 1]);
+
+        // Then The hidden query counts as used when it was hidden, so going back to it shows the cached results
+        expect(await getSnapshotHashes()).toContain(500);
+    });
+
+    it('keeps snapshots that separate views hide at the same time', async () => {
+        // Given Two views each show a cached query while more searches than the cap run elsewhere
+        await Promise.all([500, 600].map(writeSnapshot));
+        const hideFirst = showSearchSnapshots([500]);
+        const hideSecond = showSearchSnapshots([600]);
+        await cacheSearches(range(2000, MAX + 5));
+
+        // When Both views hide their query in the same render, e.g. a page with several sections unmounts
+        hideFirst();
+        hideSecond();
+        await cacheSearches([MAX + 1]);
+
+        // Then The first view's update doesn't evict the second's snapshot before its recency is refreshed
+        expect(await getSnapshotHashes()).toEqual(expect.arrayContaining([500, 600]));
+    });
+
+    it('keeps a hidden saved search over saved searches opened while it was shown', async () => {
+        // Given A saved search is shown while as many other saved searches as their cap allows are opened
+        await writeSnapshot(7000);
+        const hide = showSearchSnapshots([7000], true);
+        await cacheSearches(range(1000, MAX_PINNED), true);
+
+        // When The view hides it and one more saved search is opened
+        hide();
+        await cacheSearches([5000], true);
+
+        // Then It counts as used when it was hidden and stays pinned, so the oldest of the others is evicted instead
+        const hashes = await getSnapshotHashes();
+        expect(hashes).toContain(7000);
+        expect(hashes).not.toContain(1000);
+    });
+
     it('keeps a query shown with nothing cached out of the cache budget', async () => {
         // Given A full cache
         await cacheSearches(range(1, MAX));
@@ -193,21 +240,43 @@ describe('trackSearchSnapshotAccess', () => {
         expect(hashes.filter((hash) => hash < 1000)).toHaveLength(MAX);
     });
 
-    it('drops snapshots cached before their use was tracked, once', async () => {
+    it('keeps snapshots cached before their use was tracked as the least recently used ones', async () => {
         // Given Snapshots left by an older version, with no access records
         await Promise.all(range(1, MAX + 10).map(writeSnapshot));
 
         // When The migration runs
-        await ClearUntrackedSearchSnapshots();
+        await SeedSearchSnapshotAccess();
 
-        // Then They're gone, since they could never be evicted otherwise
-        expect(await getSnapshotHashes()).toEqual([]);
+        // Then They stay cached, so an offline launch still shows them, and each gets the oldest possible access time
+        expect(await getSnapshotHashes()).toEqual(range(1, MAX + 10));
+        const access = await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
+        expect(
+            Object.keys(access ?? {})
+                .map(Number)
+                .sort((a, b) => a - b),
+        ).toEqual(range(1, MAX + 10));
+        expect(Object.values(access ?? {}).every((entry) => entry.lastAccessed === 0 && !entry.isPinned)).toBe(true);
 
-        // When A tracked search is cached and the migration runs again on the next launch
+        // When A new search is cached
+        await cacheSearches([MAX + 100]);
+
+        // Then The seeded snapshots are evicted first, down to the cap
+        const hashes = await getSnapshotHashes();
+        expect(hashes).toHaveLength(MAX);
+        expect(hashes).toContain(MAX + 100);
+    });
+
+    it('leaves the access records alone once they exist', async () => {
+        // Given A tracked search and an untracked snapshot written after it
         await cacheSearches([1]);
-        await ClearUntrackedSearchSnapshots();
+        await writeSnapshot(2);
+        const accessBefore = await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
 
-        // Then The tracked snapshot stays
-        expect(await getSnapshotHashes()).toEqual([1]);
+        // When The migration runs again on the next launch
+        await SeedSearchSnapshotAccess();
+
+        // Then Nothing changes, since the access records already exist
+        expect(await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS)).toEqual(accessBefore);
+        expect(await getSnapshotHashes()).toEqual([1, 2]);
     });
 });

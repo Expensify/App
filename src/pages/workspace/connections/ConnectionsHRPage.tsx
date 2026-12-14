@@ -26,7 +26,7 @@ function ConnectionsHRPage({
 }: ConnectionsHRPageProps) {
     const {translate, getLocalDateFromDatetime, formatPhoneNumber} = useLocalize();
     const policy = usePolicy(policyID);
-    const policyEmployeePersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {})]);
+    const policyEmployeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const icons = useMemoizedLazyExpensifyIcons(['GustoSquare', 'TriNetSquare']);
 

@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   updateProtectedBranch:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       - name: Determine SOURCE_BRANCH
         id: getSourceBranch

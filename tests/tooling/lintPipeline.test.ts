@@ -269,6 +269,148 @@ describe('stratifyMessages', () => {
         const messages = [makeMessage({ruleID: 'no-console'})];
         expect(stratifyMessages(messages, 'console.log(1)\n')).toEqual(messages);
     });
+
+    it('drops findings on object literal keys, which set a deprecated property instead of reading it', () => {
+        // Given findings on an object literal key and on two reads of the same property
+        const source = ['const action = {originalMessage: {}};', 'const read = action.originalMessage;', 'const {originalMessage} = action;', ''].join('\n');
+        const finding = (line: number, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`originalMessage` is deprecated.', line, column});
+        const messages = [finding(1, 17), finding(2, 21), finding(3, 8)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the reads are left, since the key sets the property instead of reading it
+        expect(result.map((message) => [message.line, message.ruleID])).toEqual([
+            [2, `${NO_DEPRECATED_RULE_ID}/action.originalMessage`],
+            [3, `${NO_DEPRECATED_RULE_ID}/originalMessage`],
+        ]);
+    });
+
+    it('keeps findings on computed keys and JSX props', () => {
+        // Given a deprecated value used as a computed key and a deprecated JSX prop
+        const source = ['const map = {[LEGACY_KEY]: 1};', 'const el = <Text fontSize={12} />;', ''].join('\n');
+        const messages = [
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`LEGACY_KEY` is deprecated.', line: 1, column: 15}),
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`fontSize` is deprecated.', line: 2, column: 18}),
+        ];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then both are kept, since a computed key reads the deprecated value and a JSX prop isn't an object literal key
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/LEGACY_KEY`, `${NO_DEPRECATED_RULE_ID}/fontSize`]);
+    });
+
+    it('keeps a read when non-ASCII text shifts its column onto a later object key', () => {
+        // Given a read of `dep` after Japanese text, whose CLI column counts UTF-8 bytes and so lands on the `dep` key
+        const source = ["const c = [String('日本語'), dep, {dep: 1}];", ''].join('\n');
+        const messages = [makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 1, column: 33})];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then the finding is kept, since after non-ASCII text the column can't tell a read from a key
+        expect(result.map((message) => message.line)).toEqual([1]);
+    });
+
+    it('keeps shorthand keys that read default or namespace imports and other deprecated declaration forms', () => {
+        // Given shorthand reads of default and namespace imports, and of names declared deprecated in forms other than a plain const or function
+        const lines = [
+            "import def, * as legacyNs from './a';",
+            'const /** @deprecated */ inner = 1;',
+            '/** @deprecated */ declare function declared(): number;',
+            '/** @deprecated */ namespace Legacy {}',
+            '/** @deprecated */ enum OldEnum {}',
+            '/** @deprecated */ export default class OldClass {',
+            '    constructor(/** @deprecated */ private prop: number, /** @deprecated */ ...rest: number[]) {',
+            '        const o = {def, legacyNs, inner, declared, Legacy, OldEnum, OldClass, prop, rest};',
+            '    }',
+            '}',
+            '',
+        ];
+        const names = ['def', 'legacyNs', 'inner', 'declared', 'Legacy', 'OldEnum', 'OldClass', 'prop', 'rest'];
+        const messages = names.map((name) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 8, column: lines[7].indexOf(name) + 1}));
+
+        // When the processor runs
+        const result = stratifyMessages(messages, lines.join('\n'));
+
+        // Then all are kept, since each shorthand reads a value that may be deprecated
+        expect(result.map((message) => message.ruleID)).toEqual(names.map((name) => `${NO_DEPRECATED_RULE_ID}/${name}`));
+    });
+
+    it('keeps shorthand keys that read an import or a deprecated declaration but drops one that reads a plain local', () => {
+        // Given shorthand keys that read an import, a deprecated local, a deprecated export and a plain local
+        const source = [
+            "import {dep} from './a';",
+            '/** @deprecated */',
+            'const localDep = 1;',
+            '/** @deprecated use newFn */',
+            'export function oldFn() {}',
+            'const originalMessage = {};',
+            'const o = {dep, localDep, oldFn, originalMessage};',
+            '',
+        ].join('\n');
+        const finding = (name: string, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 7, column});
+        const messages = [finding('dep', 12), finding('localDep', 17), finding('oldFn', 27), finding('originalMessage', 34)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only `originalMessage` is dropped, since its value can't be deprecated and the finding is about the key
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`, `${NO_DEPRECATED_RULE_ID}/localDep`, `${NO_DEPRECATED_RULE_ID}/oldFn`]);
+    });
+
+    it('keeps a shorthand key that reads an import in a file without any @deprecated JSDoc', () => {
+        // Given a file whose only possibly deprecated name is an import, with no @deprecated JSDoc at all
+        const source = ["import {dep} from './a';", 'const local = 1;', 'const o = {dep, local};', ''].join('\n');
+        const messages = [
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 3, column: 12}),
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`local` is deprecated.', line: 3, column: 17}),
+        ];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then the import is kept and the plain local is dropped
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`]);
+    });
+
+    it('keeps a shorthand key that reads a deprecated parameter but ignores a line comment', () => {
+        // Given a deprecated parameter, and a local marked by a line comment, which TypeScript doesn't read as JSDoc
+        const source = ['function f(/** @deprecated */ oldParam = 1) {', '    // @deprecated', '    const originalMessage = {};', '    return {oldParam, originalMessage};', '}', ''].join(
+            '\n',
+        );
+        const finding = (name: string, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 4, column});
+        const messages = [finding('oldParam', 13), finding('originalMessage', 23)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the parameter is kept, since a line comment doesn't mark `originalMessage` as deprecated
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/oldParam`]);
+    });
+
+    it('keeps a shorthand key that reads an undeclared global but drops parameters, destructured names and catch bindings', () => {
+        // Given shorthand reads of the deprecated globals `escape` and `unescape`, which the file never declares (the second next to
+        // a bare read that must not count as a declaration), and shorthand keys that read names the file does declare
+        const source = [
+            'const o = {escape};',
+            'function f(value: number, {name}: {name: string}, [first]: number[]) {',
+            '    return {value, name, first};',
+            '}',
+            'try {} catch (event) { void {event}; }',
+            'const p = unescape && {unescape};',
+            '',
+        ].join('\n');
+        const finding = (name: string, line: number, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line, column});
+        const messages = [finding('escape', 1, 12), finding('value', 3, 13), finding('name', 3, 20), finding('first', 3, 26), finding('event', 5, 30), finding('unescape', 6, 24)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the globals are kept, since they read deprecated values; the other keys read local names and only set properties
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/escape`, `${NO_DEPRECATED_RULE_ID}/unescape`]);
+    });
 });
 
 describe('stratifyNoDeprecated', () => {

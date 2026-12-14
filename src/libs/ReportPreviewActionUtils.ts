@@ -154,7 +154,7 @@ function canPay(
     policy?: Policy,
     invoiceReceiverPolicy?: Policy,
 ) {
-    // Bills can't be paid in NewDot yet.
+    // Older bills can still have a report preview in the policy expense chat. Bills are paid from their header only.
     if (isBillReport(report)) {
         return false;
     }

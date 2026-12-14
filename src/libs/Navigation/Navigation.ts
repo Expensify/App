@@ -36,7 +36,12 @@ import Onyx from 'react-native-onyx';
 import type {LinkToOptions} from './helpers/linkTo/types';
 import type {NavigationPartialRoute, NavigationRef, NavigationRoute, NavigationStateRoute, ReportsSplitNavigatorParamList, RightModalNavigatorParamList, State} from './types';
 
-import {consumePreMountReplaceOutcome, getFocusedRouteFromNavigatorState, getPreInsertedOriginalTabRoute} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
+import {
+    clearPreInsertedOriginalTabRoute,
+    consumePreMountReplaceOutcome,
+    getFocusedRouteFromNavigatorState,
+    getPreInsertedOriginalTabRoute,
+} from './AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
 import getInitialSplitNavigatorState from './AppNavigator/createSplitNavigator/getInitialSplitNavigatorState';
 import {clearPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import originalCloseRHPFlow from './helpers/closeRHPFlow';
@@ -1030,7 +1035,7 @@ function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.g
  * For detailed information about dismissing modals,
  * see the NAVIGATION.md documentation.
  */
-function dismissModal({ref = navigationRef, afterTransition, waitForTransition}: {ref?: NavigationRef; afterTransition?: () => void; waitForTransition?: boolean} = {}) {
+function dismissModal({ref = navigationRef, afterTransition, waitForTransition}: {ref?: NavigationRef; afterTransition?: () => void | Promise<void>; waitForTransition?: boolean} = {}) {
     clearSelectedTextIfComposerBlurred();
     const runImmediately = !waitForTransition;
     const performDismiss = () => {
@@ -1223,6 +1228,28 @@ function navigateBackToLastSuperWideRHPScreen(options: {afterTransition?: () => 
 
 function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {
     navigateBackToLastSuperWideRHPScreen(options);
+}
+
+/**
+ * Swaps the fullscreen route under the open RHP and leaves the RHP open.
+ *
+ * It is synchronous so it can run inside a beforeRemove listener. If the listener doesn't cancel the removal,
+ * React Navigation runs the same action again on the new state (see `getState() !== state` in useOnAction),
+ * so the back lands on this route.
+ *
+ * This is not a pre-insert, so the saved original tab route is cleared. Otherwise the next pre-insert would use it.
+ */
+function replaceFullscreenUnderRHP(route: Route) {
+    if (!canNavigate('replaceFullscreenUnderRHP', {route}) || !navigationRef.current) {
+        Log.hmmm(`[Navigation] Unable to replace fullscreen under RHP. Can't navigate.`, {route});
+        return;
+    }
+
+    navigationRef.current.dispatch({
+        type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_FULLSCREEN_UNDER_RHP,
+        payload: {route},
+    });
+    clearPreInsertedOriginalTabRoute();
 }
 
 /**
@@ -1443,6 +1470,7 @@ export default {
     isValidateLoginFlow,
     dismissToPreviousRHP,
     dismissToSuperWideRHP,
+    replaceFullscreenUnderRHP,
     revealRouteBeforeDismissingModal,
     getPreMountedFullscreenRouteKey,
     getIsRevealingPreMountedFullscreen,

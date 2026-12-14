@@ -260,6 +260,7 @@ function shouldDisplayReportInLHN({
         currentUserAccountID,
         conciergeReportID,
         hasGuidesEmails,
+        isOffline,
     });
 
     return {shouldDisplay};
@@ -836,6 +837,7 @@ function getOptionData({
     reportMetadata: reportMetadataParam,
     hasPendingJoinRequest,
     lastActionTransaction,
+    accountIDToName,
 }: {
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
@@ -879,6 +881,7 @@ function getOptionData({
 
     /** The transaction of `lastAction`. Pass it from a subscription for the same reason as `reportMetadata`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
+    accountIDToName?: Record<string, string>;
 }): OptionData | undefined {
     // When a user signs out, Onyx is cleared. Due to the lazy rendering with a virtual list, it's possible for
     // this method to be called after the Onyx data has been cleared out. In that case, it's fine to do
@@ -977,7 +980,7 @@ function getOptionData({
 
     const isExpense = isExpenseOrBillReport(report);
     const hasMultipleParticipants = participantPersonalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || isExpense;
-    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
+    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
 
     const status = personalDetail?.status ?? '';
 
@@ -1034,6 +1037,7 @@ function getOptionData({
         rules,
         bankAccountList,
         lastActionTransaction,
+        accountIDToName,
     });
 
     result.isIOUReportOwner = isIOUOwnedByCurrentUser(result as Report);

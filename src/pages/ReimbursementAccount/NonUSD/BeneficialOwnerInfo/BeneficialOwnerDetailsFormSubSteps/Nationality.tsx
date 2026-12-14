@@ -63,6 +63,7 @@ function Nationality({onNext, isEditing, isUserEnteringHisOwnData, ownerBeingMod
                 value={selectedCountry}
                 inputID={nationalityInputID}
                 shouldSaveDraft={false}
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
             />
         </FormProvider>
     );

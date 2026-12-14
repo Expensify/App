@@ -9,7 +9,15 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getExportLabelsForConnection, getStandardExportTemplateDisplayName, isStandardExportTemplate} from '@libs/AccountingUtils';
+import {
+    EXPORT_TEMPLATE_SEARCH_PREFIX,
+    getConnectionNameFromExportLabel,
+    getExportLabelsForConnection,
+    getExportedToDisplayName,
+    getExportTemplateSearchValue,
+    getStandardExportTemplateDisplayName,
+    isStandardExportTemplate,
+} from '@libs/AccountingUtils';
 import {getIntegrationIcon} from '@libs/ReportUtils';
 import {getAllPolicyValues, getConnectedIntegrationNamesForPolicies} from '@libs/SearchQueryUtils';
 
@@ -17,6 +25,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {ConnectionName} from '@src/types/onyx/Policy';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import React from 'react';
@@ -24,13 +33,15 @@ import {View} from 'react-native';
 
 import MultiSelect from './MultiSelect';
 
+const integrationConnectionNames = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES;
+
 type ExportedToSelectorProps = SearchFilterCommonProps<string[] | undefined> & {
     policyID: Filter | undefined;
 };
 
 function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, selectionListStyle, autoFocus, footer, onChange}: ExportedToSelectorProps) {
     const styles = useThemeStyles();
-    const {localeCompare} = useLocalize();
+    const {localeCompare, translate} = useLocalize();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -48,7 +59,9 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
         'ZohoBooksSquare',
         'BusinessCentralSquare',
         'OdooSquare',
+        'CountSquare',
         'GustoSquare',
+        'Export',
         'Table',
         'TablePencil',
     ]);
@@ -59,18 +72,33 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
     const policiesToLoadTemplatesFrom = getAllPolicyValues(policyID, ONYXKEYS.COLLECTION.POLICY, policies);
     const exportTemplates = useCombinedExportTemplates(policiesToLoadTemplatesFrom);
 
-    const integrationConnectionNames = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES;
-
-    const tableIconForExportOption = (tableIcon: IconAsset) => (
+    const getSmallIconForExportOption = (icon: IconAsset) => (
         <View style={[styles.mr3, styles.alignItemsCenter, styles.justifyContentCenter, StyleUtils.getWidthAndHeightStyle(variables.w28, variables.h28)]}>
             <Icon
-                src={tableIcon}
+                src={icon}
                 fill={theme.icon}
                 width={variables.iconSizeNormal}
                 height={variables.iconSizeNormal}
             />
         </View>
     );
+    const getIntegrationIconForExportOption = (label: string, connectionName?: ConnectionName) => {
+        const isIntuitEnterpriseSuite = label.toLowerCase() === CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE.toLowerCase();
+        const icon = isIntuitEnterpriseSuite ? expensifyIcons.IntuitSquare : getIntegrationIcon(connectionName ?? getConnectionNameFromExportLabel(label), expensifyIcons);
+        return icon ? (
+            <View style={[styles.mr3, styles.alignItemsCenter, styles.justifyContentCenter]}>
+                <Icon
+                    src={icon}
+                    width={variables.iconSizeXLarge}
+                    height={variables.iconSizeXLarge}
+                    additionalStyles={[StyleUtils.getAvatarBorderStyle(CONST.AVATAR_SIZE.DEFAULT, CONST.AVATAR_SHAPE.CIRCLE)]}
+                />
+            </View>
+        ) : (
+            getSmallIconForExportOption(expensifyIcons.Export)
+        );
+    };
+
     const exportedToPickerOptions = (() => {
         const integrationConnectionNamesSet = new Set<string>(integrationConnectionNames);
 
@@ -78,26 +106,12 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
             .filter((connectionName) => connectedIntegrationNames.has(connectionName))
             .flatMap((connectionName) => {
                 const searchValues = getExportLabelsForConnection(connectionName, policiesToLoadTemplatesFrom);
-                return searchValues.map((searchValue) => {
-                    const isIntuitEnterpriseSuite = searchValue === CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
-                    const icon = isIntuitEnterpriseSuite ? expensifyIcons.IntuitSquare : getIntegrationIcon(connectionName, expensifyIcons);
-                    return {
-                        text: searchValue,
-                        value: searchValue,
-                        leftElement: icon ? (
-                            <View style={[styles.mr3, styles.alignItemsCenter, styles.justifyContentCenter]}>
-                                <Icon
-                                    src={icon}
-                                    width={variables.iconSizeXLarge}
-                                    height={variables.iconSizeXLarge}
-                                    additionalStyles={[StyleUtils.getAvatarBorderStyle(CONST.AVATAR_SIZE.DEFAULT, CONST.AVATAR_SHAPE.CIRCLE)]}
-                                />
-                            </View>
-                        ) : (
-                            tableIconForExportOption(expensifyIcons.Table)
-                        ),
-                    };
-                });
+                return searchValues.map((searchValue) => ({
+                    text: searchValue,
+                    accessibilityLabel: translate('search.exportIntegrationAccessibilityLabel', searchValue),
+                    value: searchValue,
+                    leftElement: getIntegrationIconForExportOption(searchValue, connectionName),
+                }));
             });
 
         const usedPickerValueKeys = new Set(connectedIntegrationPickerItems.map((item) => item.value));
@@ -113,7 +127,8 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
 
             // Standard templates are filtered on by the label the backend records for them, while custom templates are filtered on by their display name
             const isStandardTemplate = isStandardExportTemplate(template.templateName);
-            const filterValue = isStandardTemplate ? getStandardExportTemplateDisplayName(template.templateName) : displayName;
+            const templateLabel = isStandardTemplate ? getStandardExportTemplateDisplayName(template.templateName) : displayName;
+            const filterValue = getExportTemplateSearchValue(templateLabel);
             if (usedPickerValueKeys.has(filterValue)) {
                 continue;
             }
@@ -121,8 +136,24 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
             usedPickerValueKeys.add(filterValue);
             standardAndIntegrationCustomTemplatePickerItems.push({
                 text: displayName,
+                accessibilityLabel: translate('search.exportTemplateAccessibilityLabel', displayName),
                 value: filterValue,
-                leftElement: tableIconForExportOption(isStandardTemplate ? expensifyIcons.Table : expensifyIcons.TablePencil),
+                leftElement: getSmallIconForExportOption(isStandardTemplate ? expensifyIcons.Table : expensifyIcons.TablePencil),
+            });
+        }
+
+        // Saved destinations can outlive connections and cached templates.
+        for (const selectedValue of value) {
+            if (usedPickerValueKeys.has(selectedValue)) {
+                continue;
+            }
+            const displayName = getExportedToDisplayName(selectedValue);
+            const isTemplate = selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX);
+            standardAndIntegrationCustomTemplatePickerItems.push({
+                text: displayName,
+                accessibilityLabel: translate(isTemplate ? 'search.exportTemplateAccessibilityLabel' : 'search.exportIntegrationAccessibilityLabel', displayName),
+                value: selectedValue,
+                leftElement: isTemplate ? getSmallIconForExportOption(expensifyIcons.TablePencil) : getIntegrationIconForExportOption(displayName),
             });
         }
 

@@ -16,7 +16,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 import React, {useState} from 'react';
-// The listeners fade the More menu out with Animated from 'react-native', which the test holds.
+// The listeners animate the More menu out with Animated from 'react-native', which the test holds.
 // eslint-disable-next-line no-restricted-imports
 import {Animated, View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -162,7 +162,7 @@ function getMoreMenuProps() {
 
 /** Holds the end callback of each fade of the card, so a test decides when a fade ends and whether it finished. */
 function holdMoreMenuFades() {
-    const fadeEndCallbacks: Array<Animated.EndCallback | undefined> = [];
+    const fadeEndCallbacks: Array<Parameters<Animated.CompositeAnimation['start']>[0]> = [];
     jest.spyOn(Animated, 'timing').mockImplementation(() =>
         createMock<Animated.CompositeAnimation>({
             start: (callback) => {
@@ -361,7 +361,7 @@ describe('FlatNavTabPressListeners', () => {
         // Then its card fades out at once on the native driver, from the close itself, and the menu stays mounted until the
         // fade ends
         expect(fadeEndCallbacks).toHaveLength(1);
-        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.opacity, expect.objectContaining({toValue: 0, useNativeDriver: true}));
+        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.visibility.exit, expect.objectContaining({toValue: 1, useNativeDriver: true}));
         expect(getMoreMenuProps()?.isVisible).toBe(false);
 
         // When the fade has finished
@@ -378,12 +378,17 @@ describe('FlatNavTabPressListeners', () => {
         await renderListeners(SCREENS.HOME);
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
 
+        const stopEntry = jest.spyOn(getMoreMenuProps()?.visibility.entry ?? new Animated.Value(0), 'stopAnimation');
+
         // When the user presses an item of the bar
         press(routeName);
 
-        // Then the card starts fading out in the press itself, and the item does what it does without the menu: Reports
-        // still opens its search
+        // Then the card starts fading out in the press itself, without asking native where the entry stands, as the answer
+        // would wait for the render of the tab the press opens, and the item does what it does without the menu: Reports
+        // still opens its search, after the fade has started
         expect(fadeEndCallbacks).toHaveLength(1);
+        expect(stopEntry).toHaveBeenCalledWith();
+        expect(jest.mocked(Animated.timing).mock.invocationCallOrder.at(-1)).toBeLessThan(jest.mocked(navigateToSpendTab).mock.invocationCallOrder.at(-1) ?? Infinity);
         expect(getMoreMenuProps()?.isVisible).toBe(false);
         expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual(routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? [CONST.SEARCH.SEARCH_KEYS.REPORTS] : []);
     });
@@ -395,15 +400,15 @@ describe('FlatNavTabPressListeners', () => {
         await renderListeners(SCREENS.HOME);
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
         act(() => getMoreMenuProps()?.onClose());
-        const closedMenuOpacity = getMoreMenuProps()?.opacity;
+        const closedMenuVisibility = getMoreMenuProps()?.visibility;
 
         // When the user opens the menu again just as the fade ends, so the end of the fade arrives after the reopening
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
         act(() => fadeEndCallbacks.at(0)?.({finished: true}));
 
         // Then the menu stays mounted and shown, because the end of the fade unmounts only a menu that is still closing, and
-        // it is fully opaque on a value of its own, which the end of the old fade does not touch
-        expect(getMoreMenuProps()?.opacity).not.toBe(closedMenuOpacity);
+        // it runs on a value of its own, which the end of the old fade does not touch
+        expect(getMoreMenuProps()?.visibility).not.toBe(closedMenuVisibility);
         expect(screen.getByTestId('MoreMenu')).toBeTruthy();
         expect(getMoreMenuProps()?.isVisible).toBe(true);
     });

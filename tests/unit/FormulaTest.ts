@@ -990,6 +990,61 @@ describe('CustomFormula', () => {
             expect(result).not.toBeNull();
             expect(result).toMatch(/^Trip from \w{3} \d{2} to \w{3} \d{2}, \d{4}$/);
         });
+
+        test('returns the title field default value of a group policy', () => {
+            // Given a group policy whose title field holds plain text with no formula parts
+            const staticTitlePolicy = createMock<Policy>({
+                id: 'p-1',
+                type: CONST.POLICY.TYPE.TEAM,
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...titleField, defaultValue: 'Team expenses'}},
+            });
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, staticTitlePolicy, 'p-1', {}, getCurrencyDecimalsLocal);
+
+            // Then the name is the title field's default value
+            expect(result).toBe('Team expenses');
+        });
+
+        test('returns the default report name when the group policy has no field list', () => {
+            // Given a group policy with no report fields
+            const policyWithoutFields = createMock<Policy>({id: 'p-1', type: CONST.POLICY.TYPE.TEAM});
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, policyWithoutFields, 'p-1', {}, getCurrencyDecimalsLocal);
+
+            // Then the name falls back to "New Report", as OldDot does
+            expect(result).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        test('returns the default report name when the group policy has no ID', () => {
+            // Given a group policy that has a title field but no ID
+            const policyWithoutID = createMock<Policy>({
+                type: CONST.POLICY.TYPE.TEAM,
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...titleField, defaultValue: 'Team expenses'}},
+            });
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, policyWithoutID, undefined, {}, getCurrencyDecimalsLocal);
+
+            // Then the title field is not used, so the name is "New Report"
+            expect(result).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        test('returns null for a personal policy', () => {
+            // Given a personal policy, which has no report title formula
+            const personalPolicy = createMock<Policy>({
+                id: 'p-1',
+                type: CONST.POLICY.TYPE.PERSONAL,
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...titleField, defaultValue: 'Team expenses'}},
+            });
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, personalPolicy, 'p-1', {}, getCurrencyDecimalsLocal);
+
+            // Then there is no optimistic name, so callers keep their own label
+            expect(result).toBeNull();
+        });
     });
 
     describe('User formula parts', () => {

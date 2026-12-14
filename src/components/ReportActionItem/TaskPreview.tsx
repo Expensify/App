@@ -70,7 +70,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const theme = useTheme();
-    const {originalReportID, anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true} = useShowContextMenuState();
+    const {originalReportID, anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true, isInSidePanel} = useShowContextMenuState();
     const {checkIfContextMenuActive, onShowContextMenu} = useShowContextMenuActions();
     const originalMessage = getOriginalMessage(action);
     const taskReportIDFromOriginalMessage = originalMessage && 'taskReportID' in originalMessage ? originalMessage.taskReportID : undefined;
@@ -107,6 +107,8 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
         taskAccessibilityLabel,
         taskCheckboxAccessibilityLabel,
         taskCheckboxAccessibilityHint,
+        taskCheckboxAccessibilityDescribedBy,
+        taskTitleNativeID,
         titlePressableAccessibilityHint,
         updateTaskCheckboxStateForAccessibility,
     } = useTaskCheckboxAccessibility(isTaskCompletedFromOnyx, taskTitlePlainText);
@@ -145,7 +147,10 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                     containerStyle={[styles.mr2, isTaskCompleted ? styles.opacitySemiTransparent : undefined]}
                 />
             )}
-            <View style={[styles.alignSelfCenter, styles.flex1, styles.textAlignLeft]}>
+            <View
+                style={[styles.alignSelfCenter, styles.flex1, styles.textAlignLeft]}
+                nativeID={taskTitleNativeID}
+            >
                 <RenderHTML html={getTaskHTML()} />
             </View>
         </>
@@ -163,7 +168,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                         if (!shouldDisplayContextMenu) {
                             return;
                         }
-                        return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID);
+                        return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                     })
                 }
                 shouldUseHapticsOnLongPress
@@ -189,6 +194,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                             }, session)}
                             accessibilityLabel={taskCheckboxAccessibilityLabel}
                             accessibilityHint={taskCheckboxAccessibilityHint}
+                            accessibilityDescribedBy={taskCheckboxAccessibilityDescribedBy}
                             sentryLabel={CONST.SENTRY_LABEL.TASK.PREVIEW_CHECKBOX}
                         />
                     </View>
@@ -206,7 +212,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                                     if (!shouldDisplayContextMenu) {
                                         return;
                                     }
-                                    return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID);
+                                    return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                                 })
                             }
                             shouldUseHapticsOnLongPress

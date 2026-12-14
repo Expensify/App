@@ -96,11 +96,6 @@ jest.mock('@components/ScreenWrapper', () => ({
         typeof children === 'function' ? children({insets: {top: 0, bottom: 0, left: 0, right: 0}, safeAreaPaddingBottomStyle: {}, didScreenTransitionEnd: true}) : children,
 }));
 
-jest.mock('@components/HeaderWithBackButton', () => ({
-    __esModule: true,
-    default: () => null,
-}));
-
 function createTestPolicy(id: string, name: string, type: 'team' | 'corporate'): Policy {
     const policy = createRandomPolicy(Number(id.replaceAll(/\D/g, '')) || 1);
     return {
