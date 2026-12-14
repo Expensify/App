@@ -2632,12 +2632,14 @@ describe('actions/IOU/PayMoneyRequest', () => {
             ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
             ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
         ] as const)('moves %s with approval mode %s to the state Auth gives it when canceling a payment', (_, type, approvalMode, expectedStateNum, expectedStatusNum) => {
-            // Given a paid report on a policy with the given approval mode
+            // Given a report paid elsewhere on a policy with the given approval mode. It is not waiting on a bank account,
+            // because Auth cancels that kind of payment as an ACH payment.
             const policy: Policy = {...createRandomPolicy(101), approvalMode};
             const paidReport: Report = {
                 ...createRandomReport(101, undefined),
                 type,
                 policyID: policy.id,
+                isWaitingOnBankAccount: false,
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                 total: -amount,
