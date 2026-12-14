@@ -133,7 +133,7 @@ import {getIntroSelectedCompanySize, getOnboardingMessages} from '@userActions/W
 import type {OnboardingCompanySize, OnboardingPurpose} from '@userActions/Welcome/OnboardingFlow';
 
 import CONST from '@src/CONST';
-import type {OnboardingAccounting} from '@src/CONST';
+import type {OnboardingAccounting, SubscriptionType} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicySelector} from '@src/selectors/Policy';
@@ -6505,15 +6505,59 @@ function getCorporateUpgradeOnyxFields(policy: OnyxEntry<Policy>) {
     };
 }
 
-function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
+type CorporateUpgradeOnyxKey = typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION;
+
+// The policy type flips to Control immediately. Leaving the stored type as pay-per-use mounts the savings icon and keeps the pay-per-use body until the server responds.
+function getPayPerUseToAnnualSubscriptionUpdates(currentType: SubscriptionType | undefined) {
+    if (currentType !== CONST.SUBSCRIPTION.TYPE.PAY_PER_USE) {
+        return null;
+    }
+
+    return {
+        optimistic: {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION,
+            value: {
+                type: CONST.SUBSCRIPTION.TYPE.ANNUAL,
+                pendingFields: {
+                    type: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                },
+                errors: null,
+            },
+        },
+        success: {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION,
+            value: {
+                pendingFields: {
+                    type: null,
+                },
+                errors: null,
+            },
+        },
+        failure: {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION,
+            value: {
+                type: CONST.SUBSCRIPTION.TYPE.PAY_PER_USE,
+                pendingFields: {
+                    type: null,
+                },
+            },
+        },
+    };
+}
+
+function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string, currentSubscriptionType?: SubscriptionType) {
     if (!policy) {
         return;
     }
 
     const policyID = policy.id;
     const {optimistic: corporateUpgradeOptimistic, success: corporateUpgradeSuccess, failure: corporateUpgradeFailureRevert} = getCorporateUpgradeOnyxFields(policy);
+    const subscriptionUpdates = getPayPerUseToAnnualSubscriptionUpdates(currentSubscriptionType);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+    const optimisticData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
@@ -6525,7 +6569,7 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
         },
     ];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+    const successData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
@@ -6536,7 +6580,7 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
         },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+    const failureData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
@@ -6548,6 +6592,12 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
         },
     ];
 
+    if (subscriptionUpdates) {
+        optimisticData.push(subscriptionUpdates.optimistic);
+        successData.push(subscriptionUpdates.success);
+        failureData.push(subscriptionUpdates.failure);
+    }
+
     const parameters: UpgradeToCorporateParams = {policyID, ...(featureName ? {featureName} : {})};
 
     API.write(WRITE_COMMANDS.UPGRADE_TO_CORPORATE, parameters, {optimisticData, successData, failureData});
@@ -6558,15 +6608,15 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
  * `policyIDList` instead of `policyID`. Used by the copy-settings flow when Control-only settings are
  * being copied onto Collect (Team) targets.
  */
-function bulkUpgradeToCorporate(policies: Policy[]) {
+function bulkUpgradeToCorporate(policies: Policy[], currentSubscriptionType?: SubscriptionType) {
     const policiesToUpgrade = policies.filter((policy): policy is Policy => !!policy);
     if (policiesToUpgrade.length === 0) {
         return;
     }
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const optimisticData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [];
+    const successData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [];
+    const failureData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [];
 
     for (const policy of policiesToUpgrade) {
         const policyID = policy.id;
@@ -6602,6 +6652,13 @@ function bulkUpgradeToCorporate(policies: Policy[]) {
         });
     }
 
+    const subscriptionUpdates = getPayPerUseToAnnualSubscriptionUpdates(currentSubscriptionType);
+    if (subscriptionUpdates) {
+        optimisticData.push(subscriptionUpdates.optimistic);
+        successData.push(subscriptionUpdates.success);
+        failureData.push(subscriptionUpdates.failure);
+    }
+
     const parameters: UpgradeToCorporateParams = {policyIDList: policiesToUpgrade.map((policy) => policy.id).join(',')};
 
     API.write(WRITE_COMMANDS.UPGRADE_TO_CORPORATE, parameters, {optimisticData, successData, failureData});
@@ -6625,12 +6682,17 @@ function upgradeSubmit(
     priorFirstDayFreeTrial: string | undefined,
     priorLastDayFreeTrial: string | undefined,
     reportID?: string | undefined,
+    currentSubscriptionType?: SubscriptionType,
 ) {
     if (!policy) {
         return;
     }
 
-    type UpgradeSubmitOnyxKey = typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL;
+    type UpgradeSubmitOnyxKey =
+        | typeof ONYXKEYS.COLLECTION.POLICY
+        | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
+        | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
+        | typeof ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION;
 
     const now = new Date();
     // Match the backend's UTC DB timestamp format for optimistic trial dates.
@@ -6760,6 +6822,15 @@ function upgradeSubmit(
             },
         },
     ];
+
+    if (isCorporateControlUpgrade) {
+        const subscriptionUpdates = getPayPerUseToAnnualSubscriptionUpdates(currentSubscriptionType);
+        if (subscriptionUpdates) {
+            optimisticData.push(subscriptionUpdates.optimistic);
+            successData.push(subscriptionUpdates.success);
+            failureData.push(subscriptionUpdates.failure);
+        }
+    }
 
     API.write(WRITE_COMMANDS.UPGRADE_SUBMIT, {policyID, targetType, reportID}, {optimisticData, successData, failureData});
 }
