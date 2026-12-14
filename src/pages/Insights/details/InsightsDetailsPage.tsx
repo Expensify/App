@@ -53,6 +53,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage} = useInsightsDetailsItem(route.params);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
+    const isTopViolations = graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS;
 
     const {
         groupBy: biggestChangesGroupBy,
@@ -99,6 +100,8 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
+    // The Edit rule row works offline, so Top violations keep their sections to show it
+    const shouldShowFullPageOffline = sectionStates.isEverySectionOffline && !isTopViolations;
     // When Search loads the Top expenses, they stay on screen and the other sections show the error
     const hasDetailsFailed = !!detailsQuery?.loadsTopExpenses && !isOffline && sectionStates.hasErrors;
 
@@ -132,14 +135,14 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
                     addBottomSafeAreaPadding
                 >
-                    {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
+                    {shouldShowFullPageOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
                             isStale={details?.detailsResponseJsonCode === CONST.JSON_CODE.NO_RESPONSE}
                             onRetry={requestDetails}
                         />
                     )}
-                    {!sectionStates.isEverySectionOffline && !hasDetailsFailed && (
+                    {!shouldShowFullPageOffline && !hasDetailsFailed && (
                         <>
                             {shouldShowSummary && isCompliance && (
                                 <InsightsComplianceSummary
@@ -148,7 +151,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     state={sectionStates.summary}
                                     onRetry={requestDetails}
                                 >
-                                    {graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS && (
+                                    {isTopViolations && (
                                         <InsightsViolationRule
                                             policyIDs={filters.policyIDs}
                                             violation={itemKey}
