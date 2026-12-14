@@ -34,11 +34,10 @@ import type {DerivedSourceValues} from './actions/OnyxDerived/types';
 
 import {hasKeyTriggeredCompute} from './actions/OnyxDerived/utils';
 import computeReportName from './computeReportName';
-import {convertToFrontendAmountAsInteger, sanitizeCurrencyCode} from './CurrencyUtils';
+import {convertToDisplayStringForLocale, convertToDisplayStringWithoutCurrencyForLocale} from './CurrencyUtils';
 import {formatPhoneNumberWithCountryCode} from './LocalePhoneNumber';
 import {translate as translateForLocale} from './Localize';
 import {getIsOffline} from './NetworkState';
-import {format, formatToParts} from './NumberFormatUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
@@ -365,40 +364,12 @@ function computeReportAttributes(
     const dateFnsLocale = IntlStore.getDateFnsLocale(preferredLocale);
     const translate: LocalizedTranslate = (path, ...parameters) => translateForLocale(preferredLocale, path, ...parameters);
     const formatPhoneNumber: LocaleContextProps['formatPhoneNumber'] = (phoneNumber) => formatPhoneNumberWithCountryCode(phoneNumber, countryCodeByIP ?? CONST.DEFAULT_COUNTRY_CODE);
-    // Non-React computation: there is no component to inject the currency formatters from CurrencyListContextProvider,
-    // so mirror the provider's implementations here using the CURRENCY_LIST dependency and the preferred locale.
-    const getCurrencyDecimals = (currencyCode: string): number => currencyList?.[currencyCode]?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
+    const getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'] = (currencyCode) => currencyList?.[currencyCode ?? '']?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
     const getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'] = (currencyCode) => currencyList?.[currencyCode]?.symbol;
-    const convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'] = (amountInCents, currencyCode) => {
-        const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
-        const decimals = getCurrencyDecimals(sanitizedCurrency);
-        const convertedAmount = convertToFrontendAmountAsInteger(amountInCents ?? 0, decimals);
-        return format(preferredLocale, convertedAmount, {
-            style: 'currency',
-            currency: sanitizedCurrency,
-
-            // We are forcing the number of decimals because we override the default number of decimals in the backend for some currencies
-            // See: https://github.com/Expensify/PHP-Libs/pull/834
-            minimumFractionDigits: decimals,
-            // For currencies that have decimal places > 2, floor to 2 instead as we don't support more than 2 decimal places.
-            maximumFractionDigits: 2,
-        });
-    };
-    const convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] = (amountInCents, currencyCode = CONST.CURRENCY.USD) => {
-        const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
-        const decimals = getCurrencyDecimals(sanitizedCurrency);
-        const convertedAmount = convertToFrontendAmountAsInteger(amountInCents, decimals);
-        return formatToParts(preferredLocale, convertedAmount, {
-            style: 'currency',
-            currency: sanitizedCurrency,
-            minimumFractionDigits: decimals,
-            maximumFractionDigits: 2,
-        })
-            .filter((x) => x.type !== 'currency')
-            .filter((x) => x.type !== 'literal' || x.value.trim().length !== 0)
-            .map((x) => x.value)
-            .join('');
-    };
+    const convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'] = (amountInCents, currencyCode) =>
+        convertToDisplayStringForLocale(preferredLocale, amountInCents, currencyCode, getCurrencyDecimals);
+    const convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] = (amountInCents, currencyCode = CONST.CURRENCY.USD) =>
+        convertToDisplayStringWithoutCurrencyForLocale(preferredLocale, amountInCents, currencyCode, getCurrencyDecimals);
     // Check if display names changed when personal details are updated
     let displayNameChanges: Set<number> | typeof RECOMPUTE_ALL | null = null;
     // The first flush saves the names; later flushes, including its retry after a throw, diff against them.
