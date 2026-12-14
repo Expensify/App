@@ -17,6 +17,8 @@ import {View} from 'react-native';
 
 import type {SuggestedItem, SuggestedItemKey} from './useSuggestedItems';
 
+import {trackSuggestionUsed} from './trackSuggestedEvents';
+
 const SENTRY_LABELS: Record<SuggestedItemKey, SentryLabel> = {
     addToWallet: CONST.SENTRY_LABEL.HOME_PAGE.SUGGESTED_ITEM_BUTTON.ADD_TO_WALLET,
     downloadApp: CONST.SENTRY_LABEL.HOME_PAGE.SUGGESTED_ITEM_BUTTON.DOWNLOAD_APP,
@@ -52,7 +54,10 @@ function SuggestedRow({item, onDismiss}: SuggestedRowProps) {
                 <View style={[styles.flexRow, styles.gap2, styles.mt3]}>
                     <Button
                         sentryLabel={SENTRY_LABELS[item.key]}
-                        onPress={item.onPress}
+                        onPress={() => {
+                            trackSuggestionUsed(item.key);
+                            item.onPress();
+                        }}
                         size={CONST.BUTTON_SIZE.SMALL}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         style={styles.widgetItemButton}

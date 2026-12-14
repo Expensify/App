@@ -309,6 +309,9 @@ const ONYXKEYS = {
     /** The insight the user last selected in the Home page insights card (defaults to Spend over time) */
     NVP_HOME_SELECTED_INSIGHT: 'nvp_homeSelectedInsight',
 
+    /** When each Home suggestion was shown and dismissed, for the 30-day rules */
+    NVP_HOME_SUGGESTIONS: 'nvp_homeSuggestions',
+
     /** Indicates which locale should be used */
     NVP_PREFERRED_LOCALE: 'nvp_preferredLocale',
 
@@ -2062,6 +2065,7 @@ type OnyxValuesMapping = {
         | typeof CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS
         | typeof CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES
         | typeof CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS;
+    [ONYXKEYS.NVP_HOME_SUGGESTIONS]: OnyxTypes.HomeSuggestions;
     [ONYXKEYS.WALLET_TRANSFER]: OnyxTypes.WalletTransfer;
     [ONYXKEYS.LAST_ACCESSED_WORKSPACE_POLICY_ID]: string;
     [ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM]: boolean;

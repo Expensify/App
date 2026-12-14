@@ -3,11 +3,14 @@ import Text from '@components/Text';
 import WidgetContainer from '@components/WidgetContainer';
 
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {dismissHomeSuggestion, startHomeSuggestionPeriod} from '@libs/actions/HomeSuggestions';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -17,8 +20,10 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import type {SuggestedItemKey} from './useSuggestedItems';
 
+import getSuggestionStatus from './getSuggestionStatus';
 import SuggestedRow from './SuggestedRow';
 import SuggestedSlide from './SuggestedSlide';
+import {trackSuggestionDismissed, trackSuggestionShown} from './trackSuggestedEvents';
 import useSuggestedItems from './useSuggestedItems';
 
 const SWIPE_ACTIVATION_OFFSET = 15;
@@ -45,15 +50,19 @@ function SuggestedSection({isGettingStartedVisible}: SuggestedSectionProps) {
 function SuggestedSectionContent() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    // TODO: save dismissals on the server so they sync between devices, https://github.com/Expensify/App/issues/106895
-    const [dismissedKeys, setDismissedKeys] = useState<SuggestedItemKey[]>([]);
-    const items = useSuggestedItems().filter(({key}) => !dismissedKeys.includes(key));
+    const [homeSuggestions] = useOnyx(ONYXKEYS.NVP_HOME_SUGGESTIONS);
+    const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    const [now] = useState(() => new Date());
+    const getStatus = (key: SuggestedItemKey) => getSuggestionStatus(homeSuggestions?.[key], now);
+    const items = useSuggestedItems().filter(({key}) => getStatus(key) !== 'hidden');
     const [selection, setSelection] = useState<{key?: SuggestedItemKey; index: number}>({index: 0});
 
     const lastIndex = items.length - 1;
     const selectedKeyIndex = items.findIndex((suggestion) => suggestion.key === selection.key);
     const index = selectedKeyIndex === -1 ? Math.min(selection.index, lastIndex) : selectedKeyIndex;
     const item = items.at(index);
+    const shownKey = item?.key;
+    const shouldStartPeriod = !!shownKey && getStatus(shownKey) === 'new';
 
     // Remember the suggestion shown, so one that becomes eligible later doesn't take its place
     if (item && (item.key !== selection.key || index !== selection.index)) {
@@ -71,6 +80,21 @@ function SuggestedSectionContent() {
         }
         position.set(index);
     }, [index, isSliding, position]);
+
+    useEffect(() => {
+        if (!shownKey) {
+            return;
+        }
+        trackSuggestionShown(shownKey);
+    }, [shownKey]);
+
+    // The 30-day period starts when the user sees the suggestion. Waits for the app to load, so it doesn't overwrite the state saved on another device.
+    useEffect(() => {
+        if (!shownKey || !shouldStartPeriod || isLoadingApp) {
+            return;
+        }
+        startHomeSuggestionPeriod(homeSuggestions, shownKey);
+    }, [shownKey, shouldStartPeriod, isLoadingApp, homeSuggestions]);
 
     const slideToIndex = (newIndex: number) => {
         const targetIndex = Math.max(0, Math.min(newIndex, lastIndex));
@@ -149,7 +173,10 @@ function SuggestedSectionContent() {
                             >
                                 <SuggestedRow
                                     item={suggestion}
-                                    onDismiss={() => setDismissedKeys((keys) => [...keys, suggestion.key])}
+                                    onDismiss={() => {
+                                        trackSuggestionDismissed(suggestion.key);
+                                        dismissHomeSuggestion(homeSuggestions, suggestion.key);
+                                    }}
                                 />
                             </SuggestedSlide>
                         ))}
