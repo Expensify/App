@@ -103,7 +103,7 @@ function showOpenOldDotLinkError() {
     Growl.error({bodyText: translate(IntlStore.getCurrentLocale(), 'common.genericErrorMessage')});
 }
 
-function openOldDotLink(url: string, shouldOpenInSameTab = false) {
+async function openOldDotLink(url: string, shouldOpenInSameTab = false) {
     const canOpenWithoutToken = canOpenOldDotLinkWithoutToken(url);
 
     if (getIsOffline()) {
@@ -111,7 +111,8 @@ function openOldDotLink(url: string, shouldOpenInSameTab = false) {
             showOpenOldDotLinkError();
             return;
         }
-        buildOldDotURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
+        const oldDotURL = await buildOldDotURL(url);
+        openExternalLink(oldDotURL, undefined, shouldOpenInSameTab);
         return;
     }
 
