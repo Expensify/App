@@ -46,7 +46,17 @@ function useFlipLabelFit(): FlipLabelFit {
     };
 
     const measureLabel = (event: LayoutChangeEvent) => {
-        labelWidth.current = event.nativeEvent.layout.width;
+        const {width} = event.nativeEvent.layout;
+        if (width === labelWidth.current) {
+            return;
+        }
+        labelWidth.current = width;
+        if (doesFlipLabelFit === false) {
+            // The flip text may have changed along with the label, as on a language switch, so the buttons are measured with it again
+            buttonsWidthWithFlipText.current = undefined;
+            setDoesFlipLabelFit(undefined);
+            return;
+        }
         updateFit();
     };
 

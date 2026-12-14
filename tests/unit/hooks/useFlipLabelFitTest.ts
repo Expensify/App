@@ -69,4 +69,27 @@ describe('useFlipLabelFit', () => {
         // Then there is room for the text again
         expect(result.current.doesFlipLabelFit).toBe(true);
     });
+
+    it('measures the buttons again when the label changes while the flip text is hidden', () => {
+        // Given a long label, as in French, that pushed the flip text out, with the buttons laid out again at the icon's width
+        const {result} = renderHook(() => useFlipLabelFit());
+        act(() => result.current.measureField(buildLayoutEvent(FIELD_WIDTH)));
+        act(() => result.current.measureLabel(buildLayoutEvent(LONG_LABEL_WIDTH)));
+        act(() => result.current.measureButtons(buildLayoutEvent(BUTTONS_WIDTH_WITH_FLIP_TEXT)));
+        act(() => result.current.measureButtons(buildLayoutEvent(BUTTONS_WIDTH_ICON_ONLY)));
+        expect(result.current.doesFlipLabelFit).toBe(false);
+
+        // When the label gets shorter, as it does when the language is switched to English
+        act(() => result.current.measureLabel(buildLayoutEvent(SHORT_LABEL_WIDTH)));
+
+        // Then the answer is unknown again, which renders the flip text out of sight so it can be measured. The width
+        // kept from the old language can't be reused, as the flip text changed with the label.
+        expect(result.current.doesFlipLabelFit).toBeUndefined();
+
+        // When the buttons report their width with the new, shorter flip text
+        act(() => result.current.measureButtons(buildLayoutEvent(BUTTONS_WIDTH_WITH_FLIP_TEXT - 20)));
+
+        // Then the text comes back, as the short label leaves room for it
+        expect(result.current.doesFlipLabelFit).toBe(true);
+    });
 });
