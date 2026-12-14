@@ -1,4 +1,3 @@
-import GrowDownView from '@components/GrowDownView';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -6,6 +5,7 @@ import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuS
 
 import useEnvironment from '@hooks/useEnvironment';
 import useHover from '@hooks/useHover';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
@@ -22,11 +22,9 @@ import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 import {useContext} from 'react';
 import {View} from 'react-native';
 
-import ConciergeDraftStreamingContext from './ConciergeDraftStreamingContext';
 import TableChildrenRenderer, {getElementChildren} from './TableChildrenRenderer';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getRowLinkURL, getTextContent} from './TableRowLink';
-import TableRowStaggerContext from './TableRowStaggerContext';
 
 function isLastRowOfTable(tnode: TNode): boolean {
     const section = tnode.parent;
@@ -47,7 +45,9 @@ function getRowCellsText(rowTnode: TNode): string {
         .join(', ');
 }
 
-function TableRow({tnode}: CustomRendererProps<TBlock>) {
+function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
+    // The row's cells are message content, so in a masked chat the row is named from its (masked) cells instead of a label
+    const isRowMasked = useIsFSLabelMasked();
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
@@ -91,6 +91,12 @@ function TableRow({tnode}: CustomRendererProps<TBlock>) {
         );
     }
 
+    const rowCellsText = getRowCellsText(tnode);
+    let rowAccessibilityLabel = rowCellsText || translate('iou.viewDetails');
+    if (isRowMasked && rowCellsText) {
+        rowAccessibilityLabel = '';
+    }
+
     return (
         <PressableWithoutFeedback
             style={rowStyle}
@@ -98,7 +104,7 @@ function TableRow({tnode}: CustomRendererProps<TBlock>) {
             onPress={() => openLink(rowLinkURL, environmentURL, false, session)}
             onLongPress={(event) => onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel))}
             role={CONST.ROLE.BUTTON}
-            accessibilityLabel={getRowCellsText(tnode) || translate('iou.viewDetails')}
+            accessibilityLabel={rowAccessibilityLabel}
             accessibilityHint={translate('iou.viewDetails')}
             sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.TABLE_ROW}
             shouldUseHapticsOnLongPress
@@ -108,21 +114,6 @@ function TableRow({tnode}: CustomRendererProps<TBlock>) {
             <TableChildrenRenderer tnode={tnode} />
             {chevron}
         </PressableWithoutFeedback>
-    );
-}
-
-/** While a Concierge reply streams, new rows grow in one after another. */
-function TableRowRenderer(props: CustomRendererProps<TBlock>) {
-    const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
-    const getRowDelay = useContext(TableRowStaggerContext);
-
-    return (
-        <GrowDownView
-            shouldAnimate={isStreamingDraft}
-            getDelay={getRowDelay}
-        >
-            <TableRow {...props} />
-        </GrowDownView>
     );
 }
 
