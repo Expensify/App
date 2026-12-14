@@ -4,7 +4,7 @@ import CardFeedIcon from '@components/CardFeedIcon';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import type {InlineEditSaveResult} from '@components/EditableCell';
 import FeedSelector from '@components/FeedSelector';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -92,7 +92,7 @@ type WorkspaceExpensifyCardListPageProps = {
 
 function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExpensifyCardListPageProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Gear', 'Plus']);
-    const {shouldUseNarrowLayout, isMediumScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
@@ -119,6 +119,10 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     const shouldChangeLayout = isMediumScreenWidth || shouldUseNarrowLayout;
     const {windowHeight} = useWindowDimensions();
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
+    // A narrow layout with room for the buttons in a row (a phone held sideways, a tablet, an unfolded foldable phone) puts
+    // them next to the feed selector, which takes the rest of the row. A medium width web window keeps its compact header,
+    // with the buttons under the selector.
+    const shouldShowFeedSelectorNextToButtons = shouldUseNarrowLayout && !shouldDisplayButtonsInSeparateLine;
     const {canWrite: canWriteExpensifyCard, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.EXPENSIFY_CARD);
     // Only the page header stays fixed above the card list; the header buttons scroll away with the table rows.
     const headerHeight = useEmptyViewHeaderHeight(false, isBankAccountVerified);
@@ -337,7 +341,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                         shouldAlwaysShowDropdownMenu
                         isDisabled={!selectedCardIDs.length}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE_EXPENSIFY_CARD.BULK_ACTIONS_DROPDOWN}
-                        wrapperStyle={[!isInLandscapeMode && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.flexShrink1]}
+                        wrapperStyle={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.flexShrink1]}
                     />
                 </View>
             );
@@ -365,7 +369,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                         options={secondaryActions}
                         isSplitButton={false}
                         shouldUseOptionIcon
-                        wrapperStyle={isCardListEmpty && !isInLandscapeMode ? styles.flexGrow1 : styles.flexGrow0}
+                        wrapperStyle={isCardListEmpty && shouldDisplayButtonsInSeparateLine ? styles.flexGrow1 : styles.flexGrow0}
                         sentryLabel={secondaryActions.length > 1 ? CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.MORE_DROPDOWN : CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.MORE_MENU_SETTINGS}
                     />
                 )}
@@ -410,11 +414,11 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                     styles.ph5,
                     styles.pb3,
                     styles.gap3,
-                    (!shouldChangeLayout || isInLandscapeMode) && [styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween],
+                    (!shouldChangeLayout || shouldShowFeedSelectorNextToButtons) && [styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween],
                 ]}
             >
                 <FeedSelector
-                    wrapperStyle={isInLandscapeMode ? styles.flex1 : undefined}
+                    wrapperStyle={shouldShowFeedSelectorNextToButtons ? styles.flex1 : undefined}
                     onFeedSelect={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_SELECT_FEED.path))}
                     CardFeedIcon={cardFeedIcon}
                     feedName={translate('workspace.common.expensifyCard')}
@@ -433,15 +437,13 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
             shouldEnableMaxHeight
             testID="WorkspaceExpensifyCardListPage"
         >
-            <HeaderWithBackButton
-                shouldUseHeadlineHeader={!selectionModeHeader}
+            <HeaderCentralPane
                 title={selectionModeHeader ? translate('common.selectMultiple') : translate('workspace.common.expensifyCard')}
-                shouldShowBackButton={shouldUseNarrowLayout}
-                shouldDisplayHelpButton
+                isHeadline={!selectionModeHeader}
                 onBackButtonPress={handleBackButtonPress}
             >
                 {!shouldShowSelector && !shouldDisplayButtonsInSeparateLine && isBankAccountVerified && shouldShowHeaderButtons && getHeaderButtons()}
-            </HeaderWithBackButton>
+            </HeaderCentralPane>
             {isCardListEmpty ? (
                 <>
                     {pageHeaderContent}

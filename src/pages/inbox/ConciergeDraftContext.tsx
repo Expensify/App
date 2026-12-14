@@ -10,7 +10,7 @@ import {policyTypeSelector} from '@src/selectors/Policy';
 import type {ReportAction} from '@src/types/onyx';
 
 import {getCustomAgentParticipantAccountID, getReportParticipantAccountIDs} from '@selectors/AgentZeroChat';
-import {getReportChatType, getReportParentReportID, getReportPolicyID} from '@selectors/Report';
+import {getReportChatType, getReportParentReportID, getReportPolicyID, isConciergeDescendantSelector} from '@selectors/Report';
 import React, {createContext, useContext} from 'react';
 
 import {CONCIERGE_DRAFT_STATUS} from './conciergeDraftState';
@@ -55,8 +55,10 @@ function ConciergeDraftProvider({reportID, children}: React.PropsWithChildren<{r
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [parentReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportParentReportID});
 
-    // Concierge answers each question in a thread off the Concierge DM, so those threads stream drafts too.
-    const isConciergeChat = !!conciergeReportID && (reportID === conciergeReportID || parentReportID === conciergeReportID);
+    const [isConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isConciergeDescendantSelector(parentReportID ? reportID : undefined, conciergeReportID)});
+
+    // Concierge answers each question in a thread off the Concierge DM, so those threads and the replies nested in them stream drafts too.
+    const isConciergeChat = (!!conciergeReportID && reportID === conciergeReportID) || isConciergeThread;
     const isAdmin = chatType === CONST.REPORT.CHAT_TYPE.POLICY_ADMINS;
     // See AgentZeroStatusContext for the rationale: `isCustomAgent` lives on the participant's
     // personalDetails, stamped by Auth in `Account::formatNewDotPersonalDetails`.

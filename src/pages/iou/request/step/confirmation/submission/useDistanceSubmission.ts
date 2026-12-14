@@ -95,6 +95,7 @@ function useDistanceSubmission({
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
+    const [existingTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const participantsPolicyTags = useParticipantsPolicyTags(selectedParticipants);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policy?.id);
@@ -143,8 +144,10 @@ function useDistanceSubmission({
             optimisticChatReportID,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails.accountID,
+            currentUserPersonalDetails,
             iouType,
             existingTransaction: transaction,
+            existingTransactionDraft,
             policyParams: {
                 policy,
                 policyCategories,
@@ -176,6 +179,7 @@ function useDistanceSubmission({
                 receipt: isManualDistanceRequest || isOdometerDistanceRequest ? receiptFiles[transaction.transactionID] : undefined,
                 odometerStart: isOdometerDistanceRequest ? transaction.comment?.odometerStart : undefined,
                 odometerEnd: isOdometerDistanceRequest ? transaction.comment?.odometerEnd : undefined,
+                odometerUnit: isOdometerDistanceRequest ? (transaction.comment?.odometerUnit ?? undefined) : undefined,
                 isFromGlobalCreate: getIsFromGlobalCreate(transaction),
                 gpsCoordinates: isGPSDistanceRequest ? getStringifiedGPSCoordinates(gpsDraftDetails) : undefined,
                 distanceRequestType: getDistanceRequestType(transaction),

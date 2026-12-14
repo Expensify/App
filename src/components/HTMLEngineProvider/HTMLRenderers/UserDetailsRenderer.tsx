@@ -10,11 +10,11 @@ import Navigation from '@libs/Navigation/Navigation';
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import {isPersonalDetailOptimistic} from '@selectors/PersonalDetails';
 import React from 'react';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 type UserDetailsRendererProps = CustomRendererProps<TText | TPhrasing>;
 

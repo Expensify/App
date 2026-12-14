@@ -3,11 +3,12 @@ import {createContext, useContext} from 'react';
 type FABMenuContextType = {
     focusedIndex: number;
     setFocusedIndex: (index: number) => void;
-    onItemPress: (onSelected: () => void, options?: {shouldCallAfterModalHide?: boolean}) => void;
+    onItemPress: (onSelected: () => void | Promise<void>, options?: {shouldCallAfterModalHide?: boolean}) => void;
     isVisible: boolean;
     registeredItems: readonly string[];
     registerItem: (id: string) => void;
     unregisterItem: (id: string) => void;
+    shouldShowIconTiles: boolean;
 };
 
 const FABMenuContext = createContext<FABMenuContextType>({
@@ -18,6 +19,7 @@ const FABMenuContext = createContext<FABMenuContextType>({
     registeredItems: [],
     registerItem: () => {},
     unregisterItem: () => {},
+    shouldShowIconTiles: false,
 });
 
 function useFABMenuContext() {

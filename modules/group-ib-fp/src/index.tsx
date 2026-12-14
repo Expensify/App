@@ -56,6 +56,11 @@ export type FPCookiesHandler = (cookies: Record<string, string> | null) => void;
 const EVENT_SESSION_OPENED = "onSessionOpened";
 const EVENT_RECEIVE_SESSION = "onReceiveSession";
 
+type FPEvents = {
+  [EVENT_SESSION_OPENED]: [cfids: string];
+  [EVENT_RECEIVE_SESSION]: [cfids: string];
+};
+
 const ModuleFhpIos = NativeModules.ModuleFhpIos
   ? NativeModules.ModuleFhpIos
   : new Proxy(
@@ -69,7 +74,7 @@ const ModuleFhpIos = NativeModules.ModuleFhpIos
 
 export class FP {
   private static instance: FP | null = null;
-  private readonly emitter: NativeEventEmitter | null;
+  private readonly emitter: NativeEventEmitter<FPEvents> | null;
   private readonly activeSubs = new Set<EmitterSubscription>();
   
   private constructor() {
@@ -78,9 +83,9 @@ export class FP {
       this.emitter = null;
     } else {
       if (Platform.OS === 'android') {
-        this.emitter = new NativeEventEmitter(ModuleFhpIos);
+        this.emitter = new NativeEventEmitter<FPEvents>(ModuleFhpIos);
       } else if (Platform.OS === 'ios') {
-        this.emitter = new NativeEventEmitter(NativeModules.FPEventEmitter);
+        this.emitter = new NativeEventEmitter<FPEvents>(NativeModules.FPEventEmitter);
       } else {
         this.emitter = null;
       }
@@ -220,20 +225,14 @@ export class FP {
 
   sessionDidOpen(callback: FPSessionHandler): () => void {
     if (!this.emitter) return () => {};
-    const subscription = this.emitter.addListener(
-      EVENT_SESSION_OPENED,
-      (cfids: string) => callback(cfids),
-    );
+    const subscription = this.emitter.addListener(EVENT_SESSION_OPENED, (cfids) => callback(cfids));
     this.activeSubs.add(subscription);
     return () => this.remove(subscription);
   }
 
   sessionDidGetId(callback: FPSessionHandler): () => void {
     if (!this.emitter) return () => {};
-    const subscription = this.emitter.addListener(
-      EVENT_RECEIVE_SESSION,
-      (cfids: string) => callback(cfids),
-    );
+    const subscription = this.emitter.addListener(EVENT_RECEIVE_SESSION, (cfids) => callback(cfids));
     this.activeSubs.add(subscription);
     return () => this.remove(subscription);
   }

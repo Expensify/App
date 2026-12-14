@@ -1,4 +1,5 @@
 import Log from '@libs/Log';
+import {recordWriteDuringReads, trackWritesDuringRead} from '@libs/Middleware/DiscardStaleReadUpdates';
 import {push as pushToSequentialQueue} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import Pusher from '@libs/Pusher';
@@ -25,7 +26,7 @@ import type {ApiCommand, ApiRequestCommandParameters, ApiRequestType} from './ty
 let requestIndex = Date.now();
 
 function buildLogParams(command: string, params: Record<string, unknown>): Record<string, unknown> {
-    return {command, ...Object.fromEntries(Object.entries(sanitizeLogParams(params)))};
+    return sanitizeLogParams({command, ...params});
 }
 
 /**
@@ -84,6 +85,7 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     };
 
     if (isWriteRequest) {
+        recordWriteDuringReads(command, onyxData);
         // This should be removed once we are no longer using deprecatedAPI https://github.com/Expensify/Expensify/issues/215650
         request.data.shouldRetry ??= true;
         request.data.canCancel = true;
@@ -107,6 +109,8 @@ async function processRequest<TKey extends OnyxKey>(request: OnyxRequest<TKey>, 
     // Read requests are processed right away, but don't return the response to the caller
     if (type === CONST.API_REQUEST_TYPE.READ) {
         Log.info('[API] Read command. Processing request with middleware', false, {command: request.command});
+        // Started here and not in prepareRequest, because API.read() can wait for the queue between the two and the READ then already includes those WRITEs
+        trackWritesDuringRead(request);
         processWithMiddleware(request);
         return Promise.resolve();
     }

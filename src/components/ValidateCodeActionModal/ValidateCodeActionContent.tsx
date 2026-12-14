@@ -8,7 +8,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -22,6 +21,7 @@ function ValidateCodeActionContent({
     title,
     descriptionPrimary,
     descriptionSecondary,
+    shouldMaskDescription = false,
     onClose,
     shouldShowCloseButton = false,
     validateError,
@@ -39,12 +39,11 @@ function ValidateCodeActionContent({
 }: ValidateCodeActionContentProps) {
     const themeStyles = useThemeStyles();
     const validateCodeFormRef = useRef<ValidateCodeFormHandle>(null);
-    const [validateCodeAction, validateCodeActionMetadata] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
+    const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const firstRenderRef = useRef(true);
 
     useEffect(() => {
-        // Wait for Onyx to hydrate before deciding, otherwise on reload we read undefined and wrongly re-send
-        if (isLoadingOnyxValue(validateCodeActionMetadata) || !firstRenderRef.current) {
+        if (!firstRenderRef.current) {
             return;
         }
         firstRenderRef.current = false;
@@ -59,9 +58,9 @@ function ValidateCodeActionContent({
         }
 
         sendValidateCode();
-        // We only want to decide whether to send once Onyx has hydrated, so we depend on the hydration metadata rather than the value
+        // We decide whether to send once, on mount, so later changes to the last request must not run it again
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sendValidateCode, validateCodeActionMetadata]);
+    }, [sendValidateCode]);
 
     const hide = () => {
         if (shouldClearErrorOnClose) {
@@ -82,16 +81,14 @@ function ValidateCodeActionContent({
             <Header>
                 {!shouldShowCloseButton && <Header.BackButton onPress={hide} />}
                 <Header.Title title={title} />
-                <Header.Right>
-                    {threeDotsMenuItems.length > 0 && (
-                        <Header.ThreeDotsMenu
-                            items={threeDotsMenuItems}
-                            onIconPress={onThreeDotsButtonPress}
-                            shouldOverlay
-                        />
-                    )}
-                    {shouldShowCloseButton && <Header.CloseButton onPress={hide} />}
-                </Header.Right>
+                {threeDotsMenuItems.length > 0 && (
+                    <Header.ThreeDotsMenu
+                        items={threeDotsMenuItems}
+                        onIconPress={onThreeDotsButtonPress}
+                        shouldOverlay
+                    />
+                )}
+                {shouldShowCloseButton && <Header.CloseButton onPress={hide} />}
             </Header>
 
             <ScrollView
@@ -100,8 +97,20 @@ function ValidateCodeActionContent({
                 keyboardShouldPersistTaps="handled"
             >
                 <View style={[themeStyles.ph5, themeStyles.mt3, themeStyles.mb5, themeStyles.flex1]}>
-                    <Text style={themeStyles.mb3}>{descriptionPrimary}</Text>
-                    {!!descriptionSecondary && <Text style={themeStyles.mb3}>{descriptionSecondary}</Text>}
+                    <Text
+                        style={themeStyles.mb3}
+                        fsClass={shouldMaskDescription ? CONST.FULLSTORY.CLASS.MASK : undefined}
+                    >
+                        {descriptionPrimary}
+                    </Text>
+                    {!!descriptionSecondary && (
+                        <Text
+                            style={themeStyles.mb3}
+                            fsClass={shouldMaskDescription ? CONST.FULLSTORY.CLASS.MASK : undefined}
+                        >
+                            {descriptionSecondary}
+                        </Text>
+                    )}
                     <ValidateCodeForm
                         isLoading={isLoading}
                         validatePendingAction={validatePendingAction}

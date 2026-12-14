@@ -212,7 +212,8 @@ function getTransactionsForMergingLocally(
         // Resolve admin status against the candidate’s own workspace. If the policy is absent from
         // the local cache we cannot verify access, so we exclude the candidate rather than assuming
         // admin rights.
-        const candidateReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] ?? getReportOrDraftReport({reportID: transaction.reportID});
+        // REPORT_DRAFT only ever holds the chats of a workspace being created or an optimistic chat from the share flow, so an expense report never has a draft to resolve
+        const candidateReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] ?? getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
         if (!candidateReport) {
             return false;
         }
@@ -227,7 +228,13 @@ function getTransactionsForMergingLocally(
         return (
             areTransactionsEligibleForMerge(targetTransaction, transaction) &&
             !isTransactionPendingDelete(transaction) &&
-            isMoneyRequestReportEligibleForMerge(candidateReport, isCandidateAdmin, rules, getLoginByAccountID(candidateReport.ownerAccountID, personalDetails))
+            isMoneyRequestReportEligibleForMerge(
+                candidateReport,
+                isCandidateAdmin,
+                rules,
+                getLoginByAccountID(candidateReport.ownerAccountID, personalDetails),
+                getLoginByAccountID(candidateReport.managerID, personalDetails),
+            )
         );
     });
 
@@ -303,6 +310,7 @@ function getTransactionsForMerging({
 }
 
 function getOnyxTargetTransactionData({
+    translate,
     targetTransaction,
     targetTransactionViolations,
     mergeTransaction,
@@ -323,6 +331,7 @@ function getOnyxTargetTransactionData({
     rules,
     isVendorMatchingBetaEnabled,
 }: {
+    translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
     targetTransaction: Transaction;
     targetTransactionViolations: OnyxEntry<TransactionViolations>;
@@ -365,6 +374,7 @@ function getOnyxTargetTransactionData({
 
     if (isUnreportedExpense) {
         data = getUpdateTrackExpenseParams({
+            translate,
             transactionID: targetTransaction.transactionID,
             transaction: targetTransaction,
             transactionThread: targetTransactionThreadReport,
@@ -378,6 +388,7 @@ function getOnyxTargetTransactionData({
         });
     } else {
         data = getUpdateMoneyRequestParams({
+            translate,
             isVendorMatchingBetaEnabled,
             transactionID: targetTransaction.transactionID,
             transaction: targetTransaction,
@@ -436,6 +447,7 @@ function getOnyxTargetTransactionData({
 }
 
 type MergeTransactionRequestParams = {
+    translate: LocaleContextProps['translate'];
     mergeTransactionID: string;
     mergeTransaction: MergeTransaction;
     targetTransaction: Transaction;
@@ -477,6 +489,7 @@ type MergeTransactionRequestParams = {
  * - mergeTransaction.reportID: The destination report the user chose; the merged expense ends up here.
  */
 function mergeTransactionRequest({
+    translate,
     mergeTransactionID,
     mergeTransaction,
     targetTransaction,
@@ -542,6 +555,7 @@ function mergeTransactionRequest({
         reportID: mergeTransaction.reportID,
     };
     const onyxTargetTransactionData = getOnyxTargetTransactionData({
+        translate,
         isVendorMatchingBetaEnabled,
         targetTransaction,
         targetTransactionViolations: allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + targetTransaction.transactionID] ?? [],
@@ -589,7 +603,7 @@ function mergeTransactionRequest({
 
         const transactionToDelete = mergeTransaction.reportID === targetTransaction.reportID ? sourceTransaction : targetTransaction;
         const transactionsOfDeletableReport = Object.values(transactionsOfDeletableReportCollection);
-        const deletableReport = getReportOrDraftReport({reportID: transactionToDelete.reportID});
+        const deletableReport = getReportOrDraftReport({reportID: transactionToDelete.reportID, reportDraft: {}});
         const reportPreviewActionIDOfDeletableReport = deletableReport?.parentReportActionID;
         const optimisticReportDeletionData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> =
             transactionsOfDeletableReport.length === 1
@@ -608,7 +622,7 @@ function mergeTransactionRequest({
                       {
                           onyxMethod: Onyx.METHOD.SET,
                           key: `${ONYXKEYS.COLLECTION.REPORT}${transactionToDelete.reportID}`,
-                          value: getReportOrDraftReport({reportID: transactionToDelete.reportID}) ?? null,
+                          value: deletableReport ?? null,
                       },
                   ]
                 : [];

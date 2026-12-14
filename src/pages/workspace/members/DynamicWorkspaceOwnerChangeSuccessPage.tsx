@@ -1,5 +1,5 @@
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import LottieAnimations from '@components/LottieAnimations';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -40,6 +40,7 @@ function DynamicWorkspaceOwnerChangeSuccessPage({route}: DynamicWorkspaceOwnerCh
 
     const policy = usePolicy(policyID);
     const shouldShowRef = useRef(!policy?.errorFields?.changeOwner && policy?.isChangeOwnerSuccessful);
+    const changeOwnerPolicyCount = policy?.changeOwnerPolicyCount;
 
     // The server has already moved the payer. Refetch so the local policy stops reporting the former owner as payer.
     useEffect(() => {
@@ -54,14 +55,18 @@ function DynamicWorkspaceOwnerChangeSuccessPage({route}: DynamicWorkspaceOwnerCh
             canBeAccessedIfArchived
         >
             <ScreenWrapper testID="DynamicWorkspaceOwnerChangeSuccessPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.changeOwner.changeOwnerPageTitle')}
                     onBackButtonPress={closePage}
                 />
                 <ConfirmationPageDefault
                     illustration={LottieAnimations.Fireworks}
                     heading={translate('workspace.changeOwner.successTitle')}
-                    description={translate('workspace.changeOwner.successDescription')}
+                    description={
+                        changeOwnerPolicyCount
+                            ? translate('workspace.changeOwner.successAllWorkspacesDescription', {count: changeOwnerPolicyCount})
+                            : translate('workspace.changeOwner.successDescription')
+                    }
                     descriptionStyle={styles.textSupporting}
                     buttonText={translate('common.buttonConfirm')}
                     buttonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.OWNER_CHANGE_SUCCESS_CONFIRM}

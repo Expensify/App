@@ -50,6 +50,36 @@ describe('DescriptionField', () => {
         await waitForBatchedUpdates();
     });
 
+    it('shows the confirmation validation error without discarding the editable description', async () => {
+        // Given an oversized description that confirmation has flagged
+        const description = 'é'.repeat(501);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+            transactionID: TRANSACTION_ID,
+            comment: {comment: description},
+        });
+        await waitForBatchedUpdates();
+
+        // When the editable field receives that error from the confirmation error pipeline
+        render(
+            <ConfirmationFieldsProvider
+                transactionID={TRANSACTION_ID}
+                reportID={REPORT_ID}
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+            >
+                <DescriptionField
+                    isDescriptionRequired={false}
+                    policy={undefined}
+                    fieldError="iou.error.descriptionTooLong"
+                />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // Then the actionable message is rendered and the rejected draft remains editable
+        expect(await screen.findByText('iou.error.descriptionTooLong')).toBeOnTheScreen();
+        expect(screen.getByLabelText('common.description').props.value).toBe(description);
+    });
+
     it('renders a locked multi-line markdown description as formatted text, without clamping its lines', async () => {
         // Given an expense whose description spans several lines and uses markdown
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
@@ -77,5 +107,36 @@ describe('DescriptionField', () => {
 
         // And the markdown is rendered rather than shown as raw markup
         expect(screen.queryAllByText(/[*_]/)).toHaveLength(0);
+    });
+
+    it.each([
+        {condition: 'the discard prompt covers the form', isDiscardModalVisible: true, didConfirm: false, isReadOnly: true},
+        {condition: 'the expense was confirmed', isDiscardModalVisible: false, didConfirm: true, isReadOnly: true},
+        {condition: 'the user is entering the description', isDiscardModalVisible: false, didConfirm: false, isReadOnly: false},
+    ])('makes the description input read-only only when it must not take focus: $condition', ({isDiscardModalVisible, didConfirm, isReadOnly}) => {
+        // Given the editable description input of a new expense, while the discard prompt shows, after the expense was confirmed, or during normal entry
+        render(
+            <HTMLEngineProvider>
+                <ConfirmationFieldsProvider
+                    transactionID={TRANSACTION_ID}
+                    reportID={REPORT_ID}
+                    action={CONST.IOU.ACTION.CREATE}
+                    iouType={CONST.IOU.TYPE.SUBMIT}
+                    isDiscardModalVisible={isDiscardModalVisible}
+                    didConfirm={didConfirm}
+                >
+                    <DescriptionField
+                        isDescriptionRequired={false}
+                        policy={undefined}
+                    />
+                </ConfirmationFieldsProvider>
+            </HTMLEngineProvider>,
+        );
+
+        // When the input renders
+        const descriptionInput = screen.getByLabelText('common.description');
+
+        // Then the prompt keeps it from taking the focus iOS restores after a cancelled back swipe, a confirmed expense can't change, and normal entry stays editable
+        expect(descriptionInput).toHaveProp('readOnly', isReadOnly);
     });
 });

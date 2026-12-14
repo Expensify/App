@@ -131,7 +131,11 @@ function resetDomainValidationError(accountID: number) {
  * when accessing the domain initial page
  */
 function openDomainPage(domainAccountID: number) {
-    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID});
+    const key = `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: true}}];
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: false}}];
+
+    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID}, {optimisticData, successData: finallyData, failureData: finallyData});
 }
 
 /**
@@ -1422,10 +1426,16 @@ function clearDomainMemberError(domainAccountID: number, accountID: number, emai
         },
     });
 
+    // Lock and unlock requests may still be in flight when an unrelated member error is dismissed.
     Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {
         member: {
             [email]: null,
-            [accountID]: null,
+            [accountID]: {
+                pendingAction: null,
+                vacationDelegate: null,
+                twoFactorAuthExemptEmails: null,
+                changeDomainSecurityGroup: null,
+            },
         },
     });
 }

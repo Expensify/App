@@ -7,7 +7,6 @@ import {buildSearchQueryString} from '@libs/SearchQueryUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useIsFocused} from '@react-navigation/native';
 import {useEffect} from 'react';
@@ -33,8 +32,8 @@ function shouldShowInitialCategoryFilterLoading(queryJSON: SearchQueryJSON, areC
  */
 function useSearchFilterSync(queryJSON: SearchQueryJSON | undefined, formValues: Partial<SearchAdvancedFiltersForm>, shouldDeferSync = false) {
     const isFocused = useIsFocused();
-    const [searchAdvancedFiltersForm, searchAdvancedFiltersFormMetadata] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
-    const isSearchAdvancedFiltersFormMissing = !isLoadingOnyxValue(searchAdvancedFiltersFormMetadata) && searchAdvancedFiltersForm === undefined;
+    const [searchAdvancedFiltersForm] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+    const isSearchAdvancedFiltersFormMissing = searchAdvancedFiltersForm === undefined;
 
     useEffect(() => {
         if (!isFocused) {

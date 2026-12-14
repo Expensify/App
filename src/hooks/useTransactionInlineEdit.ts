@@ -1,3 +1,4 @@
+import {useSession} from '@components/OnyxListItemProvider';
 import {useSearchSelectionContext} from '@components/Search/SearchContext';
 
 import type {TransactionInlineEditParams} from '@libs/actions/TransactionInlineEdit';
@@ -8,13 +9,12 @@ import {
     editTransactionDescriptionInline,
     editTransactionMerchantInline,
     editTransactionTagInline,
-    getTransactionEditPermissions,
+    resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {isTrackExpenseReportNew} from '@libs/ReportUtils';
-import {filterRulesForPolicy} from '@libs/RuleUtils';
+import {applyRules, doesNeedRules, getReportNameValuePairsCollection, isTrackExpenseReportNew} from '@libs/ReportUtils';
 import showInlineEditError from '@libs/showInlineEditError';
 import {isDistanceRequest, isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
 
@@ -30,6 +30,7 @@ import type {OnyxEntry} from 'react-native-onyx';
  * than being duplicated across every surface that renders a transaction.
  */
 import {guidedSetupAndTourStatusSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {personalDetailsListSelector} from '@selectors/PersonalDetails';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {useEffect, useRef} from 'react';
 // eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data.
@@ -45,6 +46,7 @@ import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
+import usePolicyApprovalRules from './usePolicyApprovalRules';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import usePolicyForTransaction from './usePolicyForTransaction';
 import useSelfDMReport from './useSelfDMReport';
@@ -155,12 +157,15 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`);
     const [transactionThreadNVP] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transactionThreadReportID)}`);
     const [chatReportNVP] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(chatReportID)}`);
+    const [expenseReportNVP] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(effectiveParentReportID)}`);
+    const reportNameValuePairs = getReportNameValuePairsCollection(effectiveParentReportID, expenseReportNVP);
     // Use original Onyx here because the useOnyx wrapper can read partial Search snapshot policy data instead of the full policy object.
     const [completePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(policyID)}`);
 
     const originalTransactionID = transaction?.comment?.originalTransactionID;
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(originalTransactionID)}`);
-    const [personalDetailsList] = useAllPersonalDetails();
+    const sessionAccountID = useSession()?.accountID;
+    const [personalDetailsList] = useAllPersonalDetails(personalDetailsListSelector([sessionAccountID, parentReportAction?.actorAccountID, parentReportForAction?.ownerAccountID]));
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
 
@@ -177,7 +182,6 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const isTrackExpense = isTrackExpenseReportNew(transactionThreadReport, effectiveParentReport, parentReportAction);
 
     const editPolicy = completePolicy ?? policy;
-    const [policyRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules) => filterRulesForPolicy(rules, editPolicy?.id)});
     const customUnitRateID = isDistanceRequest(transaction) ? transaction?.comment?.customUnit?.customUnitRateID : undefined;
     const shouldLookupDistancePolicy = !!customUnitRateID && !getDistanceRateCustomUnitRate(editPolicy, customUnitRateID);
     const distanceOriginalPolicy = useDistanceRateOriginalPolicy(customUnitRateID, shouldLookupDistancePolicy);
@@ -185,22 +189,26 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const {isOffline} = useNetwork();
     const personalPolicy = usePersonalPolicy();
 
-    const permissions = getTransactionEditPermissions({
+    const resolvedPermissions = resolveTransactionEditPermissions({
         transaction,
         parentReportAction,
         parentReport: effectiveParentReport,
         parentReportActions,
-        policy: completePolicy ?? policy,
+        policy: editPolicy,
         transactionThreadReport,
         policyCategories,
         policyTags,
         transactionThreadNVP,
         chatReportNVP,
+        reportNameValuePairs,
         originalTransaction,
         disabled: hasSelectedTransactions,
         shouldSelectPolicyForUnreported: shouldSelectPolicy,
-        rules: policyRules,
     });
+    const doPermissionsNeedRules = doesNeedRules(resolvedPermissions);
+    // Without a policyID the selector skips the scan.
+    const policyApprovalRules = usePolicyApprovalRules(doPermissionsNeedRules ? editPolicy?.id : undefined);
+    const permissions = applyRules(resolvedPermissions, policyApprovalRules);
 
     const wasEditingOnMouseDownRef = useRef(false);
 
@@ -223,6 +231,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             delegateAccountID,
             getCurrencyDecimals,
             getCurrencySymbol,
+            translate,
             transactions: duplicateTransactions,
             transactionViolations: duplicateTransactionViolations,
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),

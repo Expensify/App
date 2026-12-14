@@ -47,6 +47,8 @@ type ConfirmModalProps = {
     buttonVariant?: ButtonVariant;
     shouldDisableConfirmButtonWhenOffline?: boolean;
     shouldShowCancelButton?: boolean;
+    /** Allow Enter to confirm even when the confirm button is not focused. */
+    shouldEnableConfirmShortcut?: boolean;
 
     /** Callback method fired when the modal is hidden */
     onModalHide?: () => void;
@@ -96,6 +98,9 @@ type ConfirmModalProps = {
     /** Whether the confirm button is disabled */
     isConfirmDisabled?: boolean;
 
+    /** Element shown on the right of the title and the subtitle, centered against both */
+    titleRightElement?: ReactNode;
+
     /** Whether to show a loading indicator next to the title */
     isTitleLoading?: boolean;
 
@@ -128,6 +133,7 @@ function ConfirmModal({
     onBackdropPress,
     shouldDisableConfirmButtonWhenOffline = false,
     shouldShowCancelButton = true,
+    shouldEnableConfirmShortcut,
     shouldSetModalVisibility = true,
     title = '',
     iconSource,
@@ -156,6 +162,7 @@ function ConfirmModal({
     isConfirmLoading,
     isConfirmDisabled,
     isTitleLoading,
+    titleRightElement,
     shouldHandleNavigationBack,
     shouldIgnoreBackHandlerDuringTransition,
     innerContainerStyle,
@@ -206,6 +213,7 @@ function ConfirmModal({
                 isVisible={isVisible}
                 shouldDisableConfirmButtonWhenOffline={shouldDisableConfirmButtonWhenOffline}
                 shouldShowCancelButton={shouldShowCancelButton}
+                shouldEnableConfirmShortcut={shouldEnableConfirmShortcut}
                 shouldCenterContent={shouldCenterContent}
                 iconSource={iconSource}
                 contentStyles={isSmallScreenWidth && shouldShowDismissIcon ? styles.mt2 : undefined}
@@ -228,6 +236,7 @@ function ConfirmModal({
                 isConfirmLoading={isConfirmLoading}
                 isConfirmDisabled={isConfirmDisabled}
                 isTitleLoading={isTitleLoading}
+                titleRightElement={titleRightElement}
                 shouldEnablePromptScroll={shouldEnablePromptScroll}
                 shouldUseSuccessStyleForConfirm={shouldUseSuccessStyleForConfirm}
             />

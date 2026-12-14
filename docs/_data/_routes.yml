@@ -8,12 +8,12 @@ getting-started:
   - title: For employees
     icon: /assets/images/simple-illustration__approval-members.svg
     description: Join a workspace, submit expenses and enable 2FA.
-    href: /articles/new-expensify/getting-started/Join-your-company's-workspace
+    href: /articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Join-your-company's-workspace
 
   - title: For admins
     icon: /assets/images/simple-illustration__company-share-alt.svg
     description: Create a workspace, connect accounting and configure approvals.
-    href: /articles/new-expensify/getting-started/Create-a-company-workspace
+    href: /articles/new-expensify/getting-started/use-expensify-for-work/manage-expenses-for-a-team/Create-a-company-workspace
 
   - title: With payments
     icon: /assets/images/simple-illustration__cardreader-alt2-alt.svg
@@ -268,7 +268,7 @@ platforms:
       - href: connections
         title: Connections
         icon: /assets/images/simple-illustration__monitor-remotesync.svg
-        description: Connect to accounting software to streamline expense approvals.
+        description: Connect to an integration to streamline expense approvals.
 
       - href: settings
         title: Settings

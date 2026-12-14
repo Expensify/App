@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import com.margelo.nitro.NitroModules
 import com.margelo.nitro.core.Promise
 import org.json.JSONObject
@@ -18,21 +19,25 @@ class HybridShareActionHandler : HybridShareActionHandlerSpec() {
     override fun processFiles(): Promise<Array<SharedFile>> = Promise.parallel {
         val context = NitroModules.applicationContext ?: throw IllegalStateException("The React context is not available")
         val serializedShare = context.getSharedPreferences(PREFERENCES_FILE, Context.MODE_PRIVATE).getString(SHARE_OBJECT_PROPERTY, null)
-        if (serializedShare == null) emptyArray() else arrayOf(createSharedFile(JSONObject(serializedShare)))
+        if (serializedShare == null) emptyArray() else arrayOf(createSharedFile(JSONObject(serializedShare), File(context.filesDir, SHARE_DIRECTORY_NAME)))
     }
 
-    private fun createSharedFile(share: JSONObject): SharedFile {
+    private fun createSharedFile(share: JSONObject, shareDirectory: File): SharedFile {
         val content = share.getString(CONTENT_KEY)
         val processedAt = System.currentTimeMillis().toString()
-        val file = File(content)
-
-        // A share saved by an app version without isText marks text only by its content not being a file.
-        val isText = if (share.has(IS_TEXT_KEY)) share.getBoolean(IS_TEXT_KEY) else !file.exists()
-        if (isText) {
+        val hasTypeMarker = share.has(IS_TEXT_KEY)
+        if (hasTypeMarker && share.getBoolean(IS_TEXT_KEY)) {
             return SharedFile(TEXT_ID, content, TEXT_MIME_TYPE, processedAt, DEFAULT_ASPECT_RATIO)
         }
-        if (!file.isFile || !file.canRead()) {
-            throw IOException("The shared file is missing or unreadable")
+
+        // Shared text can be any path another app chooses, so only files inside the share folder are ever read.
+        val file = SharedFileGuard.resolveInside(shareDirectory, content)
+        if (file == null) {
+            // A writer without isText cannot tell text from a file, so anything outside the share folder is returned as text.
+            if (!hasTypeMarker) {
+                return SharedFile(TEXT_ID, content, TEXT_MIME_TYPE, processedAt, DEFAULT_ASPECT_RATIO)
+            }
+            throw IOException("The shared file is missing, unreadable or outside the share folder")
         }
 
         val mimeType = share.optString(MIME_TYPE_KEY)
@@ -52,7 +57,17 @@ class HybridShareActionHandler : HybridShareActionHandlerSpec() {
     private fun getImageSize(file: File): Pair<Double, Double> {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, options)
-        return options.outWidth.toDouble() to options.outHeight.toDouble()
+        val width = options.outWidth.toDouble()
+        val height = options.outHeight.toDouble()
+
+        val orientation = try {
+            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } catch (e: Exception) {
+            // ExifInterface can throw an IOException or a RuntimeException, and the orientation is optional, so a failure keeps the stored size.
+            Log.w(TAG, "Could not read the orientation of the shared image", e)
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        return SharedMediaSize.getImageDisplaySize(width, height, orientation)
     }
 
     private fun getVideoSize(file: File): Pair<Double, Double>? {
@@ -61,7 +76,8 @@ class HybridShareActionHandler : HybridShareActionHandlerSpec() {
             retriever.setDataSource(file.path)
             val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toDoubleOrNull()
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toDoubleOrNull()
-            if (width != null && height != null) width to height else null
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (width == null || height == null) null else SharedMediaSize.getVideoDisplaySize(width, height, rotation)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not read the size of the shared video", e)
             null
@@ -74,12 +90,13 @@ class HybridShareActionHandler : HybridShareActionHandlerSpec() {
     companion object {
         private const val TAG = "HybridShareActionHandler"
 
-        // The intent handlers in both host apps save the share under these names, see IntentHandlerConstants and ShareFileObject.
+        // The intent handlers in both host apps save the share under these names, see IntentHandlerConstants, ShareFileObject and the share folder in FileUtils / InternalStorageUtils.
         private const val PREFERENCES_FILE = "shareActionHandler"
         private const val SHARE_OBJECT_PROPERTY = "shareObject"
         private const val CONTENT_KEY = "content"
         private const val MIME_TYPE_KEY = "mimeType"
         private const val IS_TEXT_KEY = "isText"
+        private const val SHARE_DIRECTORY_NAME = "Expensify"
 
         private const val TEXT_ID = "text"
         private const val TEXT_MIME_TYPE = "txt"

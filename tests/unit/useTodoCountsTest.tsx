@@ -127,8 +127,8 @@ const createHoldAction = (holderAccountID: number): ReportAction => ({
     actorAccountID: holderAccountID,
 });
 
-const renderTodoCounts = async (enabled = true) => {
-    const hook = renderHook(({isEnabled}: {isEnabled: boolean}) => useTodoCounts(isEnabled), {initialProps: {isEnabled: enabled}});
+const renderTodoCounts = async (enabled = true, shouldExcludeEmptySubmitReports = false) => {
+    const hook = renderHook(({isEnabled}: {isEnabled: boolean}) => useTodoCounts(isEnabled, shouldExcludeEmptySubmitReports), {initialProps: {isEnabled: enabled}});
     await act(async () => {
         await waitForBatchedUpdates();
     });
@@ -145,7 +145,7 @@ describe('useTodoCounts', () => {
         await waitForBatchedUpdates();
     });
 
-    it('returns zero counts and no single report IDs when dependencies are not set', async () => {
+    it('returns zero counts and no report IDs when dependencies are not set', async () => {
         const {result} = await renderTodoCounts();
 
         expect(result.current.counts).toEqual({
@@ -154,11 +154,90 @@ describe('useTodoCounts', () => {
             [CONST.SEARCH.SEARCH_KEYS.PAY]: 0,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: 0,
         });
-        expect(result.current.singleReportIDs).toEqual({
-            [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: undefined,
-            [CONST.SEARCH.SEARCH_KEYS.APPROVE]: undefined,
-            [CONST.SEARCH.SEARCH_KEYS.PAY]: undefined,
-            [CONST.SEARCH.SEARCH_KEYS.EXPORT]: undefined,
+        expect(result.current.reportIDs).toEqual({
+            [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: [],
+            [CONST.SEARCH.SEARCH_KEYS.APPROVE]: [],
+            [CONST.SEARCH.SEARCH_KEYS.PAY]: [],
+            [CONST.SEARCH.SEARCH_KEYS.EXPORT]: [],
+        });
+    });
+
+    describe('Home submission eligibility', () => {
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
+            await setPolicies([createMockPolicy(POLICY_ID)]);
+        });
+
+        it('excludes empty drafts from Home counts and Begin IDs without hiding them from Spend', async () => {
+            // Given an empty draft and a zero-net report whose expenses still need submission
+            await setReports([createMockReport('empty'), createMockReport('zero_net', {total: 0})]);
+            await setTransactions([
+                createMockTransaction('expense', 'zero_net', {amount: -100, modifiedAmount: undefined}),
+                createMockTransaction('refund', 'zero_net', {amount: 100, modifiedAmount: undefined}),
+            ]);
+            await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
+
+            // When Home and Spend read the same shared classification
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+
+            // Then only Home excludes the empty draft, not the report with a zero total
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(1);
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['zero_net']);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(2);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['empty', 'zero_net']);
+        });
+
+        it('removes a report from Home when its last expense is moved out', async () => {
+            // Given a report that Home currently offers to submit
+            await setReports([createMockReport('submit')]);
+            await setTransactions([createMockTransaction('expense', 'submit')]);
+            await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['submit']);
+
+            // When removing its last expense leaves the original report open and empty
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}expense`, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}submit`, {total: 0});
+                await waitForBatchedUpdates();
+            });
+
+            // Then Home has no submission target, while Spend still exposes the empty draft
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual([]);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(1);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['submit']);
+        });
+
+        it('preserves submission hydration behavior for Home and Spend', async () => {
+            // Given a draft whose transactions have not loaded yet
+            await setReports([createMockReport('draft')]);
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+
+            // When a transaction arrives before the hydration marker
+            await act(async () => {
+                await setTransactions([createMockTransaction('expense', 'draft')]);
+                await waitForBatchedUpdates();
+            });
+
+            // Then known expenses remain actionable without requiring full collection hydration
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['draft']);
+
+            // When hydration completes with the expense no longer on the report
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}expense`, null);
+                await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
+                await waitForBatchedUpdates();
+            });
+
+            // Then the confirmed empty draft is discoverable only in Spend
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual([]);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['draft']);
         });
     });
 
@@ -385,14 +464,16 @@ describe('useTodoCounts', () => {
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.EXPORT]).toBe(1);
         });
 
-        it('exposes the report ID only for buckets that contain exactly one report', async () => {
+        it('exposes the report IDs of every bucket', async () => {
+            // Given the fixture reports set up for each bucket
+            // When the hook classifies them
             const {result} = await renderTodoCounts();
 
-            // Only the export bucket has a single report, so only it surfaces an ID.
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.EXPORT]).toBe(EXPORT_REPORT_ID);
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBeUndefined();
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.APPROVE]).toBeUndefined();
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toBeUndefined();
+            // Then each bucket lists as many report IDs as it counts, so the Home row can page through all of them
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.EXPORT]).toEqual([EXPORT_REPORT_ID]);
+            for (const key of [CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY] as const) {
+                expect(result.current.reportIDs[key]).toHaveLength(result.current.counts[key]);
+            }
         });
 
         it('keeps a stable result reference when an Onyx write does not change the counts', async () => {
@@ -513,7 +594,7 @@ describe('useTodoCounts', () => {
 
             // The report should count toward pay because the primary login matches the reimburser.
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe(1);
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe('pay_report');
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toEqual(['pay_report']);
         });
 
         it('falls back to the session email when personalDetailsList is not available', async () => {
@@ -535,7 +616,7 @@ describe('useTodoCounts', () => {
             const {result} = await renderTodoCounts();
 
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe(1);
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe('pay_report');
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toEqual(['pay_report']);
         });
 
         it('does not count a pay todo when the secondary login does not match the reimburser and personalDetailsList is missing', async () => {
@@ -684,7 +765,7 @@ describe('useTodoCounts', () => {
                 chatReports.map((chatReport) => [
                     chatReport.reportID,
                     createMock<ReportAttributes>({
-                        requiresAttention: requiresAttentionFromCurrentUser(chatReport, CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, undefined),
+                        requiresAttention: requiresAttentionFromCurrentUser(chatReport, CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, undefined, undefined),
                     }),
                 ]),
             );

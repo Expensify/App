@@ -48,7 +48,7 @@ jest.mock('@components/Modal/Global/ModalContext', () => ({
     ModalActions: {CONFIRM: 'CONFIRM', CLOSE: 'CLOSE'},
 }));
 jest.mock('@components/ActivityIndicator', () => () => null);
-jest.mock('@components/HeaderWithBackButton', () => () => null);
+jest.mock('@components/Header/composed/HeaderCentralPane', () => () => null);
 jest.mock('@components/ImportOnyxState', () => () => null);
 jest.mock(
     '@components/ScreenWrapper',
@@ -314,7 +314,7 @@ describe('TroubleshootPage switch to Classic', () => {
         });
 
         // The user took the exit survey yesterday, so Troubleshoot switches without asking again
-        mockTryNewDot = createMock<TryNewDot>({classicRedirect: {dismissed: true, dismissedReasons: [{reason: 'Too many clicks', timestamp: subDays(new Date(), 1)}]}});
+        mockTryNewDot = createMock<TryNewDot>({classicRedirect: {dismissed: true, dismissedReasons: [{reason: 'Too many clicks', timestamp: subDays(new Date(), 1).toISOString()}]}});
     });
 
     afterEach(() => {

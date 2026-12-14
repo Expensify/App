@@ -1,6 +1,7 @@
 import InputWrapper from '@components/Form/InputWrapper';
 import PushRowWithModal from '@components/PushRowWithModal';
 
+import CONST from '@src/CONST';
 import type {ThemeStyles} from '@src/styles';
 import type {CorpayFormField} from '@src/types/onyx';
 
@@ -41,6 +42,8 @@ function getInputForValueSet(field: CorpayFormField, defaultValue: string, isEdi
                 modalHeaderTitle={field.label}
                 searchInputTitle={field.label}
                 inputID={field.id}
+                // Only the bank account and account holder steps use these pickers, and they mask every answer
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
             />
         </View>
     );

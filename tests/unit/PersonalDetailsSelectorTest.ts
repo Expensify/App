@@ -1,13 +1,19 @@
+import {isEmailPublicDomain} from '@libs/LoginUtils';
+import {getParsedMessageWithShortMentions} from '@libs/ParsingUtils';
+
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
 import {
     createDisplayDetailsByAccountIDsSelector,
+    loginListSelector,
     multiPersonalDetailsSelector,
     personalDetailsListSelector,
     personalDetailsLoginSelector,
     personalDetailsLoginsSelector,
     personalDetailsSelector,
+    shortMentionLoginsSelector,
 } from '@selectors/PersonalDetails';
+import {Str} from 'expensify-common';
 
 import createMock from '../utils/createMock';
 
@@ -85,6 +91,55 @@ describe('PersonalDetailsSelector', () => {
         it('should return an empty array if none of the accountIDs exist in the list', () => {
             const result = personalDetailsLoginsSelector([888, 999])(multiPersonalDetailsList);
             expect(result).toEqual([]);
+        });
+    });
+
+    describe('shortMentionLoginsSelector', () => {
+        const teammateAccountID = 1;
+        const outsiderAccountID = 2;
+        const phoneAccountID = 3;
+        const noLoginAccountID = 4;
+        const loginsList = createMock<PersonalDetailsList>({
+            [teammateAccountID]: {accountID: teammateAccountID, login: 'john@acme.com'},
+            [outsiderAccountID]: {accountID: outsiderAccountID, login: 'jane@other.com'},
+            [phoneAccountID]: {accountID: phoneAccountID, login: '+15005550006@expensify.sms'},
+            [noLoginAccountID]: {accountID: noLoginAccountID, displayName: 'No Login'},
+        });
+        const allLogins = ['john@acme.com', 'jane@other.com', '+15005550006@expensify.sms'];
+
+        it('keeps teammates on the private domain and phone logins', () => {
+            // Given a user on a private domain
+            // When the logins are selected
+            const result = shortMentionLoginsSelector('me@acme.com')(loginsList);
+
+            // Then only logins a short mention can resolve to are kept
+            expect(result).toEqual(['john@acme.com', '+15005550006@expensify.sms']);
+        });
+
+        it('keeps only phone logins for a user on a public domain or without a login', () => {
+            // Given a user on a public domain, and a user whose login is not loaded
+            // When the logins are selected
+            // Then no email login can match a short mention, so only phone logins are kept
+            expect(shortMentionLoginsSelector('me@gmail.com')(loginsList)).toEqual(['+15005550006@expensify.sms']);
+            expect(shortMentionLoginsSelector('')(loginsList)).toEqual(['+15005550006@expensify.sms']);
+        });
+
+        it('returns an empty list before personal details load', () => {
+            // Given no personal details yet
+            // When the logins are selected
+            // Then there is nothing to resolve short mentions against
+            expect(shortMentionLoginsSelector('me@acme.com')(undefined)).toEqual([]);
+        });
+
+        it.each(['me@acme.com', 'me@gmail.com', ''])('resolves short mentions the same as the full list for %s', (currentUserLogin) => {
+            // Given a message that mentions a teammate, an outsider, a phone number with and without a plus, and unknown names
+            const text = 'hi @john @jane @15005550006 @+15005550006 @nobody @John';
+            const userEmailDomain = isEmailPublicDomain(currentUserLogin) ? '' : Str.extractEmailDomain(currentUserLogin);
+            const parse = (availableMentionLogins: string[]) => getParsedMessageWithShortMentions({text, userEmailDomain, availableMentionLogins, parserOptions: {}});
+
+            // When it is parsed with the selected logins and with every login
+            // Then the HTML is the same, so the narrower list never changes what a short mention resolves to
+            expect(parse(shortMentionLoginsSelector(currentUserLogin)(loginsList))).toBe(parse(allLogins));
         });
     });
 
@@ -179,6 +234,36 @@ describe('PersonalDetailsSelector', () => {
         it('should return an empty object when personalDetailsList is undefined', () => {
             const result = createDisplayDetailsByAccountIDsSelector([accountID])(undefined);
             expect(result).toEqual({});
+        });
+    });
+
+    describe('loginListSelector', () => {
+        it('keeps only the account ID and login of each account', () => {
+            // Given personal details with fields besides the login, like the display name and avatar
+            const list = createMock<PersonalDetailsList>({
+                [accountID]: {...personalDetails, avatar: 'https://example.com/avatar.png'},
+            });
+
+            // When only the logins are selected
+            const result = loginListSelector(list);
+
+            // Then the other fields are dropped, so a change to them leaves the selected value equal and doesn't re-render the subscriber
+            expect(result).toEqual({[accountID]: {accountID, login: personalDetails.login}});
+        });
+
+        it('skips accounts without personal details', () => {
+            // Given a list where one account's personal details were removed
+            const removedAccountID = 456;
+            const list = createMock<PersonalDetailsList>({
+                [accountID]: personalDetails,
+                [removedAccountID]: null,
+            });
+
+            // When only the logins are selected
+            const result = loginListSelector(list);
+
+            // Then the removed account is left out, because it has no login to look up
+            expect(result).toEqual({[accountID]: {accountID, login: personalDetails.login}});
         });
     });
 });

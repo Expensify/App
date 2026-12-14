@@ -12,10 +12,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {isMobileSafari, isSafari} from '@libs/Browser';
-import {containsOnlyEmojis} from '@libs/EmojiUtils';
+import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {base64ToFile} from '@libs/fileDownload/FileUtils';
+import {isTextEntryElement} from '@libs/FormElementUtils';
 import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposition';
-import Parser from '@libs/Parser';
 import {toTextStyle} from '@libs/WebOnlyStyleUtils';
 
 import CONST from '@src/CONST';
@@ -61,7 +61,7 @@ function Composer({
     ref,
     ...props
 }: ComposerProps) {
-    const textContainsOnlyEmojis = useMemo(() => containsOnlyEmojis(Parser.htmlToText(Parser.replace(value ?? ''))), [value]);
+    const textContainsOnlyEmojis = useMemo(() => containsOnlyEmojisInDraft(value ?? ''), [value]);
 
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -160,10 +160,9 @@ function Composer({
             }
 
             if (textInputRef.current !== event.target && !(isContenteditableDivFocused && !event.clipboardData?.files.length)) {
-                const eventTarget = event.target instanceof HTMLElement ? event.target : null;
                 // To make sure the composer does not capture paste events from other inputs, we check where the event originated
                 // If it did originate in another input, we return early to prevent the composer from handling the paste
-                const isTargetInput = eventTarget?.nodeName === CONST.ELEMENT_NAME.INPUT || eventTarget?.nodeName === CONST.ELEMENT_NAME.TEXTAREA || eventTarget?.contentEditable === 'true';
+                const isTargetInput = isTextEntryElement(event.target);
                 if (isTargetInput || (!isFocused && isContenteditableDivFocused && event.clipboardData?.files.length)) {
                     return true;
                 }

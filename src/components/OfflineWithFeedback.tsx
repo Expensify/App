@@ -1,5 +1,4 @@
 import useNetwork from '@hooks/useNetwork';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import mapChildrenFlat from '@libs/mapChildrenFlat';
@@ -63,10 +62,10 @@ type OfflineWithFeedbackProps = Partial<ChildrenProps> & {
     shouldForceOpacity?: boolean;
     dismissError?: () => void;
 
-    onRetryReceiptUpload?: () => void;
+    onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
-type StrikethroughProps = Partial<ChildrenProps> & {style: AllStyles[]};
+type StrikethroughProps = Partial<ChildrenProps> & {style: Array<StyleProp<AllStyles>>};
 
 function OfflineWithFeedback({
     pendingAction,
@@ -88,7 +87,6 @@ function OfflineWithFeedback({
     ...restProps
 }: OfflineWithFeedbackProps) {
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const {isOffline} = useNetwork();
 
     const hasErrors = !isEmptyValueObject(errors ?? {});
@@ -106,24 +104,27 @@ function OfflineWithFeedback({
      * This method applies the strikethrough to all the children passed recursively
      */
     const applyStrikeThrough = (childrenProp: React.ReactNode): React.ReactNode => {
+        type ChildComponentProps = ChildrenProps & {style?: StyleProp<AllStyles>};
         const strikeThroughChildren = mapChildrenFlat(childrenProp, (child) => {
-            if (!React.isValidElement(child) || child.type === ImageSVG) {
+            if (!React.isValidElement<ChildComponentProps>(child) || child.type === ImageSVG) {
                 return child;
             }
 
             if (child.type === React.Fragment) {
-                const childProps = child.props as {children?: React.ReactNode};
-                return React.createElement(React.Fragment, {key: child.key}, applyStrikeThrough(childProps.children));
+                return React.createElement(React.Fragment, {key: child.key}, applyStrikeThrough(child.props.children));
             }
 
-            type ChildComponentProps = ChildrenProps & {style?: AllStyles};
-            const childProps = child.props as ChildComponentProps;
+            // Keeps the array one level flat with the child's own entries first, because Badge and MenuItem look for `offlineFeedbackDeleted` in it.
+            const childStyle = child.props.style ?? [];
+            // Typed `boolean` so the check does not narrow the style to `any[]`.
+            const childStyleIsArray: boolean = Array.isArray(childStyle);
+            const strikeThroughStyle: Array<StyleProp<AllStyles>> = [];
             const props: StrikethroughProps = {
-                style: StyleUtils.combineStyles(childProps.style ?? [], styles.offlineFeedbackDeleted, styles.userSelectNone),
+                style: strikeThroughStyle.concat(childStyleIsArray ? childStyle : [childStyle], styles.offlineFeedbackDeleted, styles.userSelectNone),
             };
 
-            if (childProps.children) {
-                props.children = applyStrikeThrough(childProps.children);
+            if (child.props.children) {
+                props.children = applyStrikeThrough(child.props.children);
             }
 
             return React.cloneElement(child, props);

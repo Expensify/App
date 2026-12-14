@@ -4,7 +4,7 @@ import * as AppActions from '@libs/actions/App';
 import * as Device from '@libs/actions/Device';
 import {hasAuthToken} from '@libs/actions/Session';
 import * as Session from '@libs/actions/Session';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import {getCurrentUserEmail, setLastShortAuthToken} from '@libs/Network/NetworkStore';
 
@@ -16,7 +16,6 @@ import ROUTES from '@src/ROUTES';
 import type {OnyxEntry, OnyxMultiSetInput} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import {Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
@@ -24,6 +23,7 @@ import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
 import {createRandomReport} from '../utils/collections/reports';
 import createMock from '../utils/createMock';
 import PusherHelper from '../utils/PusherHelper';
+import {setInitialURL} from '../utils/ReactNativeMockUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -164,7 +164,7 @@ describe('Deep linking', () => {
         PusherHelper.teardown();
         jest.clearAllMocks();
         lastVisitedPath = undefined;
-        Linking.setInitialURL('');
+        setInitialURL('');
         setLastShortAuthToken(null);
     });
 
@@ -177,7 +177,7 @@ describe('Deep linking', () => {
 
             const url = getInitialURL();
             // User signs in automatically when the app is rendered because of the deep link
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -230,7 +230,7 @@ describe('Deep linking', () => {
             const url = getInitialURL();
             // User signs in automatically when the app is remounted because of the deep link.
             // This overrides the previous sign-in.
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -280,7 +280,7 @@ describe('Deep linking', () => {
 
             // When the app remounts because of a deep link that would sign them in as account 1 instead
             const url = getInitialURL();
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -312,7 +312,7 @@ describe('Deep linking', () => {
 
             // When the app remounts because of a deep link that would sign them in as account 1, and they cancel the switch
             const url = getInitialURL();
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -345,7 +345,7 @@ describe('Deep linking', () => {
 
             // When they open the same transition link again
             const url = getInitialURL();
-            Linking.setInitialURL(url);
+            setInitialURL(url);
             const {unmount} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -390,7 +390,7 @@ describe('Support auth token login', () => {
         await waitForNetworkPromises();
         PusherHelper.teardown();
         jest.clearAllMocks();
-        Linking.setInitialURL('');
+        setInitialURL('');
         setLastShortAuthToken(null);
     });
 
@@ -417,7 +417,7 @@ describe('Support auth token login', () => {
             // LogOutPreviousUserPage. It must skip the duplicate sign-in; before the fix it fired
             // unconditionally and tripped the support-token rate limit.
             setLastShortAuthToken(TEST_SUPPORT_AUTH_TOKEN);
-            Linking.setInitialURL(getSupportAuthURL());
+            setInitialURL(getSupportAuthURL());
             const {unmount: unmount2} = render(<App />);
 
             await waitForBatchedUpdatesWithAct();
@@ -458,7 +458,7 @@ describe('Switching accounts with a rejected shortLivedAuthToken', () => {
         await waitForNetworkPromises();
         PusherHelper.teardown();
         jest.clearAllMocks();
-        Linking.setInitialURL('');
+        setInitialURL('');
         setLastShortAuthToken(null);
 
         // Put back the default response so the rejection does not reach later blocks. mockFetch.mockReset() would also drop the fetch implementation.
@@ -481,7 +481,7 @@ describe('Switching accounts with a rejected shortLivedAuthToken', () => {
             mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, () => ({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED, message: ''}));
 
             // When the app is opened on a transition link for a different account, and the switch is confirmed
-            Linking.setInitialURL(getInitialURL());
+            setInitialURL(getInitialURL());
             const {unmount: unmount2} = render(<App />);
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: TestHelper.translateLocal('deeplinkWrapper.switchAccount.confirm')}));
@@ -520,7 +520,7 @@ describe('SAML re-fire loop guard', () => {
         await waitForNetworkPromises();
         PusherHelper.teardown();
         jest.clearAllMocks();
-        Linking.setInitialURL('');
+        setInitialURL('');
         setLastShortAuthToken(null);
     });
 
@@ -560,6 +560,89 @@ describe('SAML re-fire loop guard', () => {
             await waitForBatchedUpdatesWithAct();
 
             await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SAML_SIGN_IN));
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+        },
+        FULL_APP_UI_TEST_TIMEOUT_MS,
+    );
+});
+
+describe('Google sign-in on a domain that requires SAML', () => {
+    const SAML_USER_LOGIN = 'employee@samlrequired.com';
+
+    beforeEach(() => {
+        jest.restoreAllMocks();
+        wrapOnyxWithWaitForBatchedUpdates(Onyx);
+    });
+
+    afterEach(async () => {
+        cleanup();
+        await act(async () => {
+            await Onyx.clear();
+        });
+        await waitForBatchedUpdatesWithAct();
+        await waitForNetworkPromises();
+        PusherHelper.teardown();
+        jest.clearAllMocks();
+        mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({}));
+    });
+
+    async function signInWithGoogle() {
+        const {unmount} = render(<App />);
+        await waitForBatchedUpdatesWithAct();
+        await waitForNetworkPromises();
+
+        await act(async () => {
+            Session.beginGoogleSignIn('googleToken', CONST.LOCALES.EN);
+        });
+        await waitForBatchedUpdatesWithAct();
+        await waitForNetworkPromises();
+        await waitForBatchedUpdatesWithAct();
+        return unmount;
+    }
+
+    it(
+        'continues sign-in with the email Google was refused for',
+        async () => {
+            // Given a Google account on a domain that requires SAML, because the API refuses it and sends its email back
+            mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({
+                jsonCode: CONST.JSON_CODE.EXP_ERROR,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {loginRequiringSAML: SAML_USER_LOGIN}}],
+            }));
+
+            // When the user signs in with Google and is refused
+            const unmount = await signInWithGoogle();
+
+            // Then BeginSignIn is called once with that email, because it sends a SAML required account to SAML sign-in
+            const beginSignInCalls = TestHelper.getFetchMockCalls(READ_COMMANDS.BEGIN_SIGNIN);
+            expect(beginSignInCalls).toHaveLength(1);
+            const beginSignInBody = beginSignInCalls.at(0)?.[1]?.body;
+            expect(beginSignInBody instanceof FormData ? beginSignInBody.get('email') : undefined).toBe(SAML_USER_LOGIN);
+            const account = await Onyx.get(ONYXKEYS.ACCOUNT);
+            expect(account?.loginRequiringSAML).toBeUndefined();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+            await waitForNetworkPromises();
+        },
+        FULL_APP_UI_TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'does not start SAML sign-in when Google sign-in fails for another reason',
+        async () => {
+            // Given a Google sign-in that fails without an email sent back, because SAML isn't why it was refused
+            const navigateSpy = jest.spyOn(Navigation, 'navigate');
+            mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({jsonCode: CONST.JSON_CODE.EXP_ERROR}));
+
+            // When the user signs in with Google and is refused
+            const unmount = await signInWithGoogle();
+
+            // Then nothing continues to SAML sign-in, because there is no company SSO page to send them to
+            TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.BEGIN_SIGNIN, 0);
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SAML_SIGN_IN);
 
             unmount();
             await waitForBatchedUpdatesWithAct();

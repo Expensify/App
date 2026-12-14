@@ -49,6 +49,9 @@ type ImportSpreadsheetProps = {
     /** Whether the imported tag lists are appended to the existing (accounting connection) tag lists */
     isAppendingToExistingLists?: boolean;
 
+    /** Include populated columns beyond the first row, whose trailing blank cells may be omitted by the parser. Defaults to false. */
+    shouldExpandToFitData?: boolean;
+
     /** Whether an OFX/QFX bank statement can be picked alongside a spreadsheet */
     shouldAllowBankStatements?: boolean;
 
@@ -62,6 +65,7 @@ function ImportSpreadsheet({
     shouldForceReplaceNavigation = false,
     isImportingMultiLevelTags,
     isAppendingToExistingLists,
+    shouldExpandToFitData = false,
     shouldAllowBankStatements,
     onStatementPicked,
 }: ImportSpreadsheetProps) {
@@ -164,11 +168,12 @@ function ImportSpreadsheet({
                     }
                     // cellDates is only set on the binary read: it turns date-formatted cells into Date objects instead of Excel serial
                     // numbers. The text read above keeps raw: true so CSV values are passed through untouched.
+                    // Only the first worksheet is imported, so avoid parsing unused worksheets in large workbooks.
                     return fetch(fileURI)
                         .then((data) => {
                             return data.arrayBuffer();
                         })
-                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true}));
+                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true, sheets: 0}));
                 };
                 readWorkbook()
                     .then((workbook) => {
@@ -200,6 +205,7 @@ function ImportSpreadsheet({
                             isImportingMultiLevelTags ?? false,
                             importedSpreadsheet?.importTransactionSettings,
                             isAppendingToExistingLists,
+                            shouldExpandToFitData,
                         );
                     })
                     .then(() => {

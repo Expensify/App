@@ -14,6 +14,7 @@ import {setOnboardingRHPVariant} from './actions/Welcome';
 import Log from './Log';
 import isReportTopmostSplitNavigator from './Navigation/helpers/isReportTopmostSplitNavigator';
 import dismissOnboardingModalBeforeExit from './Navigation/helpers/OnboardingNavigationUtils';
+import {openPendingNativeShare} from './Navigation/helpers/pendingNativeShare';
 import shouldOpenOnAdminRoom from './Navigation/helpers/shouldOpenOnAdminRoom';
 import Navigation from './Navigation/Navigation';
 import {findLastAccessedReport} from './ReportUtils';
@@ -166,6 +167,17 @@ function navigateAfterOnboarding(
     }
 }
 
+function exitOnboardingAfterAccountMerge() {
+    dismissOnboardingModalBeforeExit(() => {
+        Navigation.setNavigationActionToMicrotaskQueue(() => {
+            setDisableDismissOnEscape(false);
+            // The merged account keeps its own landing screen, so only a route the user asked for before signing up changes it.
+            consumeDeepLinkToOpenAfterOnboarding();
+            openPendingNativeShare({afterOnboarding: true});
+        });
+    });
+}
+
 function navigateAfterOnboardingWithMicrotaskQueue(
     isSmallScreenWidth: boolean,
     canUseDefaultRooms: boolean | undefined,
@@ -190,6 +202,9 @@ function navigateAfterOnboardingWithMicrotaskQueue(
                 shouldPreventOpenAdminRoom,
                 options,
             );
+            // A native share that arrived while signed out opens on top of the landing screen rather than instead of it
+            // (unlike a parked deep link above): the share is a modal, so the landing and its side effects stay underneath.
+            openPendingNativeShare({afterOnboarding: true});
         });
     });
 }
@@ -218,8 +233,15 @@ function navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyID?: s
     dismissOnboardingModalBeforeExit(() => {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
             navigateToSubmitWorkspaceAfterOnboarding(policyID);
+            openPendingNativeShare({afterOnboarding: true});
         });
     });
 }
 
-export {navigateAfterOnboarding, navigateAfterOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue};
+export {
+    exitOnboardingAfterAccountMerge,
+    navigateAfterOnboarding,
+    navigateAfterOnboardingWithMicrotaskQueue,
+    setDeepLinkToOpenAfterOnboarding,
+    navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue,
+};

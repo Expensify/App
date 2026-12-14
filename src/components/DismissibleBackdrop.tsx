@@ -1,6 +1,8 @@
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {areAllModalsHidden} from '@userActions/Modal';
+
 import CONST from '@src/CONST';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -24,7 +26,17 @@ type DismissibleBackdropProps = {
 function DismissibleBackdrop({children, onDismiss, style}: DismissibleBackdropProps) {
     const styles = useThemeStyles();
 
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, onDismiss, {shouldBubble: false});
+    // A modal opened over the content closes on the release of Escape, after this press handler runs. Without this check, one Escape would close both.
+    useKeyboardShortcut(
+        CONST.KEYBOARD_SHORTCUTS.ESCAPE,
+        () => {
+            if (!areAllModalsHidden()) {
+                return;
+            }
+            onDismiss();
+        },
+        {shouldBubble: false},
+    );
 
     return (
         <>

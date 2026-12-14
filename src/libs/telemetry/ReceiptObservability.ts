@@ -5,7 +5,7 @@ import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
-import {isInDurableFolder} from '@libs/ReceiptStorage/durableFolder';
+import {getReceiptSourceKind, isInDurableFolder} from '@libs/ReceiptStorage/durableFolder';
 
 import type {SignOutReason} from '@src/CONST';
 import CONST from '@src/CONST';
@@ -20,6 +20,16 @@ type ReceiptSnapshotTrigger = 'signOut' | 'background' | 'foreground';
 
 /** How a receipt entered the app. */
 type ReceiptCaptureSource = 'camera' | 'gallery' | 'file' | 'replace' | 'share' | 'odometer';
+
+type ReceiptDerivingStep = 'convert' | 'resize';
+
+type ReceiptImageEditStep = 'crop' | 'rotate';
+
+/**
+ * Why a crop or rotate gave no edited image. `originalFallback` is the iOS image manipulator handing back the
+ * untouched original, which looks like a success to the caller.
+ */
+type ReceiptImageEditFailureReason = 'error' | 'emptyResult' | 'originalFallback' | 'missingSize';
 
 /**
  * Maps the picker capture path to a source. On native the picker is the OS gallery. On web the same callback fires
@@ -49,7 +59,7 @@ type QueuedReceipt = {
 
 /** Inputs for the enqueued milestone, taken when the receipt request reaches the write queue. */
 type ReceiptEnqueuedParams = {
-    receiptTraceId: string | undefined;
+    receipt: QueuedReceipt;
     transactionID: string | undefined;
     command: string;
     persistedQueueLength: number;
@@ -310,8 +320,9 @@ function logReceiptRolledBack({
 }
 
 /**
- * Records a not-found page on a report or transaction thread screen. An expense that vanished after a failed request
- * often surfaces here first. The navigate-back URL can hold private route params, so only whether it is set is logged.
+ * Records a not-found page on a report, transaction thread or Search report screen. An expense that vanished after a
+ * failed request often surfaces here first. The navigate-back URL can hold private route params, so only whether it
+ * is set is logged.
  */
 function logReceiptNotFound({
     screen,
@@ -326,7 +337,7 @@ function logReceiptNotFound({
     isParentActionDeleted,
     isParentActionMissingAfterLoad,
 }: {
-    screen: 'report' | 'transactionThread';
+    screen: 'report' | 'transactionThread' | 'searchReport';
     reportID: string | undefined;
     isOptimisticDelete?: boolean;
     isPendingCreation?: boolean;
@@ -470,7 +481,7 @@ function logReceiptSubmitted({
  * existing network "sent" log is the window where the queue is blocked, which is what we want to see. It records the
  * offline state and queue depth so we can tell a normal offline wait apart from a stuck queue.
  */
-function logReceiptEnqueued({receiptTraceId, transactionID, command, persistedQueueLength}: ReceiptEnqueuedParams) {
+function logReceiptEnqueued({receipt, transactionID, command, persistedQueueLength}: ReceiptEnqueuedParams) {
     if (transactionID) {
         // Re-insert so this key becomes the newest, then drop the oldest entries past the cap. This keeps the map
         // bounded even when no snapshot ever runs to drain it.
@@ -485,6 +496,8 @@ function logReceiptEnqueued({receiptTraceId, transactionID, command, persistedQu
         }
     }
 
+    const {receiptTraceId} = receipt;
+    const sourceKind = getReceiptSourceKind(getQueuedReceiptPath(receipt));
     Log.info(`${RECEIPT_LOG_PREFIX} enqueued`, true, {
         event: 'enqueued',
         receiptTraceId,
@@ -493,7 +506,20 @@ function logReceiptEnqueued({receiptTraceId, transactionID, command, persistedQu
         isOffline: String(getIsOffline()),
         persistedQueueLength,
         platform: getPlatform(),
+        sourceKind,
     });
+
+    // Checked at enqueue, not when a draft is set: the share flow keeps its temp file until submit, so a draft check
+    // would flag every share. A queued receipt outside the receipts folder can be cleared before it uploads.
+    if (sourceKind === 'imageManipulatorCache' || sourceKind === 'otherTemp') {
+        Log.alert(`${RECEIPT_LOG_PREFIX} nonDurableSource`, {
+            event: 'nonDurableSource',
+            receiptTraceId,
+            transactionID,
+            command,
+            sourceKind,
+        });
+    }
 }
 
 /**
@@ -529,6 +555,7 @@ function logReceiptDropped({
         source,
         localUri,
         fileName,
+        sourceKind: getReceiptSourceKind(source),
         statErrorCode: statError?.code,
         statError: statError?.message,
         receiptsFolderExists: String(receiptsFolder.exists),
@@ -576,11 +603,36 @@ function logReceiptStatFailed(code: string | undefined) {
     });
 }
 
-function logReceiptAdoptFailed({error, captureSource}: {error: unknown; captureSource: ReceiptCaptureSource}) {
+/** `step` is set for files made after capture (conversion, resize), to tell those failures apart. */
+function logReceiptAdoptFailed({error, captureSource, step}: {error: unknown; captureSource: ReceiptCaptureSource; step?: ReceiptDerivingStep}) {
     Log.alert(`${RECEIPT_LOG_PREFIX} adopt failed`, {
         event: 'adoptFailed',
         captureSource,
+        step,
         error: error instanceof Error ? error.message : String(error),
+    });
+}
+
+/** Logs only the error name, because native crop errors can include the file path. */
+function logReceiptImageEditFailed({step, error, reason}: {step: ReceiptImageEditStep; error?: unknown; reason?: ReceiptImageEditFailureReason}) {
+    Log.alert(`${RECEIPT_LOG_PREFIX} ${step}Failed`, {
+        event: `${step}Failed`,
+        step,
+        reason,
+        errorName: error instanceof Error ? error.name : undefined,
+    });
+}
+
+/**
+ * An automatic crop (the odometer aspect ratio) failed, so the photo is kept uncropped. The photo is still usable, so
+ * this is a warning rather than an alert. Only the error name is logged, because native errors can include the file path.
+ */
+function logReceiptAutoCropFailed({captureSource, reason, error}: {captureSource: ReceiptCaptureSource; reason: ReceiptImageEditFailureReason; error?: unknown}) {
+    Log.hmmm(`${RECEIPT_LOG_PREFIX} autoCropFailed`, {
+        event: 'autoCropFailed',
+        captureSource,
+        reason,
+        errorName: error instanceof Error ? error.name : undefined,
     });
 }
 
@@ -727,6 +779,8 @@ export {
     logReceiptSuperseded,
     logReceiptStatFailed,
     logReceiptAdoptFailed,
+    logReceiptImageEditFailed,
+    logReceiptAutoCropFailed,
     logCameraCaptureFailed,
     logCameraRuntimeError,
     logReceiptQueueSnapshot,
@@ -743,4 +797,4 @@ export {
     RECEIPT_TRAIL_COMMANDS,
     EXPENSE_EDIT_COMMANDS,
 };
-export type {ReceiptCaptureSource};
+export type {ReceiptCaptureSource, ReceiptDerivingStep, QueuedReceipt};

@@ -7,6 +7,7 @@ import DropZoneUI from '@components/DropZone/DropZoneUI';
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import RenderHTML from '@components/RenderHTML';
+import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import useFilesValidation from '@hooks/useFilesValidation';
@@ -18,6 +19,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWebCamera from '@hooks/useWebCamera';
 
+import {setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {isMobile} from '@libs/Browser';
 import {base64ToFile} from '@libs/fileDownload/FileUtils';
@@ -102,6 +104,9 @@ function IOURequestStepOdometerImage({
 
     const handleImageSelected = (file: FileObject) => {
         setMoneyRequestOdometerImage(transaction, imageType, file as File, isTransactionDraft, isEditingConfirmation !== 'true');
+        if (isTransactionDraft) {
+            setDraftHasUserEdits(transactionID);
+        }
         shouldRevokeOnUnmountRef.current = false;
         navigateBack();
     };
@@ -150,6 +155,9 @@ function IOURequestStepOdometerImage({
                     URL.revokeObjectURL(imageObject.source);
                 }
                 setMoneyRequestOdometerImage(transaction, imageType, file ?? source, isTransactionDraft, isEditingConfirmation !== 'true');
+                if (isTransactionDraft) {
+                    setDraftHasUserEdits(transactionID);
+                }
                 endSpan(CONST.TELEMETRY.SPAN_ODOMETER_IMAGE_CAPTURE);
                 navigateBack();
             })
@@ -174,31 +182,33 @@ function IOURequestStepOdometerImage({
                     />
                 )}
                 {cameraPermissionState !== 'granted' && isQueriedPermissionState && (
-                    <View style={[styles.flex1, styles.permissionView, styles.userSelectNone]}>
-                        <Icon
-                            src={lazyIllustrations.Hand}
-                            width={CONST.RECEIPT.HAND_ICON_WIDTH}
-                            height={CONST.RECEIPT.HAND_ICON_HEIGHT}
-                            additionalStyles={[styles.pb5]}
-                        />
-                        <Text style={[styles.textFileUpload]}>{translate('receipt.takePhoto')}</Text>
-                        {cameraPermissionState === 'denied' ? (
-                            <Text style={[styles.subTextFileUpload]}>
-                                <RenderHTML html={translate('receipt.deniedCameraAccess')} />
-                            </Text>
-                        ) : (
-                            <Text style={[styles.subTextFileUpload]}>{translate('distance.odometer.cameraAccessRequired')}</Text>
-                        )}
-                        <Button
-                            variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            accessibilityLabel={translate('common.continue')}
-                            style={[styles.p9, styles.pt5]}
-                            onPress={capturePhoto}
-                            sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.ODOMETER_IMAGE.CONTINUE_BUTTON}
-                        >
-                            <Button.Text>{translate('common.continue')}</Button.Text>
-                        </Button>
-                    </View>
+                    <ScrollView contentContainerStyle={styles.flexGrow1}>
+                        <View style={[styles.flex1, styles.permissionView, styles.userSelectNone]}>
+                            <Icon
+                                src={lazyIllustrations.Hand}
+                                width={CONST.RECEIPT.HAND_ICON_WIDTH}
+                                height={CONST.RECEIPT.HAND_ICON_HEIGHT}
+                                additionalStyles={[styles.pb5]}
+                            />
+                            <Text style={[styles.textFileUpload]}>{translate('receipt.takePhoto')}</Text>
+                            {cameraPermissionState === 'denied' ? (
+                                <Text style={[styles.subTextFileUpload]}>
+                                    <RenderHTML html={translate('receipt.deniedCameraAccess')} />
+                                </Text>
+                            ) : (
+                                <Text style={[styles.subTextFileUpload]}>{translate('distance.odometer.cameraAccessRequired')}</Text>
+                            )}
+                            <Button
+                                variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                accessibilityLabel={translate('common.continue')}
+                                style={[styles.ph9, styles.pt5]}
+                                onPress={capturePhoto}
+                                sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.ODOMETER_IMAGE.CONTINUE_BUTTON}
+                            >
+                                <Button.Text>{translate('common.continue')}</Button.Text>
+                            </Button>
+                        </View>
+                    </ScrollView>
                 )}
                 {cameraPermissionState === 'granted' && !isEmptyObject(videoConstraints) && (
                     <View
@@ -224,7 +234,8 @@ function IOURequestStepOdometerImage({
                         />
                         <View style={[styles.flashButtonContainer, styles.primaryMediumIcon, isFlashLightOn && styles.bgGreenSuccess, !isTorchAvailable && styles.opacity0]}>
                             <PressableWithFeedback
-                                role={CONST.ROLE.BUTTON}
+                                role={CONST.ROLE.SWITCH}
+                                aria-checked={isFlashLightOn}
                                 accessibilityLabel={translate('receipt.flash')}
                                 disabled={!isTorchAvailable}
                                 onPress={toggleFlashlight}

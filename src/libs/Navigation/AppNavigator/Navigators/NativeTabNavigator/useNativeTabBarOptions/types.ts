@@ -6,4 +6,16 @@ type NativeTabBarOptionsParams = {
     tabLabels: Record<string, string>;
 };
 
+type TabBarHorizontalInsetParams = {
+    windowWidth: number;
+    isInLandscapeMode: boolean;
+    isTabBarVertical: boolean;
+    /** Width of the icon of each item in the bar, in the order the bar shows them. */
+    itemIconWidths: number[];
+};
+
+/** Distance from each side of the window to the side of the bar. */
+type GetTabBarHorizontalInset = (params: TabBarHorizontalInsetParams) => number;
+
 export default NativeTabBarOptionsParams;
+export type {GetTabBarHorizontalInset};

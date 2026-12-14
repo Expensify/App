@@ -1,0 +1,75 @@
+diff --git a/node_modules/react-native-plaid-link-sdk/ios/RNLinksdk.mm b/node_modules/react-native-plaid-link-sdk/ios/RNLinksdk.mm
+index efe9821fb64..d45a80031e7 100644
+--- a/node_modules/react-native-plaid-link-sdk/ios/RNLinksdk.mm
++++ b/node_modules/react-native-plaid-link-sdk/ios/RNLinksdk.mm
+@@ -13,6 +13,12 @@ static NSString* const kRNLinkKitEventNameKey = @"event";
+ static NSString* const kRNLinkKitEventMetadataKey = @"metadata";
+ static NSString* const kRNLinkKitVersionConstant = @"version";
+ 
++// Tracks the module instance whose linkHandler is currently active for OAuth.
++// Set when createPlaidLink succeeds, cleared whenever linkHandler is nilled.
++// Lets JS forward universal-link OAuth redirects back into the SDK via
++// the RCT_EXPORT_METHOD continueFromRedirectUri: below.
++static RNLinksdk *sSharedInstance = nil;
++
+ @interface RNLinksdk ()
+ @property (nonatomic, strong) id<PLKHandler> linkHandler;
+ @property (nonatomic, strong) UIViewController* presentingViewController;
+@@ -84,6 +90,9 @@ RCT_EXPORT_MODULE();
+     self.successCallback = nil;
+     self.exitCallback = nil;
+     self.linkHandler = nil;
++    if (sSharedInstance == self) {
++        sSharedInstance = nil;
++    }
+     self.creationError = nil;
+ }
+ 
+@@ -133,6 +142,9 @@ RCT_EXPORT_METHOD(createPlaidLink:(NSString*)token noLoadingState:(BOOL)noLoadin
+                 if (strongSelf.presentingViewController == nil) {
+                     // Deallocate the handler it's no longer needed.
+                     strongSelf.linkHandler = nil;
++                    if (sSharedInstance == strongSelf) {
++                        sSharedInstance = nil;
++                    }
+                 }
+             }
+         }
+@@ -156,6 +168,9 @@ RCT_EXPORT_METHOD(createPlaidLink:(NSString*)token noLoadingState:(BOOL)noLoadin
+ 
+     self.linkHandler = [RNPlaidHelper createWithLinkTokenConfiguration:config onLoad:onLoadBlock error:&creationError];
+     self.creationError = creationError;
++    if (self.linkHandler) {
++        sSharedInstance = self;
++    }
+ }
+ 
+ RCT_EXPORT_METHOD(open:(BOOL)fullScreen onSuccess:(RCTResponseSenderBlock)onSuccess onExit:(RCTResponseSenderBlock)onExit) {
+@@ -216,6 +231,15 @@ RCT_EXPORT_METHOD(open:(BOOL)fullScreen onSuccess:(RCTResponseSenderBlock)onSucc
+     }
+ }
+ 
++RCT_EXPORT_METHOD(continueFromRedirectUri:(NSString *)urlString) {
++    NSURL *url = [NSURL URLWithString:urlString];
++    RNLinksdk *instance = sSharedInstance;
++    if (url == nil || instance == nil || instance.linkHandler == nil) {
++        return;
++    }
++    [instance.linkHandler resumeAfterTermination:url];
++}
++
+ RCT_EXPORT_METHOD(dismiss) {
+     [self releaseCurrentSession];
+ }
+diff --git a/node_modules/react-native-plaid-link-sdk/src/fabric/NativePlaidLinkModuleiOS.ts b/node_modules/react-native-plaid-link-sdk/src/fabric/NativePlaidLinkModuleiOS.ts
+index 707acb79197..591f1af686c 100644
+--- a/node_modules/react-native-plaid-link-sdk/src/fabric/NativePlaidLinkModuleiOS.ts
++++ b/node_modules/react-native-plaid-link-sdk/src/fabric/NativePlaidLinkModuleiOS.ts
+@@ -12,6 +12,7 @@ export interface Spec extends TurboModule {
+         onSuccess: (result: UnsafeObject<LinkSuccess>) => void,
+         onExit: (error: UnsafeObject<LinkError>, result: UnsafeObject<LinkExit>) => void,
+       ): void;
++    continueFromRedirectUri(urlString: string): void;
+     dismiss(): void;
+     destroy(): Promise<void>;
+     submit(

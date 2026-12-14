@@ -31,7 +31,6 @@ let hasCompletedGuidedSetupFlow: boolean | undefined;
 let hasShownSubmitMigrationModal: OnyxEntry<boolean>;
 let myDomainSecurityGroups: OnyxEntry<Record<string, DomainSecurityGroupMembership>>;
 let securityGroups: OnyxCollection<SecurityGroup>;
-let legacySecurityGroups: OnyxCollection<SecurityGroup>;
 let isSubmitMigrationModalShownLoaded = false;
 let hasLoadedApp = false;
 
@@ -96,7 +95,7 @@ function shouldShowSubmitPlanWelcomeModal(): boolean {
  * "Get the free plan" would dismiss it (marking it shown) without creating anything or navigating.
  */
 function isPolicyCreationRestricted(): boolean {
-    return getUserSecurityGroup(session?.email, myDomainSecurityGroups, securityGroups, legacySecurityGroups)?.enableRestrictedPolicyCreation === true;
+    return getUserSecurityGroup(session?.email, myDomainSecurityGroups, securityGroups)?.enableRestrictedPolicyCreation === true;
 }
 
 /**
@@ -229,14 +228,6 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP,
     callback: (value) => {
         securityGroups = value;
-    },
-});
-
-// The backend also writes the security group to this legacy collection, which isPolicyCreationRestricted reads as a fallback. That read happens outside any React render too, where useOnyx() does not work, so this subscription also uses connectWithoutView().
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.SECURITY_GROUP,
-    callback: (value) => {
-        legacySecurityGroups = value;
     },
 });
 

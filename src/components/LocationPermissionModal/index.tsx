@@ -173,6 +173,17 @@ function LocationPermissionModal({startPermissionFlow, resetPermissionFlow, onDe
                 return;
             }
 
+            if (isWeb) {
+                const permissionStatus = await getLocationPermission();
+                if (ignore) {
+                    return;
+                }
+                // A location read can succeed without persistent permission, so both outcomes need the prompt window when the browser still reports prompt.
+                if (permissionStatus === RESULTS.DENIED) {
+                    updateLastLocationPermissionPrompt();
+                }
+            }
+
             closeModal();
             closePrompt();
             // Polling may have picked up the grant while the OS prompt was open, so the outcome is already reported.

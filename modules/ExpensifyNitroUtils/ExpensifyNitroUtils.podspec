@@ -22,11 +22,19 @@ Pod::Spec.new do |s|
     "cpp/**/*.{hpp,cpp}",
   ]
 
+  s.frameworks = "Vision"
+
+  # The receipt warp takes and returns nitro-image Images.
+  s.dependency "NitroImage"
+
   s.pod_target_xcconfig = {
     "HEADER_SEARCH_PATHS" => [
       "${PODS_ROOT}/RCT-Folly",
     ],
     "GCC_PREPROCESSOR_DEFINITIONS" => "$(inherited) FOLLY_NO_CONFIG FOLLY_CFG_NO_COROUTINES",
+    # The receipt clean-up runs per-pixel Swift loops that are about 70x slower without optimization, which makes debug
+    # builds run past the scan's time limit and skip the step.
+    "SWIFT_OPTIMIZATION_LEVEL" => "-O",
   }
 
   load 'nitrogen/generated/ios/ExpensifyNitroUtils+autolinking.rb'

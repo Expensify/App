@@ -2,11 +2,13 @@
 import type {RenderAPI} from '@testing-library/react-native';
 
 import {
+    commitTrackExpense,
     convertBulkTrackedExpensesToIOU,
     deleteTrackExpense,
     getDeleteTrackExpenseInformation,
     getTrackExpenseInformation,
     hasManualDistanceOverride,
+    planTrackExpense,
     trackExpense,
 } from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
@@ -14,8 +16,10 @@ import {addComment, openReport} from '@libs/actions/Report';
 import {subscribeToUserEvents} from '@libs/actions/User';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {isReceiptError} from '@libs/ErrorUtils';
+import GoogleTagManager from '@libs/GoogleTagManager';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, isActionableTrackExpense, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getParsedComment} from '@libs/ReportUtils';
 import type {OptimisticChatReport} from '@libs/ReportUtils';
 import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import SidebarUtils from '@libs/SidebarUtils';
@@ -30,7 +34,7 @@ import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {IntroSelected, PersonalDetailsList, Policy, Report} from '@src/types/onyx';
+import type {IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
 import type {Accountant} from '@src/types/onyx/IOU';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
@@ -109,6 +113,24 @@ const TEST_INTRO_SELECTED: IntroSelected = {
     isInviteOnboardingComplete: false,
 };
 
+// These watchers live at module scope because no-multiple-api-calls counts API tokens in every enclosing function, and the
+// describe below already has one. None replaces the method, so a committed write still applies its optimistic data to Onyx.
+
+/** Watches API.write, which moving a tracked expense out of the self DM goes through. */
+function watchWrite() {
+    return jest.spyOn(API, 'write');
+}
+
+/** Watches API.writeWhenReady, which tracking an expense goes through. */
+function watchWriteWhenReady() {
+    return jest.spyOn(API, 'writeWhenReady');
+}
+
+/** Watches API.makeRequestWithSideEffects, so a plan is also shown not to send a request that answers with data. */
+function watchSideEffectRequest() {
+    return jest.spyOn(API, 'makeRequestWithSideEffects');
+}
+
 OnyxUpdateManager();
 
 describe('actions/IOU/TrackExpense', () => {
@@ -184,6 +206,7 @@ describe('actions/IOU/TrackExpense', () => {
             mockFetch?.pause?.();
 
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -314,6 +337,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the user submits the transaction to the selfDM report
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -421,6 +445,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the user confirms the category for the tracked expense
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -528,6 +553,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create a tracked expense
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -578,6 +604,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Share the tracked expense with an accountant
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -678,6 +705,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create a tracked expense
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -728,6 +756,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Share the tracked expense with an accountant
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -831,6 +860,7 @@ describe('actions/IOU/TrackExpense', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -880,6 +910,7 @@ describe('actions/IOU/TrackExpense', () => {
             mockFetch?.pause?.();
 
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -977,6 +1008,7 @@ describe('actions/IOU/TrackExpense', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1152,6 +1184,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create the tracked expense first
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1202,6 +1235,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When sharing the tracked expense with the accountant, passing the explicit reportActionsList
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1281,6 +1315,7 @@ describe('actions/IOU/TrackExpense', () => {
             transactionOverrides: Partial<Parameters<typeof trackExpense>[0]['transactionParams']> = {},
         ): Parameters<typeof trackExpense>[0] {
             return {
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1353,6 +1388,42 @@ describe('actions/IOU/TrackExpense', () => {
 
             const fallbackReportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}deprecated-fallback-track`);
             expect(fallbackReportActions).toBeUndefined();
+        });
+
+        it('sends the unit the odometer readings were entered in, so the backend can convert them to the rate unit', async () => {
+            // Given a selfDM report and an odometer expense whose readings were entered in km
+            const selfDMReport: Report = {
+                ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM),
+                reportID: 'selfDM-odometer-unit',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`, selfDMReport);
+
+            // When the expense is tracked
+            trackExpense({
+                ...getDefaultTrackExpenseParams(selfDMReport, {
+                    amount: 1500,
+                    distance: 2.49,
+                    odometerStart: 2,
+                    odometerEnd: 6,
+                    odometerUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                }),
+                existingTransaction: {
+                    transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                    reportID: selfDMReport.reportID,
+                    amount: 1500,
+                    currency: 'USD',
+                    created: '',
+                    merchant: '',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER,
+                    comment: {type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT, customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the TrackExpense request carries the readings' unit alongside the readings
+            const requestBody = TestHelper.getFetchMockCalls(WRITE_COMMANDS.TRACK_EXPENSE).at(0)?.[1]?.body;
+            const requestParams = requestBody instanceof FormData ? Object.fromEntries(requestBody) : {};
+            expect(requestParams).toEqual(expect.objectContaining({odometerStart: '2', odometerEnd: '6', odometerUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS}));
         });
 
         it('should create optimistic transaction with correct amount and currency', async () => {
@@ -1724,6 +1795,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the expense is categorized and submitted to workspace
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1822,6 +1894,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When trackExpense is called on policy expense chat
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2198,6 +2271,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: true
             const result = getTrackExpenseInformation({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2249,6 +2323,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: false
             const result = getTrackExpenseInformation({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2302,6 +2377,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: true
             const resultWithTourViewed = getTrackExpenseInformation({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2343,6 +2419,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: false
             const resultWithoutTourViewed = getTrackExpenseInformation({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2417,6 +2494,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isDraftChatReport: true
             const result = getTrackExpenseInformation({
+                personalDetailsByLogins: {},
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
                 parentChatReport: draftSelfDMReport,
@@ -2467,6 +2545,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isDraftChatReport: false
             const result = getTrackExpenseInformation({
+                personalDetailsByLogins: {},
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
                 parentChatReport: liveSelfDMReport,
@@ -2506,6 +2585,203 @@ describe('actions/IOU/TrackExpense', () => {
             expect(result.createdWorkspaceParams).toBeUndefined();
             expect(result.chatReport).toBeDefined();
             expect(result.transaction).toBeDefined();
+        });
+
+        describe('planTrackExpense and commitTrackExpense', () => {
+            const policy: Policy = {...createRandomPolicy(41), id: 'plan-track-policy'};
+            const policyExpenseChat: Report = {
+                ...createRandomReport(41, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: 'plan-track-policy-chat',
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.CHAT,
+                isOwnPolicyExpenseChat: true,
+            };
+            const selfDMReport: Report = {...createRandomReport(42, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: 'plan-track-self-dm'};
+            const linkedTrackedExpenseReportAction: ReportAction = {actionName: CONST.REPORT.ACTIONS.TYPE.IOU, reportActionID: 'plan-track-linked-action', created: '2024-10-30'};
+
+            /** Builds the information for moving an expense tracked in the self DM into the workspace chat. */
+            function getMoveTrackedExpenseParams(
+                action: Parameters<typeof planTrackExpense>[0]['action'],
+                transactionOverrides: Partial<Parameters<typeof planTrackExpense>[0]['transactionParams']> = {},
+            ): Parameters<typeof planTrackExpense>[0] {
+                return {
+                    ...getDefaultTrackExpenseParams(policyExpenseChat, transactionOverrides),
+                    action,
+                    participantParams: {
+                        payeeEmail: RORY_EMAIL,
+                        payeeAccountID: RORY_ACCOUNT_ID,
+                        participant: {reportID: policyExpenseChat.reportID, isPolicyExpenseChat: true},
+                    },
+                    policyParams: {policy},
+                };
+            }
+
+            beforeEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`, selfDMReport);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChat.reportID}`, policyExpenseChat);
+                await waitForBatchedUpdates();
+            });
+
+            it('writes nothing while planning, and writes the expense at the planned transaction ID once the plan is committed', async () => {
+                // Given an expense tracked in the self DM
+                const trackExpenseParams = getDefaultTrackExpenseParams(selfDMReport);
+                const writeSpy = watchWrite();
+                const writeWhenReadySpy = watchWriteWhenReady();
+                const sideEffectRequestSpy = watchSideEffectRequest();
+                const onyxWriteSpies = [
+                    jest.spyOn(Onyx, 'merge'),
+                    jest.spyOn(Onyx, 'set'),
+                    jest.spyOn(Onyx, 'update'),
+                    jest.spyOn(Onyx, 'multiSet'),
+                    jest.spyOn(Onyx, 'mergeCollection'),
+                    jest.spyOn(Onyx, 'setCollection'),
+                ];
+
+                try {
+                    // When it is only planned
+                    const plan = planTrackExpense(trackExpenseParams);
+                    await waitForBatchedUpdates();
+                    if (!plan) {
+                        throw new Error('Expected the expense to be planned');
+                    }
+
+                    // Then no request is queued and nothing is in Onyx yet, so planning has no effect a caller could depend on
+                    expect(writeSpy).not.toHaveBeenCalled();
+                    expect(writeWhenReadySpy).not.toHaveBeenCalled();
+                    expect(sideEffectRequestSpy).not.toHaveBeenCalled();
+                    for (const onyxWriteSpy of onyxWriteSpies) {
+                        expect(onyxWriteSpy).not.toHaveBeenCalled();
+                    }
+                    expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`)).toBeUndefined();
+
+                    // When the plan is committed
+                    commitTrackExpense(plan);
+                    await waitForBatchedUpdates();
+
+                    // Then exactly one TrackExpense request goes out with the planned parameters, and the optimistic transaction lands at the planned ID
+                    expect(writeWhenReadySpy).toHaveBeenCalledTimes(1);
+                    expect(writeWhenReadySpy.mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.TRACK_EXPENSE);
+                    expect(writeWhenReadySpy.mock.calls.at(0)?.at(1)).toBe(plan.write.parameters);
+                    expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`))?.transactionID).toBe(plan.transactionID);
+                } finally {
+                    writeSpy.mockRestore();
+                    writeWhenReadySpy.mockRestore();
+                    sideEffectRequestSpy.mockRestore();
+                    for (const onyxWriteSpy of onyxWriteSpies) {
+                        onyxWriteSpy.mockRestore();
+                    }
+                }
+            });
+
+            it('parses the comment into the plan without changing the information it was given', () => {
+                // Given expense information whose comment has markdown in it
+                const trackExpenseParams = getDefaultTrackExpenseParams(selfDMReport, {comment: '**Client lunch**'});
+
+                // When it is planned, which parses the comment for the request
+                const plan = planTrackExpense(trackExpenseParams);
+
+                // Then the request carries the parsed comment while the caller keeps what the user typed, so the same information can be planned again
+                expect(plan?.write.parameters.comment).toBe(getParsedComment('**Client lunch**'));
+                expect(trackExpenseParams.transactionParams.comment).toBe('**Client lunch**');
+            });
+
+            it.each([CONST.IOU.ACTION.CATEGORIZE, CONST.IOU.ACTION.SHARE])('plans and writes nothing for %s when there is no tracked expense to move', async (action) => {
+                // Given a move into the workspace chat that names no tracked expense in the self DM
+                const trackExpenseParams = getMoveTrackedExpenseParams(action);
+                const writeSpy = watchWrite();
+                const writeWhenReadySpy = watchWriteWhenReady();
+
+                try {
+                    // When it is planned, and then sent through the one-shot action that the other callers use
+                    const plan = planTrackExpense(trackExpenseParams);
+                    trackExpense(trackExpenseParams);
+                    await waitForBatchedUpdates();
+
+                    // Then there is no plan to commit and no request goes out, so the caller can tell the expense was not moved
+                    expect(plan).toBeUndefined();
+                    expect(writeSpy).not.toHaveBeenCalled();
+                    expect(writeWhenReadySpy).not.toHaveBeenCalled();
+                } finally {
+                    writeSpy.mockRestore();
+                    writeWhenReadySpy.mockRestore();
+                }
+            });
+
+            it('plans and writes nothing for a share that has no accountant to share with', async () => {
+                // Given a share of a tracked expense into a workspace chat, without the accountant it should go to
+                const trackExpenseParams = getMoveTrackedExpenseParams(CONST.IOU.ACTION.SHARE, {linkedTrackedExpenseReportAction, linkedTrackedExpenseReportID: selfDMReport.reportID});
+                const writeSpy = watchWrite();
+
+                try {
+                    // When it is planned, and then sent through the one-shot action that the other callers use
+                    const plan = planTrackExpense(trackExpenseParams);
+                    trackExpense(trackExpenseParams);
+                    await waitForBatchedUpdates();
+
+                    // Then there is no plan to commit and no ShareTrackedExpense request goes out, since there is nobody to share the expense with
+                    expect(plan).toBeUndefined();
+                    expect(writeSpy).not.toHaveBeenCalled();
+                } finally {
+                    writeSpy.mockRestore();
+                }
+            });
+
+            it('records the workspace creation only once a categorize plan from a draft workspace is committed', async () => {
+                // Given a tracked expense moved into a draft workspace, which the request turns into a real one
+                const trackExpenseParams = {
+                    ...getMoveTrackedExpenseParams(CONST.IOU.ACTION.CATEGORIZE, {linkedTrackedExpenseReportAction, linkedTrackedExpenseReportID: selfDMReport.reportID}),
+                    isDraftPolicy: true,
+                };
+                const writeSpy = watchWrite();
+                const publishEventSpy = jest.spyOn(GoogleTagManager, 'publishEvent');
+
+                try {
+                    // When it is only planned
+                    const plan = planTrackExpense(trackExpenseParams);
+                    if (!plan) {
+                        throw new Error('Expected the move to be planned');
+                    }
+
+                    // Then nothing is recorded yet, since the workspace is only created once the request is sent
+                    expect(publishEventSpy).not.toHaveBeenCalled();
+
+                    // When the plan is committed
+                    commitTrackExpense(plan);
+                    await waitForBatchedUpdates();
+
+                    // Then the CategorizeTrackedExpense request goes out and the workspace creation is recorded once, for the current user
+                    expect(writeSpy).toHaveBeenCalledTimes(1);
+                    expect(writeSpy.mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CATEGORIZE_TRACKED_EXPENSE);
+                    expect(publishEventSpy).toHaveBeenCalledTimes(1);
+                    expect(publishEventSpy).toHaveBeenCalledWith(CONST.ANALYTICS.EVENT.WORKSPACE_CREATED.NAME, RORY_ACCOUNT_ID, RORY_EMAIL);
+                } finally {
+                    writeSpy.mockRestore();
+                    publishEventSpy.mockRestore();
+                }
+            });
+
+            it('waits for the commit to flag the "Expense added" message', async () => {
+                // Given a global-create expense, which takes the message branch
+                const trackExpenseParams = getDefaultTrackExpenseParams(selfDMReport, {isFromGlobalCreate: true});
+
+                // When it is only planned
+                const plan = planTrackExpense(trackExpenseParams);
+                await waitForBatchedUpdates();
+                if (!plan) {
+                    throw new Error('Expected the expense to be planned');
+                }
+
+                // Then the message is not flagged yet, so a caller that plans without committing leaves no trace
+                expect((await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS))?.[plan.transactionID]).toBeUndefined();
+
+                // When the plan is committed
+                commitTrackExpense(plan);
+                await waitForBatchedUpdates();
+
+                // Then the new expense is flagged for the message
+                expect((await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS))?.[plan.transactionID]).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+            });
         });
     });
 
@@ -2561,6 +2837,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create a tracked expense
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2943,6 +3220,7 @@ describe('actions/IOU/TrackExpense', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -3029,7 +3307,9 @@ describe('actions/IOU/TrackExpense', () => {
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             const result = deleteTrackExpense({
+                isArchivedIOUReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
                 transactionThreadReportActions: undefined,
                 chatReportID: selfDMReport.reportID,
                 chatReport: selfDMReport,
@@ -3063,6 +3343,68 @@ describe('actions/IOU/TrackExpense', () => {
                     failureData: expect.any(Array),
                 }),
             );
+
+            // Then: the passed thread is cleared on success and restored on failure, so a failed delete doesn't lose it
+            const [, , onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
+            expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
+            expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
+            writeSpy.mockRestore();
+        });
+
+        it('should use the passed transaction thread for non-selfDM track expenses and return the IOU report route in single transaction view', () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.write once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // Given: a policy expense chat (not a self DM) with an expense report holding two expenses, so the report itself is kept.
+            // The thread is only passed as a param, which is the branch where getNavigationUrlAfterTrackExpenseDelete used to look it up itself.
+            const policyExpenseChat: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: '30',
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(3, undefined),
+                reportID: '31',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: policyExpenseChat.reportID,
+            };
+            const otherTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'otherTransaction', reportID: expenseReport.reportID};
+
+            // When: the track expense is deleted from the single transaction view
+            const result = deleteTrackExpense({
+                isArchivedIOUReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
+                transactionThreadReportActions: undefined,
+                chatReportID: policyExpenseChat.reportID,
+                chatReport: policyExpenseChat,
+                chatReportActions: undefined,
+                transactionID: transaction?.transactionID,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                reportAction: iouReportAction!,
+                iouReport: expenseReport,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                iouReportTransactions: [transaction!, otherTransaction],
+                chatIOUReport: policyExpenseChat,
+                transactions: {},
+                violations: {},
+                isSingleTransactionView: true,
+                isChatReportArchived: false,
+                isChatIOUReportArchived: false,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+            });
+
+            // Then: the user goes back to the expense report, which only happens when the thread is known to be deleted
+            expect(result).toBe(ROUTES.REPORT_WITH_ID.getRoute(expenseReport.reportID));
+
+            // Then: the passed thread is cleared on success and restored on failure
+            const [, , onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
+            expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
+            expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
+            writeSpy.mockRestore();
         });
     });
 
@@ -3167,6 +3509,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3245,6 +3588,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3293,6 +3637,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3341,6 +3686,7 @@ describe('actions/IOU/TrackExpense', () => {
                     formatPhoneNumber,
                     rules: undefined,
                     chatReportActions: undefined,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
                 });
             }).not.toThrow();
         });
@@ -3446,6 +3792,7 @@ describe('actions/IOU/TrackExpense', () => {
                 formatPhoneNumber,
                 rules: undefined,
                 chatReportActions,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
             });
 
             await waitForBatchedUpdates();
@@ -3456,6 +3803,117 @@ describe('actions/IOU/TrackExpense', () => {
             const reportPreviewActions = Object.values(updatedChatReportActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW);
             expect(reportPreviewActions).toHaveLength(1);
             expect(reportPreviewActions.at(0)?.reportActionID).toBe(reportPreviewActionID);
+        });
+
+        it('writes the given current user details as the sender of the moved expense in the expense search snapshot', async () => {
+            // Given a tracked expense in the self DM, a target IOU report, and current user details with a display name and avatar
+            const currentUserAccountID = 50;
+            const currentUserEmail = 'user5@test.com';
+            const payerAccountID = 51;
+            const payerEmail = 'payer5@test.com';
+            const selfDMReportID = 'selfDM500';
+            const targetReportID = 'iouReport500';
+            const chatReportID = 'chatReport500';
+            const transactionID = 'transaction500';
+            const trackExpenseActionID = 'trackExpenseAction500';
+
+            const currentUserPersonalDetails = {accountID: currentUserAccountID, login: currentUserEmail, displayName: 'Current Mover', avatar: 'https://example.com/mover.png'};
+
+            const participants = {
+                [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [payerAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            };
+            const selfDMReport: Report = {
+                reportID: selfDMReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: currentUserAccountID,
+                participants: {
+                    [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                },
+            };
+            const iouReport: Report = {
+                reportID: targetReportID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID,
+                ownerAccountID: currentUserAccountID,
+                managerID: payerAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: 'USD',
+                total: 0,
+                participants,
+            };
+            const chatReport: Report = {
+                reportID: chatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                iouReportID: targetReportID,
+                participants,
+            };
+            const transaction: Transaction = {
+                transactionID,
+                reportID: selfDMReportID,
+                amount: 1000,
+                currency: 'USD',
+                merchant: 'Test Merchant',
+                created: DateUtils.getDBTime(),
+                comment: {comment: 'Test expense'},
+            };
+            const selfDMReportActions: ReportActions = {
+                [trackExpenseActionID]: {
+                    reportActionID: trackExpenseActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: DateUtils.getDBTime(),
+                    childReportID: 'transactionThread500',
+                    originalMessage: {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 1000, currency: 'USD'},
+                },
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, selfDMReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${targetReportID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When the tracked expense is moved to the IOU report.
+            convertBulkTrackedExpensesToIOU({
+                isVendorMatchingBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactions: [transaction],
+                iouReport,
+                chatReport,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: currentUserAccountID,
+                currentUserEmailParam: currentUserEmail,
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                quickAction: undefined,
+                personalDetails: {[payerAccountID]: {accountID: payerAccountID, login: payerEmail}},
+                policyTagList: undefined,
+                selfDMReportActions,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                chatReportActions: undefined,
+                currentUserPersonalDetails,
+            });
+
+            await waitForBatchedUpdates();
+
+            // Then the expense search snapshots list the current user with the given display name, avatar and login
+            let snapshots: OnyxCollection<SearchResults>;
+            await getOnyxData({key: ONYXKEYS.COLLECTION.SNAPSHOT, callback: (value) => (snapshots = value)});
+            const senders = Object.values(snapshots ?? {}).map((snapshot) => snapshot?.data?.[ONYXKEYS.PERSONAL_DETAILS_LIST]?.[currentUserAccountID]);
+            expect(senders.length).toBeGreaterThan(0);
+            for (const sender of senders) {
+                expect(sender).toEqual({
+                    accountID: currentUserAccountID,
+                    avatar: 'https://example.com/mover.png',
+                    displayName: 'Current Mover',
+                    login: currentUserEmail,
+                });
+            }
         });
     });
 

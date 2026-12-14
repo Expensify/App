@@ -15,6 +15,9 @@ describe('sanitizeLogParams', () => {
                 activationData: 'activation',
                 ephemeralPublicKey: 'ephemeral',
                 opaquePaymentCard: 'opaque',
+                googleOpaquePaymentCard: 'google-opaque',
+                serverSessionID: '11111111-2222-3333-4444-555555555555',
+                walletProvisioningToken: 'a'.repeat(64),
             },
         };
         // When the shared API logging boundary sanitizes these parameters.
@@ -27,6 +30,18 @@ describe('sanitizeLogParams', () => {
     it('redacts known sensitive keys', () => {
         const result = sanitizeLogParams({authToken: 'secret', password: 'hunter2', token: 'abc'});
         expect(result).toEqual({authToken: '<redacted>', password: '<redacted>', token: '<redacted>'});
+    });
+
+    it('redacts the explanation query from both API and network logs', () => {
+        // Given an Insights explanation query with card evidence.
+        const command = 'GetInsightsExplanation';
+        const data = {jsonQuery: JSON.stringify({evidence: {total: 4623}}), hash: 123};
+
+        // When the request parameters are logged, then the evidence is redacted without changing the request.
+        expect(sanitizeLogParams({command, ...data})).toEqual({command, jsonQuery: '<redacted>', hash: 123});
+        expect(sanitizeLogParams({command, data})).toEqual({command, data: {jsonQuery: '<redacted>', hash: 123}});
+        expect(sanitizeLogParams({command: 'GetInsights', data}).data).toEqual(data);
+        expect(data.jsonQuery).toContain('4623');
     });
 
     it('redacts card number and CVV so payment card details never reach the logs', () => {

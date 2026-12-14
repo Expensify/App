@@ -99,6 +99,8 @@ autocompleteKey "key"
       / assignee
       / expenseType
       / receiptType
+      / travelType
+      / travelPlatform
       / violationName
       / transactionStatus
       / withdrawalType
@@ -113,6 +115,7 @@ autocompleteKey "key"
       / view
       / reimbursable
       / billable
+      / declinedUnresolved
       / declined
       / held
       / policyID
@@ -123,6 +126,7 @@ autocompleteKey "key"
       / anySubmission
       / approved
       / paid
+      / exportedToTemplate
       / exportedTo
       / exported
       / withdrawn
@@ -130,6 +134,7 @@ autocompleteKey "key"
       / has
       / is
       / purchaseCurrency
+      / convertedAmount
       / purchaseAmount
       // Both must precede `amount`, which would otherwise match their prefix.
       / amountDebited
@@ -138,6 +143,7 @@ autocompleteKey "key"
       / merchant
       / description
       / reportID
+      / transactionID
       / withdrawalID
       / title
       / submitterUserID

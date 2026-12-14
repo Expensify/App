@@ -49,9 +49,17 @@ function isSearchTabPreloadedAndBuilt() {
     return isTabPreloaded(navigationRef.getRootState(), NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR) && isSearchTabContentReady();
 }
 
-/** Starts ManualNavigateToReports and its FirstPaint/ContentLoad split at the tap. Call it before navigating, since opening the tab clears its preloaded state. */
-function startNavigateToReportsTabSpans() {
-    const attributes = {[CONST.TELEMETRY.ATTRIBUTE_IS_PRELOADED]: isSearchTabPreloadedAndBuilt()};
+/**
+ * Starts ManualNavigateToReports and its FirstPaint/ContentLoad split at the tap.
+ * Call it before navigating, since opening the tab clears its preloaded state.
+ */
+function startNavigateToReportsTabSpans({opensPreloadedSearch}: {opensPreloadedSearch?: boolean} = {}) {
+    const isPreloaded = isSearchTabPreloadedAndBuilt();
+    const attributes = {
+        [CONST.TELEMETRY.ATTRIBUTE_IS_PRELOADED]: isPreloaded,
+        // Without a built tab there is no preloaded search to match.
+        ...(isPreloaded && opensPreloadedSearch !== undefined && {[CONST.TELEMETRY.ATTRIBUTE_OPENS_PRELOADED_SEARCH]: opensPreloadedSearch}),
+    };
     startSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS, {
         name: CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS,
         op: CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS,
@@ -61,4 +69,13 @@ function startNavigateToReportsTabSpans() {
     startNavigateToReportsSpans(attributes);
 }
 
-export {startNavigateToInboxTabSpan, startNavigateToReportsTabSpans};
+/** Starts ManualNavigateToInsightsTab at the tap. The dashboard ends it, because only the dashboard knows when its charts are on screen. */
+function startNavigateToInsightsTabSpan() {
+    startSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB, {
+        name: CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB,
+        op: CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB,
+        forceTransaction: true,
+    });
+}
+
+export {startNavigateToInboxTabSpan, startNavigateToInsightsTabSpan, startNavigateToReportsTabSpans};

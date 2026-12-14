@@ -47,6 +47,11 @@ function isNetSuiteRestConnection(config?: Pick<NetSuiteConnectionConfig, 'authT
     return getNetSuiteConnectionAuthType(config, connection) === CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2;
 }
 
+function hasNetSuiteOAuthConnection(policy: OnyxEntry<Policy>) {
+    const netSuiteConnection = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE];
+    return isNetSuiteRestConnection(netSuiteConnection?.options?.config, netSuiteConnection);
+}
+
 function isNonReimbursableCreditCardChargeExport(config?: NetSuiteConnectionConfig) {
     return config?.nonreimbursableExpensesExportDestination === CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE;
 }
@@ -57,6 +62,36 @@ function shouldHideReimbursableDefaultVendor(isReimbursable: boolean, config?: N
     }
     const destination = config?.nonreimbursableExpensesExportDestination;
     return destination !== CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL && destination !== CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE;
+}
+
+function shouldHideGuestReportExportEntity(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
+    const destination = config?.[exportExpensesDestinationSettingName(isReimbursable)];
+    if (destination === CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT || destination === CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY) {
+        return false;
+    }
+    return !isReimbursable || destination !== CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL;
+}
+
+function isGuestVendorExport(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
+    return isReimbursable && config?.reimbursableExpensesExportDestination === CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL;
+}
+
+function getGuestReportExportSettingName(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
+    return isGuestVendorExport(isReimbursable, config) ? CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_VENDOR : CONST.NETSUITE_CONFIG.GUEST_EXPORT_POOL_EMPLOYEE;
+}
+
+function isGuestReportExportEntityInactive(isReimbursable: boolean, policy?: OnyxEntry<Policy>) {
+    const config = policy?.connections?.netsuite?.options?.config;
+    const data = policy?.connections?.netsuite?.options?.data;
+    if (shouldHideGuestReportExportEntity(isReimbursable, config)) {
+        return false;
+    }
+    if (isGuestVendorExport(isReimbursable, config)) {
+        const guestExportPoolVendor = config?.guestExportPoolVendor;
+        return !!guestExportPoolVendor && Array.isArray(data?.vendors) && !data.vendors.some(({id}) => id === guestExportPoolVendor);
+    }
+    const guestExportPoolEmployee = config?.guestExportPoolEmployee;
+    return !!guestExportPoolEmployee && Array.isArray(data?.employees) && !data.employees.some(({id}) => id === guestExportPoolEmployee);
 }
 
 function shouldHideNonReimbursableCreditCardAccount(isReimbursable: boolean, config?: NetSuiteConnectionConfig) {
@@ -103,10 +138,11 @@ function getInitialSubPageForNetsuiteTokenInput(policy: OnyxEntry<Policy>) {
     const netSuiteConnection = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE];
     const isTBAConnection = !!netSuiteConnection?.tokenID;
     const hasAuthError = isAuthenticationError(policy, CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+    const isOAuthConnection = hasNetSuiteOAuthConnection(policy);
 
     // TBA connections (with or without auth error) migrate through the OAuth wizard starting at INSTALL.
-    // Only OAuth connections with an auth error jump straight to CREDENTIALS for re-authentication.
-    if (!isTBAConnection && hasAuthError) {
+    // OAuth connections jump straight to CREDENTIALS, where the admin can authenticate again or switch to TBA.
+    if (!isTBAConnection && (hasAuthError || isOAuthConnection)) {
         return CONST.NETSUITE_CONFIG.TOKEN_INPUT.PAGE_NAME.CREDENTIALS;
     }
     return CONST.NETSUITE_CONFIG.TOKEN_INPUT.PAGE_NAME.INSTALL;
@@ -193,12 +229,17 @@ export {
     shouldHideCustomFormIDOptions,
     exportExpensesDestinationSettingName,
     isNetSuiteRestConnection,
+    hasNetSuiteOAuthConnection,
     isNonReimbursableCreditCardChargeExport,
     shouldHideReimbursableDefaultVendor,
     shouldHideNonReimbursableCreditCardAccount,
     shouldHideNonReimbursableJournalPostingAccount,
     shouldHideReimbursableJournalPostingAccount,
     shouldHideJournalPostingPreference,
+    shouldHideGuestReportExportEntity,
+    isGuestVendorExport,
+    getGuestReportExportSettingName,
+    isGuestReportExportEntityInactive,
     shouldShowInvoiceItemMenuItem,
     shouldHideProvincialTaxPostingAccountSelect,
     shouldHideTaxPostingAccountSelect,

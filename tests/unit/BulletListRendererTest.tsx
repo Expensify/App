@@ -8,7 +8,7 @@ import RenderHTML from '@components/RenderHTML';
 
 import CONST from '@src/CONST';
 
-import type {CustomRendererProps, TBlock, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock, TText} from '@native-html/render';
 
 import React from 'react';
 
@@ -17,7 +17,7 @@ import createMock from '../utils/createMock';
 jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: 400}));
 jest.mock('@hooks/useHasTextAncestor', () => () => false);
 
-// Capture the html string ultimately passed to react-native-render-html so we can
+// Capture the html string ultimately passed to @native-html/render so we can
 // assert the orphaned <br/> stripping happens before the library sees the HTML.
 const capturedSource: {html?: string} = {};
 
@@ -26,7 +26,7 @@ function mockGetFirstTextContent(tnode?: TBlock): string {
     return firstChild?.type === 'text' ? firstChild.data : '';
 }
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {View: MockView, Text: MockText} = jest.requireActual<{View: React.ComponentType; Text: React.ComponentType}>('react-native');
     return {

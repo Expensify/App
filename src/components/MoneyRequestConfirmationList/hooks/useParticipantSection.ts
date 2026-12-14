@@ -21,10 +21,10 @@ function useParticipantSection({
     isScanRequest,
     isTypeSplit,
     isTypeInvoice,
-    isPerDiemRequest,
     isTimeRequest,
     shouldHideToSection,
     shouldShowReadOnlySplits,
+    isDiscardModalVisible,
     selectedParticipantsProp,
     payeePersonalDetailsProp,
     formError,
@@ -43,12 +43,7 @@ function useParticipantSection({
     const selectedParticipants = selectedParticipantsProp.filter((participant) => participant.selected);
     const payeePersonalDetails = payeePersonalDetailsProp ?? currentUserPersonalDetails;
 
-    const participantRowErrors =
-        formError !== 'iou.error.noParticipantSelected' && formError !== 'violations.missingAttendees'
-            ? undefined
-            : {
-                  participants: translate(formError),
-              };
+    const participantRowErrors = formError === 'iou.error.noParticipantSelected' ? {participants: translate(formError)} : undefined;
 
     useEffect(() => {
         if (selectedParticipants.length === 0) {
@@ -58,12 +53,13 @@ function useParticipantSection({
     }, [selectedParticipants.length, clearFormErrors]);
 
     const dismissParticipantRowError = () => {
-        clearFormErrors(['iou.error.noParticipantSelected', 'violations.missingAttendees']);
+        clearFormErrors(['iou.error.noParticipantSelected']);
     };
 
     const {splitParticipants, getSplitSectionHeader} = useSplitParticipants({
         isTypeSplit,
         shouldShowReadOnlySplits,
+        isDiscardModalVisible,
         payeePersonalDetails,
         selectedParticipants,
         transaction,
@@ -72,7 +68,9 @@ function useParticipantSection({
         currentUserAccountID: currentUserPersonalDetails.accountID,
     });
 
-    const isFromGlobalCreateAndCanEditParticipant = !!transaction?.isFromGlobalCreate && !isPerDiemRequest && !isTimeRequest;
+    // A per diem expense can move to another workspace with per diem: the picker only lists those, and the selection resets
+    // the form to the new workspace's rates.
+    const isFromGlobalCreateAndCanEditParticipant = !!transaction?.isFromGlobalCreate && !isTimeRequest;
     const canEditParticipant = isFromGlobalCreateAndCanEditParticipant && !isTestReceipt && (!isRestrictedToPreferredPolicy || isTypeInvoice);
     const isManualRequest = transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL;
     const shouldForceTopEmptySections = iouType === CONST.IOU.TYPE.CREATE || isManualRequest || isScanRequest;
