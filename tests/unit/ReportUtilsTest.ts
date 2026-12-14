@@ -16507,7 +16507,12 @@ describe('ReportUtils', () => {
 
         describe('trip approvals', () => {
             const tripRoom: Report = {reportID: '50001', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.TRIP_ROOM, parentReportID: '50000', hasOutstandingChildRequest: true};
-            const workspaceChat: Report = {reportID: '50000', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT};
+            const workspaceChat: Report = {
+                reportID: '50000',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                participants: {[currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            };
             const tripPreview: ReportAction = {
                 reportActionID: '60001',
                 actionName: CONST.REPORT.ACTIONS.TYPE.TRIP_PREVIEW,
@@ -16551,6 +16556,18 @@ describe('ReportUtils', () => {
                 // And the badge clears once the booking is decided, and stays off without the TravelApproval beta
                 expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED)).toBeNull();
                 expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, false)).toBeNull();
+            });
+
+            it('gives the trip room the Approve badge when the workspace chat is loaded but the approver is not in it', () => {
+                // Given an approver who opened the trip room, which loads the traveler's workspace chat without them in it
+                const reports = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom,
+                    [`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`]: {...workspaceChat, participants: {}},
+                };
+
+                // When the Inbox checks the trip room
+                // Then it still asks them to Approve, since the workspace chat doesn't show in their Inbox
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
             });
 
             it('gives the trip room the Approve badge after the approver leaves the workspace chat', () => {
