@@ -51,9 +51,11 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef} from 'react';
 
+import {emailSelector} from '@selectors/Session';
 import debounce from 'lodash/debounce';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Dimensions, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 const accountDelegationSelector = (accountValue: Account | undefined) => ({
     delegatedAccess: accountValue?.delegatedAccess,
@@ -90,9 +92,7 @@ function CopilotPage() {
     const [account] = useOnyx(ONYXKEYS.ACCOUNT, {selector: accountDelegationSelector});
     const isAgentAccount = useIsAgentAccount();
     const actingDelegateEmail = account?.delegatedAccess?.delegate?.toLowerCase();
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
-    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
+    const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const isUserValidated = account?.validated;
     const delegateButtonRef = useRef<ComponentRef<typeof View> | null>(null);
     const delegateRowRefs = useRef(new Map<string, ComponentRef<typeof View>>());
@@ -316,7 +316,7 @@ function CopilotPage() {
         const connectError = getLatestError(errorFields?.connect?.[email]);
         const removeDelegatorError = getLatestError(errorFields?.removeDelegator?.[email]);
         const error = getLatestError({...connectError, ...removeDelegatorError});
-        const isCurrentUser = email === session?.email;
+        const isCurrentUser = email === sessionEmail;
         const isPending = !!pendingAction;
         const {titleText, descriptionText} = getCopilotRowText(personalDetail?.displayName, email, formatPhoneNumber);
 
@@ -379,30 +379,30 @@ function CopilotPage() {
                     modalClose(() => showLockedAccountModal());
                     return;
                 }
-                modalClose(() => {
+                modalClose(async () => {
                     setShouldShowDelegatePopoverMenu(false);
                     setSelectedEmail(undefined);
-                    showRemoveCopilotModal().then((result) => {
-                        if (result.action === ModalActions.CLOSE) {
-                            setSelectedDelegate(undefined);
-                        } else {
-                            if (selectedDelegate?.email !== account?.delegatedAccess?.delegate && isActingAsDelegate) {
-                                showDelegateNoAccessModal();
-                                return;
-                            }
-                            if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
-                                removeSelfAsDelegate({
-                                    delegatorEmail: session?.email ?? '',
-                                    delegateEmail: selectedDelegate?.email ?? '',
-                                    stashedCredentials,
-                                    stashedSession,
-                                });
-                            } else {
-                                removeDelegate({email: selectedDelegate?.email ?? '', delegatedAccess: account?.delegatedAccess});
-                            }
-                            setSelectedDelegate(undefined);
+                    const result = await showRemoveCopilotModal();
+                    if (result.action === ModalActions.CLOSE) {
+                        setSelectedDelegate(undefined);
+                    } else {
+                        if (selectedDelegate?.email !== account?.delegatedAccess?.delegate && isActingAsDelegate) {
+                            showDelegateNoAccessModal();
+                            return;
                         }
-                    });
+                        if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
+                            const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession] = await Onyx.multiGet([ONYXKEYS.STASHED_CREDENTIALS, ONYXKEYS.STASHED_SESSION]);
+                            removeSelfAsDelegate({
+                                delegatorEmail: sessionEmail ?? '',
+                                delegateEmail: selectedDelegate?.email ?? '',
+                                stashedCredentials,
+                                stashedSession,
+                            });
+                        } else {
+                            removeDelegate({email: selectedDelegate?.email ?? '', delegatedAccess: account?.delegatedAccess});
+                        }
+                        setSelectedDelegate(undefined);
+                    }
                 });
             },
         },

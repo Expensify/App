@@ -2432,6 +2432,7 @@ const CONST = {
                 MARK_REIMBURSED_FROM_INTEGRATION: 'ACTIONMARKEDREIMBURSEDFROMINTEGRATION', // OldDot Action
                 MERGED_WITH_CASH_TRANSACTION: 'MERGEDWITHCASHTRANSACTION',
                 MERGED_EXPENSE_DELETED: 'MERGEDEXPENSEDELETED',
+                MERGED_REPORTS: 'MERGEDREPORTS',
                 MODIFIED_EXPENSE: 'MODIFIEDEXPENSE',
                 CONCIERGE_AUTO_MATCH_VENDOR: 'CONCIERGEAUTOMATCHVENDOR',
                 CONCIERGE_AUTO_SELECT_DISTANCE_RATE: 'CONCIERGEAUTOSELECTDISTANCERATE',
@@ -4432,6 +4433,8 @@ const CONST = {
         REIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'reimbursableExpensesExportDestination',
         NON_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'nonreimbursableExpensesExportDestination',
         DEFAULT_VENDOR: 'defaultVendor',
+        GUEST_EXPORT_POOL_EMPLOYEE: 'guestExportPoolEmployee',
+        GUEST_EXPORT_POOL_VENDOR: 'guestExportPoolVendor',
         CREDIT_CARD_ACCOUNT: 'creditCardAccount',
         TRAVEL_BILLING_PAYABLE_ACCOUNT: 'travelInvoicingPayableAccountID',
         TRAVEL_BILLING_JOURNAL_POSTING_PREFERENCE: 'travelInvoicingJournalPostingPreference',
@@ -4725,6 +4728,62 @@ const CONST = {
         CREDIT_CARD: 'credit_card',
         DEBIT_CARD: 'debit_card',
         VENDOR_BILL: 'bill',
+    },
+
+    /** The rules file QuickBooks Online exports. Its codes are undocumented, so a code missing here is treated as unsupported */
+    QUICKBOOKS_ONLINE_RULES_IMPORT: {
+        /** Lower-cased headers of the columns the importer reads */
+        COLUMN_HEADER: {
+            CONDITIONS: 'rule conditions',
+            OUTPUTS: 'rule outputs',
+        },
+
+        /** The `ruleType` of a condition in the `ruleConditions` list */
+        RULE_TYPE: {
+            AMOUNT_EQUALS: 2,
+            AMOUNT_GREATER_THAN: 3,
+            AMOUNT_LESS_THAN: 4,
+            CONTAINS: 6,
+            DOES_NOT_CONTAIN: 8,
+            MONEY_DIRECTION: 10,
+            IS_EXACTLY: 13,
+        },
+
+        /** The value of a `MONEY_DIRECTION` condition on a rule for withdrawals. Deposits are `1` */
+        MONEY_OUT: '-1',
+
+        /** The `actionType` of an output in the `ruleActions` list */
+        ACTION_TYPE: {
+            CATEGORY: 0,
+            MEMO: 1,
+            CLASS: 2,
+            LOCATION: 3,
+            PAYEE: 5,
+            SPLIT: 6,
+            TRANSACTION_TYPE: 7,
+            AUTO_ADD: 8,
+            MEMO_APPEND: 9,
+            EXCLUDE: 12,
+            CUSTOMER: 14,
+            PRODUCT_SERVICE: 16,
+        },
+
+        /** The value of a `TRANSACTION_TYPE` output on a rule that records a check. A rule that records an expense, the default, has no such output */
+        CHECK_TRANSACTION_TYPE: '3',
+
+        /** The QuickBooks Online dimensions an output can set, which the connection imports as tags or report fields */
+        DIMENSION: {
+            CLASS: 'class',
+            CUSTOMER: 'customer',
+            LOCATION: 'location',
+        },
+
+        /** The names the QuickBooks Online sync gives the tag list of each dimension. Older companies call customers jobs */
+        DIMENSION_TAG_LIST_NAMES: {
+            class: ['Classes'],
+            customer: ['Customers/Projects', 'Customers/Jobs'],
+            location: ['Locations'],
+        },
     },
 
     // The vendor-name portion for card expenses that don't match an existing vendor. It is untranslated on purpose
@@ -5854,6 +5913,7 @@ const CONST = {
         ID_FAKE: '_FAKE_',
         SECONDARY_ACTIONS: {
             IMPORT_SPREADSHEET: 'importSpreadsheet',
+            IMPORT_QUICKBOOKS_ONLINE_RULES: 'importQuickbooksOnlineRules',
             APPEND_CUSTOM_TAG_LIST: 'appendCustomTagList',
             DOWNLOAD_CSV: 'downloadCSV',
             SETTINGS: 'settings',
@@ -6423,6 +6483,9 @@ const CONST = {
             NOK: 'NO',
             SEK: 'SE',
             ZAR: 'ZA',
+            CHF: 'CH',
+            DKK: 'DK',
+            PLN: 'PL',
         },
         // The country that publishes fuel-band rates, which replace its standard rate on workspaces tracking distance tax
         GOVERNMENT_RATE_FUEL_BAND_COUNTRY: 'GB',
@@ -6438,7 +6501,7 @@ const CONST = {
         // Countries without a government rate whose reason is explained on the Add rate page
         DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE: ['FR', 'IT', 'GR', 'BG', 'SK', 'CZ', 'HU', 'RO', 'SG', 'HK'] as const,
         // Countries whose government rate summary on the Add rate page has a fixed note
-        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO'] as const,
+        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO', 'DK', 'PL'] as const,
         KILOMETERS_PER_SWEDISH_MIL: 10,
         DISTANCE_RATE_KIND: {
             GOVERNMENT: 'government',
@@ -6460,6 +6523,9 @@ const CONST = {
             NO: 'km',
             SE: 'km',
             ZA: 'km',
+            CH: 'km',
+            DK: 'km',
+            PL: 'km',
         },
         FAKE_P2P_ID: '_FAKE_P2P_ID_',
         UNSET_DISTANCE_RATE_ID: '-1',
@@ -8850,6 +8916,7 @@ const CONST = {
 
     LOCAL_STORAGE_KEYS: {
         QA_AUTH_REDIRECT_FLOW_PREFIX: 'QA_AUTH_REDIRECT_FLOW:',
+        QA_AUTH_SESSION: 'QA_AUTH_SESSION',
         CLASSIC_SIGN_OUT: 'CLASSIC_SIGN_OUT',
     },
 
@@ -9094,6 +9161,7 @@ const CONST = {
             VIOLATION: 'violation',
             PAID_BY: 'paid-by',
             WORKFLOW_STAGE: 'workflow-stage',
+            HANDLED_BY: 'handled-by',
         },
         WORKFLOW_STAGES: {
             CREATED_SUBMITTED: 'created-submitted',
@@ -9477,6 +9545,10 @@ const CONST = {
                     EXPENSES: this.TABLE_COLUMNS.GROUP_EXPENSES,
                     TOTAL: this.TABLE_COLUMNS.GROUP_TOTAL,
                 },
+                HANDLED_BY: {
+                    EXPENSES: this.TABLE_COLUMNS.GROUP_EXPENSES,
+                    TOTAL: this.TABLE_COLUMNS.GROUP_TOTAL,
+                },
             };
         },
         get TYPE_DEFAULT_COLUMNS() {
@@ -9542,6 +9614,7 @@ const CONST = {
                 VIOLATION: [this.TABLE_COLUMNS.GROUP_VIOLATION, this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
                 PAID_BY: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
                 WORKFLOW_STAGE: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
+                HANDLED_BY: [this.TABLE_COLUMNS.GROUP_EXPENSES, this.TABLE_COLUMNS.GROUP_TOTAL],
             };
         },
         BOOLEAN: {
@@ -11390,6 +11463,7 @@ const CONST = {
             LONGEST_TO_SUBMIT: 'longestToSubmit',
             SLOWEST_TO_APPROVE: 'slowestToApprove',
             MOST_TIME_TO_PAY: 'mostTimeToPay',
+            HANDLED_BY: 'handledBy',
         },
         AI_INSIGHT: {
             SIGNAL: {
@@ -11417,6 +11491,15 @@ const CONST = {
         VIOLATION_STAGE: {
             SUBMITTED: 'submitted',
             APPROVED: 'approved',
+        },
+        HANDLED_BY_STAGE: {
+            APPROVE: 'approve',
+            SUBMIT: 'submit',
+        },
+        HANDLED_BY_SOURCE: {
+            PEOPLE: 'people',
+            AGENT: 'agent',
+            RULES: 'rules',
         },
 
         /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
