@@ -744,10 +744,9 @@ function lastWorkspaceNumberSelector(policies: OnyxCollection<Policy>, email: st
     const escapedName = escapeRegExp(displayNameForWorkspace ?? localeTranslate('workspace.new.myGroupWorkspace', {}));
 
     // A group name matches the current translation too, so a locale missing from the hardcoded list still counts its own names.
-    // A valid name can contain U+2028 or U+2029, which `.` does not match, so [\s\S] lets the match continue past them
     const workspaceRegex = isGroupWorkspaceName
         ? new RegExp(`^(?:${escapedName}|${GROUP_WORKSPACE_NAME_PATTERN})\\s*(\\d+)?$`, 'i')
-        : new RegExp(`^(?=[\\s\\S]*${escapedName})(?:[\\s\\S]*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
+        : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
 
     const workspaceNumbers = Object.values(policies ?? {})
         .map((policy) => workspaceRegex.exec(policy?.name ?? ''))
