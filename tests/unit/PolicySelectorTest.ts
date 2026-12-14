@@ -84,10 +84,14 @@ describe('lastWorkspaceNumberSelector', () => {
         expect(lastWorkspaceNumberSelector(policies, email, displayName, translateLocal)).toBe(4);
     });
 
-    it('should count group workspace names when a legacy display name has a control character', () => {
-        // Given a public domain user whose legacy display name has a C1 control that Auth rejects, so their default names use the group workspace name
+    it.each([
+        ['an internal C1 control', 'J\u0085Doe'],
+        ['a leading tab', '\tJ Doe'],
+        ['a trailing line feed', 'J Doe\n'],
+    ])('should count group workspace names when a legacy display name has %s', (_invalidPart, legacyDisplayName) => {
+        // Given a public domain user whose legacy display name has a control character that Auth rejects, even at either end where the
+        // default name trims valid names, so their default names use the group workspace name
         const publicEmail = 'jdoe@gmail.com';
-        const legacyDisplayName = 'J\u0085Doe';
         const groupWorkspaceName = translateLocal('workspace.new.myGroupWorkspace', {});
         const policies = {
             [`${ONYXKEYS.COLLECTION.POLICY}1`]: buildPolicy({name: groupWorkspaceName}),
@@ -122,6 +126,70 @@ describe('lastWorkspaceNumberSelector', () => {
         // Then the separator does not stop the match, so the next name gets a new number instead of repeating the existing name
         expect(lastWorkspaceNumber).toBe(4);
         expect(nextWorkspaceName).toBe(translateLocal('workspace.new.workspaceName', separatorDisplayName, 5));
+    });
+
+    describe('group workspace names in other languages', () => {
+        const publicEmail = 'jdoe@gmail.com';
+        const legacyDisplayName = 'J\u0085Doe';
+        const smsEmail = `+15555555555${CONST.SMS.DOMAIN}`;
+
+        afterEach(() => IntlStore.load(CONST.LOCALES.DEFAULT));
+
+        it('should continue the numbering of group workspaces created in other languages after a language switch', async () => {
+            // Given group workspaces created in English and French, and names that only start with a group workspace name
+            const policies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: 'My Group Workspace 2'}),
+                [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: 'Mon espace de travail de groupe 4'}),
+                [`${ONYXKEYS.COLLECTION.POLICY}3`]: createMock<Policy>({name: 'My Group Workspace Team 9'}),
+                [`${ONYXKEYS.COLLECTION.POLICY}4`]: createMock<Policy>({name: 'Mi Espacio de Trabajo en Grupo Ventas 8'}),
+            };
+
+            // When a user whose legacy display name falls back to the group workspace name switches to Spanish. A failed load keeps the
+            // previous locale, so the switch is checked to make sure the selector really runs in Spanish
+            await IntlStore.load(CONST.LOCALES.ES);
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.ES);
+            const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, publicEmail, legacyDisplayName, translateLocal);
+            const nextWorkspaceName = generateDefaultWorkspaceName(publicEmail, legacyDisplayName, lastWorkspaceNumber, translateLocal);
+
+            // Then the numbering continues from the other languages, while names with extra words are not group workspace names
+            expect(lastWorkspaceNumber).toBe(4);
+            expect(nextWorkspaceName).toBe(translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 5}));
+        });
+
+        it('should continue the numbering of an SMS login after a language switch', async () => {
+            // Given an SMS login, which always uses the group workspace name, with a group workspace created in English
+            const policies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: 'My Group Workspace 3'}),
+            };
+
+            // When the user switches to Spanish, checked because a failed load keeps the previous locale
+            await IntlStore.load(CONST.LOCALES.ES);
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.ES);
+            const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, smsEmail, undefined, translateLocal);
+
+            // Then the English group workspace is still counted
+            expect(lastWorkspaceNumber).toBe(3);
+        });
+
+        it.each([...new Set(Object.values(CONST.LOCALES))])('should count a group workspace created in %s after switching to another language', async (sourceLocale) => {
+            // Given a group workspace named in the source language, built from the translation file instead of the hardcoded list, so a changed or
+            // added translation fails here. A failed load keeps the previous locale, so each switch is checked
+            await IntlStore.load(sourceLocale);
+            expect(IntlStore.getCurrentLocale()).toBe(sourceLocale);
+            const sourceWorkspaceName = translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 6});
+            const policies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: sourceWorkspaceName}),
+            };
+
+            // When the user switches to a different language, so the current translation cannot match the source name
+            const destinationLocale = sourceLocale === CONST.LOCALES.EN ? CONST.LOCALES.ES : CONST.LOCALES.EN;
+            await IntlStore.load(destinationLocale);
+            expect(IntlStore.getCurrentLocale()).toBe(destinationLocale);
+            const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, smsEmail, undefined, translateLocal);
+
+            // Then the hardcoded group workspace names still find the source language name
+            expect(lastWorkspaceNumber).toBe(6);
+        });
     });
 });
 

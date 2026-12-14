@@ -6094,8 +6094,13 @@ describe('actions/Policy', () => {
             ['a C1 control', 'Esh\u0085Gupta'],
             ['an unpaired high surrogate', 'Esh\uD800Gupta'],
             ['an unpaired low surrogate', 'Esh\uDC00Gupta'],
+            ['a leading tab', '\tEsh Gupta'],
+            ['a trailing line feed', 'Esh Gupta\n'],
+            ['a trailing C1 control', 'Esh Gupta\u0085'],
+            ['only control characters', '\n\t'],
         ])('should use the group workspace name when the legacy display name has %s', (_invalidPart, legacyDisplayName) => {
-            // Given a display name saved before Auth checked name characters, which Auth now rejects in a policy name
+            // Given a display name saved before Auth checked name characters, which Auth now rejects in a policy name. Auth checks a name
+            // before trimming it, so a control character at either end must not be trimmed away into a name that looks valid.
 
             // When a default name is generated for a public domain user, both without and with an earlier default workspace
             const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, legacyDisplayName, undefined, TestHelper.translateLocal);
@@ -6119,6 +6124,31 @@ describe('actions/Policy', () => {
 
             // Then the display name is used exactly as saved, because only names that Auth would reject fall back
             expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', validDisplayName, 2));
+        });
+
+        it.each([
+            ['leading and trailing spaces', '  Esh Gupta  '],
+            ['a trailing line separator', 'Esh Gupta\u2028'],
+            ['a leading paragraph separator', '\u2029Esh Gupta'],
+        ])('should trim a valid display name with %s', (_boundaryPart, validDisplayName) => {
+            // Given a display name that Auth accepts, with whitespace at either end that the default name has always trimmed
+
+            // When a default name is generated for a public domain user
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, validDisplayName, undefined, TestHelper.translateLocal);
+
+            // Then the existing trim still applies to valid names, so only names that Auth rejects use the group workspace name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', TEST_DISPLAY_NAME));
+        });
+
+        it('should ignore an invalid display name when the email domain is private', () => {
+            // Given a private domain user, whose default name comes from the domain, and a legacy display name that Auth rejects
+            const legacyDisplayName = 'Esh\u0007Gupta';
+
+            // When a default name is generated
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_NON_PUBLIC_DOMAIN_EMAIL, legacyDisplayName, undefined, TestHelper.translateLocal);
+
+            // Then the domain name is used, because a display name that is not part of the default name must not force the group workspace name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', 'Example'));
         });
 
         it.each([

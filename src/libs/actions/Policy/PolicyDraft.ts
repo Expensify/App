@@ -52,7 +52,7 @@ function isValidWorkspaceNamePart(namePart: string): boolean {
 }
 
 /**
- * Gets the name that a generated workspace name is built from.
+ * Gets the name that a generated workspace name is built from. A valid display name is trimmed and its first letter is capitalized.
  *
  * @returns undefined when the generated name should be the localized group workspace name instead. That is the case for SMS logins, and
  * for a legacy display name or an email part that Auth rejects in a policy name, because Auth then rejects the whole create request.
@@ -69,6 +69,9 @@ function getDisplayNameForWorkspace(email: string, userDisplayName: string | und
     const displayName = userDisplayName?.trim();
     if (!PUBLIC_DOMAINS_SET.has(domain.toLowerCase())) {
         displayNameForWorkspace = Str.UCFirst(domain.split('.').at(0) ?? '');
+    } else if (userDisplayName && !isValidWorkspaceNamePart(userDisplayName)) {
+        // Auth checks a name before trimming it, so the saved name is checked as is. Otherwise trimming would turn a name Auth rejects into a cleaned copy.
+        return undefined;
     } else if (displayName) {
         displayNameForWorkspace = Str.UCFirst(displayName);
     } else {
