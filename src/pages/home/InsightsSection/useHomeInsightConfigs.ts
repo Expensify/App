@@ -47,6 +47,11 @@ const HOME_INSIGHT_SENTRY_LABELS: Record<HomeInsightGraphKey, SentryLabel> = {
     [CONST.INSIGHTS.GRAPH.TOP_TAGS]: CONST.SENTRY_LABEL.HOME_PAGE.INSIGHT_TITLE_DROPDOWN_ITEM.TOP_TAGS,
 };
 
+const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
+
+/** The Spend dashboard's charts, in display order. They are static, so React Compiler can cache the work that reads them. */
+const SPEND_CHARTS = [headlineChart, ...supportingCharts];
+
 /** Whether the chart is one Home can show. */
 function isHomeInsightChart(chart: InsightsChartSpec): chart is HomeInsightChartSpec {
     return chart.graphKey in HOME_INSIGHT_ICONS;
@@ -68,14 +73,12 @@ function useHomeInsightConfigs(): HomeInsightConfigs {
     // tag level as is, and the Insights page corrects a level that no longer exists.
     const {filters} = useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
 
-    const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
-    const charts = [headlineChart, ...supportingCharts];
     // The selector returns the visible charts, which come from the static specs, so Home doesn't re-render on workspace updates that leave them the same
     const [selectedVisibleCharts] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => getVisibleCharts(charts, getPoliciesInScope(policies, filters.policyIDs), email).filter(isHomeInsightChart),
+        selector: (policies) => getVisibleCharts(SPEND_CHARTS, getPoliciesInScope(policies, filters.policyIDs), email).filter(isHomeInsightChart),
     });
     // Until Onyx reads the policies, only the charts that need no eligible workspace are shown
-    const visibleCharts = selectedVisibleCharts ?? getVisibleCharts(charts, [], email).filter(isHomeInsightChart);
+    const visibleCharts = selectedVisibleCharts ?? getVisibleCharts(SPEND_CHARTS, [], email).filter(isHomeInsightChart);
     const configs = visibleCharts.map((chart): HomeInsightConfig => ({
         chart,
         icon: HOME_INSIGHT_ICONS[chart.graphKey],
