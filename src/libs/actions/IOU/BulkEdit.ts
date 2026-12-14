@@ -209,17 +209,8 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
-    // Edited expenses usually share a few policies, so precompute whether each policy's tag lists have enabled tags once
-    // instead of scanning every tag list inside getViolationsOnyxData for every expense.
-    const enabledTagsByPolicyID = new Map<string, Map<string, boolean>>();
-    const getEnabledTagsForPolicy = (policyID: string, policyTagList: OnyxTypes.PolicyTagLists) => {
-        let enabledTagsByListName = enabledTagsByPolicyID.get(policyID);
-        if (!enabledTagsByListName) {
-            enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(policyTagList);
-            enabledTagsByPolicyID.set(policyID, enabledTagsByListName);
-        }
-        return enabledTagsByListName;
-    };
+    // Expenses in a bulk edit can belong to different workspaces, each with its own tag rules.
+    const tagChecksByPolicyID = new Map<string, {hasDependentTags: boolean; enabledTagsByListName: Map<string, boolean>}>();
 
     for (const transactionID of transactionIDs) {
         const transaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
@@ -585,14 +576,22 @@ function updateMultipleMoneyRequests({
             const customUnitRateID = isDistanceRequest(updatedTransaction) ? updatedTransaction.comment?.customUnit?.customUnitRateID : undefined;
             const distanceOriginalPolicy =
                 customUnitRateID && !getDistanceRateCustomUnitRate(transactionPolicy, customUnitRateID) ? getPolicyForDistanceRateID(customUnitRateID, allPolicies) : undefined;
-            const enabledTagsByListName = getEnabledTagsForPolicy(transactionPolicy.id, transactionPolicyTagList);
+            let tagChecks = tagChecksByPolicyID.get(transactionPolicy.id);
+            if (!tagChecks) {
+                const policyHasDependentTags = hasDependentTags(transactionPolicy, transactionPolicyTagList);
+                tagChecks = {
+                    hasDependentTags: policyHasDependentTags,
+                    enabledTagsByListName: ViolationsUtils.getEnabledTagsByListName(transactionPolicyTagList, policyHasDependentTags),
+                };
+                tagChecksByPolicyID.set(transactionPolicy.id, tagChecks);
+            }
             optimisticViolationsData = ViolationsUtils.getViolationsOnyxData({
                 updatedTransaction,
                 transactionViolations: optimisticViolations,
                 policy: transactionPolicy,
                 policyTagList: transactionPolicyTagList,
                 policyCategories: transactionPolicyCategories,
-                hasDependentTags: hasDependentTags(transactionPolicy, transactionPolicyTagList),
+                ...tagChecks,
                 isInvoiceTransaction: isInvoiceReportReportUtils(iouReport),
                 isSelfDM: isSelfDM(iouReport),
                 iouReport,
@@ -600,7 +599,6 @@ function updateMultipleMoneyRequests({
                 isFromExpenseReport,
                 distanceOriginalPolicy,
                 isVendorMatchingBetaEnabled,
-                enabledTagsByListName,
             });
             optimisticData.push(optimisticViolationsData);
             failureData.push({

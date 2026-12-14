@@ -19619,11 +19619,11 @@ describe('ReportUtils', () => {
                 },
             };
 
-            // Transaction 1 has valid US:Eng; disabling EU does not change its violations -> skipped.
+            // Disabling EU leaves the valid US:Eng selection unchanged.
             const unchangedTxn: Transaction = {...mockTransaction, transactionID: '201', reportID: openIOUReport.reportID, category: '', tag: 'US:Eng'};
-            // Transaction 2 holds EU:Eng; disabling EU triggers tagOutOfPolicy on Region.
+            // Disabling EU puts the Region selection out of policy.
             const affectedTxn: Transaction = {...mockTransaction, transactionID: '202', reportID: openIOUReport.reportID, category: '', tag: 'EU:Eng'};
-            // Transaction 3 is missing Department; disabling EU leaves its someTagLevelsRequired:[1] unchanged -> skipped.
+            // The missing Department violation is unaffected by the Region change.
             const missingDeptTxn: Transaction = {...mockTransaction, transactionID: '203', reportID: openIOUReport.reportID, category: '', tag: 'US'};
             const existingMissingDeptViolation = [
                 {

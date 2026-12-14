@@ -155,6 +155,30 @@ function getTransactionViolationsFromResult(result: ReturnType<typeof Violations
     return result.value;
 }
 
+describe('getEnabledTagsByListName', () => {
+    it('treats unloaded lists and lists without tags as empty and ignores inherited tags', () => {
+        const tags = {Travel: {name: 'Travel', enabled: false}};
+        Object.setPrototypeOf(tags, {Meals: {name: 'Meals', enabled: true}});
+        const lists = createMock<PolicyTagLists>({Department: {tags}, Region: {}});
+
+        expect(ViolationsUtils.getEnabledTagsByListName(undefined, false).size).toBe(0);
+        expect(ViolationsUtils.getEnabledTagsByListName(lists, false)).toEqual(
+            new Map([
+                ['Department', false],
+                ['Region', false],
+            ]),
+        );
+    });
+
+    it('skips dependent levels but still checks a single loaded list', () => {
+        const department = {name: 'Department', orderWeight: 0, required: true, tags: {Sales: {name: 'Sales', enabled: true}}};
+        const region = {name: 'Region', orderWeight: 1, required: true, tags: {EU: {name: 'EU', enabled: true, parentTagsFilter: '^Sales$'}}};
+
+        expect(ViolationsUtils.getEnabledTagsByListName({Department: department, Region: region}, true).size).toBe(0);
+        expect(ViolationsUtils.getEnabledTagsByListName({Region: region}, true).get('Region')).toBe(true);
+    });
+});
+
 describe('getViolationsOnyxData', () => {
     let transaction: Transaction;
     let transactionViolations: TransactionViolation[];
@@ -2888,7 +2912,7 @@ describe('getViolationsOnyxData', () => {
                 };
 
                 const withoutPrecomputed = ViolationsUtils.getViolationsOnyxData(baseParams);
-                const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(tagListFixture);
+                const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(tagListFixture, baseParams.hasDependentTags);
                 const withPrecomputed = ViolationsUtils.getViolationsOnyxData({...baseParams, enabledTagsByListName});
 
                 expect(withPrecomputed).toEqual(withoutPrecomputed);

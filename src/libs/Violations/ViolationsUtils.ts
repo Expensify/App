@@ -116,18 +116,18 @@ function hasEnabledTags(tags?: PolicyTags): boolean {
 }
 
 /**
- * Precomputes whether each tag list has at least one enabled tag so batch callers
- * can pass the lookup into `getViolationsOnyxData` instead of scanning every tag
- * list on every transaction.
+ * Batch callers share this lookup so each tag list is scanned at most once per batch.
  */
-function getEnabledTagsByListName(policyTagList?: PolicyTagLists): Map<string, boolean> {
+function getEnabledTagsByListName(policyTagList: PolicyTagLists | undefined, hasDependentTags: boolean): Map<string, boolean> {
     const enabledTagsByListName = new Map<string, boolean>();
-    if (!policyTagList) {
+    const tagLists = Object.entries(policyTagList ?? {});
+    // Dependent levels use the selected path. A single loaded list still uses the single-level check.
+    if (hasDependentTags && tagLists.length > 1) {
         return enabledTagsByListName;
     }
 
-    for (const tagListName of Object.keys(policyTagList)) {
-        enabledTagsByListName.set(tagListName, hasEnabledTags(policyTagList[tagListName]?.tags));
+    for (const [tagListName, tagList] of tagLists) {
+        enabledTagsByListName.set(tagListName, hasEnabledTags(tagList?.tags));
     }
 
     return enabledTagsByListName;
@@ -149,7 +149,7 @@ function getTagViolationsForSingleLevelTags(
     const hasTagOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.TAG_OUT_OF_POLICY);
     const hasMissingTagViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_TAG);
     const isTagInPolicy = policyTags ? !!policyTags[updatedTransaction.tag ?? '']?.enabled : false;
-    const hasEnabledTagsInList = !updatedTransaction.tag || hasMissingTagViolation ? (enabledTagsByListName?.get(policyTagListName) ?? hasEnabledTags(policyTags)) : false;
+    const hasEnabledTagsInList = () => enabledTagsByListName?.get(policyTagListName) ?? hasEnabledTags(policyTags);
     let newTransactionViolations = [...transactionViolations];
 
     // Add 'tagOutOfPolicy' if the tag is not in policy. Not gated on enabled tags remaining, so deleting the
@@ -166,12 +166,12 @@ function getTagViolationsForSingleLevelTags(
     }
 
     // Remove 'missingTag' violation if tag is valid according to policy or there are no enabled tags
-    if (hasMissingTagViolation && (isTagInPolicy || !hasEnabledTagsInList)) {
+    if (hasMissingTagViolation && (isTagInPolicy || !hasEnabledTagsInList())) {
         newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.MISSING_TAG});
     }
 
     // Add 'missingTag violation' if tag is required, not set, and there are enabled tags
-    if (!hasMissingTagViolation && !updatedTransaction.tag && policyRequiresTags && hasEnabledTagsInList) {
+    if (!hasMissingTagViolation && !updatedTransaction.tag && policyRequiresTags && hasEnabledTagsInList()) {
         const tagName = policyTagList[policyTagListName]?.name;
         const tagNameToShow = isDefaultTagName(tagName) ? undefined : tagName;
         newTransactionViolations.push({name: CONST.VIOLATIONS.MISSING_TAG, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true, data: {tagName: tagNameToShow}});
@@ -239,8 +239,7 @@ function getTagViolationForIndependentTags(
     for (let i = 0; i < policyTagKeys.length; i++) {
         const tagListName = policyTagKeys[i];
         const isTagRequired = policyTagList[tagListName].required ?? true;
-        const isTagSelected = !!selectedTags.at(i);
-        if (!isTagRequired || (isTagSelected && !(selectedTags.length === 1 && selectedTags.at(0) === ''))) {
+        if (!isTagRequired || selectedTags.at(i)) {
             continue;
         }
         const listHasEnabledTags = enabledTagsByListName?.get(tagListName) ?? hasEnabledTags(policyTagList[tagListName].tags);
@@ -790,7 +789,7 @@ const ViolationsUtils = {
         /** Undefined while the account betas are still loading, which leaves the inactive vendor violation untouched */
         isVendorMatchingBetaEnabled: boolean | undefined;
         policyVendors?: OnyxEntry<PolicyVendors>;
-        /** Optional precomputed map of tag list name -> has at least one enabled tag, for batch callers */
+        /** Lists absent from the batch lookup are checked directly. */
         enabledTagsByListName?: ReadonlyMap<string, boolean>;
     }): OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> {
         const isScanning = TransactionUtils.isScanning(updatedTransaction);

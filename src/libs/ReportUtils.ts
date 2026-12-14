@@ -2508,6 +2508,7 @@ function pushTransactionViolationsOnyxData(
     // which a category/tag/rules toggle changes. Only let the recompute touch it when the update concerns
     // tax tracking, otherwise an unrelated toggle would flash a spurious "tax no longer valid" violation.
     const isTaxTrackingUpdate = policyUpdate.tax !== undefined;
+    const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(optimisticTagLists, hasDependentTagsValue);
 
     // Fast path for a pure single-level tag enable/disable. Toggling one tag can only change the tag
     // violations of transactions that currently hold that tag (plus any transaction whose tag was just
@@ -2520,9 +2521,6 @@ function pushTransactionViolationsOnyxData(
     // - not dependent tags (a toggle there can affect tag *combinations*), and
     // - the list keeps the same "has any enabled tag" state before/after — otherwise the list-wide
     //   `missingTag` calculation for *tagless* transactions changes and they'd be skipped incorrectly.
-    // Precompute once per batch whether each tag list has any enabled tag so the per-transaction loop stays O(1).
-    const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(optimisticTagLists);
-
     let affectedTagNames: Set<string> | undefined;
     const tagListNames = Object.keys(optimisticTagLists ?? {});
     if (isPolicyUpdateEmpty && isCategoriesUpdateEmpty && !isTagListsUpdateEmpty && isVendorsUpdateEmpty && !hasDependentTagsValue && tagListNames.length === 1) {
