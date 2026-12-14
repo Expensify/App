@@ -3317,6 +3317,15 @@ describe('WorkflowUtils', () => {
 
                 expect(getRulesSubmitterToFirstApprover(rules)).toEqual({'5@example.com': '1@example.com'});
             });
+
+            it('Should map a submitter to the first step when it only gets the reports over an amount', () => {
+                // Given a workflow whose first step only gets the reports over 500.00, so the smaller ones skip it
+                const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [], {approvers: [buildApprover(1, {overLimitAmount: 50000}), buildApprover(2)]})));
+
+                // When the submitter's first approver is read from the rules
+                // Then it is the first step's approver, the one the warning about moving a member should name
+                expect(getRulesSubmitterToFirstApprover(rules)).toEqual({'5@example.com': '1@example.com'});
+            });
         });
 
         describe('getRulesSubmitterToFirstApprover, excluding the default workflow', () => {

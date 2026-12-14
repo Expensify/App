@@ -2080,8 +2080,12 @@ function getForwardApprover(rule: ApprovalWorkflowRule): string | undefined {
  */
 function resolveFirstApprover(submitter: string, rules: Record<string, ApprovalWorkflowRule>, employees: PolicyEmployeeList): string | undefined {
     const submission = resolveApprovalHop(submitter, rules, undefined);
-    if (submission?.nextEmail) {
-        return submission.nextEmail;
+
+    // When the first step only gets the reports over an amount, the smaller ones skip it, so the first approver is the one the
+    // larger reports go to.
+    const firstApprover = submission?.overLimitEmail ?? submission?.nextEmail;
+    if (firstApprover) {
+        return firstApprover;
     }
     return employees[submitter]?.submitsTo;
 }
