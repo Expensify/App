@@ -10,6 +10,7 @@ import useTheme from '@hooks/useTheme';
 
 import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
+import {setForceOffline} from '@libs/NetworkState';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -771,10 +772,24 @@ describe('MoneyRequestView edit fields', () => {
     });
 
     describe('distance tax removal', () => {
-        const setupDistanceTax = async ({taxEnabled = false, invalid = true, readonly = false, taxCode = 'TAX_10'} = {}) => {
+        afterEach(async () => {
+            await act(async () => {
+                setForceOffline(false);
+            });
+        });
+
+        const setupDistanceTax = async ({taxEnabled = false, invalid = true, readonly = false, taxCode = 'TAX_10', taxValue = '10%'} = {}) => {
             const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
             const distancePolicy = {
                 tax: {trackingEnabled: true},
+                taxRates: {
+                    defaultExternalID: 'default',
+                    foreignTaxDefault: 'default',
+                    taxes: {
+                        default: {name: 'Destination tax', value: '20%'},
+                        exempt: {name: 'Exempt tax', value: '0%'},
+                    },
+                },
                 customUnits: {
                     distance: {
                         customUnitID: 'distance',
@@ -791,7 +806,7 @@ describe('MoneyRequestView edit fields', () => {
                     iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
                     comment: {customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'rate', quantity: 100}},
                     taxCode,
-                    taxValue: '10%',
+                    taxValue,
                     taxAmount: 500,
                 });
                 await Onyx.set(
@@ -826,6 +841,51 @@ describe('MoneyRequestView edit fields', () => {
             );
             expect(updateMoneyRequestTaxRate).toHaveBeenCalledTimes(1);
             expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({transactionID, taxCode: '', taxValue: '', taxAmount: 0}));
+        });
+
+        it.each(['common.tax', 'iou.taxAmount'])('keeps the rate empty after offline removal from %s despite a selectable default', async (field) => {
+            // Given invalid carried tax and a destination workspace with an enabled 20% default.
+            await setupDistanceTax({taxEnabled: true});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxName: 'Previous tax'});
+            });
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+            jest.mocked(updateMoneyRequestTaxRate).mockImplementationOnce(jest.requireActual<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest').updateMoneyRequestTaxRate);
+
+            // When removal applies the real optimistic transaction update while offline.
+            await act(async () => {
+                setForceOffline(true);
+            });
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the visible read-only row has no rate, rather than inheriting the destination default.
+            expectReadOnlyRow(/^common\.tax$/);
+            expect(screen.getByLabelText(/^iou\.taxAmount, USD0$/)).toBeOnTheScreen();
+            expect(screen.queryByText(/Destination tax|Previous tax|20%|10%/)).not.toBeOnTheScreen();
+
+            // When the server clears the fields with null, Onyx removes them instead of retaining empty strings.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: null, taxValue: null});
+            });
+
+            // Then a persisted cleared rate still does not display the policy default.
+            expectReadOnlyRow(/^common\.tax$/);
+            expect(screen.queryByText(/Destination tax|Previous tax|20%|10%/)).not.toBeOnTheScreen();
+        });
+
+        it.each([
+            ['default', '20%'],
+            ['exempt', '0%'],
+        ])('keeps the valid %s distance tax visible and read-only', async (taxCode, taxValue) => {
+            // Given a valid stored distance tax, including a legitimate zero-percent rate.
+            await setupDistanceTax({taxEnabled: true, invalid: false, taxCode, taxValue});
+
+            // When the expense details are displayed, the stored rate is not treated as a removal.
+            // Then its percentage remains visible without allowing manual edits.
+            expectReadOnlyRow(new RegExp(`^common\\.tax, .*${escapeRegExp(taxValue)}`));
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
         });
 
         it.each(['common.tax', 'iou.taxAmount'])('leaves distance tax unchanged when removal from %s is cancelled', async (field) => {
