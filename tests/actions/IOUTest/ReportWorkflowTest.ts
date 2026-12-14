@@ -3364,6 +3364,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         });
 
         it('submitReport includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given an open expense report and no personal details for the copilot, so only the passed accountID can identify them
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3372,6 +3373,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
 
+            // When the copilot submits the report
             submitReport({
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3391,6 +3393,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
             });
 
+            // Then the optimistic SUBMITTED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3404,6 +3407,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         });
 
         it('submitReport sets delegateAccountID to undefined when delegateAccountID is undefined', () => {
+            // Given an open expense report and no copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3412,6 +3416,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
 
+            // When the owner submits the report
             submitReport({
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3431,6 +3436,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isTrackIntentUser: false,
             });
 
+            // Then the optimistic SUBMITTED action has no copilot
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3443,6 +3449,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         });
 
         it('unapproveExpenseReport includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given an approved expense report and no personal details for the copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3451,6 +3458,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             };
 
+            // When the copilot unapproves the report
             unapproveExpenseReport({
                 expenseReport,
                 policy: undefined,
@@ -3464,6 +3472,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
             });
 
+            // Then the optimistic UNAPPROVED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3477,6 +3486,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         });
 
         it('retractReport includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given a submitted expense report and no personal details for the copilot
             const chatReport: Report = {
                 ...createRandomReport(0, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
             };
@@ -3488,8 +3498,10 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             };
 
+            // When the copilot retracts the report
             retractReport(expenseReport, chatReport, undefined, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, DELEGATE_ACCOUNT_ID, false, undefined);
 
+            // Then the optimistic RETRACTED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3540,6 +3552,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         });
 
         it('approveMoneyRequest includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given a submitted expense report on a basic approval policy and no personal details for the copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3552,6 +3565,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
             };
 
+            // When the copilot approves the report
             approveMoneyRequest({
                 personalDetailsByLogins: {},
                 rules: undefined,
@@ -3573,6 +3587,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isChatReportArchived: false,
             });
 
+            // Then the optimistic APPROVED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3586,6 +3601,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         });
 
         it('approveMoneyRequest sets delegateAccountID to undefined when delegateAccountID is undefined', () => {
+            // Given a submitted expense report on a basic approval policy and no copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3598,6 +3614,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
             };
 
+            // When the approver approves the report
             approveMoneyRequest({
                 personalDetailsByLogins: {},
                 rules: undefined,
@@ -3619,6 +3636,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isChatReportArchived: false,
             });
 
+            // Then the optimistic APPROVED action has no copilot
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
