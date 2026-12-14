@@ -16505,6 +16505,74 @@ describe('ReportUtils', () => {
             expect(getReason({...waitingInvoice, type: CONST.REPORT.TYPE.EXPENSE})).toBeNull();
         });
 
+        describe('trip approvals', () => {
+            const tripRoom: Report = {reportID: '50001', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.TRIP_ROOM, parentReportID: '50000', hasOutstandingChildRequest: true};
+            const workspaceChat: Report = {reportID: '50000', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT};
+            const tripPreview: ReportAction = {
+                reportActionID: '60001',
+                actionName: CONST.REPORT.ACTIONS.TYPE.TRIP_PREVIEW,
+                childReportID: tripRoom.reportID,
+                created: '2026-12-01 00:00:00.000',
+                originalMessage: {linkedReportID: tripRoom.reportID},
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Oslo React Meetup', text: 'Oslo React Meetup'}],
+            };
+            const buildNameValuePairs = (status: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.STATUS>): OnyxCollection<ReportNameValuePairs> => ({
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoom.reportID}`]: {
+                    tripData: {
+                        tripID: 'trip',
+                        bookingApprovalState: {
+                            flight: {status, approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD, approvalID: 'approval', approverAccountIDs: [currentUserAccountID]},
+                        },
+                    },
+                },
+            });
+            const getReason = (report: Report, reports: OnyxCollection<Report>, status: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.STATUS>, isTravelApprovalEnabled = true) =>
+                getReasonAndReportActionThatRequiresAttention({
+                    optionOrReport: report,
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    transactionViolations: undefined,
+                    reportMetadata: undefined,
+                    isReportArchived: false,
+                    allReportActions: {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceChat.reportID}`]: {[tripPreview.reportActionID]: tripPreview}},
+                    reports,
+                    reportsTransactions: {},
+                    allReportNameValuePairs: buildNameValuePairs(status),
+                    isTravelApprovalEnabled,
+                });
+
+            it('gives the trip room the Approve badge when the approver is not in the workspace chat', () => {
+                // Given an approver who only has the trip room, with a booking waiting on them
+                const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom};
+
+                // When the Inbox checks the trip room
+                // Then it asks them to Approve, since the room is the only place they can see the trip
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+
+                // And the badge clears once the booking is decided, and stays off without the TravelApproval beta
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED)).toBeNull();
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, false)).toBeNull();
+            });
+
+            it('gives the workspace chat the Approve badge when the approver is in it', () => {
+                // Given an approver who is in the traveler's workspace chat, which holds the trip preview
+                const reports = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom,
+                    [`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`]: workspaceChat,
+                };
+
+                // When the Inbox checks both rooms
+                // Then the workspace chat asks them to Approve through the trip preview, and the trip room gets no badge
+                const chatReason = getReason(workspaceChat, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+                expect(chatReason?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+                expect(chatReason?.reportAction?.reportActionID).toBe(tripPreview.reportActionID);
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)).toBeNull();
+
+                // And the workspace chat's badge clears once the booking is decided
+                expect(getReason(workspaceChat, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED)).toBeNull();
+            });
+        });
+
         describe('card fraud alert', () => {
             const fraudReport: OptionData = {
                 ...createRandomReport(40000, undefined),
