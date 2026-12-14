@@ -10,6 +10,7 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import useOnyx from '@hooks/useOnyx';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
@@ -25,8 +26,6 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Image} from 'react-native';
 
 import type {NativeTabLayoutProps} from './NativeTabLayout';
-
-import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
 
 type MoreMenuState = 'closed' | 'open' | 'closing';
 

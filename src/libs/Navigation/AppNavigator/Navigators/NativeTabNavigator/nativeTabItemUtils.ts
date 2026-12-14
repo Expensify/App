@@ -3,19 +3,16 @@
  * bar, but no screen is behind them: the Search, Insights and Workspaces routes are hidden from the bar and shown
  * under the placeholder of their slot, which the bar then shows as selected.
  */
-import {getFlatNavSectionIDForEmptyStateScreen} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import type {FlatNavTabBarSlot} from '@libs/Navigation/FlatNavTabBar/FLAT_NAV_TAB_BAR_SLOT';
 import FLAT_NAV_TAB_BAR_SLOT from '@libs/Navigation/FlatNavTabBar/FLAT_NAV_TAB_BAR_SLOT';
 import getFlatNavTabBarSlot from '@libs/Navigation/FlatNavTabBar/getFlatNavTabBarSlot';
-import type {SearchKey} from '@libs/SearchKeyUtils';
-import {isSearchRootParams} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
-import type {NavigationAction, NavigationState, PartialState} from '@react-navigation/native';
+import type {NavigationAction} from '@react-navigation/native';
 import type {ValueOf} from 'type-fest';
 
 import type {NativeTabGlyphName, NativeTabName} from './NATIVE_TAB_GLYPHS';
@@ -51,33 +48,6 @@ function isNavigationToNativeTabItem(action: NavigationAction) {
     return !!payload && typeof payload === 'object' && 'name' in payload && typeof payload.name === 'string' && isNativeTabItemName(payload.name);
 }
 
-/** The Search tab route in the tab navigator state */
-function findSearchTabRoute(tabState: NavigationState | PartialState<NavigationState> | undefined) {
-    return tabState?.routes.find((tabRoute) => tabRoute.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
-}
-
-type SearchTabRoute = {state?: NavigationState | PartialState<NavigationState>};
-
-/**
- * The section whose empty state the Search tab route shows. Reads a partial cold start state, which has no index, too.
- */
-function getSearchTabEmptyStateSectionID(searchTabRoute: SearchTabRoute | undefined): FlatNavSectionID | undefined {
-    const searchTabState = searchTabRoute?.state;
-    return getFlatNavSectionIDForEmptyStateScreen(searchTabState?.routes.at(searchTabState.index ?? -1)?.name);
-}
-
-/**
- * The `searchKey` param of the search the Search tab route shows. Reads a partial cold start state too. An empty state
- * page shows no search, so no key is reported for it.
- */
-function getSearchTabSearchKey(searchTabRoute: SearchTabRoute | undefined): SearchKey | undefined {
-    if (getSearchTabEmptyStateSectionID(searchTabRoute)) {
-        return undefined;
-    }
-    const params = searchTabRoute?.state?.routes.findLast((searchRoute) => searchRoute.name === SCREENS.SEARCH.ROOT)?.params;
-    return isSearchRootParams(params) ? params.searchKey : undefined;
-}
-
 /**
  * The placeholder whose bar item shows as selected for a hidden tab route, or undefined for a route the flat nav bar
  * has no slot for, such as Account. Search takes the slot of its section, see useNativeFlatNavSearchSection, and stays
@@ -96,14 +66,5 @@ function getFlatNavTabHiddenRouteName(routeName: string): typeof NAVIGATORS.SEAR
     return routeName === SCREENS.NATIVE_TAB_ITEM.EXPENSES || routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR : undefined;
 }
 
-export {
-    findSearchTabRoute,
-    getFlatNavTabHiddenRouteName,
-    getFlatNavTabHostRouteName,
-    getNativeTabGlyphName,
-    getSearchTabEmptyStateSectionID,
-    getSearchTabSearchKey,
-    isNativeTabItemName,
-    isNavigationToNativeTabItem,
-};
+export {getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getNativeTabGlyphName, isNativeTabItemName, isNavigationToNativeTabItem};
 export type {NativeTabRouteName};

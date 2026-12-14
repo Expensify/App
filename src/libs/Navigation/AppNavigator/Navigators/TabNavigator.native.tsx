@@ -9,6 +9,7 @@ import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {findSearchTabRoute, getSearchTabEmptyStateSectionID, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import getMoreTabItemID from '@libs/Navigation/MoreMenu/getMoreTabItemID';
 import {bottomTabScreenLayoutWrapper} from '@libs/Navigation/PlatformStackNavigation/ScreenLayout';
@@ -36,7 +37,7 @@ import type {NativeTabLayoutProps} from './NativeTabNavigator/NativeTabLayout';
 
 import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
 import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
-import {findSearchTabRoute, getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getSearchTabEmptyStateSectionID, getSearchTabSearchKey} from './NativeTabNavigator/nativeTabItemUtils';
+import {getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName} from './NativeTabNavigator/nativeTabItemUtils';
 import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
 import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
 import useNativeFlatNavSearchSection from './NativeTabNavigator/useNativeFlatNavSearchSection';

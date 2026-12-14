@@ -4,10 +4,11 @@ import useNetwork from '@hooks/useNetwork';
 import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import {getFlatNavTabHostRouteName, getSearchTabEmptyStateSectionID, getSearchTabSearchKey} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
+import {getFlatNavTabHostRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import useNativeFlatNavSearchSection from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeFlatNavSearchSection';
 import useNativeTabNavigator from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabNavigator';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {getSearchTabEmptyStateSectionID, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import type {TabNavigatorParamList} from '@libs/Navigation/types';
 import type {SearchKey} from '@libs/SearchKeyUtils';

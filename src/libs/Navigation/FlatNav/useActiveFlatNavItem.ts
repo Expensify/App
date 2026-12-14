@@ -2,13 +2,12 @@ import {useSearchQueryContext} from '@components/Search/SearchContext';
 
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
-import {findSearchTabRoute, getSearchTabEmptyStateSectionID} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
-
 import NAVIGATORS from '@src/NAVIGATORS';
 
 import type {ActiveFlatNavItem, FlatNavSection} from './types';
 
 import {getActiveFlatNavItem} from './FlatNavUtils';
+import {findSearchTabRoute, getSearchTabEmptyStateSectionID} from './searchTabRouteUtils';
 
 /**
  * The section and item of the current search. The search key outlives the Search page, so the caller says whether the
