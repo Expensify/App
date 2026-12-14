@@ -1545,6 +1545,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: "Choose submitters to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: "Choose approvers to exclude. Totals on other graphs don't change.",
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: "Choose payers to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: "Choose violation types to exclude. Totals on other graphs don't change.",
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluding 1 spender', other: `Excluding ${count} spenders`}),
@@ -1554,6 +1555,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluding 1 submitter', other: `Excluding ${count} submitters`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluding 1 approver', other: `Excluding ${count} approvers`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluding 1 payer', other: `Excluding ${count} payers`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: 'Excluding 1 violation type', other: `Excluding ${count} violation types`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'All spenders are excluded',
@@ -1563,6 +1565,7 @@ const translations = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'All submitters are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'All approvers are excluded',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'All payers are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'All violation types are excluded',
             },
             removeAnExclusion: 'Remove an exclusion to see them here.',
             editExclusions: 'Edit exclusions',

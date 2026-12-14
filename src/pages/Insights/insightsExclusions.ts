@@ -22,6 +22,7 @@ const EXCLUSION_FILTER_KEYS: Partial<Record<SearchGroupBy, string>> = {
     [CONST.SEARCH.GROUP_BY.MERCHANT]: CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT,
     [CONST.SEARCH.GROUP_BY.CATEGORY]: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY,
     [CONST.SEARCH.GROUP_BY.TAG]: CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG,
+    [CONST.SEARCH.GROUP_BY.VIOLATION]: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
 };
 
 function getExclusionsSearchKey(graphKey: InsightsGraphKey): InsightsExclusionsSearchKey {
@@ -54,7 +55,7 @@ function getExclusionsByGraph(searchFilters: OnyxEntry<SearchFilters>, graphKeys
     return exclusions;
 }
 
-/** Returns the key a ranked item is excluded by: the member's account ID, or the merchant, category or tag. Time buckets and other groups can't be excluded. */
+/** Returns the key a ranked item is excluded by: the member's account ID, or the merchant, category, tag or violation name. Time buckets and other groups can't be excluded. */
 function getExclusionItemKey(item: GroupedItem): string | undefined {
     switch (item.groupedBy) {
         case CONST.SEARCH.GROUP_BY.FROM:
@@ -67,6 +68,8 @@ function getExclusionItemKey(item: GroupedItem): string | undefined {
             return item.category;
         case CONST.SEARCH.GROUP_BY.TAG:
             return item.tag;
+        case CONST.SEARCH.GROUP_BY.VIOLATION:
+            return item.violation;
         default:
             return undefined;
     }

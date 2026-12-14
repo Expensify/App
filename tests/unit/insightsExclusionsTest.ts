@@ -10,6 +10,9 @@ const spender = (accountID: number) => ({groupedBy: CONST.SEARCH.GROUP_BY.FROM, 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the fields the exclusion key reads are needed
 const merchant = (name: string) => ({groupedBy: CONST.SEARCH.GROUP_BY.MERCHANT, merchant: name, keyForList: name}) as GroupedItem;
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the fields the exclusion key reads are needed
+const violationType = (name: string) => ({groupedBy: CONST.SEARCH.GROUP_BY.VIOLATION, violation: name, keyForList: name}) as GroupedItem;
+
 describe('insightsExclusions', () => {
     it('reads the saved exclusions of one chart only', () => {
         // Given exclusions saved for Top spenders and for Violations by submitter
@@ -91,6 +94,22 @@ describe('insightsExclusions', () => {
         // When the Spend query fragment is built
         // Then it uses the placeholder, since no category is literally named Uncategorized
         expect(buildExclusionsFilterQuery(CONST.SEARCH.GROUP_BY.CATEGORY, [CONST.SEARCH.CATEGORY_DEFAULT_VALUE])).toBe(`-category:${CONST.SEARCH.CATEGORY_EMPTY_VALUE}`);
+    });
+
+    it('excludes violation types by name, apart from the violations by submitter and approver', () => {
+        // Given a Top violations row and exclusions saved for Top violations and for Violations by submitter
+        const searchFilters = {
+            [getExclusionsSearchKey(CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS)]: {query: `["${CONST.VIOLATIONS.TAX_RATE_CHANGED}"]`, timestamp: ''},
+            [getExclusionsSearchKey(CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER)]: {query: '["3"]', timestamp: ''},
+        };
+
+        // When the row's key, the table's exclusions and its Spend query fragment are read
+        // Then the type is keyed by its violation name, the table keeps its own list, and View on Spend leaves the type out
+        expect(getExclusionItemKey(violationType(CONST.VIOLATIONS.TAX_RATE_CHANGED))).toBe(CONST.VIOLATIONS.TAX_RATE_CHANGED);
+        expect(getExcludedItemKeys(searchFilters, CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS)).toEqual([CONST.VIOLATIONS.TAX_RATE_CHANGED]);
+        expect(buildExclusionsFilterQuery(CONST.SEARCH.GROUP_BY.VIOLATION, [CONST.VIOLATIONS.TAX_RATE_CHANGED, CONST.VIOLATIONS.MISSING_CATEGORY])).toBe(
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION}:${CONST.VIOLATIONS.TAX_RATE_CHANGED},${CONST.VIOLATIONS.MISSING_CATEGORY}`,
+        );
     });
 
     it('keeps the quotes of a merchant name that starts and ends with one', () => {

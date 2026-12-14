@@ -11431,6 +11431,7 @@ const CONST = {
             SUBMITTERS: 'submitters',
             APPROVERS: 'approvers',
             PAYERS: 'payers',
+            VIOLATION_TYPES: 'violationTypes',
         },
 
         DETAILS_SECTION: {
