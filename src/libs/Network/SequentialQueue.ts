@@ -3,6 +3,7 @@ import {
     deleteRequestsByIndices as deletePersistedRequestsByIndices,
     endRequestAndRemoveFromQueue as endPersistedRequestAndRemoveFromQueue,
     getAll as getAllPersistedRequests,
+    getAllIncludingOngoing as getAllPersistedRequestsIncludingOngoing,
     getCommands,
     getOngoingRequest as getPersistedOngoingRequest,
     onCrossTabRequestsMerged as onPersistedRequestsCrossTabMerge,
@@ -15,6 +16,8 @@ import {
 import {flushQueue, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
+import {isEveryWriteCommand} from '@libs/API/skipWaitForWriteCommands';
+import type {WriteCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import {getIsOffline as isOfflineNetwork, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
@@ -122,11 +125,11 @@ function setIsReadyPromisePending() {
 }
 
 // A deferred write (API.writeWhenReady) isn't on the queue yet, so nothing else holds the gate for it.
-let deferredWriteClaims = 0;
-let deferredWritesLanded: Promise<void> = Promise.resolve();
-let resolveDeferredWritesLanded: (() => void) | undefined;
-// Bumped by resetQueue() so claims it wiped can't decrement a later one's count.
-let deferredWriteGeneration = 0;
+// Keyed by a token per claim, so a claim wiped by resetQueue() can't settle a later one.
+const deferredWriteClaims = new Map<number, WriteCommand>();
+let lastDeferredWriteClaimID = 0;
+let pendingReadGateChange: Promise<void> | undefined;
+let resolvePendingReadGateChange: (() => void) | undefined;
 let pendingNetworkStateChange: Promise<void> | undefined;
 let unsubscribePendingNetworkStateChange: (() => void) | undefined;
 
@@ -145,43 +148,36 @@ function whenNetworkStateChanges(): Promise<void> {
     return pendingNetworkStateChange;
 }
 
-/**
- * Sole writer of the count, so deferredWritesLanded is pending exactly while claims are outstanding -
- * resolving it early would spin waitForIdle().
- */
-function setDeferredWriteClaims(count: number) {
-    if (count > 0 && deferredWriteClaims === 0) {
-        deferredWritesLanded = new Promise<void>((resolve) => {
-            resolveDeferredWritesLanded = resolve;
-        });
-    }
+/** Wakes READs parked on the gate when a deferred write settles, a queued write leaves the queue or the queue unpauses. */
+function whenReadGateChanges(): Promise<void> {
+    pendingReadGateChange ??= new Promise<void>((resolve) => {
+        resolvePendingReadGateChange = resolve;
+    });
+    return pendingReadGateChange;
+}
 
-    deferredWriteClaims = Math.max(0, count);
-
-    if (deferredWriteClaims === 0) {
-        resolveDeferredWritesLanded?.();
-        resolveDeferredWritesLanded = undefined;
-        deferredWritesLanded = Promise.resolve();
-    }
+function notifyReadGateChanged() {
+    resolvePendingReadGateChange?.();
+    resolvePendingReadGateChange = undefined;
+    pendingReadGateChange = undefined;
 }
 
 /**
  * Holds the read gate for a write that hasn't been pushed yet. Returns a callback to run once the write
  * has reached the queue - or definitely won't - after which the queue's own gate takes over.
  */
-function claimReadGateForDeferredWrite(): () => void {
-    const generation = deferredWriteGeneration;
-    setDeferredWriteClaims(deferredWriteClaims + 1);
-    Log.info('[SequentialQueue] Deferred write claimed the read gate', false, {claims: deferredWriteClaims});
+function claimReadGateForDeferredWrite(command: WriteCommand): () => void {
+    lastDeferredWriteClaimID += 1;
+    const claimID = lastDeferredWriteClaimID;
+    deferredWriteClaims.set(claimID, command);
+    Log.info('[SequentialQueue] Deferred write claimed the read gate', false, {command, claims: deferredWriteClaims.size});
 
-    let hasSettled = false;
     return () => {
-        if (hasSettled || generation !== deferredWriteGeneration) {
+        if (!deferredWriteClaims.delete(claimID)) {
             return;
         }
-        hasSettled = true;
-        setDeferredWriteClaims(deferredWriteClaims - 1);
-        Log.info('[SequentialQueue] Deferred write released the read gate', false, {claims: deferredWriteClaims});
+        Log.info('[SequentialQueue] Deferred write released the read gate', false, {command, claims: deferredWriteClaims.size});
+        notifyReadGateChanged();
     };
 }
 
@@ -373,6 +369,9 @@ function getQueueFlushedData() {
  * requests to our backend is evenly distributed and it gradually decreases with time, which helps the servers catch up.
  */
 function process(): Promise<void> {
+    // Runs again after every request leaves the queue, whether it succeeded, failed or was rolled back.
+    notifyReadGateChanged();
+
     // A sleeping retry always wakes up back into process(), so these two guards are where the throttle
     // stops. One throttle serves every command, so shed this run's retry count and backoff here rather
     // than charging them to whichever command runs next.
@@ -794,6 +793,9 @@ function unpause() {
     isQueuePaused = false;
     clearPauseWatchdog();
 
+    // A READ with a list of skippable writes was held only by the pause, so it can check its list again.
+    notifyReadGateChanged();
+
     // If there are no persisted requests, we need to flush the Onyx updates queue
     if (numberOfPersistedRequests === 0 && !currentOngoingRequest) {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
@@ -973,17 +975,51 @@ function getCurrentRequest(): Promise<void> {
     return currentRequestPromise;
 }
 
+/** Whether a READ skipping these writes still has to wait for a write that is queued, in flight or deferred */
+function hasWriteToWaitFor(skippableCommands: ReadonlySet<string>): boolean {
+    // Catching up on missed updates can change what any READ returns, so no write is skipped until it ends.
+    const canSkip = (command: string) => !isQueuePaused && skippableCommands.has(command);
+    for (const command of deferredWriteClaims.values()) {
+        if (!canSkip(command)) {
+            return true;
+        }
+    }
+    // A READ without a list stops waiting once the queue's own gate opens, so this one never waits longer.
+    return isReadyPromisePending && getAllPersistedRequestsIncludingOngoing().some((request) => !canSkip(request.command));
+}
+
 /**
  * Resolves when the queue is done processing all persisted write requests, deferred writes included.
+ * With skipWaitForWriteCommands, resolves once every write left is one of them. Every write command skips the wait.
  * Skipped while offline, where the queue can't run and push()/flush() open the gate for the same reason.
  */
-async function waitForIdle(): Promise<unknown> {
-    while (deferredWriteClaims > 0 && !isOfflineNetwork()) {
-        Log.info('[SequentialQueue] READ is waiting on a deferred write', false, {claims: deferredWriteClaims});
+async function waitForIdle(skipWaitForWriteCommands?: readonly WriteCommand[]): Promise<unknown> {
+    if (isEveryWriteCommand(skipWaitForWriteCommands)) {
+        return;
+    }
+
+    if (skipWaitForWriteCommands?.length) {
+        const skippableCommands = new Set<string>(skipWaitForWriteCommands);
+        while (!isOfflineNetwork() && hasWriteToWaitFor(skippableCommands)) {
+            Log.info('[SequentialQueue] READ is waiting on a write it cannot skip', false, {claims: deferredWriteClaims.size});
+            const wakeUps = [whenReadGateChanges(), whenNetworkStateChanges()];
+            // Only a pending promise, a settled one would wake this loop again at once.
+            if (isReadyPromisePending) {
+                wakeUps.push(isReadyPromise);
+            }
+            // Each wake-up re-checks the queue, the claims and the network, the same way the loop below does.
+            // eslint-disable-next-line no-await-in-loop
+            await Promise.race(wakeUps);
+        }
+        return;
+    }
+
+    while (deferredWriteClaims.size > 0 && !isOfflineNetwork()) {
+        Log.info('[SequentialQueue] READ is waiting on a deferred write', false, {claims: deferredWriteClaims.size});
         // The waits are deliberately sequential, each one re-checks the claim count and the
         // network, so going offline releases READs and coming back re-parks them.
         // eslint-disable-next-line no-await-in-loop
-        await Promise.race([deferredWritesLanded, whenNetworkStateChanges()]);
+        await Promise.race([whenReadGateChanges(), whenNetworkStateChanges()]);
     }
 
     // Read after the wait, the deferred write's push() has re-closed the gate by now.
@@ -1003,8 +1039,8 @@ function resetQueue(): void {
     isReadyPromise = Promise.resolve();
     isReadyPromisePending = false;
     resolveIsReadyPromise = undefined;
-    deferredWriteGeneration += 1;
-    setDeferredWriteClaims(0);
+    deferredWriteClaims.clear();
+    notifyReadGateChanged();
     unsubscribePendingNetworkStateChange?.();
     unsubscribePendingNetworkStateChange = undefined;
     pendingNetworkStateChange = undefined;

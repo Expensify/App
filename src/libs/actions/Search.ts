@@ -36,6 +36,8 @@ import type {
     ReportExportParams,
     SubmitReportParams,
 } from '@libs/API/parameters';
+import {ALL_WRITE_COMMANDS, isEveryWriteCommand} from '@libs/API/skipWaitForWriteCommands';
+import type {WriteCommand} from '@libs/API/types';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
@@ -132,7 +134,7 @@ import type {PaymentInformation} from '@src/types/onyx/LastPaymentMethod';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
-import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type {SearchDataTypes, SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -1617,6 +1619,20 @@ function getExpenseReportIDs(data: SearchResults['data']): Record<string, boolea
     return reportIDs;
 }
 
+// None of them changes on the server what an expense search returns.
+// Attachments are left out, because a file in an expense's thread makes that expense match has:attachment.
+const EXPENSE_SEARCH_SKIPPABLE_WRITE_COMMANDS: readonly WriteCommand[] = [
+    WRITE_COMMANDS.READ_NEWEST_ACTION,
+    WRITE_COMMANDS.ADD_COMMENT,
+    WRITE_COMMANDS.ADD_EMOJI_REACTION,
+    WRITE_COMMANDS.RECONNECT_APP,
+];
+
+/** The writes a search of this type can be sent ahead of. Other types wait for every write. */
+function getSearchSkipWaitForWriteCommands(type: SearchDataTypes): readonly WriteCommand[] | undefined {
+    return type === CONST.SEARCH.DATA_TYPES.EXPENSE ? EXPENSE_SEARCH_SKIPPABLE_WRITE_COMMANDS : undefined;
+}
+
 function search({
     queryJSON,
     searchKey,
@@ -1625,7 +1641,7 @@ function search({
     prevReportsLength,
     isLoading,
     shouldUpdateLastSearchParams = false,
-    skipWaitForWrites = false,
+    skipWaitForWriteCommands,
     shouldSaveRecentSearch = false,
     shouldShowLoading = true,
     shouldReturnTripRooms = false,
@@ -1645,12 +1661,12 @@ function search({
      */
     shouldSaveRecentSearch?: boolean;
     /**
-     * When true, fires the search API immediately without waiting for pending writes in the sequential queue. Used by the
-     * post-expense-creation flow (where the expense write is deferred) and by home screen sections that would otherwise sit behind
-     * a slow OpenApp. Only pass this when the query itself doesn't depend on data OpenApp delivers — otherwise the request is sent
-     * with an incomplete filter set and has to be re-fired once that data lands.
+     * Writes the request is sent ahead of. Defaults to the writes this query type never depends on.
+     * ALL_WRITE_COMMANDS sends it at once. Used by the post-expense-creation flow (where the expense write is deferred) and by
+     * home screen sections that would otherwise sit behind a slow OpenApp. Only pass it when the query itself doesn't depend on
+     * data OpenApp delivers, otherwise the request is sent with an incomplete filter set and has to be re-fired once that data lands.
      */
-    skipWaitForWrites?: boolean;
+    skipWaitForWriteCommands?: readonly WriteCommand[];
     /** When false, the request leaves `search.isLoading` unset, so the current results stay on screen without a loading state. */
     shouldShowLoading?: boolean;
     /** Makes a trip search return one row per trip room instead of travel expenses. Only sent with the TravelApproval beta. */
@@ -1692,9 +1708,11 @@ function search({
     const inFlightRequest = inFlightSearchRequests.get(dedupeKey);
     const isTripRoomsSearch = shouldReturnTripRooms && queryJSON.type === CONST.SEARCH.DATA_TYPES.TRIP;
     const {footerTotal} = getFooterSelectionFromQuery(queryJSON);
+    const writesToSkip = skipWaitForWriteCommands ?? getSearchSkipWaitForWriteCommands(queryJSON.type);
+    const shouldSkipEveryWrite = isEveryWriteCommand(writesToSkip);
     if (inFlightRequest) {
-        // A caller that skips the write queue must not end up waiting behind an earlier request that does not
-        if (skipWaitForWrites && !inFlightRequest.isSent) {
+        // A caller that skips every write must not end up waiting behind an earlier request that does not
+        if (shouldSkipEveryWrite && !inFlightRequest.isSent) {
             inFlightRequest.sendNow?.();
         }
 
@@ -1725,7 +1743,7 @@ function search({
                     isLoading: false,
                     shouldUpdateLastSearchParams,
                     // A replacement for a stale snapshot must include the edit, even if the joining call skipped writes.
-                    skipWaitForWrites: skipWaitForWrites && !inFlightRequest.wasSnapshotDropped,
+                    skipWaitForWriteCommands: inFlightRequest.wasSnapshotDropped ? [] : skipWaitForWriteCommands,
                     shouldSaveRecentSearch: inFlightRequest.pendingShouldSaveRecentSearch,
                     // A re-fire that only adds the save flag returns the same results the finished request just showed,
                     // so it must not show loading again (the footer would flash its skeleton over the totals).
@@ -1751,7 +1769,7 @@ function search({
                 shouldUpdateLastSearchParams,
                 shouldSaveRecentSearch,
                 shouldShowLoading: false,
-                skipWaitForWrites: true,
+                skipWaitForWriteCommands: ALL_WRITE_COMMANDS,
                 shouldReturnTripRooms,
             });
         });
@@ -1921,7 +1939,7 @@ function search({
         return undefined;
     };
 
-    if (skipWaitForWrites) {
+    if (shouldSkipEveryWrite) {
         inFlightRequestState.promise = startRequest().catch(handleSearchError);
         return inFlightRequestState.promise;
     }
@@ -1953,7 +1971,7 @@ function search({
     inFlightRequestState.sendNow = () => {
         startRequestOnce().catch(() => undefined);
     };
-    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
+    inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH, writesToSkip)
         .then(startRequestOnce)
         .catch((error: unknown) => {
             // No-op once the wait resolved and the span already ended. This only covers a rejection before that.

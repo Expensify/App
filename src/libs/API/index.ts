@@ -26,6 +26,11 @@ import {READ_COMMANDS, WRITE_COMMANDS} from './types';
 import baseWrite from './write';
 import {armTransitionBarrier, createTransitionBarrier, writeWhenReady as baseWriteWhenReady} from './writeWhenReady';
 
+type ReadOptions = {
+    /** Writes this read can be sent ahead of. Either ALL_WRITE_COMMANDS or an explicit list, never "all but some". */
+    skipWaitForWriteCommands?: readonly WriteCommand[];
+};
+
 /**
  * All calls to API.write() will be persisted to disk as JSON with the params, successData, and failureData (or finallyData, if included in place of the former two values).
  * This is so that if the network is unavailable or the app is closed, we can send the WRITE request later.
@@ -167,11 +172,11 @@ function makeRequestWithSideEffects<TCommand extends SideEffectRequestCommand, T
  * Ensure all write requests on the sequential queue have finished responding before running a command.
  * Responses from requests can overwrite the optimistic data inserted by write requests that use the same Onyx keys and haven't responded yet.
  */
-function waitForWrites<TCommand extends ReadCommand | WriteCommand | SideEffectRequestCommand>(command: TCommand) {
+function waitForWrites<TCommand extends ReadCommand | WriteCommand | SideEffectRequestCommand>(command: TCommand, skipWaitForWriteCommands?: readonly WriteCommand[]) {
     if (getPersistedRequestsLength() > 0) {
         Log.info(`[API] '${command}' is waiting on ${getPersistedRequestsLength()} write commands`);
     }
-    return waitForSequentialQueueIdle();
+    return waitForSequentialQueueIdle(skipWaitForWriteCommands);
 }
 
 /**
@@ -179,9 +184,19 @@ function waitForWrites<TCommand extends ReadCommand | WriteCommand | SideEffectR
  */
 function read<TCommand extends ReadCommand>(command: TCommand, apiCommandParameters: ApiRequestCommandParameters[TCommand]): void;
 
-function read<TCommand extends ReadCommand, TKey extends OnyxKey>(command: TCommand, apiCommandParameters: ApiRequestCommandParameters[TCommand], onyxData: OnyxData<TKey>): void;
+function read<TCommand extends ReadCommand, TKey extends OnyxKey>(
+    command: TCommand,
+    apiCommandParameters: ApiRequestCommandParameters[TCommand],
+    onyxData: OnyxData<TKey>,
+    options?: ReadOptions,
+): void;
 
-function read<TCommand extends ReadCommand, TKey extends OnyxKey>(command: TCommand, apiCommandParameters: ApiRequestCommandParameters[TCommand], onyxData: OnyxData<TKey> = {}): void {
+function read<TCommand extends ReadCommand, TKey extends OnyxKey>(
+    command: TCommand,
+    apiCommandParameters: ApiRequestCommandParameters[TCommand],
+    onyxData: OnyxData<TKey> = {},
+    {skipWaitForWriteCommands}: ReadOptions = {},
+): void {
     Log.info('[API] Called API.read', false, buildLogParams(command, apiCommandParameters ?? {}));
 
     // Apply optimistic updates of read requests immediately
@@ -191,7 +206,7 @@ function read<TCommand extends ReadCommand, TKey extends OnyxKey>(command: TComm
         processRequest(request, CONST.API_REQUEST_TYPE.READ);
         return;
     }
-    waitForWrites(command).then(() => {
+    waitForWrites(command, skipWaitForWriteCommands).then(() => {
         processRequest(request, CONST.API_REQUEST_TYPE.READ);
     });
 }
@@ -209,6 +224,7 @@ function paginate<TRequestType extends typeof CONST.API_REQUEST_TYPE.READ, TComm
     apiCommandParameters: ApiRequestCommandParameters[TCommand],
     onyxData: OnyxData<TKey>,
     config: PaginationConfig,
+    options?: ReadOptions,
 ): void;
 function paginate<TRequestType extends typeof CONST.API_REQUEST_TYPE.WRITE, TCommand extends CommandOfType<TRequestType>, TKey extends OnyxKey>(
     type: TRequestType,
@@ -224,7 +240,8 @@ function paginate<TRequestType extends ApiRequestType, TCommand extends CommandO
     apiCommandParameters: ApiRequestCommandParameters[TCommand],
     onyxData: OnyxData<TKey>,
     config: PaginationConfig,
-    conflictResolver: RequestConflictResolver<TKey> = {},
+    // Writes pass a conflict resolver here, reads pass ReadOptions
+    {skipWaitForWriteCommands, ...conflictResolver}: RequestConflictResolver<TKey> & ReadOptions = {},
 ): Promise<Response<TKey> | void> | void {
     Log.info('[API] Called API.paginate', false, buildLogParams(command, apiCommandParameters ?? {}));
     const request: PaginatedRequest<TKey> = {
@@ -240,7 +257,7 @@ function paginate<TRequestType extends ApiRequestType, TCommand extends CommandO
         case CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS:
             return processRequest(request, type);
         case CONST.API_REQUEST_TYPE.READ:
-            waitForWrites(command as ReadCommand).then(() => processRequest(request, type));
+            waitForWrites(command as ReadCommand, skipWaitForWriteCommands).then(() => processRequest(request, type));
             return;
         default:
             throw new Error('Unknown API request type');
@@ -261,4 +278,4 @@ export {
     writeWithNoDuplicatesEnableFeatureConflicts,
     waitForWrites,
 };
-export type {WriteReadyBarrier, WriteWhenReadyOptions};
+export type {ReadOptions, WriteReadyBarrier, WriteWhenReadyOptions};

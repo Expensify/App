@@ -69,7 +69,7 @@ function clearPending(generation: number) {
 
 /**
  * Sets `pending` to a new object, unless one already exists. Called at submission start, not when the
- * write is built, since `hasPendingSearchWrite` has consumers (the skeleton, `skipWaitForWrites`) that
+ * write is built, since `hasPendingSearchWrite` has consumers (the skeleton, `skipWaitForWriteCommands`) that
  * read it before any write exists. Calling it again while one is already pending does nothing, so
  * multiple writes from the same submission end up sharing that one object.
  */

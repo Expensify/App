@@ -163,7 +163,7 @@ function writeWhenReady<TCommand extends WriteCommand, TKey extends OnyxKey>(
         let barrierError: unknown;
 
         // Claimed before the barrier is even built, so a READ on the very next line already parks behind us.
-        const settleReadGateClaim = shouldClaimReadGate ? claimReadGateForDeferredWrite() : () => {};
+        const settleReadGateClaim = shouldClaimReadGate ? claimReadGateForDeferredWrite(command) : () => {};
 
         const execute = (reason: ReleaseReason) => {
             if (hasExecuted) {

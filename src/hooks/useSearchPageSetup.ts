@@ -3,6 +3,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import {saveLastSearchParams} from '@libs/actions/ReportNavigation';
 import {clearPageRequestedSearch, isFirstPageSearchInFlight, markPageRequestedSearch, openSearch, search} from '@libs/actions/Search';
+import {ALL_WRITE_COMMANDS} from '@libs/API/skipWaitForWriteCommands';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
@@ -179,7 +180,8 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
             offset: 0,
             shouldCalculateTotals,
             isLoading: false,
-            skipWaitForWrites: shouldSkipWaitForWrites,
+            // The deferred write is only released once Search shows results, so waiting for it would stall until its safety timeout.
+            skipWaitForWriteCommands: shouldSkipWaitForWrites ? ALL_WRITE_COMMANDS : undefined,
             shouldSaveRecentSearch: true,
             shouldReturnTripRooms,
             shouldShowLoading: !(isFirstOpenOfPreloadedTab && isSnapshotDataLoaded),

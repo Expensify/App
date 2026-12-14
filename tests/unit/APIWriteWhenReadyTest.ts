@@ -645,6 +645,17 @@ describe('API.writeWhenReady', () => {
             expect(mockPush).not.toHaveBeenCalled();
         });
 
+        it('claims the read gate for its own command', () => {
+            // Given a barrier that has not settled
+            const {barrier} = makeAbortableBarrier();
+
+            // When the write is deferred
+            deferWrite(barrier);
+
+            // Then the claim names the command, so a READ that can skip this write is not held by it
+            expect(mockClaimReadGate).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_PREFERRED_LOCALE);
+        });
+
         it('settles the claim once the write reaches the queue', async () => {
             // Given a deferred write holding the gate
             const settleClaim = stubReadGateClaim();
