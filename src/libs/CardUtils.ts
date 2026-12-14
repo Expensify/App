@@ -2750,7 +2750,6 @@ export {
     isExpensifyCard,
     isUkEuExpensifyCard,
     isOfflinePINMarket,
-    getDomainCards,
     formatCardExpiration,
     getMonthFromExpirationDateString,
     getBrokenConnectionUrlToFixPersonalCard,

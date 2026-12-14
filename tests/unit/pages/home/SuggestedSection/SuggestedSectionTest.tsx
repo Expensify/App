@@ -39,6 +39,12 @@ function renderSection(isGettingStartedVisible: boolean | undefined) {
     );
 }
 
+async function pressNext() {
+    fireEvent.press(screen.getByLabelText('common.next'));
+    // Wait for the slide to end
+    await act(waitForBatchedUpdates);
+}
+
 describe('SuggestedSection', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -77,7 +83,7 @@ describe('SuggestedSection', () => {
         expect(screen.queryByTestId('suggested-section')).not.toBeOnTheScreen();
     });
 
-    it('shows one suggestion at a time and pages to the next', () => {
+    it('shows one suggestion at a time and pages to the next', async () => {
         // Given two suggestions
         // When the section renders
         renderSection(false);
@@ -88,7 +94,7 @@ describe('SuggestedSection', () => {
         expect(screen.getByText('common.currentOfTotal:1/2')).toBeOnTheScreen();
 
         // When the user pages forward
-        fireEvent.press(screen.getByLabelText('common.next'));
+        await pressNext();
 
         // Then the second suggestion shows
         expect(screen.getByText('addDisplayName title')).toBeOnTheScreen();
@@ -126,10 +132,10 @@ describe('SuggestedSection', () => {
                 });
         }
 
-        it('moves to the next suggestion when the one shown is completed', () => {
+        it('moves to the next suggestion when the one shown is completed', async () => {
             // Given the user is on the second of three suggestions
             const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'addCard']);
-            fireEvent.press(screen.getByLabelText('common.next'));
+            await pressNext();
 
             // When that suggestion is completed
             setItems(['downloadApp', 'addCard']);
@@ -151,11 +157,11 @@ describe('SuggestedSection', () => {
             expect(screen.getByText('common.currentOfTotal:2/2')).toBeOnTheScreen();
         });
 
-        it('moves back one when the last suggestion is completed', () => {
+        it('moves back one when the last suggestion is completed', async () => {
             // Given the user is on the last of three suggestions
             const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'addCard']);
-            fireEvent.press(screen.getByLabelText('common.next'));
-            fireEvent.press(screen.getByLabelText('common.next'));
+            await pressNext();
+            await pressNext();
 
             // When that suggestion is completed
             setItems(['downloadApp', 'addDisplayName']);
@@ -165,10 +171,10 @@ describe('SuggestedSection', () => {
             expect(screen.getByText('common.currentOfTotal:2/2')).toBeOnTheScreen();
         });
 
-        it('stays on the suggestion shown when an earlier one is completed', () => {
+        it('stays on the suggestion shown when an earlier one is completed', async () => {
             // Given the user is on the second of three suggestions
             const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'addCard']);
-            fireEvent.press(screen.getByLabelText('common.next'));
+            await pressNext();
 
             // When the first suggestion is completed elsewhere
             setItems(['addDisplayName', 'addCard']);
@@ -184,14 +190,14 @@ describe('SuggestedSection', () => {
         renderSection(false);
 
         // When the user dismisses the first
-        fireEvent.press(screen.getByLabelText('common.dismiss'));
+        fireEvent.press(screen.getByText('common.dismiss'));
 
         // Then the second shows
         expect(screen.queryByText('downloadApp title')).not.toBeOnTheScreen();
         expect(screen.getByText('addDisplayName title')).toBeOnTheScreen();
 
         // When the user dismisses that one too
-        fireEvent.press(screen.getByLabelText('common.dismiss'));
+        fireEvent.press(screen.getByText('common.dismiss'));
 
         // Then the slot hides
         expect(screen.queryByTestId('suggested-section')).not.toBeOnTheScreen();

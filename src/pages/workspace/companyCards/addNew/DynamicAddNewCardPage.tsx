@@ -28,7 +28,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import AmexCustomFeed from './AmexCustomFeed';
@@ -48,6 +48,11 @@ function DynamicAddNewCardPage({policy}: WithPolicyAndFullscreenLoadingProps) {
     const [addNewCardFeed] = useOnyx(ONYXKEYS.ADD_NEW_COMPANY_CARD);
     const {currentStep} = addNewCardFeed ?? {};
     const {isBlockedToAddNewFeeds, isAllFeedsResultLoading, cardFeeds, workspaceAccountID} = useIsBlockedToAddFeed(policyID);
+    // The Company cards page below can refetch the feeds, and that must not unmount the form the user already sees
+    const [hasLoadedFeeds, setHasLoadedFeeds] = useState(!isAllFeedsResultLoading);
+    if (!isAllFeedsResultLoading && !hasLoadedFeeds) {
+        setHasLoadedFeeds(true);
+    }
     const {showConfirmModal} = useConfirmModal();
     const {translate} = useLocalize();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -82,7 +87,7 @@ function DynamicAddNewCardPage({policy}: WithPolicyAndFullscreenLoadingProps) {
         openPolicyAddCardFeedPage(policyID);
     }, [policyID]);
 
-    if (isAllFeedsResultLoading || isBlockedToAddNewFeeds) {
+    if ((isAllFeedsResultLoading && !hasLoadedFeeds) || isBlockedToAddNewFeeds) {
         return <FullScreenLoadingIndicator />;
     }
 
