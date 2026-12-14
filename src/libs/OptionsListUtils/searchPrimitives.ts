@@ -23,6 +23,11 @@ function normalizeReportSearchText(value: string): string {
     return deburr(StringUtils.normalizeForMatch(value).toLocaleLowerCase());
 }
 
+/** Whether the tail of a report is built from its group participants, which is the only tail that is costly to build. */
+function isGroupParticipantsTail(report: SearchOption<Report>): boolean {
+    return !report.isThread && !report.isChatRoom && !report.isPolicyExpenseChat && report.item.chatType === CONST.REPORT.CHAT_TYPE.GROUP;
+}
+
 /**
  * The text a report adds after its text and login to the string the substring match runs on. It depends on the kind
  * of report, so the first branch that applies wins.
@@ -37,7 +42,7 @@ function getReportConcatTail(report: SearchOption<Report>): string {
     if (report.isPolicyExpenseChat) {
         return `${report.subtitle ?? ''}${report.item.policyName ?? ''}`;
     }
-    if (report.item.chatType === CONST.REPORT.CHAT_TYPE.GROUP) {
+    if (isGroupParticipantsTail(report)) {
         return report.participantsList?.map((participant) => [participant.displayName, participant.login].filter(Boolean).join(' ')).join(' ') ?? '';
     }
     return '';
@@ -101,4 +106,4 @@ function getPersonalDetailConcatSearchText(item: PersonalDetailFilterRankFields,
     return deburr(`${terms.toLocaleLowerCase()} ${(item.text ?? '').toLocaleLowerCase()}`);
 }
 
-export {normalizeReportSearchText, getReportConcatTail, getReportConcatSearchText, getReportRankingExtra, getReportMatchValues, getPersonalDetailConcatSearchText};
+export {normalizeReportSearchText, isGroupParticipantsTail, getReportConcatTail, getReportConcatSearchText, getReportRankingExtra, getReportMatchValues, getPersonalDetailConcatSearchText};

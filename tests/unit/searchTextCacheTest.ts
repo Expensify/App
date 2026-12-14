@@ -298,6 +298,27 @@ describe('searchTextCache', () => {
         expect(doesReportMatchPreparedTerms(rebuilt, prepareSearchTerms(['alice']), translateEnglish)).toBe(false);
     });
 
+    it('does not rebuild the participants text of a group whose participants list was not rebuilt', () => {
+        // Given a group report that was searched once
+        const report = createReportOption({
+            text: 'Team',
+            participantsList: [{accountID: 1, displayName: 'Alice', login: 'alice@example.com'}],
+            item: {chatType: CONST.REPORT.CHAT_TYPE.GROUP},
+        });
+        const participantsList = report.participantsList ?? [];
+        const mapSpy = jest.spyOn(participantsList, 'map');
+        expect(doesReportMatchPreparedTerms(report, prepareSearchTerms(['alice']), translateEnglish)).toBe(true);
+        const mapCallsForFirstKeystroke = mapSpy.mock.calls.length;
+
+        // When it is searched again with the same participants list
+        const matches = doesReportMatchPreparedTerms(report, prepareSearchTerms(['alic']), translateEnglish);
+
+        // Then the participants are not joined again, because the option list builds a new array whenever the participants change
+        expect(matches).toBe(true);
+        expect(mapCallsForFirstKeystroke).toBe(1);
+        expect(mapSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('matches a term that spans the boundary between the text and the login', () => {
         // Given a report whose text ends and whose login starts with the two halves of the query
         const report = createReportOption({text: 'Team', login: 'lead@example.com'});

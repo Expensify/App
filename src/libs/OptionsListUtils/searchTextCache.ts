@@ -18,7 +18,15 @@ import type {Report} from '@src/types/onyx';
 import type {PersonalDetailFilterRankFields, SearchOption, SearchOptionData} from './types';
 
 import {getPersonalDetailSearchDisplayName, getPersonalDetailSearchTerms} from './searchMatchUtils';
-import {getPersonalDetailConcatSearchText, getReportConcatSearchText, getReportConcatTail, getReportMatchValues, getReportRankingExtra, normalizeReportSearchText} from './searchPrimitives';
+import {
+    getPersonalDetailConcatSearchText,
+    getReportConcatSearchText,
+    getReportConcatTail,
+    isGroupParticipantsTail,
+    getReportMatchValues,
+    getReportRankingExtra,
+    normalizeReportSearchText,
+} from './searchPrimitives';
 
 /** Every form of one search term that the matchers compare against, computed once per query. */
 type PreparedSearchTerm = {
@@ -46,6 +54,9 @@ type ReportConcatEntry = {
     text: string;
     login: string;
     tail: string;
+
+    /** The participants the tail of a group was built from, so a group whose list was not rebuilt skips building its tail. */
+    participantsList: SearchOptionData['participantsList'];
     normalized: string;
 };
 
@@ -118,16 +129,25 @@ function getNormalizedReportConcat(report: SearchOption<Report>, translate: Loca
 
     const text = report.text ?? '';
     const login = report.login ?? '';
-    const tail = getReportConcatTail(report);
+    const participantsList = isGroupParticipantsTail(report) ? report.participantsList : undefined;
     const key = getCacheKey(report);
     const entry = reportConcatCache.get(key);
-    if (entry !== undefined && entry.text === text && entry.login === login && entry.tail === tail) {
+    const hasSameTextAndLogin = entry !== undefined && entry.text === text && entry.login === login;
+
+    // The option list builds a new participants array whenever it rebuilds, so the same array means the same participants
+    if (hasSameTextAndLogin && participantsList !== undefined && entry.participantsList === participantsList) {
+        return entry.normalized;
+    }
+
+    const tail = getReportConcatTail(report);
+    if (hasSameTextAndLogin && entry.tail === tail) {
+        entry.participantsList = participantsList;
         return entry.normalized;
     }
 
     // The whole string is normalized at once, not field by field, because a mark at the start of the login attaches to the end of the text.
     const normalized = normalizeReportSearchText(`${text}${login}${tail}`);
-    reportConcatCache.set(key, {text, login, tail, normalized});
+    reportConcatCache.set(key, {text, login, tail, participantsList, normalized});
     return normalized;
 }
 
