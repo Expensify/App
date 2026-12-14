@@ -64,7 +64,8 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
         iconName: 'ReceiptMultiple',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        rowSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     },
     {
         id: FLAT_NAV.SECTION.REPORTS,
@@ -105,11 +106,6 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
     },
 ];
-
-/** Labels a search as it reads inside its own section, where repeating the section's label would say nothing. */
-const IN_SECTION_TRANSLATION_PATH_OVERRIDES: Partial<Record<SearchKey, TranslationPaths>> = {
-    [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: 'search.tabs.allExpenses',
-};
 
 type BuildFlatNavSectionsParams = {
     /** The Spend sections with insights omitted and travel gated by the travelApproval beta, ensuring all Spend visibility rules apply */
@@ -178,7 +174,7 @@ function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: Sear
         type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
         key: searchKey,
         sectionID,
-        translationPath: IN_SECTION_TRANSLATION_PATH_OVERRIDES[searchKey] ?? menuItem.translationPath,
+        translationPath: menuItem.translationPath,
         iconName: menuItem.icon,
         searchQuery: menuItem.searchQuery,
     };
@@ -212,16 +208,18 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
             });
         }
 
-        if (items.length === 0) {
+        const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
+        const rowItem = definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined;
+
+        if (items.length === 0 && !rowItem) {
             continue;
         }
-        const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
         sections.push({
             id: definition.id,
             translationPath: definition.translationPath,
             iconName: definition.iconName,
             items,
-            rowItem: definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined,
+            rowItem,
         });
     }
     return todoCounts ? sections.map((section) => applyFlatNavTodoCounts(section, todoCounts)) : sections;
@@ -288,12 +286,14 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
 }
 
 /**
- * A single item list would only repeat what the row opens, unless the row opens a search of its own. The Saved section
- * always lists its items, because each saved search row has a menu to rename, share or delete it. With subtabs, Accounting
- * lists them even when there is only one, because a subtab names a page rather than repeating the row.
+ * Lists the items only when they add something to what the row opens: one item is enough when the row opens a search of
+ * its own, otherwise a single item would only repeat the row. The Saved section always lists its items, because each
+ * saved search row has a menu to rename, share or delete it. With subtabs, Accounting lists them even when there is only
+ * one, because a subtab names a page rather than repeating the row.
  */
 function shouldShowFlatNavSectionSubnav(section: FlatNavSection, isAccountingSubtabsEnabled = false): boolean {
-    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length > 1 || !!section.rowItem;
+    const minItemCount = section.rowItem ? 1 : 2;
+    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length >= minItemCount;
 }
 
 /** The subtab a search key belongs to, whether or not the user can see it. */
