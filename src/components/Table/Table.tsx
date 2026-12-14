@@ -10,6 +10,7 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 import {turnOffMobileSelectionMode, turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {canUseCssPositionSticky} from '@libs/DeviceCapabilities';
 import {canMeasureText} from '@libs/measureTextWidth';
+import {hasKey} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
@@ -80,10 +81,11 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
     getProcessedData: () => Array<TableRow<DataType>>,
     tableListMetadata: TableListMetadata,
 ): TableHandle<DataType, ColumnKey, FilterKey> {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the Proxy also forwards FlashList's members, which the type of its tableMethods target cannot express
     return new Proxy(tableMethods, {
         get: (target, property) => {
-            if (property in target) {
-                return target[property as keyof typeof target];
+            if (hasKey(target, property)) {
+                return target[property];
             }
 
             if (property === 'getProcessedData') {
@@ -135,7 +137,9 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
             }
 
             // FlashListRef uses ScrollView as a type, which the Strict API does not provide, so this lookup is untyped.
-            return listRef.current?.[property as keyof FlashListRef<DataType>] as unknown;
+            const list = listRef.current;
+            const listValue: unknown = list ? Reflect.get(list, property) : undefined;
+            return listValue;
         },
     }) as TableHandle<DataType, ColumnKey, FilterKey>;
 }

@@ -13,6 +13,7 @@ import {
     arePolicyRulesEnabled,
     areSettingsInErrorFields,
     canAdminPayReport,
+    canChangeMemberTravelAccess,
     canCreateCategoryInSitu,
     canEditWorkspaceSettings,
     canMemberAssignRole,
@@ -59,6 +60,7 @@ import {
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
     getExcludedUsers,
+    getExportReadyIntegration,
     getExpensifyTeamExclusions,
     getForwardsToAccount,
     getForwardsToFromRules,
@@ -9933,6 +9935,97 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('getExportReadyIntegration', () => {
+            const quickbooksOnline = {config: {realmId: 'qbo-company', autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+            const netsuite = {accountID: 'netsuite-company', config: {autoSync: {enabled: true}}, verified: true};
+            const count = {config: {autoSync: {enabled: true}}, data: {workspace: {id: 'count-workspace'}}, lastSync: {isConnected: true}};
+
+            it('uses Auth’s first export-ready connection when multiple connections qualify', () => {
+                // Given QBO appears before NetSuite in the workspace data, but both can auto-export
+                const policy = createMock<Policy>({connections: {quickbooksOnline, netsuite}});
+
+                // When selecting the destination, use Auth’s ordering
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry goes to NetSuite
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+            });
+
+            it.each([
+                {autoSync: {enabled: false}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: true}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: 2}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true}, accountID: ''},
+            ])('ignores a connection that Auth cannot export to (%o)', ({autoSync, accountID}) => {
+                // Given the first connection cannot auto-export and QBO can
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, accountID, config: {autoSync}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then use the same fallback as Auth
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('does not fall through to a different ledger when Auth’s selected connection needs repair', () => {
+                // Given the preferred destination is still configured but rejected authentication
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, lastSync: {isAuthenticationError: true}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then hide the retry until the intended ledger is available again
+                expect(integration).toBeUndefined();
+            });
+
+            it('retries reports against COUNT when Auth selects it', () => {
+                // Given a verified COUNT workspace whose connection takes precedence over NetSuite
+                const policy = createMock<Policy>({connections: {netsuite, count}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry uses COUNT
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+            });
+
+            it('keeps retry unavailable when COUNT needs repair', () => {
+                // Given Auth selects COUNT but the connection has an authentication error
+                const policy = createMock<Policy>({connections: {count: {...count, lastSync: {isConnected: true, isAuthenticationError: true}}, netsuite}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry stays unavailable until COUNT is repaired
+                expect(integration).toBeUndefined();
+            });
+
+            it('requires the Codat provider for QuickBooks Desktop', () => {
+                // Given both QuickBooks connections have company IDs, but Desktop uses a legacy provider
+                const quickbooksDesktop = {config: {apiProvider: 'legacy', credentials: {companyID: 'qbd-company'}, autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+                const policy = createMock<Policy>({connections: {quickbooksDesktop, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then pick QuickBooks Online because Desktop is ineligible
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('ignores malformed connection config in the local cache', () => {
+                // Given NetSuite has malformed cached config and QBO can still export
+                const cachedNetSuite = createMock<Connections['netsuite']>({...netsuite});
+                Object.assign(cachedNetSuite, {config: 'invalid'});
+                const policy = createMock<Policy>({connections: {netsuite: cachedNetSuite, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the malformed config is skipped
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+        });
+
         describe('getConnectionExporters', () => {
             it('includes the Business Central preferred exporter', () => {
                 // Given a workspace connected to Business Central with a preferred exporter
@@ -10276,6 +10369,36 @@ describe('PolicyUtils', () => {
                 // Then the user starts from the beginning
                 expect(getTravelStep(travelPolicy, travelSettings, false, travelPolicies, currentUserLogin)).toBe(CONST.TRAVEL.STEPS.GET_STARTED_TRAVEL);
             });
+        });
+    });
+    describe('canChangeMemberTravelAccess', () => {
+        const travelPolicy = {
+            ...createRandomPolicy(1),
+            role: CONST.POLICY.ROLE.ADMIN,
+            travelSettings: {spotnanaCompanyID: 'spotnana-company-uuid'},
+        } as Policy;
+        const member = {email: 'member@example.com', role: CONST.POLICY.ROLE.USER};
+
+        it('lets an admin of a workspace set up for travel change a member who has joined, with the beta on', () => {
+            // Given an admin, a workspace set up for travel, a member who has joined, and the beta
+            // When checking whether the admin can change that member's travel access
+            // Then they can
+            expect(canChangeMemberTravelAccess(travelPolicy, member, true)).toBe(true);
+        });
+
+        it('blocks the change without the beta, for a non-admin, before travel is set up, or while the member is being added', () => {
+            // Given each condition that should hide the control, one at a time
+            const nonAdminPolicy = {...travelPolicy, role: CONST.POLICY.ROLE.USER} as Policy;
+            const unprovisionedPolicy = {...travelPolicy, travelSettings: undefined} as Policy;
+            const invitedMember = {...member, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+
+            // When checking whether the change is allowed
+            // Then each is blocked, since the server would reject it or the member has no accountID the server knows yet
+            expect(canChangeMemberTravelAccess(travelPolicy, member, false)).toBe(false);
+            expect(canChangeMemberTravelAccess(nonAdminPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(unprovisionedPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, invitedMember, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, undefined, true)).toBe(false);
         });
     });
 });
