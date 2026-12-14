@@ -139,7 +139,7 @@ export default function () {
         ],
         // Derived values are recomputed by every tab, a write counter only means something in the tab that owns it,
         // and a loading flag or running save left behind by a closed tab would never be cleared in the others.
-        // The rest describe what one tab has on screen or selected for an action it has not saved yet.
+        // The rest describe what one tab has on screen, or what it has selected or filled in for an action it has not saved yet.
         ramOnlyKeysExcludedFromSync: [
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
             ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE,
@@ -148,6 +148,8 @@ export default function () {
             ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE,
             ONYXKEYS.RAM_ONLY_WORKSPACE_CATEGORIES_SELECTED_FOR_BULK_EDIT,
             ONYXKEYS.RAM_ONLY_WISE_ONBOARDING_PENDING_SAVES,
+            ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL,
+            ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD,
             ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
             ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS,
