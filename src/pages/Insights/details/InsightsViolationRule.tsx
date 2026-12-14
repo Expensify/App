@@ -4,7 +4,9 @@ import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useRequiredFieldsList from '@hooks/useRequiredFieldsList';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -50,12 +52,24 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
             return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy, login) ? policy?.id : undefined;
         },
     });
+    // A category's own receipt amount replaces the workspace default, so receipt violations don't name the workspace
+    // setting when a category sets one, or before all categories are known
     const [categoryRules] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicyID}`, {
-        selector: (categories) => ({hasAny: hasAnyCategoryRules(categories), overridesViolation: isReceiptRuleOverriddenByCategory(violation, categories)}),
+        selector: (categories) => ({
+            isCached: categories !== undefined,
+            hasAny: hasAnyCategoryRules(categories),
+            overridesViolation: isReceiptRuleOverriddenByCategory(violation, categories),
+        }),
     });
+    const {isLoadingCompletePolicyCategories} = useLoadPolicyCategories(adminPolicyID);
+    const {isOffline} = useNetwork();
+    const isReceiptViolation = violation === CONST.VIOLATIONS.RECEIPT_REQUIRED || violation === CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED;
+    const areCategoriesUnknown = isLoadingCompletePolicyCategories || (isOffline && !categoryRules?.isCached);
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${adminPolicyID}`, {
         selector: (policy) =>
-            arePolicyRulesEnabled(policy, undefined, categoryRules?.hasAny) && !categoryRules?.overridesViolation ? getInsightsViolationRule(violation, policy) : undefined,
+            arePolicyRulesEnabled(policy, undefined, categoryRules?.hasAny) && !categoryRules?.overridesViolation && !(isReceiptViolation && areCategoriesUnknown)
+                ? getInsightsViolationRule(violation, policy)
+                : undefined,
     });
     const requiredFieldsList = useRequiredFieldsList(rule?.setting === INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS ? rule.policyID : undefined);
 
