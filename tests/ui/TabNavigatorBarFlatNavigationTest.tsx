@@ -50,6 +50,9 @@ jest.mock('@components/Navigation/NavigationTabBar', () => {
     return () => createElement(View, {testID: 'NavigationTabBar'});
 });
 
+// The More menu of the narrow bar reads the focus of the tabs from a navigation container, which these tests do not mount.
+jest.mock('@libs/Navigation/AppNavigator/Navigators/TabNavigatorBarMoreMenu', () => jest.fn(() => null));
+
 // Jest resolves the native variant by default, so the web one is loaded by its path and each test picks the platform.
 jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => {
     const web = jest.requireActual<UseShouldUseFlatNavigationBarModule>('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar/index.ts');

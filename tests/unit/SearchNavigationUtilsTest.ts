@@ -6,6 +6,7 @@ import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
 import navigateToCannedSpendSearch, {
     getFlatNavSectionRoute,
+    getSpendTabRoute,
     navigateToFlatNavItem,
     navigateToFlatNavSection,
     navigateToSearch,
@@ -140,6 +141,20 @@ describe('SearchNavigationUtils', () => {
 
             // Then the default expenses query opens, since the last one no longer is an expenses search
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: EXPENSES_QUERY, searchKey: SEARCH_KEYS.EXPENSES}));
+        });
+    });
+
+    describe('getSpendTabRoute', () => {
+        it('should link to the search the tab opens, without navigating', () => {
+            // Given a last query that keeps the default filters of the Reports tab
+            const lastQuery = `${REPORTS_QUERY} merchant:Starbucks`;
+
+            // When we ask for the route of the tab, as its link in the bar does
+            const route = getSpendTabRoute(SEARCH_KEYS.REPORTS, lastQuery);
+
+            // Then it is the route a press on the tab opens, so a link opened in a new browser tab lands on the same search
+            expect(route).toBe(ROUTES.SEARCH_ROOT.getRoute({query: lastQuery, searchKey: SEARCH_KEYS.REPORTS}));
+            expect(Navigation.navigate).not.toHaveBeenCalled();
         });
     });
 

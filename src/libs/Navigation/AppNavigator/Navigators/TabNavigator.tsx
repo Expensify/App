@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import MoreMenuProvider from '@components/Navigation/MoreMenu/MoreMenuProvider';
 import NavigatorTabBarVisibilityProvider from '@components/Navigation/TabBarBottomContent/NavigatorTabBarVisibilityProvider';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -107,38 +108,40 @@ function TabNavigator() {
 
     return (
         <NavigatorTabBarVisibilityProvider>
-            <TabRootGestureController />
-            <Tab.Navigator
-                backBehavior="fullHistory"
-                tabBar={renderTabBar}
-                screenOptions={screenOptions}
-                screenLayout={bottomTabScreenLayoutWrapper}
-            >
-                <Tab.Screen
-                    name={SCREENS.HOME}
-                    component={HomePageScreen}
-                />
-                <Tab.Screen
-                    name={NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}
-                    component={ReportsSplitNavigatorScreen}
-                />
-                <Tab.Screen
-                    name={NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR}
-                    component={SearchFullscreenNavigator}
-                />
-                <Tab.Screen
-                    name={SCREENS.INSIGHTS}
-                    component={InsightsPageScreen}
-                />
-                <Tab.Screen
-                    name={NAVIGATORS.WORKSPACE_NAVIGATOR}
-                    component={WorkspaceNavigatorScreen}
-                />
-                <Tab.Screen
-                    name={NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR}
-                    component={SettingsSplitNavigatorScreen}
-                />
-            </Tab.Navigator>
+            <MoreMenuProvider>
+                <TabRootGestureController />
+                <Tab.Navigator
+                    backBehavior="fullHistory"
+                    tabBar={renderTabBar}
+                    screenOptions={screenOptions}
+                    screenLayout={bottomTabScreenLayoutWrapper}
+                >
+                    <Tab.Screen
+                        name={SCREENS.HOME}
+                        component={HomePageScreen}
+                    />
+                    <Tab.Screen
+                        name={NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}
+                        component={ReportsSplitNavigatorScreen}
+                    />
+                    <Tab.Screen
+                        name={NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR}
+                        component={SearchFullscreenNavigator}
+                    />
+                    <Tab.Screen
+                        name={SCREENS.INSIGHTS}
+                        component={InsightsPageScreen}
+                    />
+                    <Tab.Screen
+                        name={NAVIGATORS.WORKSPACE_NAVIGATOR}
+                        component={WorkspaceNavigatorScreen}
+                    />
+                    <Tab.Screen
+                        name={NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR}
+                        component={SettingsSplitNavigatorScreen}
+                    />
+                </Tab.Navigator>
+            </MoreMenuProvider>
         </NavigatorTabBarVisibilityProvider>
     );
 }

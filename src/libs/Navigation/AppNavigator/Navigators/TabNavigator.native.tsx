@@ -1,4 +1,6 @@
 import HorizontalSafeArea from '@components/HorizontalSafeArea';
+import {isMoreItemSelectedByMenu, useMoreMenuState} from '@components/Navigation/MoreMenu/MoreMenuContext';
+import MoreMenuProvider from '@components/Navigation/MoreMenu/MoreMenuProvider';
 import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
@@ -28,16 +30,14 @@ import type {NavigationState} from '@react-navigation/native';
 import {createNativeBottomTabNavigator} from '@react-navigation/bottom-tabs/unstable';
 import {useNavigationState, useRoute} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {createContext, useContext, useState} from 'react';
+import React, {createContext, useContext} from 'react';
 import {View} from 'react-native';
 
-import type {MoreMenuState} from './NativeTabNavigator/MoreMenuStateContext';
 import type {NativeTabRouteName} from './NativeTabNavigator/nativeTabItemUtils';
 import type {NativeTabLayoutProps} from './NativeTabNavigator/NativeTabLayout';
 
 import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
 import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
-import MoreMenuStateContext, {isMoreItemSelectedByMenu} from './NativeTabNavigator/MoreMenuStateContext';
 import {findSearchTabRoute, getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getSearchTabSearchKey} from './NativeTabNavigator/nativeTabItemUtils';
 import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
 import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
@@ -116,7 +116,7 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isTabBarVertical = useHasVerticalBar();
     const {screenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
-    const [moreMenuState] = useContext(MoreMenuStateContext);
+    const {moreMenuState} = useMoreMenuState();
     // While the More menu is up the bar shows the More item as selected over the screen the user is on. Every tab gets
     // the name, since the bar reads it from the focused one.
     const selectedItemOptions = {tabBarSelectedItemRouteName: isMoreItemSelectedByMenu(moreMenuState) ? SCREENS.NATIVE_TAB_ITEM.MORE : undefined};
@@ -212,7 +212,6 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
  * state of the More menu so the bar can show the More item selected under it.
  */
 function FlatNavNativeTabNavigator() {
-    const moreMenuState = useState<MoreMenuState>('closed');
     const route = useRoute();
     const getTabState = (parentState: NavigationState) => parentState.routes.find((parentRoute) => parentRoute.key === route.key)?.state;
     const isSearchFocused = useNavigationState((parentState) => getActiveTabRoute(getTabState(parentState))?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
@@ -220,9 +219,9 @@ function FlatNavNativeTabNavigator() {
 
     return (
         <FlatNavSearchSectionContext.Provider value={getFlatNavSearchSectionID}>
-            <MoreMenuStateContext.Provider value={moreMenuState}>
+            <MoreMenuProvider>
                 <NativeTabNavigator isFlatNavTabBarEnabled />
-            </MoreMenuStateContext.Provider>
+            </MoreMenuProvider>
         </FlatNavSearchSectionContext.Provider>
     );
 }

@@ -19,7 +19,9 @@ const useNativeTabBarOptions: UseNativeTabBarOptions = () => ({screenOptions: {}
 
 const getFloatingButtonsBottom = (bottomInset: number) => bottomInset;
 
-const getTabBarTop = (bottomInset: number) => bottomInset;
+/** Distance from the bottom of the window to the top edge of the floating JS bar that narrow layouts draw here. */
+const getTabBarTop = (bottomInset: number, isInLandscapeMode = false) =>
+    bottomInset + variables.floatingTabBarBottomInset + (isInLandscapeMode ? variables.floatingTabBarLandscapeHeight : variables.floatingTabBarHeight);
 
 const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => variables.floatingTabBarHorizontalInset;
 

@@ -9,6 +9,7 @@ import {COLLAPSE_SURFACE, layoutTransitionStyle, useSearchSidebarCollapse} from 
 import {SetNavigatorTabBarVisibleContext} from '@components/Navigation/TabBarBottomContent/NavigatorTabBarVisibilityProvider';
 
 import useIsLandscapeKeyboardOpen from '@hooks/useIsLandscapeKeyboardOpen';
+import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
@@ -20,6 +21,7 @@ import cancelTabNavigationSpans, {NAVIGATION_TAB_TO_SPANS} from '@libs/telemetry
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import SCREENS from '@src/SCREENS';
 import KeyboardUtils from '@src/utils/keyboard';
 
@@ -27,6 +29,8 @@ import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 
 import React, {useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore} from 'react';
 import {View} from 'react-native';
+
+import TabNavigatorBarMoreMenu from './TabNavigatorBarMoreMenu';
 
 /**
  * Custom tab bar rendered by the BottomTabNavigator. Only receives `state` (not the
@@ -40,6 +44,8 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
+    const {isBetaEnabled} = usePermissions();
+    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
     const navigationBarWidth = useNavigationBarWidth();
     const {isPeeking: isNavigationBarPeeking} = useSearchSidebarCollapse(COLLAPSE_SURFACE.NAVIGATION_BAR);
     const activeRoute = state.routes[state.index];
@@ -94,15 +100,24 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
         // Negative marginTop overlays the tab bar on content (zero flex space) to prevent layout shifts.
         // box-none lets taps beside the bar, such as next to the shorter landscape bar, reach the content under it.
         return (
-            <View
-                style={[StyleUtils.getTabBarNarrowStyle(safeAreaPaddingBottom, isInLandscapeMode), shouldHideNarrowBar && styles.opacity0]}
-                pointerEvents={shouldHideNarrowBar ? 'none' : 'box-none'}
-            >
-                <NavigationTabBar
-                    selectedTab={selectedTab}
-                    shouldShowFloatingButtons={!shouldHideNarrowBar}
-                />
-            </View>
+            <>
+                <View
+                    style={[StyleUtils.getTabBarNarrowStyle(safeAreaPaddingBottom, isInLandscapeMode), shouldHideNarrowBar && styles.opacity0]}
+                    pointerEvents={shouldHideNarrowBar ? 'none' : 'box-none'}
+                >
+                    <NavigationTabBar
+                        selectedTab={selectedTab}
+                        shouldShowFloatingButtons={!shouldHideNarrowBar}
+                    />
+                </View>
+                {/* A sibling of the bar rather than its child, so the menu is laid out over the whole tab navigator. */}
+                {isFlatNavEnabled && (
+                    <TabNavigatorBarMoreMenu
+                        focusedTabRouteName={activeRoute?.name}
+                        isFocusedTabAtRoot={isAtRoot}
+                    />
+                )}
+            </>
         );
     }
 

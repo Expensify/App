@@ -1,5 +1,5 @@
 /**
- * The menu the More item of the flat nav native bar opens: Accounting, Saved, Insights and Workspaces, with the one the
+ * The menu the More item of the flat nav tab bar opens: Accounting, Saved, Insights and Workspaces, with the one the
  * user is on highlighted. It floats as a card just above the bar, drawn over the tabs rather than in a modal, so the bar
  * stays in view and takes taps while the menu is open.
  */
@@ -193,7 +193,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     return (
         // The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab opens and the menu closes.
         <View
-            style={styles.moreMenuArea(hasVerticalBar ? 0 : getTabBarTop(bottomInset), areaSideInsets.left, areaSideInsets.right)}
+            style={styles.moreMenuArea(hasVerticalBar ? 0 : getTabBarTop(bottomInset, isInLandscapeMode), areaSideInsets.left, areaSideInsets.right)}
             pointerEvents="box-none"
         >
             {isVisible && (

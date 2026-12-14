@@ -24,6 +24,12 @@ type InboxTabButtonProps = {
 
     /** Whether the wide-layout button uses the shorter row, for windows too short to fit the full-height rows */
     isCompact?: boolean;
+
+    /** Whether the narrow tab shows as selected, which the flat nav bar decides. Defaults to Inbox being the selected tab. */
+    isSelected?: boolean;
+
+    /** Called on a press of the narrow tab, before the tab opens */
+    onPress?: () => void;
 };
 
 type WideInboxTabButtonProps = {
@@ -65,7 +71,7 @@ function WideInboxTabButton({selectedTab, statusIndicatorColor, accessibilityLab
     );
 }
 
-function InboxTabButton({selectedTab, isWideLayout, isCompact = false}: InboxTabButtonProps) {
+function InboxTabButton({selectedTab, isWideLayout, isCompact = false, isSelected: isSelectedProp, onPress}: InboxTabButtonProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {status: chatTabBrickRoad, indicatorColor: statusIndicatorColor} = useInboxTabIndicatorStatus();
@@ -84,7 +90,10 @@ function InboxTabButton({selectedTab, isWideLayout, isCompact = false}: InboxTab
         );
     }
 
+    const isSelected = isSelectedProp ?? selectedTab === NAVIGATION_TABS.INBOX;
+
     const navigateToChats = () => {
+        onPress?.();
         if (selectedTab === NAVIGATION_TABS.INBOX) {
             return;
         }
@@ -97,7 +106,7 @@ function InboxTabButton({selectedTab, isWideLayout, isCompact = false}: InboxTab
             linkRoute={ROUTES.INBOX}
             role={CONST.ROLE.TAB}
             accessibilityLabel={accessibilityLabel}
-            accessibilityState={{selected: selectedTab === NAVIGATION_TABS.INBOX}}
+            accessibilityState={{selected: isSelected}}
             wrapperStyle={styles.navigationTabBarSlot}
             style={styles.navigationTabBarItem}
             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.INBOX}
@@ -105,7 +114,7 @@ function InboxTabButton({selectedTab, isWideLayout, isCompact = false}: InboxTab
             <TabBarItem
                 icon={expensifyIcons.Inbox}
                 label={translate('common.inbox')}
-                isSelected={selectedTab === NAVIGATION_TABS.INBOX}
+                isSelected={isSelected}
                 statusIndicatorColor={statusIndicatorColor}
                 numberOfLines={1}
             />

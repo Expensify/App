@@ -1,11 +1,11 @@
 import {act, render, screen} from '@testing-library/react-native';
 
+import {isMoreItemSelectedByMenu, useMoreMenuState} from '@components/Navigation/MoreMenu/MoreMenuContext';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
+import MoreMenuProvider from '@components/Navigation/MoreMenu/MoreMenuProvider';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FlatNavTabPressListeners from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/FlatNavTabPressListeners';
-import MoreMenuStateContext, {isMoreItemSelectedByMenu} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/MoreMenuStateContext';
-import type {MoreMenuState} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/MoreMenuStateContext';
 import type {NativeTabLayoutProps} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NativeTabLayout';
 import {navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
@@ -15,7 +15,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
-import React, {useState} from 'react';
+import React from 'react';
 // The listeners animate the More menu out with Animated from 'react-native', which the test holds.
 // eslint-disable-next-line no-restricted-imports
 import {Animated, View} from 'react-native';
@@ -110,16 +110,10 @@ function buildProps(focusedRouteName: string): Pick<NativeTabLayoutProps, 'state
     };
 }
 
-// Keeps the state of the More menu, as the tab navigator does around its tabs, and marks the bar as showing the More
-// item selected the way the navigator decides it
-function MoreMenuStateProvider({children}: {children: React.ReactNode}) {
-    const moreMenuState = useState<MoreMenuState>('closed');
-    return (
-        <MoreMenuStateContext.Provider value={moreMenuState}>
-            {isMoreItemSelectedByMenu(moreMenuState[0]) && <View testID="MoreItemSelected" />}
-            {children}
-        </MoreMenuStateContext.Provider>
-    );
+// Marks the bar as showing the More item selected the way the tab navigator decides it
+function MoreItemSelectedMarker() {
+    const {moreMenuState} = useMoreMenuState();
+    return isMoreItemSelectedByMenu(moreMenuState) ? <View testID="MoreItemSelected" /> : null;
 }
 
 function isMoreItemSelected() {
@@ -131,12 +125,14 @@ async function renderListeners(focusedRouteName: string, searchKey?: string) {
     liveSearchKey = searchKey;
     const props = buildProps(focusedRouteName);
     render(
-        <MoreMenuStateProvider>
+        // The tab navigator keeps the More menu around its tabs
+        <MoreMenuProvider>
+            <MoreItemSelectedMarker />
             <FlatNavTabPressListeners
                 state={props.state}
                 descriptors={props.descriptors}
             />
-        </MoreMenuStateProvider>,
+        </MoreMenuProvider>,
     );
     await waitForBatchedUpdatesWithAct();
 }

@@ -39,6 +39,11 @@ function getSpendTabSearchQuery(searchKey: SpendTabSearchKey) {
     return buildCannedSearchQuery(searchKey === CONST.SEARCH.SEARCH_KEYS.REPORTS ? {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} : undefined);
 }
 
+/** The route of the Expenses or Reports tab, on the query the user last left it with. */
+function getSpendTabRoute(searchKey: SpendTabSearchKey, lastSearchQuery: string | undefined): Route {
+    return getCannedSpendSearchRoute(searchKey, getSpendTabSearchQuery(searchKey), lastSearchQuery);
+}
+
 /** Opens the Expenses or Reports tab on the query the user last left it with. */
 function navigateToSpendTab(searchKey: SpendTabSearchKey, lastSearchQuery: string | undefined, clearSelectedTransactions: () => void) {
     navigateToCannedSpendSearch(searchKey, getSpendTabSearchQuery(searchKey), lastSearchQuery, clearSelectedTransactions);
@@ -123,6 +128,7 @@ export {
     getCannedSpendSearchRoute,
     getFlatNavItemRoute,
     getFlatNavSectionRoute,
+    getSpendTabRoute,
     navigateToFlatNavItem,
     navigateToFlatNavSection,
     navigateToSearch,
