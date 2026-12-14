@@ -190,6 +190,7 @@ describe('SearchTransactionsChangeReport', () => {
         expect(props?.targetOwnerAccountID).toBeUndefined();
         expect(props?.hasMultipleSubmitters).toBe(false);
     });
+
     it('moves the expenses with the stored categories, tags, rules and onboarding choice when a report is picked', async () => {
         // Given a workspace with stored categories, tags and rules, and a user who picked a track onboarding choice
         await Onyx.multiSet({
@@ -285,7 +286,7 @@ describe('SearchTransactionsChangeReport', () => {
     });
 
     it('starts creating the report when no workspace is picked, as for a managed card expense', async () => {
-        // Given no target workspace, which happens for an unreported managed card expense that the backend files to the employee's default workspace
+        // Given no target workspace, which usePolicyForMovingExpenses returns for an unreported managed card expense
         mockPolicyForMovingExpensesID = undefined;
         mockSelectedTransactions = {tx1: makeReportedExpense('tx1', 'report1')};
         const props = renderAndGetEditReportProps();
@@ -338,7 +339,7 @@ describe('SearchTransactionsChangeReport', () => {
             throw new Error('Expected the page to pass its create report callback');
         }
 
-        // When the report is created on that workspace, with or without the empty report confirmation
+        // When the report is created on that workspace
         await act(async () => {
             await createReportForPolicy(false);
         });

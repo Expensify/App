@@ -487,6 +487,7 @@ describe('SearchChangeWorkspacePage', () => {
         expect(queuedQuery).toContain('report2');
         expect(queuedQuery).not.toContain('report3');
     });
+
     it('sends a member to the restricted page when the workspace owner is past their grace period', async () => {
         // Given Workspace 2 belongs to an owner whose billing grace period ended
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {ownerAccountID: WORKSPACE_OWNER_ACCOUNT_ID});
