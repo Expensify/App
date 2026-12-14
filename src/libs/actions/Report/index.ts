@@ -173,6 +173,7 @@ import {
     isConciergeChatReport,
     isCurrentUserSubmitter,
     isExpenseReport,
+    isExportInProgress,
     isGroupChat as isGroupChatReportUtils,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -218,7 +219,7 @@ import {clearByKey} from '@userActions/CachedPDFPaths';
 import {setDownload} from '@userActions/Download';
 import {close} from '@userActions/Modal';
 import navigateFromNotification from '@userActions/navigateFromNotification';
-import {getAll} from '@userActions/PersistedRequests';
+import {getAll, update as updatePersistedRequest} from '@userActions/PersistedRequests';
 import {buildAddMembersToWorkspaceOnyxData, buildRoomMembersOnyxData} from '@userActions/Policy/Member';
 import {createPolicyExpenseChats} from '@userActions/Policy/Policy';
 import type {CurrentUser} from '@userActions/Policy/Policy';
@@ -230,6 +231,7 @@ import {
     resolveOpenReportDuplicationConflictAction,
 } from '@userActions/RequestConflictUtils';
 import {isAnonymousUser} from '@userActions/Session';
+import {buildTaskData} from '@userActions/Task';
 import {getChangeTransactionsReportOnyxData} from '@userActions/Transaction';
 import {onServerDataReady} from '@userActions/Welcome';
 import {getIntroSelectedCompanySize, getOnboardingMessages, markOnboardingCompletedByThisClient} from '@userActions/Welcome/OnboardingFlow';
@@ -431,6 +433,9 @@ type OpenReportActionBaseParams = {
     /** The accountID of the copilot acting on behalf of the current user, if any */
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number;
+
+    /** Whether the guided setup should create the "Review your workspace settings" task already completed */
+    shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean;
 };
 
 type OpenReportActionParams = OpenReportActionBaseParams &
@@ -1777,6 +1782,15 @@ function buildParticipantInfoFromAccountIDs(accountIDs: number[], personalDetail
     });
 }
 
+function isOpenReportWithGuidedSetupData(request: AnyRequest): boolean {
+    return request.command === WRITE_COMMANDS.OPEN_REPORT && !!request.data?.guidedSetupData;
+}
+
+/** Returns a copy of the tasks with the task of the given type marked as already completed */
+function markTaskAsAutoCompleted(tasks: OnboardingMessage['tasks'], taskType: OnboardingMessage['tasks'][number]['type']): OnboardingMessage['tasks'] {
+    return tasks.map((task) => (task.type === taskType ? {...task, autoCompleted: true} : task));
+}
+
 /**
  * Prepares guided setup data for an OpenReport request when onboarding is not yet completed.
  * Returns the onyx data arrays and guidedSetupData string to include in the API parameters,
@@ -1793,6 +1807,7 @@ function getGuidedSetupDataForOpenReport(
     hasCompletedGuidedSetupFlow?: boolean,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
+    shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean,
 ): GuidedSetupDataForOpenReport | undefined {
     const isInviteOnboardingComplete = introSelected?.isInviteOnboardingComplete ?? false;
     const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? onboarding?.hasCompletedGuidedSetupFlow ?? false;
@@ -1801,7 +1816,7 @@ function getGuidedSetupDataForOpenReport(
     // Some cases we can have two open report requests with guide setup data because isInviteOnboardingComplete is not updated completely.
     // Then we need to check the list request and prevent the guided setup data from being duplicated.
     const allPersistedRequests = getAll();
-    const hasOpenReportWithGuidedSetupData = allPersistedRequests.some((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.guidedSetupData);
+    const hasOpenReportWithGuidedSetupData = allPersistedRequests.some(isOpenReportWithGuidedSetupData);
 
     // Prepare guided setup data only when nvp_introSelected is set and regular onboarding is pending or a supported invite onboarding flow still needs to run.
     // OldDot users will never have nvp_introSelected set, so they will not see guided setup messages.
@@ -1817,8 +1832,12 @@ function getGuidedSetupDataForOpenReport(
 
     const onboardingMessage = getOnboardingMessages().onboardingMessages[choice];
     if (choice === CONST.ONBOARDING_CHOICES.CHAT_SPLIT) {
-        const updatedTasks = onboardingMessage.tasks.map((task) => (task.type === 'startChat' ? {...task, autoCompleted: true} : task));
-        onboardingMessage.tasks = updatedTasks;
+        onboardingMessage.tasks = markTaskAsAutoCompleted(onboardingMessage.tasks, CONST.ONBOARDING_TASK_TYPE.START_CHAT);
+    }
+
+    // The user already reviewed their workspace settings before this guided setup ran, so create that task already completed.
+    if (shouldAutoCompleteReviewWorkspaceSettingsTask) {
+        onboardingMessage.tasks = markTaskAsAutoCompleted(onboardingMessage.tasks, CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
     }
 
     const onboardingData = prepareOnboardingOnyxData({
@@ -1849,9 +1868,86 @@ function getGuidedSetupDataForOpenReport(
             },
         ],
         successData: onboardingData.successData,
-        failureData: onboardingData.failureData as GuidedSetupFailureOnyxUpdate[],
+        failureData: [
+            ...onboardingData.failureData,
+            // Lets a later OpenReport run the guided setup again when this one fails.
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.NVP_INTRO_SELECTED,
+                value: {
+                    isInviteOnboardingComplete: false,
+                },
+            },
+        ] as GuidedSetupFailureOnyxUpdate[],
         guidedSetupData: JSON.stringify(onboardingData.guidedSetupData),
     };
+}
+
+function isGuidedSetupTask(item: unknown): item is GuidedSetupTask {
+    return typeof item === 'object' && item !== null && 'type' in item && item.type === 'task';
+}
+
+/**
+ * Completes the "Review your workspace settings" task inside an OpenReport that is already queued with guided setup data.
+ * No other OpenReport gets that data while it waits, so the queued one is what creates the task.
+ */
+function completeReviewWorkspaceSettingsTaskInQueuedGuidedSetup() {
+    const persistedRequests = getAll();
+    const requestIndex = persistedRequests.findIndex(isOpenReportWithGuidedSetupData);
+    if (requestIndex === -1) {
+        return;
+    }
+
+    const request = persistedRequests.at(requestIndex);
+    const queuedGuidedSetupData = request?.data?.guidedSetupData;
+    if (!request || typeof queuedGuidedSetupData !== 'string') {
+        return;
+    }
+
+    // This runs inside a settings save, so unreadable queued data must not stop the save
+    let guidedSetupData: unknown;
+    try {
+        guidedSetupData = JSON.parse(queuedGuidedSetupData);
+    } catch (error) {
+        Log.warn('[Report] Could not read the queued guided setup data', {error});
+        return;
+    }
+    if (!Array.isArray(guidedSetupData)) {
+        return;
+    }
+
+    const tasks = guidedSetupData.filter(isGuidedSetupTask);
+    const reviewWorkspaceSettingsTask = tasks.find((task) => task.task === CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
+    if (!reviewWorkspaceSettingsTask || reviewWorkspaceSettingsTask.completedTaskReportActionID) {
+        return;
+    }
+
+    const {taskReportID, parentReportID, parentReportActionID} = reviewWorkspaceSettingsTask;
+    const hasOtherOpenTask = tasks.some((task) => task !== reviewWorkspaceSettingsTask && !task.completedTaskReportActionID);
+    const {optimisticData, successData, failureData, parameters} = buildTaskData(
+        {reportID: taskReportID, parentReportID, parentReportActionID},
+        taskReportID,
+        // The queued guided setup already marked Concierge as having open tasks, this one included
+        true,
+        hasOtherOpenTask,
+        undefined,
+        undefined,
+        // The guided setup posts its tasks as Concierge, so the backend attributes this completion to Concierge too.
+        CONST.ACCOUNT_ID.CONCIERGE,
+    );
+    const updatedGuidedSetupData = guidedSetupData.map((item: unknown) =>
+        item === reviewWorkspaceSettingsTask ? {...reviewWorkspaceSettingsTask, completedTaskReportActionID: parameters.completedTaskReportActionID} : item,
+    );
+    // The queued request's own failure data already removes the task, so only its preview in Concierge needs undoing
+    const taskPreviewFailureData = failureData.filter((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`);
+
+    Onyx.update(optimisticData);
+    updatePersistedRequest(requestIndex, {
+        ...request,
+        data: {...request.data, guidedSetupData: JSON.stringify(updatedGuidedSetupData)},
+        successData: [...(request.successData ?? []), ...successData],
+        failureData: [...(request.failureData ?? []), ...taskPreviewFailureData],
+    });
 }
 
 /**
@@ -1889,6 +1985,7 @@ function openReport(params: OpenReportActionParams) {
         conciergeChat,
         fullPolicySnapshot,
         delegateAccountID,
+        shouldAutoCompleteReviewWorkspaceSettingsTask,
     } = params;
     if (!reportID) {
         return;
@@ -2173,12 +2270,23 @@ function openReport(params: OpenReportActionParams) {
         });
     }
 
-    const guidedSetup = getGuidedSetupDataForOpenReport(introSelected, currentUserAccountID, conciergeChat, isSelfTourViewed, hasCompletedGuidedSetupFlow, delegateAccountID);
+    const guidedSetup = getGuidedSetupDataForOpenReport(
+        introSelected,
+        currentUserAccountID,
+        conciergeChat,
+        isSelfTourViewed,
+        hasCompletedGuidedSetupFlow,
+        delegateAccountID,
+        shouldAutoCompleteReviewWorkspaceSettingsTask,
+    );
     if (guidedSetup) {
         optimisticData.push(...guidedSetup.optimisticData);
         successData.push(...guidedSetup.successData);
         failureData.push(...guidedSetup.failureData);
         parameters.guidedSetupData = guidedSetup.guidedSetupData;
+    } else if (shouldAutoCompleteReviewWorkspaceSettingsTask) {
+        // A guided setup already in the queue is the one that creates the task, so it has to create it completed
+        completeReviewWorkspaceSettingsTaskInQueuedGuidedSetup();
     }
 
     if (isFromDeepLink) {
@@ -7528,6 +7636,103 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
     API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, failureData});
 }
 
+type FailedExportReport = {
+    reportID: string;
+    reportActions?: OnyxEntry<ReportActions>;
+    isExportPending?: boolean;
+};
+
+/**
+ * Retry failed reports listed in the workspace alert, including those the client has yet to load.
+ *
+ * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
+ */
+function reExportFailedReports(reports: FailedExportReport[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
+    const reportIDs = reports.filter(({reportActions, isExportPending}) => !isExportPending && !isExportInProgress(reportActions)).map(({reportID}) => reportID);
+    if (!reportIDs.length) {
+        return false;
+    }
+
+    const optimisticReportActions: Record<string, string> = {};
+    const retryStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: true, hasError: false}}},
+        },
+    ];
+    const failureData: typeof optimisticData = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: false, hasError: true}}},
+        },
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: null}},
+        },
+    ];
+
+    const exportStartedAt = getServerAnchoredDBTime();
+    for (const reportID of reportIDs) {
+        const action = {...buildOptimisticExportIntegrationAction(connectionName, false, exportLabel), created: exportStartedAt};
+        const optimisticReportActionID = action.reportActionID;
+        optimisticReportActions[reportID] = optimisticReportActionID;
+
+        optimisticData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticReportActionID]: action,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    pendingFields: {
+                        export: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                    },
+                },
+            },
+        );
+
+        failureData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticReportActionID]: null,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    pendingFields: {
+                        export: null,
+                    },
+                },
+            },
+        );
+    }
+
+    const params = {
+        reportIDList: reportIDs,
+        connectionName,
+        type: 'MANUAL',
+        optimisticReportActions: JSON.stringify(optimisticReportActions),
+    } satisfies ReportExportParams;
+
+    API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, successData, failureData});
+    return true;
+}
+
 /** A report to mark as exported, with the export state it had before, so a failed request can restore it */
 type ReportToMarkAsExported = Pick<Report, 'reportID' | 'isExportedToIntegration'>;
 
@@ -10206,6 +10411,7 @@ export {
     exportReportToPDF,
     shareReport,
     exportToIntegration,
+    reExportFailedReports,
     joinReportViaSecureLink,
     flagComment,
     getMostRecentReportID,

@@ -137,6 +137,7 @@ Flag ONLY when ANY of these are true:
   - Subscribes to a broad data structure without selecting specific fields, causing re-renders when unrelated fields change
   - Uses a `selector` whose output is still large or complex (e.g., full collection, large mapped/transformed result, `Set`, `Map`), or returns an intermediate data structure that is further reduced by the component
 - A selector on a collection references other large external datasets (e.g., another Onyx collection passed via closure) and iterates over them on every change to the subscribed collection, compounding the computation cost on unrelated updates
+- A component uses a `useOnyxState` selector that returns whole Onyx values (a report, a policy, or an object or array holding them) and uses only some of their fields. The rules above apply to `useOnyxState` selectors the same way. Choosing between the two hooks is [ONYX-2](onyx-2-use-onyx-vs-use-onyx-state.md)
 
 **DO NOT flag if:**
 
@@ -149,6 +150,7 @@ Flag ONLY when ANY of these are true:
 
 **Search Patterns** (hints for reviewers):
 - `useOnyx`
+- `useOnyxState\(`
 - `selector`
 - `useOnyx.*selector`
 - `selector.*=>`
