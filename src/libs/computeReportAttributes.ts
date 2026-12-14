@@ -437,10 +437,10 @@ function computeReportAttributes(
         hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys);
 
     // Use a full scan when there are no cached attributes to update.
-    const useIncrementalUpdates = !!currentValue?.reports && Object.keys(currentValue.reports).length > 0 && !needsFullRecompute;
+    const shouldUseIncrementalUpdates = !!currentValue?.reports && Object.keys(currentValue.reports).length > 0 && !needsFullRecompute;
     // A queued report always needs its attributes recomputed. The boolean tracks whether its name needs recomputing too.
     const reportKeysToRecompute = new Map<string, boolean>();
-    if (useIncrementalUpdates && reports) {
+    if (shouldUseIncrementalUpdates && reports) {
         const reportUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT] ?? {};
         const reportMetadataUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_METADATA] ?? {};
         const reportActionsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_ACTIONS] ?? {};
@@ -471,7 +471,7 @@ function computeReportAttributes(
     }
 
     if (hasKeyTriggeredCompute(ONYXKEYS.COLLECTION.POLICY, triggeredKeys)) {
-        if (useIncrementalUpdates && reports) {
+        if (shouldUseIncrementalUpdates && reports) {
             // Policy updated — only recompute reports whose relevant fields actually changed
             const changedPolicyIDs = new Set<string>();
             const nameChangedPolicyIDs = new Set<string>();
@@ -565,7 +565,7 @@ function computeReportAttributes(
     const transactionViolationsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS];
     const policyTagsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.POLICY_TAGS];
 
-    if (useIncrementalUpdates) {
+    if (shouldUseIncrementalUpdates) {
         // Collect parents before adding card reports because a card-only change doesn't affect the parent chat.
         const parentChatReportKeys = new Set<string>();
         for (const reportKey of reportKeysToRecompute.keys()) {
@@ -655,7 +655,7 @@ function computeReportAttributes(
             }
         }
     }
-    const getReportKeysToIterate = () => (useIncrementalUpdates ? reportKeysToRecompute.keys() : Object.keys(reports));
+    const getReportKeysToIterate = () => (shouldUseIncrementalUpdates ? reportKeysToRecompute.keys() : Object.keys(reports));
     // Only regroup transactions by reportID when the TRANSACTION collection itself changed - this rebuild
     // otherwise re-runs over every transaction on every recompute (e.g. a REPORT_ACTIONS-only update),
     // even though the grouping it produces couldn't have changed. `!sourceValues` also forces a rebuild:
@@ -816,7 +816,7 @@ function computeReportAttributes(
 
     // Only the reports recomputed in this run can start or stop needing their error shown on the parent chat.
     let childReportIDsWithError = previousChildReportIDsWithError;
-    if (!useIncrementalUpdates || !childReportIDsWithError) {
+    if (!shouldUseIncrementalUpdates || !childReportIDsWithError) {
         childReportIDsWithError = new Set();
         for (const report of Object.values(reports)) {
             if (report && needsErrorOnParentChat(report, reportAttributes[report.reportID])) {
@@ -857,8 +857,8 @@ function computeReportAttributes(
 
     // Every child of a chat is only needed when none of its errored children can be acted on, so they're collected on first use.
     // A settled report keeps its error across runs, so the list is kept too and updated with the reports changed in this run.
-    let childReportIDsByChat = useIncrementalUpdates ? previousChildReportIDsByChat : undefined;
-    let chatReportIDByChildReportID = useIncrementalUpdates ? previousChatReportIDByChildReportID : undefined;
+    let childReportIDsByChat = shouldUseIncrementalUpdates ? previousChildReportIDsByChat : undefined;
+    let chatReportIDByChildReportID = shouldUseIncrementalUpdates ? previousChatReportIDByChildReportID : undefined;
     const setParentChat = (reportID: string, chatReportID: string | undefined) => {
         if (!childReportIDsByChat || !chatReportIDByChildReportID) {
             return;
