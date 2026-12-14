@@ -35,8 +35,6 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import INBOX_TAB_ORDER from './INBOX_TAB_ORDER';
-
 const anchorAlignment = {
     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
     vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
@@ -124,8 +122,8 @@ function InboxTabSelector() {
         },
     ];
 
-    const tabsByKey: Record<ValueOf<typeof CONST.INBOX_TAB>, TabSelectorBaseItem> = {
-        [CONST.INBOX_TAB.ALL]: {
+    const tabs: TabSelectorBaseItem[] = [
+        {
             key: CONST.INBOX_TAB.ALL,
             title: translate('inboxTabs.all'),
             sentryLabel: CONST.SENTRY_LABEL.LHN.INBOX_TAB.ALL,
@@ -135,7 +133,7 @@ function InboxTabSelector() {
             // interaction (which suppresses the native browser context menu on web).
             shouldEnableLongPress: true,
         },
-        [CONST.INBOX_TAB.UNREAD]: {
+        {
             key: CONST.INBOX_TAB.UNREAD,
             title: translate('inboxTabs.unread'),
             sentryLabel: CONST.SENTRY_LABEL.LHN.INBOX_TAB.UNREAD,
@@ -160,7 +158,7 @@ function InboxTabSelector() {
                 maxWidth: windowWidth - TOOLTIP_HORIZONTAL_MARGIN,
             },
         },
-        [CONST.INBOX_TAB.TODO]: {
+        {
             key: CONST.INBOX_TAB.TODO,
             title: translate('inboxTabs.todo'),
             sentryLabel: CONST.SENTRY_LABEL.LHN.INBOX_TAB.TODO,
@@ -171,8 +169,7 @@ function InboxTabSelector() {
             tabRef: todoTabRef,
             shouldEnableLongPress: true,
         },
-    };
-    const tabs = INBOX_TAB_ORDER.map((key) => tabsByKey[key]);
+    ];
 
     return (
         <View style={styles.pt1}>
