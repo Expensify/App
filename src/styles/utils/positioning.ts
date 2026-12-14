@@ -29,6 +29,9 @@ export default {
     t5: {
         top: 20,
     },
+    tn2: {
+        top: -8,
+    },
     tn4: {
         top: -16,
     },

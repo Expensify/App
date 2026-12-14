@@ -2302,11 +2302,23 @@ function getLatestConciergeFeedbackActionID(
 ): string | undefined {
     const latestComment = sortedVisibleReportActions.find((action) => action.actorAccountID === authorAccountID && isConciergeFeedbackCandidate(action));
 
-    if (!latestComment || !persistedReportActionIDs.includes(latestComment.reportActionID)) {
+    if (!latestComment || !persistedReportActionIDs.includes(latestComment.reportActionID) || !isAnswer(latestComment, sortedVisibleReportActions)) {
         return undefined;
     }
 
     return latestComment.reportActionID;
+}
+
+/** Concierge's welcome message comes before anything the user did, so only a Concierge comment that follows someone else's action is an answer to rate */
+function isAnswer(comment: ReportAction, reportActions: ReportAction[]): boolean {
+    if (comment.actorAccountID !== CONST.ACCOUNT_ID.CONCIERGE) {
+        return true;
+    }
+
+    return reportActions.some(
+        (action) =>
+            action.created < comment.created && action.actorAccountID !== comment.actorAccountID && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED) && !isDeletedAction(action),
+    );
 }
 
 /**
@@ -2352,7 +2364,11 @@ function getLatestConciergeFeedbackActionIDFromReportActions(reportActions: Onyx
         }
     }
 
-    return latestComment?.reportActionID;
+    if (!latestComment || !isAnswer(latestComment, Object.values(reportActions ?? {}))) {
+        return undefined;
+    }
+
+    return latestComment.reportActionID;
 }
 
 /**

@@ -3,6 +3,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import type * as UseSidePanelActionsModule from '@hooks/useSidePanelActions';
 
+import type * as ConciergeThreadsModule from '@libs/actions/ConciergeThreads';
 import type * as ReportModule from '@libs/actions/Report';
 import {addAttachmentWithComment, addComment} from '@libs/actions/Report';
 import {createTaskFromMarkdown} from '@libs/actions/Task';
@@ -60,6 +61,9 @@ jest.mock('@libs/actions/Report', () => ({
     addComment: jest.fn<ReturnType<typeof ReportModule.addComment>, Parameters<typeof ReportModule.addComment>>(),
     clearAgentZeroProcessingIndicator: jest.fn<ReturnType<typeof ReportModule.clearAgentZeroProcessingIndicator>, Parameters<typeof ReportModule.clearAgentZeroProcessingIndicator>>(),
     setIsComposerFullSize: jest.fn<ReturnType<typeof ReportModule.setIsComposerFullSize>, Parameters<typeof ReportModule.setIsComposerFullSize>>(),
+}));
+jest.mock('@libs/actions/ConciergeThreads', () => ({
+    openConciergeConversation: jest.fn<ReturnType<typeof ConciergeThreadsModule.openConciergeConversation>, Parameters<typeof ConciergeThreadsModule.openConciergeConversation>>(),
 }));
 jest.mock('@libs/actions/Task', () => ({createTaskFromMarkdown: jest.fn<ReturnType<typeof createTaskFromMarkdown>, Parameters<typeof createTaskFromMarkdown>>(() => false)}));
 jest.mock('@libs/ReportActionsUtils', () => ({getAllReportActions: () => []}));

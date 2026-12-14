@@ -528,7 +528,7 @@ describe('ReportNameUtils', () => {
         const parentReportActionID = '888';
         const question = 'How do I set up QuickBooks?';
 
-        const computeConciergeThreadName = (threadReportName: string, parentMessage: Message = {type: 'COMMENT', html: question, text: question}) => {
+        const computeConciergeThreadName = (threadReportName: string, parentMessage: Message = {type: 'COMMENT', html: question, text: question}, generatedTitle?: string) => {
             const conciergeDM = {...createRegularChat(90, [currentUserAccountID, CONST.ACCOUNT_ID.CONCIERGE]), reportID: conciergeReportID};
             const thread: Report = {
                 ...createRegularChat(91, [currentUserAccountID, CONST.ACCOUNT_ID.CONCIERGE]),
@@ -542,8 +542,9 @@ describe('ReportNameUtils', () => {
                 message: [parentMessage],
                 created: '',
                 lastModified: '',
-                actorAccountID: currentUserAccountID,
+                actorAccountID: generatedTitle ? CONST.ACCOUNT_ID.CONCIERGE : currentUserAccountID,
                 person: [],
+                originalMessage: {html: parentMessage.html ?? '', whisperedTo: [], conciergeConversationTitle: generatedTitle},
             });
 
             return computeReportNameOriginal({
@@ -575,6 +576,28 @@ describe('ReportNameUtils', () => {
 
         test('falls back to the question while the thread still has the default name', () => {
             expect(computeConciergeThreadName(CONST.REPORT.DEFAULT_REPORT_NAME)).toBe(question);
+        });
+
+        test.each([CONST.REPORT.DEFAULT_REPORT_NAME, question])('uses the opening message title when the stored thread name is %s', (storedName) => {
+            // Given a proactive message titled before or after its thread was opened
+            const generatedTitle = "Zach's expense approval";
+
+            // When the thread still carries its default or message-derived name
+            const name = computeConciergeThreadName(storedName, undefined, generatedTitle);
+
+            // Then opening the message keeps the same concise conversation title
+            expect(name).toBe(generatedTitle);
+        });
+
+        test('preserves a custom thread name when the parent message receives a title', () => {
+            // Given a thread the user has already named
+            const customName = 'My approvals';
+
+            // When generation finishes for its opening message
+            const name = computeConciergeThreadName(customName, undefined, "Zach's expense approval");
+
+            // Then the generated fallback cannot replace the chosen name
+            expect(name).toBe(customName);
         });
 
         test('localizes an attachment thread named after its parent message', async () => {

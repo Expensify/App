@@ -4,9 +4,11 @@ import Tooltip from '@components/Tooltip';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useSidePanelState from '@hooks/useSidePanelState';
 import useTheme from '@hooks/useTheme';
@@ -15,6 +17,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getFocusedWorkspacePolicyID from '@libs/Navigation/helpers/getFocusedWorkspacePolicyID';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 
+import {openConciergeConversation} from '@userActions/ConciergeThreads';
 import {navigateToConciergeChat} from '@userActions/Report';
 
 import CONST from '@src/CONST';
@@ -39,8 +42,12 @@ function SidePanelButton({style}: SidePanelButtonProps) {
     const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     const delegateAccountID = useDelegateAccountID();
+    const isAnonymousUser = useIsAnonymousUser();
+    const {isBetaEnabled} = usePermissions();
+    // The tab bar has no Concierge item, so help opens the Concierge page
+    const shouldOpenConciergePage = isBetaEnabled(CONST.BETAS.FLAT_NAV);
 
-    if (shouldHideHelpButton) {
+    if (shouldOpenConciergePage ? isAnonymousUser : shouldHideHelpButton) {
         return null;
     }
 
@@ -52,6 +59,10 @@ function SidePanelButton({style}: SidePanelButtonProps) {
                 role={CONST.ROLE.BUTTON}
                 style={[styles.flexRow, styles.touchableButtonImage, style]}
                 onPress={() => {
+                    if (shouldOpenConciergePage) {
+                        openConciergeConversation(conciergeReportID);
+                        return;
+                    }
                     // Capture the report the user is viewing (still topmost at press time) so Concierge can act on it
                     // after we navigate away. This is the only entry that threads a source report, so context is scoped
                     // to Concierge opened via this sidebar button. Search, LHN, and deep links never carry it.

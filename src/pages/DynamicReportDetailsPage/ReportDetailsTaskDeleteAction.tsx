@@ -1,6 +1,7 @@
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 
 import useAncestors from '@hooks/useAncestors';
+import useConciergePageReportID from '@hooks/useConciergePageReportID';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
@@ -51,6 +52,7 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
     const isAnonymousUser = useIsAnonymousUser();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const conciergePageReportID = useConciergePageReportID();
     const [reportActionsForOriginalReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`);
     const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const isReportArchived = useReportIsArchived(report.reportID);
@@ -73,7 +75,8 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
             {
                 ancestors,
                 shouldNavigateBack: !taskDeleteBackTo,
-                lastAccessedReportID: findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, reportNameValuePairs)?.reportID,
+                lastAccessedReportID: findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, reportNameValuePairs, undefined, conciergePageReportID)
+                    ?.reportID,
             },
         );
     };

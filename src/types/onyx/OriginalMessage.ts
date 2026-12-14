@@ -178,6 +178,9 @@ type OriginalMessageBase = {
 
 /** Model of `add comment` report action */
 type OriginalMessageAddComment = {
+    /** Generated asynchronously for a Concierge opening message, before a thread exists */
+    conciergeConversationTitle?: string;
+
     /** HTML content of the comment */
     html: string;
 

@@ -183,7 +183,7 @@ describe('maskOnyxState', () => {
         // Given action text, a special title node and reservation fields requiring full masking
         const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}123`;
         const input = {
-            [actionKey]: {action: {message: [{text: 'Private text', html: '<p>Private text</p>'}]}},
+            [actionKey]: {action: {message: [{text: 'Private text', html: '<p>Private text</p>'}], originalMessage: {conciergeConversationTitle: 'Private conversation'}}},
             // eslint-disable-next-line @typescript-eslint/naming-convention -- Preserve the persisted title key consumed by the masker.
             expensify_text_title: {value: 'Private title'},
             reservationList: [{location: 'Private location', children: [{note: 'Private note', date: '2024-01-01'}]}],
@@ -193,7 +193,8 @@ describe('maskOnyxState', () => {
         const result = maskOnyxState(input, true);
 
         // Then action messages are redacted and title and reservation data cannot leak
-        expect(result[actionKey]).toEqual({action: {message: [{text: '***', html: '***'}]}});
+        expect(result[actionKey]).toMatchObject({action: {message: [{text: '***', html: '***'}]}});
+        expect(result[actionKey]).toHaveProperty('action.originalMessage.conciergeConversationTitle');
         expect(JSON.stringify(result)).not.toContain('Private');
         expect(JSON.stringify(result)).not.toContain('2024-01-01');
         expect(Array.isArray(result.reservationList)).toBe(true);
