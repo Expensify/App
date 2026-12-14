@@ -13979,7 +13979,7 @@ ${reportName}`,
         domainMembers: 'Μέλη τομέα',
         members: {
             title: 'Μέλη',
-            accountMergeRequestDenied: 'Το αίτημα συγχώνευσης λογαριασμών απορρίφθηκε',
+            accountMergeRequestDenied: 'Η συγχώνευση λογαριασμού απορρίφθηκε.',
             findMember: 'Εύρεση μέλους',
             addMember: 'Προσθήκη μέλους',
             emptyMembers: {
