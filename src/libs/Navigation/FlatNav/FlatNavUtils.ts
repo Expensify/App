@@ -71,13 +71,14 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         translationPath: 'common.reports',
         iconName: 'Document',
         searchKeys: [
-            CONST.SEARCH.SEARCH_KEYS.REPORTS,
+            CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
             CONST.SEARCH.SEARCH_KEYS.SUBMIT,
             CONST.SEARCH.SEARCH_KEYS.APPROVE,
             CONST.SEARCH.SEARCH_KEYS.PAY,
             CONST.SEARCH.SEARCH_KEYS.REJECTED,
             CONST.SEARCH.SEARCH_KEYS.HELD,
         ],
+        rowSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS,
     },
     {
         id: FLAT_NAV.SECTION.INVOICES,
@@ -108,7 +109,6 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
 /** Labels a search as it reads inside its own section, where repeating the section's label would say nothing. */
 const IN_SECTION_TRANSLATION_PATH_OVERRIDES: Partial<Record<SearchKey, TranslationPaths>> = {
     [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: 'search.tabs.allExpenses',
-    [CONST.SEARCH.SEARCH_KEYS.REPORTS]: 'search.tabs.myReports',
 };
 
 type BuildFlatNavSectionsParams = {
@@ -143,7 +143,7 @@ function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): Flat
     if (searchKeyToSavedSearchID(searchKey)) {
         return FLAT_NAV.SECTION.SAVED;
     }
-    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.searchKeys.some((key) => key === searchKey))?.id;
+    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey))?.id;
 }
 
 /**
@@ -215,11 +215,13 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
         if (items.length === 0) {
             continue;
         }
+        const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
         sections.push({
             id: definition.id,
             translationPath: definition.translationPath,
             iconName: definition.iconName,
             items,
+            rowItem: definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined,
         });
     }
     return todoCounts ? sections.map((section) => applyFlatNavTodoCounts(section, todoCounts)) : sections;
@@ -236,12 +238,13 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     if (!searchKey || !section) {
         return undefined;
     }
-    return {sectionID: section.id, itemKey: section.items.some((item) => item.key === searchKey) ? searchKey : undefined};
+    const isOpenedFromSection = section.rowItem?.key === searchKey || section.items.some((item) => item.key === searchKey);
+    return {sectionID: section.id, itemKey: isOpenedFromSection ? searchKey : undefined};
 }
 
-/** The item a section opens when its row is pressed: the first one that can be opened. */
+/** The search a section opens when its row is pressed: the row's own search, otherwise the first item that can be opened. */
 function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | undefined {
-    return section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
+    return section.rowItem ?? section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
 }
 
 /**
@@ -285,12 +288,12 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
 }
 
 /**
- * A single item list would only repeat what the row opens. The Saved section always lists its items, because each saved
- * search row has a menu to rename, share or delete it. With subtabs, Accounting lists them even when there is only one,
- * because a subtab names a page rather than repeating the row.
+ * A single item list would only repeat what the row opens, unless the row opens a search of its own. The Saved section
+ * always lists its items, because each saved search row has a menu to rename, share or delete it. With subtabs, Accounting
+ * lists them even when there is only one, because a subtab names a page rather than repeating the row.
  */
 function shouldShowFlatNavSectionSubnav(section: FlatNavSection, isAccountingSubtabsEnabled = false): boolean {
-    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length > 1;
+    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length > 1 || !!section.rowItem;
 }
 
 /** The subtab a search key belongs to, whether or not the user can see it. */

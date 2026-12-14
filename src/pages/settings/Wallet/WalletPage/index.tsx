@@ -38,6 +38,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {startNewPersonalCardImport} from '@libs/actions/ImportSpreadsheet';
 import {isBankAccountEligibleForGlobalReimbursements, isPersonalBankAccountMissingInfo, isWiseOnboardingSubmitted, showUnlockAlreadyRequestedModal} from '@libs/BankAccountUtils';
 import {isDirectFeed, maskCardNumber} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -815,7 +816,7 @@ function WalletPage() {
                                 </MenuItemSectionRoot>
                             </>
                             <MenuItemSectionRoot
-                                onPress={() => Navigation.navigate(ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS)}
+                                onPress={startNewPersonalCardImport}
                                 linkRoute={ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS}
                             >
