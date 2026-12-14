@@ -92,9 +92,8 @@ function useBulkPayOptions({
     const invoiceReceiverPolicyID = getInvoiceReceiverPolicyID(chatReport);
     const [areInvoicesEnabled] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${invoiceReceiverPolicyID}`, {selector: areInvoicesEnabledSelector});
     const [defaultBankAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`, {selector: policyDefaultBankAccountIDSelector});
-    const [isCompanyPaidFXEnabled = false] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`, {selector: policyGlobalReimbursementFXPreferCompanySelector});
+    const [isCompanyPaidFXEnabled] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`, {selector: policyGlobalReimbursementFXPreferCompanySelector});
     const {isBetaEnabled} = usePermissions();
-    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
     const isPayInvoiceViaExpensifyBetaEnabled = isBetaEnabled(CONST.BETAS.PAY_INVOICE_VIA_EXPENSIFY);
     const activeAdminPolicies = useActiveAdminPolicies();
     const isIOUReport = isIOUReportUtil(iouReport);
@@ -140,7 +139,7 @@ function useBulkPayOptions({
         formattedPaymentMethods,
         currency,
         defaultBankAccountID,
-        isMismatchedReimbursementCurrencyBetaEnabled,
+        isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY),
         isCompanyPaidFXEnabled,
     );
     const businessBankAccountOptions =
