@@ -126,6 +126,7 @@ import {
     getTagListNameUpdatedMessage,
     getTagListUpdatedMessage,
     getTagListUpdatedRequiredMessage,
+    getTravelBookingDecisionMessage,
     getTravelUpdateMessage,
     getUnassignedCompanyCardMessage,
     getUpdateACHAccountMessage,
@@ -905,6 +906,8 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getPolicyChangeMessage(translate, lastReportAction);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE)) {
         lastMessageTextFromReport = getTravelUpdateMessage(translate, lastReportAction);
+    } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+        lastMessageTextFromReport = getTravelBookingDecisionMessage(translate, lastReportAction);
     } else if (isInviteOrRemovedAction(lastReportAction)) {
         lastMessageTextFromReport = getRoomChangeLogMessage(translate, lastReportAction);
     } else if (isRenamedAction(lastReportAction)) {
@@ -1779,6 +1782,8 @@ function getReportAlternateText({
             alternateText = translate('iou.undeletedExpense');
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE)) {
             alternateText = getTravelUpdateMessage(translate, lastAction);
+        } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+            alternateText = getTravelBookingDecisionMessage(translate, lastAction);
         } else if (
             isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
             isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||

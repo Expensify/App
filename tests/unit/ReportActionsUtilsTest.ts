@@ -10802,6 +10802,55 @@ describe('ReportActionsUtils', () => {
         });
     });
 
+    describe('getTravelBookingDecisionMessage', () => {
+        const APPROVER_ACCOUNT_ID = 5;
+
+        function buildDecisionAction(
+            decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
+            actorAccountID: number,
+        ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+            return {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION,
+                created: '2026-12-14 10:00:00.000',
+                actorAccountID,
+                originalMessage: {pnrID: '1234567890', bookingTitle: 'Flight to Oslo', decision},
+            };
+        }
+
+        it('keeps the message in the trip room once it stops being pending', () => {
+            // Given a decision message the server confirmed, which has no message text of its own
+            const action = {...buildDecisionAction(CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, APPROVER_ACCOUNT_ID), message: []};
+            // When the trip room checks which actions to show
+            // Then it still shows, rather than reading as a deleted message
+            expect(ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true)).toBe(true);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, expected: 'approved Flight to Oslo'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, expected: 'rejected Flight to Oslo'},
+        ])('names the booking after the approver when they $decision it in Expensify', ({decision, expected}) => {
+            // Given a decision the approver made in Expensify, which shows under their name
+            const action = buildDecisionAction(decision, APPROVER_ACCOUNT_ID);
+            // When the trip room message is built
+            // Then it reads as the approver's action on that booking
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, expected: 'Flight to Oslo was approved'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, expected: 'Flight to Oslo was rejected'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.AUTO_APPROVED, expected: 'Flight to Oslo was approved automatically'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED, expected: "Flight to Oslo was canceled because it wasn't approved in time"},
+        ])('says what happened to the booking when Concierge posts a $decision decision', ({decision, expected}) => {
+            // Given a decision made in Spotnana or by the deadline, which Concierge posts
+            const action = buildDecisionAction(decision, CONST.ACCOUNT_ID.CONCIERGE);
+            // When the trip room message is built
+            // Then it names the booking without crediting Concierge with the decision
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
+        });
+    });
+
     describe('getTravelUpdateMessage', () => {
         const formatDate = (datetime: string) => datetime;
 

@@ -5661,6 +5661,14 @@ ${amount} para ${merchant} - ${date}`,
                 'Eres miembro de un espacio de trabajo con viajes habilitados, pero no es tu espacio de trabajo predeterminado. Para reservar, habilita los viajes en tu espacio de trabajo predeterminado o cambia tu espacio de trabajo predeterminado a uno que tenga los viajes habilitados.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle: string) => `aprobó ${bookingTitle}`,
+                rejected: (bookingTitle: string) => `rechazó ${bookingTitle}`,
+                wasApproved: (bookingTitle: string) => `Se aprobó ${bookingTitle}`,
+                wasRejected: (bookingTitle: string) => `Se rechazó ${bookingTitle}`,
+                autoApproved: (bookingTitle: string) => `Se aprobó ${bookingTitle} automáticamente`,
+                canceled: (bookingTitle: string) => `Se canceló ${bookingTitle} porque no se aprobó a tiempo`,
+            },
             status: {outstanding: 'Pendiente', approved: 'Aprobado', rejected: 'Rechazado', canceled: 'Cancelado'},
             deadline: {
                 softApproval: (time: string) => `Se aprueba automáticamente en ${time}. Cancelación gratuita hasta entonces.`,

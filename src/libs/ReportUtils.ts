@@ -16201,6 +16201,37 @@ function buildOptimisticRejectReportActionComment(comment: string, delegateAccou
     };
 }
 
+/** Builds the trip room message for a booking the current user just approved or rejected, which the backend posts under the same ID */
+function buildOptimisticTravelBookingDecisionReportAction(
+    pnrID: string,
+    bookingTitle: string,
+    decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
+    currentUserAccountID: number,
+    delegateAccountID: number | undefined,
+    created = DateUtils.getDBTime(),
+): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+    return {
+        reportActionID: rand64(),
+        actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION,
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        actorAccountID: currentUserAccountID,
+        originalMessage: {pnrID, bookingTitle, decision},
+        message: [],
+        person: [
+            {
+                type: CONST.REPORT.MESSAGE.TYPE.TEXT,
+                style: 'strong',
+                text: getCurrentUserDisplayNameOrEmail(),
+            },
+        ],
+        automatic: false,
+        avatar: getCurrentUserAvatar(),
+        created,
+        shouldShow: true,
+        delegateAccountID,
+    };
+}
+
 /**
  * Builds an optimistic report action for report-level rejection.
  * Uses REJECTED when rejecting to a previous approver, REJECTEDTOSUBMITTER when rejecting to the submitter.
@@ -16867,6 +16898,7 @@ export {
     buildOptimisticReceiptRemovedAction,
     buildOptimisticRejectReportAction,
     buildOptimisticRejectReportActionComment,
+    buildOptimisticTravelBookingDecisionReportAction,
     buildOptimisticReportLevelRejectAction,
     buildOptimisticReportLevelRejectCommentAction,
     buildOptimisticMarkedAsResolvedReportAction,

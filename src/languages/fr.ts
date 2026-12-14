@@ -5707,6 +5707,14 @@ ${amount} pour ${merchant} - ${date}`,
                 'Vous êtes membre d’un espace de travail avec voyage activé, mais ce n’est pas votre espace de travail par défaut. Pour réserver, veuillez activer le voyage sur votre espace de travail par défaut ou définir comme espace de travail par défaut un espace de travail avec voyage activé.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle: string) => `a approuvé ${bookingTitle}`,
+                rejected: (bookingTitle: string) => `a rejeté ${bookingTitle}`,
+                wasApproved: (bookingTitle: string) => `La réservation ${bookingTitle} a été approuvée`,
+                wasRejected: (bookingTitle: string) => `La réservation ${bookingTitle} a été rejetée`,
+                autoApproved: (bookingTitle: string) => `La réservation ${bookingTitle} a été approuvée automatiquement`,
+                canceled: (bookingTitle: string) => `La réservation ${bookingTitle} a été annulée, car elle n’a pas été approuvée à temps`,
+            },
             status: {outstanding: 'En souffrance', approved: 'Approuvé', rejected: 'Rejeté', canceled: 'Annulé'},
             deadline: {
                 softApproval: (time: string) => `Approbation automatique dans ${time}. Annulation gratuite jusqu’à cette heure.`,

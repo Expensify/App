@@ -2483,6 +2483,7 @@ const CONST = {
                 TASK_REOPENED: 'TASKREOPENED',
                 TRAVEL_NUDGE: 'TRAVELNUDGE',
                 TRAVEL_UPDATE: 'TRAVEL_TRIP_ROOM_UPDATE',
+                TRAVEL_BOOKING_DECISION: 'TRAVEL_BOOKING_DECISION',
                 TRIP_PREVIEW: 'TRIPPREVIEW',
                 UNAPPROVED: 'UNAPPROVED',
                 UNHOLD: 'UNHOLD',
@@ -11038,6 +11039,12 @@ const CONST = {
                 SOFT: 'SOFT_APPROVAL',
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
+            },
+            DECISION: {
+                APPROVED: 'approved',
+                REJECTED: 'rejected',
+                AUTO_APPROVED: 'autoApproved',
+                CANCELED: 'canceled',
             },
         },
         /**

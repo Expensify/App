@@ -1,15 +1,16 @@
 import * as API from '@libs/API';
 import type {AcceptSpotnanaTermsParams, ApproveTravelBookingsParams, RejectTravelBookingParams} from '@libs/API/parameters';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {buildOptimisticRejectReportActionComment} from '@libs/ReportUtils';
+import {buildOptimisticRejectReportActionComment, buildOptimisticTravelBookingDecisionReportAction} from '@libs/ReportUtils';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
 import {canApproveAnyBooking, getTripStatusFromBookings} from '@libs/TravelApprovalUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
-import type {Report} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 import type {BookingApproval} from '@src/types/onyx/ReportNameValuePairs';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
@@ -139,6 +140,9 @@ type TravelBookingDecisionParams = {
 
     /** The copilot deciding on the user's behalf, if any */
     delegateAccountID?: number;
+
+    /** The decided bookings' names by pnrID, for the message the decision posts in the trip room */
+    bookingTitles?: Record<string, string>;
 };
 
 type TravelBookingDecisionOnyxKeys =
@@ -154,6 +158,8 @@ type BookingDecisionOnyxData = {
 };
 
 type BookingApprovalStatus = ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.STATUS>;
+
+type BookingDecision = ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>;
 
 /** The trip's tripData as it will be once the decision applies, used to work out what else the decision changes */
 function getTripDataAfterDecision(tripData: TripRoomData, pnrIDs: string[], status: BookingApprovalStatus): TripRoomData {
@@ -257,6 +263,39 @@ function buildBookingDecisionOnyxData(
     };
 }
 
+/** Posts one decision message per booking, so the traveler sees it right away. The backend creates its messages under the same IDs */
+function buildDecisionReportActionsOnyxData(
+    {tripRoomReport, currentUserAccountID, delegateAccountID, bookingTitles}: TravelBookingDecisionParams,
+    pnrIDs: string[],
+    decision: BookingDecision,
+    created = DateUtils.getDBTime(),
+): BookingDecisionOnyxData & {reportActionIDs: Record<string, string>} {
+    const reportActionIDs: Record<string, string> = {};
+    const reportID = tripRoomReport?.reportID;
+    if (!reportID) {
+        return {optimisticData: [], successData: [], failureData: [], reportActionIDs};
+    }
+
+    const optimisticActions: Record<string, ReportAction> = {};
+    const successActions: Record<string, NullishDeep<ReportAction>> = {};
+    const failureActions: Record<string, null> = {};
+    for (const pnrID of pnrIDs) {
+        const action = buildOptimisticTravelBookingDecisionReportAction(pnrID, bookingTitles?.[pnrID] ?? '', decision, currentUserAccountID, delegateAccountID, created);
+        reportActionIDs[pnrID] = action.reportActionID;
+        optimisticActions[action.reportActionID] = action;
+        successActions[action.reportActionID] = {pendingAction: null};
+        failureActions[action.reportActionID] = null;
+    }
+
+    const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+    return {
+        optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: optimisticActions}],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: successActions}],
+        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: failureActions}],
+        reportActionIDs,
+    };
+}
+
 /** Approves the given bookings, and only those, so a booking added after the approver looked isn't approved by mistake */
 function approveTravelBookings(decisionParams: TravelBookingDecisionParams, pnrIDs: string[]) {
     const reportID = decisionParams.tripRoomReport?.reportID;
@@ -264,8 +303,14 @@ function approveTravelBookings(decisionParams: TravelBookingDecisionParams, pnrI
         return;
     }
 
-    const params: ApproveTravelBookingsParams = {reportID, pnrIDs: JSON.stringify(pnrIDs)};
-    API.write(WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS, params, buildBookingDecisionOnyxData(decisionParams, pnrIDs, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED));
+    const onyxData = buildBookingDecisionOnyxData(decisionParams, pnrIDs, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED);
+    const decisionActionsData = buildDecisionReportActionsOnyxData(decisionParams, pnrIDs, CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED);
+    onyxData.optimisticData.push(...decisionActionsData.optimisticData);
+    onyxData.successData.push(...decisionActionsData.successData);
+    onyxData.failureData.push(...decisionActionsData.failureData);
+
+    const params: ApproveTravelBookingsParams = {reportID, pnrIDs: JSON.stringify(pnrIDs), decisionReportActionIDs: JSON.stringify(decisionActionsData.reportActionIDs)};
+    API.write(WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS, params, onyxData);
 }
 
 /** Rejects one booking. The reason is optional */
@@ -275,13 +320,19 @@ function rejectTravelBooking(decisionParams: TravelBookingDecisionParams, pnrID:
         return;
     }
 
-    const params: RejectTravelBookingParams = {reportID, pnrID};
     const onyxData = buildBookingDecisionOnyxData(decisionParams, [pnrID], CONST.TRAVEL.BOOKING_APPROVAL.STATUS.REJECTED);
+    const created = DateUtils.getDBTime();
+    const decisionActionsData = buildDecisionReportActionsOnyxData(decisionParams, [pnrID], CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, created);
+    onyxData.optimisticData.push(...decisionActionsData.optimisticData);
+    onyxData.successData.push(...decisionActionsData.successData);
+    onyxData.failureData.push(...decisionActionsData.failureData);
+
+    const params: RejectTravelBookingParams = {reportID, pnrID, decisionReportActionID: decisionActionsData.reportActionIDs[pnrID]};
     // The backend skips a blank reason, so one of only spaces would leave its comment pending forever
     const trimmedReason = reason?.trim();
     if (trimmedReason) {
         // The backend posts the reason as a comment in the trip room under this ID, so it shows right away like a reject expense comment
-        const reasonReportAction = buildOptimisticRejectReportActionComment(trimmedReason, decisionParams.delegateAccountID);
+        const reasonReportAction = buildOptimisticRejectReportActionComment(trimmedReason, decisionParams.delegateAccountID, DateUtils.addMillisecondsFromDateTime(created, 1));
         params.reason = trimmedReason;
         params.reasonReportActionID = reasonReportAction.reportActionID;
 

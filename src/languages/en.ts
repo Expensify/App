@@ -5762,6 +5762,14 @@ const translations = {
         bookADemo: 'Book a demo',
         toLearnMore: ' to learn more.',
         approval: {
+            decision: {
+                approved: (bookingTitle: string) => `approved ${bookingTitle}`,
+                rejected: (bookingTitle: string) => `rejected ${bookingTitle}`,
+                wasApproved: (bookingTitle: string) => `${bookingTitle} was approved`,
+                wasRejected: (bookingTitle: string) => `${bookingTitle} was rejected`,
+                autoApproved: (bookingTitle: string) => `${bookingTitle} was approved automatically`,
+                canceled: (bookingTitle: string) => `${bookingTitle} was canceled because it wasn't approved in time`,
+            },
             status: {
                 outstanding: 'Outstanding',
                 approved: 'Approved',

@@ -1441,6 +1441,9 @@ const SENTRY_LABEL = {
     TRIP_DETAILS: {
         RESERVATION: 'TripDetails-Reservation',
     },
+    TRAVEL_BOOKING_DECISION: {
+        MESSAGE: 'TravelBookingDecision-Message',
+    },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
     },

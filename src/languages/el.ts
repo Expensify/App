@@ -5761,6 +5761,14 @@ ${amount} για ${merchant} - ${date}`,
                 'Είστε μέλος ενός χώρου εργασίας με ενεργοποιημένα ταξίδια, αλλά δεν είναι ο προεπιλεγμένος χώρος εργασίας σας. Για να κάνετε κράτηση, ενεργοποιήστε τα ταξίδια στον προεπιλεγμένο χώρο εργασίας σας ή αλλάξτε τον προεπιλεγμένο χώρο εργασίας σας σε έναν με ενεργοποιημένα ταξίδια.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle: string) => `εγκρίθηκε ${bookingTitle}`,
+                rejected: (bookingTitle: string) => `απορρίφθηκε ${bookingTitle}`,
+                wasApproved: (bookingTitle: string) => `Η κράτηση ${bookingTitle} εγκρίθηκε`,
+                wasRejected: (bookingTitle: string) => `Η κράτηση ${bookingTitle} απορρίφθηκε`,
+                autoApproved: (bookingTitle: string) => `Η κράτηση ${bookingTitle} εγκρίθηκε αυτόματα`,
+                canceled: (bookingTitle: string) => `Η κράτηση ${bookingTitle} ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως`,
+            },
             status: {outstanding: 'Εκκρεμές', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε', canceled: 'Ακυρώθηκε'},
             deadline: {
                 softApproval: (time: string) => `Αυτόματη έγκριση σε ${time}. Δυνατή η δωρεάν ακύρωση μέχρι τότε.`,

@@ -18,6 +18,7 @@ import DateUtils from '@libs/DateUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import StringUtils from '@libs/StringUtils';
+import {registerTripBookingCard} from '@libs/TripBookingCards';
 
 import variables from '@styles/variables';
 
@@ -224,32 +225,36 @@ function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransact
             </View>
             <View style={[styles.gap5]}>
                 {reservationsData.map(({reservations, pnrID, currency, totalFareAmount}) => (
-                    <Section
+                    <View
                         key={pnrID}
-                        title={getBookingTitle(translate, reservations)}
-                        subtitle={getTripDescription(totalFareAmount, currency, reservations)}
-                        containerStyles={[styles.ph0, styles.mh0, styles.mb0, styles.w100, StyleUtils.getMaximumWidth(CONST.REPORT.CAROUSEL_MAX_WIDTH_WIDE)]}
-                        titleStyles={[styles.textStrong, styles.textNormal, styles.ph5]}
-                        subtitleStyles={[styles.ph5, styles.pb1, styles.mt1]}
-                        subtitleTextStyles={[styles.textLabelSupporting, styles.textLineHeightNormal]}
-                        subtitleMuted
+                        ref={(card) => (card ? registerTripBookingCard(tripRoomReport.reportID, pnrID, card) : undefined)}
                     >
-                        {reservations.map(({reservation, transactionID, sequenceIndex, isCancelled}) => {
-                            return (
-                                <OfflineWithFeedback key={`${pnrID}-${sequenceIndex}`}>
-                                    <ReservationView
-                                        reservation={reservation}
-                                        transactionID={transactionID}
-                                        tripRoomReportID={tripRoomReport.reportID}
-                                        sequenceIndex={sequenceIndex}
-                                        shouldShowArrowIcon={false}
-                                        shouldCenterIcon
-                                        isCancelled={isCancelled}
-                                    />
-                                </OfflineWithFeedback>
-                            );
-                        })}
-                    </Section>
+                        <Section
+                            title={getBookingTitle(translate, reservations)}
+                            subtitle={getTripDescription(totalFareAmount, currency, reservations)}
+                            containerStyles={[styles.ph0, styles.mh0, styles.mb0, styles.w100, StyleUtils.getMaximumWidth(CONST.REPORT.CAROUSEL_MAX_WIDTH_WIDE)]}
+                            titleStyles={[styles.textStrong, styles.textNormal, styles.ph5]}
+                            subtitleStyles={[styles.ph5, styles.pb1, styles.mt1]}
+                            subtitleTextStyles={[styles.textLabelSupporting, styles.textLineHeightNormal]}
+                            subtitleMuted
+                        >
+                            {reservations.map(({reservation, transactionID, sequenceIndex, isCancelled}) => {
+                                return (
+                                    <OfflineWithFeedback key={`${pnrID}-${sequenceIndex}`}>
+                                        <ReservationView
+                                            reservation={reservation}
+                                            transactionID={transactionID}
+                                            tripRoomReportID={tripRoomReport.reportID}
+                                            sequenceIndex={sequenceIndex}
+                                            shouldShowArrowIcon={false}
+                                            shouldCenterIcon
+                                            isCancelled={isCancelled}
+                                        />
+                                    </OfflineWithFeedback>
+                                );
+                            })}
+                        </Section>
+                    </View>
                 ))}
             </View>
             <SpacerView
