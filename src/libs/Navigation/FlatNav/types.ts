@@ -33,7 +33,7 @@ type FlatNavSectionDefinition = {
     /** Canned search keys in render order. Empty for the Saved section, whose items come from the user's saved searches. */
     searchKeys: readonly FlatNavCannedSearchKey[];
 
-    /** The search the section row opens when it is none of the items, e.g. all reports, which no Reports item lists */
+    /** The search the section row opens when it is none of the items, e.g. all reports or all expenses, which no item of their section lists */
     rowSearchKey?: FlatNavCannedSearchKey;
 };
 
@@ -60,7 +60,7 @@ type FlatNavCannedSearchItem = {
     key: FlatNavCannedSearchKey;
     sectionID: FlatNavSectionID;
 
-    /** Label as it reads inside its section, e.g. `expenses` reads "All expenses" under Expenses */
+    /** Label of the item in the section subnav */
     translationPath: TranslationPaths;
 
     iconName: SearchTypeMenuItem['icon'];
