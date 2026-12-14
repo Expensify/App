@@ -223,6 +223,7 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
                 personalPolicyID,
                 deleteWorkspaceBlockedErrorKey: hasDeleteWorkspaceBlockedError ? deleteWorkspaceBlockedErrorKey : undefined,
                 currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                currentUserLogin: session?.email,
                 accountIDToLogin: accountIDToLogin ?? {},
             });
 

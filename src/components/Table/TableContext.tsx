@@ -166,7 +166,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     activeSearchString: '',
     tableMethods: {} as TableMethods<string, string>,
     filterConfig: undefined,
-    listProps: {} as SharedListProps<TableData>,
+    listProps: {renderItem: undefined},
     hasActiveFilters: false,
     hasSearchString: false,
     tableListMetadata: {

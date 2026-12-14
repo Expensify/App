@@ -1,7 +1,7 @@
 ---
 title: Use Search Operators to Filter and Analyze
 description: Learn how to use search operators, filters, and grouping to find, organize, and analyze expenses, chats, reports, and tasks in Expensify.
-keywords: [New Expensify, search operators, advanced filters, search rules, expense search, report search, chat filters, advanced search, group-by, view, chart, search syntax, bank account filter, custom field, international reimbursement IDs, transaction status filter, pending card expenses, posted card expenses, paid by filter, paid-by, vendor filter, rejected filter, declined, held filter, held expenses, approved violation, any-approval, group-by approver]
+keywords: [New Expensify, search operators, advanced filters, search rules, expense search, report search, chat filters, advanced search, group-by, view, chart, search syntax, bank account filter, custom field, international reimbursement IDs, transaction status filter, pending card expenses, posted card expenses, paid by filter, paid-by, vendor filter, rejected filter, declined, held filter, held expenses, approved violation, any-approval, group-by approver, violation filter, group-by violation, top violations]
 internalScope: Audience is all Expensify members. Covers search operator syntax for filtering, grouping, and chart views. Does not cover saved search management or Search page UI navigation.
 ---
 
@@ -76,7 +76,10 @@ You can use the following operators to filter expenses:
 | `date:` | Filter by expense date using relative dates or comparison operators for a date range | `date:this-month` |
 | `has:` | Filter by expenses with an `attachment`, `receipt`, `category`, `tag`, `submitted-violation`, or `approved-violation`. Use `approved-violation` to find expenses that still had a violation when they were approved | `has:receipt` |
 | `any-approval:` | Filter expenses with approved violations by the date any approver approved them, using relative dates or comparison operators for a date range | `any-approval:last-month` |
+| `violation:` | Filter by the type of violation an expense had when it was submitted or approved. Start typing after the colon to choose a violation type. Combine with `has:submitted-violation` or `has:approved-violation` to choose which stage to check | `violation:missingCategory has:submitted-violation` |
 | `expense-type:` | Filter by expense type (`cash`, `card`, `distance`, `per-diem`) | `expense-type:card` |
+| `travel-type:` | Filter by travel type: **Flight** (`flight`), **Hotel** (`hotel`), **Car rental** (`car`), **Rail** (`train`), or **Hotel block** (`hotelBlock`) | `type:expense travel-type:flight` |
+| `travel-platform:` | Filter by travel platform, such as **Navan** or **Amex GBT/Egencia**. Start typing after `:` to see platform suggestions | `type:expense travel-platform:navan` |
 | `receipt-type:` | Filter by receipt type (`ereceipt`, `itemized`) | `receipt-type:itemized` |
 | `reimbursable:` | Filter by whether an expense is reimbursable (`yes` or `no`) | `reimbursable:yes` |
 | `billable:` | Filter by whether an expense is billable (`yes` or `no`) | `billable:no` |
@@ -90,6 +93,7 @@ You can use the following operators to filter expenses:
 **Example queries:**
 - `type:expense merchant:Starbucks category:Meals amount>20 has:receipt`
 - `type:expense -has:tag` – find expenses that have no tag assigned
+- `type:expense violation:overLimit has:approved-violation` – find expenses that were approved while over the workspace's **Max expense amount**
 
 ---
 
@@ -187,7 +191,7 @@ Use `group-by:` to group results by a specific dimension.
 |---|---|---|
 | `group-by:from` | Group results by submitter | `type:expense group-by:from` |
 | `group-by:approver` | Group results by approver. Each group shows the approver, the number of expenses, and the total amount. Expand a group to see that approver's expenses | `type:expense group-by:approver` |
-| `group-by:violation` | Group expenses by the type of violation recorded when they were submitted or approved | `type:expense group-by:violation has:submitted-violation` |
+| `group-by:violation` | Group expenses by the type of violation recorded when they were submitted or approved. Each group shows the violation, the number of expenses, and the total amount. An expense with more than one violation type appears in each of those groups | `type:expense group-by:violation has:submitted-violation` |
 | `group-by:card` | Group results by card | `type:expense group-by:card` |
 | `group-by:withdrawal-id` | Group results by withdrawal ID | `type:expense group-by:withdrawal-id` |
 | `group-by:merchant` | Group results by merchant | `type:expense group-by:merchant` |
@@ -228,6 +232,9 @@ Here are some common examples:
 
 - **Violations by submitter (table)**  
   `type:expense group-by:from submitted:last-month has:submitted-violation sort-by:group-expenses sort-order:desc view:table limit:10`
+
+- **Top violations (bar chart)**  
+  `type:expense group-by:violation has:submitted-violation,approved-violation date:last-month view:bar`
 
 - **Spend over time (line chart)**  
   `type:expense group-by:month date:this-year view:line`
