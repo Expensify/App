@@ -2363,6 +2363,11 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Je ABA-bestand is gegenereerd! Als het niet automatisch is gedownload, gebruik dan de knop hieronder.',
         reportsWithNothingToPayViaABA: 'Een of meer rapporten hebben niets om uit te betalen en zijn daarom niet opgenomen in het ABA-bestand.',
         reportsLeftOutOfABAFile: 'Een of meer rapporten zijn niet opgenomen in het ABA-bestand. Probeer het later opnieuw.',
+        editMultipleDescription: 'Wijzigingen worden toegepast op alle uitgaven en overschrijven alle eerder ingestelde waarden.',
+        updatedExpenses: () => ({
+            one: '1 uitgave bijgewerkt',
+            other: (count: number) => `${count} uitgaven bijgewerkt`,
+        }),
         payViaABADifferentWorkspaces: 'Je kunt alleen rapporten betalen binnen dezelfde workspace.',
         nothingToPayViaABA: 'De geselecteerde rapporten hebben niets om te betalen, dus er is geen ABA-bestand aangemaakt.',
     },

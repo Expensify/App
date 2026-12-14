@@ -2456,6 +2456,11 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Twój plik ABA został wygenerowany! Jeśli nie pobrał się automatycznie, użyj przycisku poniżej.',
         reportsWithNothingToPayViaABA: 'Jeden lub więcej raportów nie ma nic do wypłaty, więc nie zostały uwzględnione w pliku ABA.',
         reportsLeftOutOfABAFile: 'Jeden lub więcej raportów nie zostało uwzględnionych w pliku ABA. Spróbuj ponownie później.',
+        editMultipleDescription: 'Zmiany zostaną ustawione dla wszystkich wydatków i nadpiszą wszystkie wcześniej ustawione wartości.',
+        updatedExpenses: () => ({
+            one: 'Zaktualizowano 1 wydatek',
+            other: (count: number) => `Zaktualizowano ${count} wydatki`,
+        }),
         payViaABADifferentWorkspaces: 'Możesz opłacać raporty tylko w ramach tego samego workspace.',
         nothingToPayViaABA: 'Wybrane raporty nie zawierają nic do zapłaty, więc plik ABA nie został utworzony.',
     },
