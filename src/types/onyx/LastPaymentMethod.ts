@@ -21,4 +21,4 @@ type LastPaymentMethodType = {
 /** Record of last payment methods, indexed by policy id */
 type LastPaymentMethod = Record<string, LastPaymentMethodType | string>;
 
-export type {LastPaymentMethodType, LastPaymentMethod, PaymentInformation};
+export type {LastPaymentMethodType, LastPaymentMethod};
