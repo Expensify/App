@@ -343,6 +343,30 @@ describe('Server selection', () => {
             expect(Navigation.goBack).toHaveBeenCalledWith(undefined, {compareParams: false});
         });
 
+        it('does not stack a second warning when Save is pressed again while the first one is open', async () => {
+            // Given a signed-in user who picks QA and leaves the warning open
+            let resolveWarning: (result: {action: ValueOf<typeof ModalActions>}) => void = () => {};
+            mockShowConfirmModal.mockReturnValue(
+                new Promise((resolve) => {
+                    resolveWarning = resolve;
+                }),
+            );
+            render(<ServerSelector />);
+            act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
+            pressSave();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Save again, as Ctrl+Enter does while the warning is still open
+            pressSave();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only one warning is shown, and confirming it switches once
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            resolveWarning({action: ModalActions.CONFIRM});
+            await waitForBatchedUpdatesWithAct();
+            expect(setActiveServer).toHaveBeenCalledTimes(1);
+        });
+
         it('asks on the way out of QA too, since leaving it signs the user out as well', async () => {
             // Given a signed-in user on QA who picks staging
             mockActiveServer = CONST.SERVER.QA;

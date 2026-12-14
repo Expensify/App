@@ -24,7 +24,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
 type ServerListItem = ListItem & {keyForList: Server};
@@ -59,30 +59,43 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
+    const isSavingRef = useRef(false);
+
     const saveAndGoBack = async () => {
-        // The session and credentials are only needed on Save, so read them once here instead of subscribing to every update
-        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
-
-        // A switch that signs the user out also drops any changes still queued offline, so it needs their go-ahead.
-        // On the sign-in screen there is no session to lose.
-        if (!!session?.authToken && !doServersShareDatabase(activeServer, selectedServer)) {
-            const result = await showConfirmModal({
-                settleOnSessionChange: true,
-                title: translate('common.areYouSure'),
-                prompt: translate('initialSettingsPage.troubleshoot.confirmServerChangeDescription'),
-                confirmText: translate('initialSettingsPage.signOut'),
-                cancelText: translate('common.cancel'),
-                shouldShowCancelButton: true,
-                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            });
-            if (result.action !== ModalActions.CONFIRM) {
-                setPickedServer(undefined);
-                return;
-            }
+        // Ctrl+Enter still reaches the list while the warning is open
+        if (isSavingRef.current) {
+            return;
         }
+        isSavingRef.current = true;
 
-        setActiveServer(selectedServer, activeServer, session, credentials);
-        goBack();
+        try {
+            const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+
+            // Signing out drops changes still queued offline
+            if (!!session?.authToken && !doServersShareDatabase(activeServer, selectedServer)) {
+                const result = await showConfirmModal({
+                    settleOnSessionChange: true,
+                    title: translate('common.areYouSure'),
+                    prompt: translate('initialSettingsPage.troubleshoot.confirmServerChangeDescription'),
+                    confirmText: translate('initialSettingsPage.signOut'),
+                    cancelText: translate('common.cancel'),
+                    shouldShowCancelButton: true,
+                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                });
+                if (result.action !== ModalActions.CONFIRM) {
+                    isSavingRef.current = false;
+                    setPickedServer(undefined);
+                    return;
+                }
+            }
+
+            setActiveServer(selectedServer, activeServer, session, credentials);
+            goBack();
+        } catch (error) {
+            isSavingRef.current = false;
+            throw error;
+        }
+        isSavingRef.current = false;
     };
 
     const confirmButtonOptions = {
