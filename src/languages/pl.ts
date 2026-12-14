@@ -7652,6 +7652,10 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                 'To spłaci część twojego bieżącego salda w następny dzień roboczy. Gdy operacja się powiedzie, kwota zostanie dodana z powrotem do twojego pozostałego limitu.',
             addCardFeed: 'Dodaj kanał karty',
             shareCardFeedPrompt: 'Potwierdź, że chcesz udostępnić ten kanał karty i transakcje administratorom tego workspace’u.',
+            settlePartialBalanceConfirmTitle: 'Potwierdź kwotę',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Wprowadzona kwota ${requestedAmount} została zaokrąglona w górę, żeby odpowiadać pełnej liczbie rozliczonych transakcji.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Kwota twojej częściowej spłaty wyniesie <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Usuń kategorie',

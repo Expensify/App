@@ -8360,6 +8360,9 @@ const translations = {
             settleBalanceAmountAboveMaximum: (maximum: string) => `Enter an amount up to ${maximum}`,
             settlePartialBalanceExplanation:
                 'This will settle a portion of your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
+            settlePartialBalanceConfirmTitle: 'Confirm amount',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) => `Your entered amount of ${requestedAmount} was rounded up to match a whole number of settled transactions.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Your partial settlement amount will be <strong>${roundedAmount}</strong>.`,
             settlePartialBalanceConfirmation: (amount: string) =>
                 `This will settle ${amount} in the next business day. Once successful, the amount will be added back to your remaining limit.`,
             settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>

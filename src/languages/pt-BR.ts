@@ -7575,6 +7575,10 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 'Isso vai liquidar uma parte do seu saldo atual no próximo dia útil. Quando for concluída com sucesso, a quantia será adicionada de volta ao seu limite disponível.',
             addCardFeed: 'Adicionar feed do cartão',
             shareCardFeedPrompt: 'Confirme que você quer compartilhar este feed de cartão e as transações com os administradores deste workspace.',
+            settlePartialBalanceConfirmTitle: 'Confirmar valor',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `O valor inserido de ${requestedAmount} foi arredondado para cima para corresponder a um número inteiro de transações liquidadas.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `O valor do seu acerto parcial será de <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Excluir categorias',

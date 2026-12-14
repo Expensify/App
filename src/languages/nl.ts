@@ -7569,6 +7569,10 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 'Dit zal een deel van je huidige saldo op de volgende werkdag aflossen. Zodra dat is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
             addCardFeed: 'Kaartfeed toevoegen',
             shareCardFeedPrompt: 'Bevestig dat je deze kaartfeed en transacties wilt delen met de beheerders van deze werkruimte.',
+            settlePartialBalanceConfirmTitle: 'Bedrag bevestigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Je ingevoerde bedrag van ${requestedAmount} is naar boven afgerond om overeen te komen met een geheel aantal verrekende transacties.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Je gedeeltelijke aflossingsbedrag is <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',

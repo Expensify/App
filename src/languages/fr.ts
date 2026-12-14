@@ -7640,6 +7640,10 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 'Cela réglera une partie de votre solde actuel le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre limite restante.',
             addCardFeed: 'Ajouter un flux de cartes',
             shareCardFeedPrompt: 'Confirmez que vous souhaitez partager ce flux de carte et ces transactions avec les administrateurs de cet espace de travail.',
+            settlePartialBalanceConfirmTitle: 'Confirmer le montant',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Le montant saisi de ${requestedAmount} a été arrondi à la hausse pour correspondre à un nombre entier de transactions réglées.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Votre montant de règlement partiel sera de <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Supprimer des catégories',

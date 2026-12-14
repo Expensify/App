@@ -7473,6 +7473,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             settlePartialBalanceExplanation: 'これは、現在の残高の一部を翌営業日に精算します。処理が完了すると、その金額は残りの利用可能額に戻されます。',
             addCardFeed: 'カードフィードを追加',
             shareCardFeedPrompt: 'このカードフィードと取引を、このワークスペースの管理者と共有することを確認してください。',
+            settlePartialBalanceConfirmTitle: '金額を確認',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) => `入力された金額 ${requestedAmount} は、精算済み取引の件数が整数になるように切り上げられました。`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `一部精算の金額は<strong>${roundedAmount}</strong>です。`,
         },
         categories: {
             deleteCategories: 'カテゴリを削除',

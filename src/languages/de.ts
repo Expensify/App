@@ -7633,6 +7633,10 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 'Dies wird einen Teil Ihres aktuellen Saldos am nächsten Geschäftstag ausgleichen. Sobald dies erfolgreich war, wird der Betrag wieder zu Ihrem verbleibenden Limit hinzugefügt.',
             addCardFeed: 'Kartendatenfeed hinzufügen',
             shareCardFeedPrompt: 'Bestätigen Sie, dass Sie diesen Kartenfeed und die Transaktionen mit den Administratoren dieses Workspace teilen möchten.',
+            settlePartialBalanceConfirmTitle: 'Betrag bestätigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Ihr eingegebener Betrag von ${requestedAmount} wurde aufgerundet, um einer ganzen Anzahl abgeschlossener Transaktionen zu entsprechen.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Ihr Teilausgleichsbetrag beträgt <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Kategorien löschen',

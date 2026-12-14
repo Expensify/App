@@ -7570,6 +7570,10 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 'Questo salderà una parte del tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà aggiunto di nuovo al tuo limite residuo.',
             addCardFeed: 'Aggiungi flusso carta',
             shareCardFeedPrompt: 'Conferma che vuoi condividere questo feed di carte e le transazioni con gli amministratori di questo spazio di lavoro.',
+            settlePartialBalanceConfirmTitle: 'Conferma importo',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `L’importo inserito di ${requestedAmount} è stato arrotondato per corrispondere a un numero intero di transazioni saldate.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `L'importo del tuo saldo parziale sarà di <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Elimina categorie',

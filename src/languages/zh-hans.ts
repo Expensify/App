@@ -7292,6 +7292,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             settlePartialBalanceExplanation: '这笔款项将在下一个工作日结清你当前余额的一部分。成功后，该金额会重新加入到你的剩余额度中。',
             addCardFeed: '添加卡片流水',
             shareCardFeedPrompt: '确认要将此卡片流水和交易共享给此工作区的管理员。',
+            settlePartialBalanceConfirmTitle: '确认金额',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) => `您输入的金额 ${requestedAmount} 已向上取整，以匹配完整笔数的已结算交易。`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `您的部分结算金额将为<strong>${roundedAmount}</strong>。`,
         },
         categories: {
             deleteCategories: '删除类别',

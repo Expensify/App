@@ -7551,6 +7551,10 @@ ${amount} para ${merchant} - ${date}`,
                 'Esto liquidará una parte de tu saldo actual en el siguiente día hábil. Una vez completado correctamente, el importe se añadirá de nuevo a tu límite restante.',
             addCardFeed: 'Añadir flujo de tarjeta',
             shareCardFeedPrompt: 'Confirma que quieres compartir este flujo de tarjetas y transacciones con los administradores de este espacio de trabajo.',
+            settlePartialBalanceConfirmTitle: 'Confirma el importe',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Tu importe introducido de ${requestedAmount} se redondeó al alza para que coincida con un número entero de transacciones liquidadas.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Tu importe de liquidación parcial será de <strong>${roundedAmount}</strong>.`,
         },
         categories: {
             deleteCategories: 'Eliminar categorías',
