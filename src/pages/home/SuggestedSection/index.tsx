@@ -3,7 +3,6 @@ import Text from '@components/Text';
 import WidgetContainer from '@components/WidgetContainer';
 
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
@@ -46,7 +45,6 @@ function SuggestedSection({isGettingStartedVisible}: SuggestedSectionProps) {
 function SuggestedSectionContent() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     // TODO: save dismissals on the server so they sync between devices, https://github.com/Expensify/App/issues/106895
     const [dismissedKeys, setDismissedKeys] = useState<SuggestedItemKey[]>([]);
     const items = useSuggestedItems().filter(({key}) => !dismissedKeys.includes(key));
@@ -130,7 +128,6 @@ function SuggestedSectionContent() {
             <WidgetContainer
                 title={translate('homePage.suggestedSection.title')}
                 titleRightContent={pagination}
-                containerStyles={styles.getWidgetContainerBottomPaddingStyle(shouldUseNarrowLayout)}
             >
                 <GestureDetector
                     gesture={swipeGesture}
@@ -139,25 +136,23 @@ function SuggestedSectionContent() {
                 >
                     <View
                         collapsable={false}
-                        style={styles.overflowHidden}
+                        // The slides sit side by side, so the row is as tall as the tallest one and the height doesn't change while they move
+                        style={[styles.flexRow, styles.overflowHidden]}
                         onLayout={(event) => width.set(event.nativeEvent.layout.width)}
                     >
-                        {items.map((suggestion, suggestionIndex) =>
-                            isSliding || suggestionIndex === index ? (
-                                <SuggestedSlide
-                                    key={suggestion.key}
-                                    index={suggestionIndex}
-                                    isCurrent={suggestionIndex === index}
-                                    position={position}
-                                    width={width}
-                                >
-                                    <SuggestedRow
-                                        item={suggestion}
-                                        onDismiss={() => setDismissedKeys((keys) => [...keys, suggestion.key])}
-                                    />
-                                </SuggestedSlide>
-                            ) : null,
-                        )}
+                        {items.map((suggestion, suggestionIndex) => (
+                            <SuggestedSlide
+                                key={suggestion.key}
+                                isCurrent={suggestionIndex === index}
+                                position={position}
+                                width={width}
+                            >
+                                <SuggestedRow
+                                    item={suggestion}
+                                    onDismiss={() => setDismissedKeys((keys) => [...keys, suggestion.key])}
+                                />
+                            </SuggestedSlide>
+                        ))}
                     </View>
                 </GestureDetector>
             </WidgetContainer>
