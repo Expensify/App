@@ -2,7 +2,6 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
 import {clear as clearPersistedRequests, getOngoingRequest} from '@libs/actions/PersistedRequests';
-import {resolveSignInWithLinkConflict} from '@libs/actions/RequestConflictUtils';
 import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
 import * as API from '@libs/API';
 import type {
@@ -100,6 +99,7 @@ import Onyx from 'react-native-onyx';
 
 import pkg from '../../../../package.json';
 import clearCache from './clearCache';
+import resolveSignInWithLinkConflict from './resolveSignInWithLinkConflict';
 import updateSessionAuthTokens from './updateSessionAuthTokens';
 
 const INVALID_TOKEN = 'pizza';
