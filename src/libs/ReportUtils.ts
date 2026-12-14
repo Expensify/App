@@ -3881,9 +3881,12 @@ function getIOUReportActionWithBadge({
     let hasHeldReport = false;
     let hasUnresolvedOutstandingReport = false;
 
+    // Opening a trip room loads its trip preview for people outside the chat too, and they get the badge on the trip room
+    const canSeeTripPreviews = isTravelApprovalEnabled && !isHiddenForCurrentUser(getReportNotificationPreference(chatReport, currentUserAccountID));
+
     for (const action of Object.values(chatReportActions ?? {})) {
         // A trip preview asks the approver to Approve while a booking in its trip room waits on them
-        if (isTravelApprovalEnabled && isTripPreview(action)) {
+        if (canSeeTripPreviews && isTripPreview(action)) {
             const tripData = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getOriginalMessage(action)?.linkedReportID}`]?.tripData;
             if (canApproveAnyBooking(tripData, currentUserAccountID) && (!earliestAction || isOlderReportAction(action, earliestAction))) {
                 earliestAction = action;

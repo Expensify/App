@@ -16565,9 +16565,10 @@ describe('ReportUtils', () => {
                     [`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`]: {...workspaceChat, participants: {}},
                 };
 
-                // When the Inbox checks the trip room
-                // Then it still asks them to Approve, since the workspace chat doesn't show in their Inbox
+                // When the Inbox checks both rooms
+                // Then the trip room asks them to Approve, and the workspace chat they aren't in gets no badge
                 expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+                expect(getReason({...workspaceChat, participants: {}}, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)).toBeNull();
             });
 
             it('gives the trip room the Approve badge after the approver leaves the workspace chat', () => {
