@@ -1088,7 +1088,10 @@ function MoneyRequestView({
     const cardCopyValue = cardProgramName;
     // Reported distance expenses without a tax code must not inherit a default rate or retain a removed tax name.
     const shouldUseStoredDistanceTaxValue = isDistanceRequest && !isExpenseUnreported && !taxCode;
-    const taxRateValue = shouldUseStoredDistanceTaxValue ? (taxValue ?? '') : hasTaxValueChanged ? taxValue : (transaction?.taxName ?? taxRateTitle ?? fallbackTaxRateTitle ?? '');
+    let taxRateValue = transaction?.taxName ?? taxRateTitle ?? fallbackTaxRateTitle ?? '';
+    if (shouldUseStoredDistanceTaxValue || hasTaxValueChanged) {
+        taxRateValue = taxValue ?? '';
+    }
     const taxRateCopyValue = taxRateValue;
     const taxAmountTitle = formattedTaxAmount ? formattedTaxAmount.toString() : '';
     const taxAmountCopyValue = taxAmountTitle || undefined;
