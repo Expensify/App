@@ -54,7 +54,7 @@ function DirectDebitRequiredContent({bankAccountID, statusPath}: DirectDebitRequ
                     onPress={() => {
                         // Wise refuses to authorize the bank account again, so an authorization the server could not record is sent again instead of reopening Wise's page
                         if (unsavedPaymentInstrumentID) {
-                            setWisePaymentInstrument(bankAccountID, unsavedPaymentInstrumentID, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+                            setWisePaymentInstrument(bankAccountID, unsavedPaymentInstrumentID);
                             return;
                         }
                         clearWisePaymentInstrumentError(bankAccountID);

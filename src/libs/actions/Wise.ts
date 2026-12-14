@@ -3,7 +3,6 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {read, write} from '@libs/API';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
-import {isWiseOnboardingStatusWaitingOnAdmin} from '@libs/BankAccountUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Log from '@libs/Log';
@@ -14,8 +13,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
-
-import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
@@ -42,25 +39,17 @@ function getWisePaymentInstrumentEmbeddedLink(bankAccountID: number, redirectURL
 
 /**
  * Records the payment instrument Wise created when the admin authorized direct debit, which Wise names only in its redirect back to the app.
- * The admin reaches Wise's direct-debit page either as a standalone step or at the end of Wise's KYC form, so a redirect from it means they finished, and the account
- * shows in review. The pending field keeps it there until the server answers, since updates missed during the redirect can replay first. The instrument is kept until the
- * server records it, since Wise refuses to authorize the bank account again, so a failed save asks the admin to send it again.
- *
- * @param onboardingStatus - the account's status when Wise redirected. Only a status waiting on the admin changes optimistically, so an onboarding that moved on keeps what the server sent.
+ * The admin reaches Wise's direct-debit page either as a standalone step or at the end of Wise's KYC form, so a redirect from it means they finished. The pending field shows
+ * the account in review until the server answers, and leaves the status alone, since the server sends a status only when it changes. The instrument is kept until the server
+ * records it, since Wise refuses to authorize the bank account again, so a failed save asks the admin to send it again.
  */
-function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: string, onboardingStatus: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>) {
-    const isWaitingForAdmin = isWiseOnboardingStatusWaitingOnAdmin(onboardingStatus);
+function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: string) {
     const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST | typeof ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {
-                    [bankAccountID]: {
-                        ...(isWaitingForAdmin && {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}),
-                        pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                    },
-                },
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -84,12 +73,7 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {
-                    [bankAccountID]: {
-                        ...(isWaitingForAdmin && {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED}}}}),
-                        pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null},
-                    },
-                },
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,

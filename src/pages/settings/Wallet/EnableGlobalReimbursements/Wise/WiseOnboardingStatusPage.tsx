@@ -71,7 +71,7 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         goBackToEntryPoint();
     }, [isWiseReimbursementsBetaEnabled, goBackToEntryPoint]);
 
-    // Before the navigator is ready, the params leave the route only after this redirect's own optimistic status has rerun the effect, so it waits for them to go
+    // Before the navigator is ready, the params can outlast a status change, such as an update the app missed replaying, so the effect waits for them to go
     const hasAppliedRedirectRef = useRef(false);
 
     // Wise reloads the app here with how its hosted page ended, so the page applies it once and drops it from the URL, which keeps a reload from applying it again
@@ -90,7 +90,7 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         // Wise names the instrument the admin authorized only in this redirect, so the server learns of it from here. Wise's KYC form ends on its direct-debit page, so the
         // redirect also comes while the status still asks for the admin's answers
         if (isSuccess && paymentInstrumentID && isOnboardingOpen) {
-            setWisePaymentInstrument(bankAccountID, paymentInstrumentID, onboardingStatus);
+            setWisePaymentInstrument(bankAccountID, paymentInstrumentID);
         }
 
         // Wise sends the instrument's ID only once, so dropping it leaves a trace for when the server never learns of an authorization
