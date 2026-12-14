@@ -109,7 +109,7 @@ import {getUnixTime} from 'date-fns';
 import lodashClone from 'lodash/clone';
 import Onyx from 'react-native-onyx';
 
-import {createSearchOnyxUpdateBatchContext, getSearchOnyxUpdate} from './IOU/SearchUpdate';
+import {getSearchOnyxUpdate} from './IOU/SearchUpdate';
 import {removeActiveTransactionIDsForReport} from './TransactionThreadNavigation';
 
 type SaveWaypointProps = {
@@ -1190,7 +1190,7 @@ function getChangeTransactionsReportOnyxData({
         return trackExpenseWhispersByTransactionID.get(transactionID);
     };
 
-    const searchOnyxUpdateBatchContext = createSearchOnyxUpdateBatchContext();
+    const writtenSnapshotPolicyKeys = new Set<string>();
 
     for (const transaction of transactions) {
         const isDeletedExpense = isDeletedTransaction(transaction);
@@ -1994,7 +1994,7 @@ function getChangeTransactionsReportOnyxData({
                           reportActionID: oldIOUAction.reportActionID,
                       }
                     : undefined,
-            batchContext: searchOnyxUpdateBatchContext,
+            writtenSnapshotPolicyKeys,
         });
         if (searchUpdate?.optimisticData) {
             optimisticData.push(...searchUpdate.optimisticData);

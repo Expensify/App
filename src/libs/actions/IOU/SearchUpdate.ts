@@ -36,20 +36,6 @@ const expenseReportStatusFilterMapping: Record<string, ExpenseReportStatusPredic
     [CONST.SEARCH.STATUS.EXPENSE.DELETED]: (_expenseReport, transactionReportID) => transactionReportID === CONST.REPORT.TRASH_REPORT_ID,
 };
 
-type SuggestedSearchSimilarHashes = {
-    submitSimilarSearchHash: number | undefined;
-    approveSimilarSearchHash: number | undefined;
-    unapprovedCashSimilarSearchHash: number | undefined;
-};
-
-type SearchOnyxUpdateBatchContext = {
-    /** Tracks `${snapshotHash}:${policyID}` pairs that already received the full policy object in this batch. */
-    snapshotPolicyKeysWritten: Set<string>;
-
-    /** Lazily computes and caches suggested-search similar hashes for the batch's user accountID. */
-    getSuggestedSearchSimilarHashes: (accountID: number) => SuggestedSearchSimilarHashes;
-};
-
 // The Spend footer's selections restrict nothing — they pick which figures the footer prints — so the query is judged
 // as if they were not there, and a new expense still lands on the list, which matters most offline.
 const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
@@ -57,37 +43,6 @@ const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
 ]);
-
-function getSuggestedSearchSimilarHashesForAccount(accountID: number): SuggestedSearchSimilarHashes {
-    const suggestedSearches = getSuggestedSearches(accountID);
-    return {
-        submitSimilarSearchHash: suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQueryJSON?.similarSearchHash,
-        approveSimilarSearchHash: suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].searchQueryJSON?.similarSearchHash,
-        unapprovedCashSimilarSearchHash: suggestedSearches[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH].similarSearchHash,
-    };
-}
-
-/**
- * Creates an invocation-scoped batch context for bulk callers of `getSearchOnyxUpdate` so repeated
- * expenses in the same batch write the full `policy_<id>` object once per distinct snapshot hash
- * and compute suggested-search hashes at most once on demand.
- */
-function createSearchOnyxUpdateBatchContext(): SearchOnyxUpdateBatchContext {
-    let cachedAccountID: number | undefined;
-    let cachedSimilarHashes: SuggestedSearchSimilarHashes | undefined;
-
-    return {
-        snapshotPolicyKeysWritten: new Set<string>(),
-        getSuggestedSearchSimilarHashes: (accountID: number) => {
-            if (cachedSimilarHashes && cachedAccountID === accountID) {
-                return cachedSimilarHashes;
-            }
-            cachedAccountID = accountID;
-            cachedSimilarHashes = getSuggestedSearchSimilarHashesForAccount(accountID);
-            return cachedSimilarHashes;
-        },
-    };
-}
 
 type GetSearchOnyxUpdateParams = {
     transaction: OnyxTypes.Transaction;
@@ -103,7 +58,8 @@ type GetSearchOnyxUpdateParams = {
         reportID: string;
         reportActionID: string;
     };
-    batchContext?: SearchOnyxUpdateBatchContext;
+    /** Shared across expenses in a single move so each snapshot receives each policy once. */
+    writtenSnapshotPolicyKeys?: Set<string>;
 };
 
 //  Determines whether the current search results should be optimistically updated
@@ -113,7 +69,6 @@ function shouldOptimisticallyUpdateSearch(
     isInvoice: boolean | undefined,
     currentUserAccountID: number,
     transaction?: OnyxEntry<OnyxTypes.Transaction>,
-    getSuggestedSearchSimilarHashes?: (accountID: number) => SuggestedSearchSimilarHashes,
 ) {
     if (
         currentSearchQueryJSON.type !== CONST.SEARCH.DATA_TYPES.INVOICE &&
@@ -190,13 +145,16 @@ function shouldOptimisticallyUpdateSearch(
         return true;
     }
 
-    const {submitSimilarSearchHash, approveSimilarSearchHash, unapprovedCashSimilarSearchHash} = getSuggestedSearchSimilarHashes
-        ? getSuggestedSearchSimilarHashes(currentUserAccountID)
-        : getSuggestedSearchSimilarHashesForAccount(currentUserAccountID);
+    const suggestedSearches = getSuggestedSearches(currentUserAccountID);
+    const submitQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQueryJSON;
+    const approveQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].searchQueryJSON;
+    const unapprovedCashSimilarSearchHash = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH].similarSearchHash;
 
-    const matchesSubmitQuery = submitSimilarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
+    const matchesSubmitQuery =
+        submitQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
 
-    const matchesApproveQuery = approveSimilarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport);
+    const matchesApproveQuery =
+        approveQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseReportStatusFilterMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport);
 
     const matchesUnapprovedCashQuery =
         unapprovedCashSimilarSearchHash === currentSearchQueryJSON.similarSearchHash &&
@@ -242,7 +200,7 @@ function getSearchOnyxUpdate({
     isInvoice,
     previousMoneyRequestAction,
     currentUserPersonalDetails: passedCurrentUserPersonalDetails,
-    batchContext,
+    writtenSnapshotPolicyKeys,
 }: GetSearchOnyxUpdateParams):
     | {optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>>; successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>}
     | undefined {
@@ -309,17 +267,15 @@ function getSearchOnyxUpdate({
     const writtenHashes = new Set<number>();
     const allSnapshots = getAllSnapshots() ?? {};
 
-    const policyKey = policy ? (`${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const) : undefined;
-    // Include the full policy object on the first write to each distinct snapshot hash in a batch
-    // (including grouped-by-from child snapshots) so Onyx.update does not repeatedly deep-merge
-    // large policy payloads (e.g. accounting contacts / employeeList) for every moved expense.
+    // A filtered view may first match a later expense. Track actual writes so it and each grouped
+    // child get the policy without making Onyx merge large contact lists for every expense.
     const buildSnapshotData = (targetHash: number): NullishDeep<SearchResultDataType> => {
         const snapshotData: NullishDeep<SearchResultDataType> = {...baseSnapshotData};
-        if (policy && policyKey) {
-            const policyBatchKey = `${targetHash}:${policy.id}`;
-            if (!batchContext || !batchContext.snapshotPolicyKeysWritten.has(policyBatchKey)) {
-                snapshotData[policyKey] = policy;
-                batchContext?.snapshotPolicyKeysWritten.add(policyBatchKey);
+        if (policy) {
+            const key = `${targetHash}:${policy.id}`;
+            if (!writtenSnapshotPolicyKeys?.has(key)) {
+                snapshotData[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] = policy;
+                writtenSnapshotPolicyKeys?.add(key);
             }
         }
         return snapshotData;
@@ -329,7 +285,7 @@ function getSearchOnyxUpdate({
         if (writtenHashes.has(queryJSON.hash)) {
             return;
         }
-        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction, batchContext?.getSuggestedSearchSimilarHashes)) {
+        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction)) {
             return;
         }
 
@@ -538,4 +494,4 @@ function getGroupPendingDeleteOnyxUpdate(hash: number | undefined, groupKeys: Se
     };
 }
 
-export {createSearchOnyxUpdateBatchContext, getGroupPendingDeleteOnyxUpdate, getSearchOnyxUpdate, shouldOptimisticallyUpdateSearch};
+export {getGroupPendingDeleteOnyxUpdate, getSearchOnyxUpdate, shouldOptimisticallyUpdateSearch};
