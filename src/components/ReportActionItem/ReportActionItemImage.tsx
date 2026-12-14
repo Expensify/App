@@ -164,6 +164,7 @@ function ReportActionItemImage({
     const hasPendingRouteChange = isFetchingWaypointsFromServer(transaction) || !!transaction?.pendingFields?.routes || !!transaction?.pendingFields?.selectedRouteKey;
     const hasPendingDistanceChange = Object.entries(transaction?.pendingFields ?? {}).some(([field, pendingAction]) => field === 'distance' && !!pendingAction);
     const isRegeneratingReceipt = hasPendingDistanceReceiptRegeneration(transaction);
+    const isPreviewNavigationEnabled = enablePreviewModal && !(isMapDistanceRequest && isRegeneratingReceipt);
     const canUseCachedMapOffline =
         isMapDistanceRequest &&
         !isOdometerDistanceRequest(transaction) &&
@@ -298,7 +299,7 @@ function ReportActionItemImage({
         </ImageLoadEventContext.Provider>
     );
 
-    if (enablePreviewModal) {
+    if (isPreviewNavigationEnabled) {
         return (
             <PressableWithoutFocus
                 style={[styles.w100, styles.h100, styles.noOutline as ViewStyle]}
