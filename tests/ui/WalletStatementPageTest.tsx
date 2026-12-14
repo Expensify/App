@@ -13,8 +13,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {dis
 
 // FullPageNotFoundView renders a probe when it blocks so the test can assert the not-ready state; otherwise it renders its children.
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => ({shouldShow, children}: {shouldShow: boolean; children: React.ReactNode}) => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    const {View} = jest.requireActual('react-native') as {View: React.ComponentType<{testID?: string; children?: React.ReactNode}>};
+    const {View} = jest.requireActual<{View: React.ComponentType<{testID?: string; children?: React.ReactNode}>}>('react-native');
     return shouldShow ? <View testID="not-ready" /> : children;
 });
 
@@ -30,8 +29,7 @@ jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => () =
 jest.mock('@components/Header', () => ({__esModule: true, default: {DownloadButton: () => null}}));
 jest.mock('@components/WalletStatementModal', () => () => null);
 
-// CURRENT_DATE drives the "is this period finalized yet" check; frozen to match the fake system time.
-jest.mock('@hooks/useOnyx', () => (key: string) => (key === 'currentDate' ? ['2026-11-15', {status: 'loaded'}] : [undefined, {status: 'loaded'}]));
+jest.mock('@hooks/useOnyx', () => () => [undefined, {status: 'loaded'}]);
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({login: 'user@example.com'}));
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, dateFnsLocale: undefined}));
 jest.mock('@hooks/useEnvironment', () => () => ({environment: 'production'}));

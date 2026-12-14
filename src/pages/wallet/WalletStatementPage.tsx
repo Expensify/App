@@ -39,7 +39,6 @@ type WalletStatementPageProps = PlatformStackScreenProps<WalletStatementNavigato
 
 function WalletStatementPage({route}: WalletStatementPageProps) {
     const [walletStatement] = useOnyx(ONYXKEYS.WALLET_STATEMENT);
-    const [currentDate] = useOnyx(ONYXKEYS.CURRENT_DATE);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const {translate, dateFnsLocale} = useLocalize();
     const {environment} = useEnvironment();
@@ -58,19 +57,18 @@ function WalletStatementPage({route}: WalletStatementPageProps) {
     const cachedFileName = yearMonth ? walletStatement?.[yearMonth] : undefined;
     const url = `${baseURL}statement.php?period=${yearMonth}${getBaseTheme(themePreference) === CONST.THEME.DARK ? '&isDarkMode=true' : ''}`;
 
-    const hasValidYearMonth = yearMonth?.length === 6;
-    // CURRENT_DATE is stored as yyyy-MM-dd; strip the dashes to compare against the yyyyMM period.
-    const currentYearMonth = currentDate?.replaceAll('-', '').slice(0, 6);
-    // A statement only exists once a month ends, so the backend serves an empty body for the current or any future month.
-    const isStatementPending = !!currentYearMonth && hasValidYearMonth && yearMonth >= currentYearMonth;
+    // The backend serves an empty body for the current or any future month, so show a not-found view instead of a blank statement.
+    // eslint-disable-next-line react-hooks/purity -- read today's date in render to detect a not-yet-finalized period
+    const currentYearMonth = format(new Date(), CONST.DATE.YEAR_MONTH_FORMAT);
+    const isStatementPending = yearMonth?.length === 6 && yearMonth >= currentYearMonth;
 
-    // Dismiss only when the yearMonth route param is missing or malformed; a valid but not-yet-ready period shows a not-found view instead.
+    // Dismiss if the yearMonth route param is missing or malformed.
     useEffect(() => {
-        if (hasValidYearMonth) {
+        if (yearMonth?.length === 6) {
             return;
         }
         Navigation.dismissModal();
-    }, [hasValidYearMonth]);
+    }, [yearMonth?.length]);
 
     const processDownload = () => {
         if (isDownloading || !currentUserLogin || !yearMonth) {
