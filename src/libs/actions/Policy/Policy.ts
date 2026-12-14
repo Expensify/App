@@ -927,13 +927,10 @@ function setWorkspaceAutoHarvesting(policy: Policy, enabled: boolean, reviewWork
 function setWorkspaceAutoReportingFrequency(
     policyID: string,
     frequency: ValueOf<typeof CONST.POLICY.AUTO_REPORTING_FREQUENCIES>,
-    currentAutoReportingFrequency: Policy['autoReportingFrequency'],
-    currentHarvesting: Policy['harvesting'],
+    policy: OnyxEntry<Policy>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
-    const wasPolicyOnManualReporting =
-        PolicyUtils.getCorrectedAutoReportingFrequency({autoReportingFrequency: currentAutoReportingFrequency, harvesting: currentHarvesting}) ===
-        CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
+    const wasPolicyOnManualReporting = PolicyUtils.getCorrectedAutoReportingFrequency(policy) === CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -968,8 +965,8 @@ function setWorkspaceAutoReportingFrequency(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                autoReportingFrequency: currentAutoReportingFrequency ?? null,
-                harvesting: currentHarvesting ?? null,
+                autoReportingFrequency: policy?.autoReportingFrequency ?? null,
+                harvesting: policy?.harvesting ?? null,
                 pendingFields: {autoReportingFrequency: null},
                 errorFields: {autoReportingFrequency: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workflowsDelayedSubmissionPage.autoReportingFrequencyErrorMessage')},
             },

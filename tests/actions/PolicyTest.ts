@@ -7843,7 +7843,7 @@ describe('actions/Policy', () => {
             mockFetch.pause();
 
             // When setting auto reporting frequency to monthly
-            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy.autoReportingFrequency, policy.harvesting);
+            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy);
 
             // Then optimistic data should be set in Onyx
             await waitForBatchedUpdates();
@@ -7870,7 +7870,7 @@ describe('actions/Policy', () => {
 
             // When setting auto reporting frequency to monthly but fail
             mockFetch.fail();
-            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy.autoReportingFrequency, policy.harvesting);
+            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy);
             await waitForBatchedUpdates();
 
             // Then the frequency should be reverted
