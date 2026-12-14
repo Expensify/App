@@ -4191,6 +4191,57 @@ describe('actions/Policy', () => {
         });
     });
 
+    describe('payAndDowngrade', () => {
+        const declineReason = 'Your card was declined';
+
+        it('marks the payment as failed when the server fails without sending an error', async () => {
+            // Given the server fails the request with a non-200 response that has no Onyx data
+            mockFetch.fail();
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the bill is marked failed so the screen shows a fallback error instead of treating it as paid
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+            expect(billingDetails?.errors).toBeUndefined();
+        });
+
+        it("keeps the server's decline reason when the payment fails with one", async () => {
+            // Given the server declines the card and sends the reason in its Onyx data
+            mockFetch.mockAPICommand(WRITE_COMMANDS.PAY_AND_DOWNGRADE, () => ({
+                jsonCode: 666,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.BILLING_RECEIPT_DETAILS, value: {errors: declineReason}}],
+            }));
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the failure data, which is applied after the server's data, doesn't replace the decline reason
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.errors).toBe(declineReason);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+        });
+
+        it('clears the failure from an earlier attempt when the payment succeeds', async () => {
+            // Given a final bill whose earlier payment attempt failed
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {hasPaymentFailed: true, errors: declineReason});
+
+            // When the user pays again and it succeeds
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then nothing marks the bill as failed, so the screen moves on
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBeUndefined();
+            expect(billingDetails?.errors).toBeUndefined();
+        });
+    });
+
     describe('enablePolicyRules', () => {
         it('should not auto-enable billable tracking when policy rules are enabled', async () => {
             mockFetch.pause();

@@ -1,6 +1,8 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import type {SwitchProps} from '@components/Switch';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
 import type {ButtonVariant} from '@styles/utils/types';
 
 import type CONST from '@src/CONST';
@@ -93,6 +95,7 @@ type DropdownOption<TValueType> = WithRequiredSentryLabel & {
 };
 
 type ButtonWithDropdownMenuProps<TValueType> = WithRequiredSentryLabel & {
+    forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
     /** The custom text to display on the main button instead of selected option */
     customText?: string;
 

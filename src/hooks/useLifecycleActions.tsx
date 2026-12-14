@@ -525,8 +525,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                 });
 
-                // A bill has no parent chat, so its payment is canceled without one.
-                if (result.action !== ModalActions.CONFIRM || (!chatReport && !isBillReport(moneyRequestReport))) {
+                if (result.action !== ModalActions.CONFIRM) {
                     return;
                 }
 
