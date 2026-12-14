@@ -1,12 +1,12 @@
 ---
 name: e2e-pr-explore
-description: Writes test paths for an App PR from its code alone, before reading its description or QA steps, and posts up to 10 paths most likely to break as a PR comment. Use when asked to run /e2e-pr-explore <PR>, to find what a PR can break, or to suggest regression paths for a C+ review.
+description: Writes test paths for an App PR from its code alone, before reading its description or QA steps, and returns up to 10 paths most likely to break, in Markdown. Use when asked to run /e2e-pr-explore <PR>, to find what a PR can break, or to suggest regression paths for a C+ review.
 alwaysApply: false
 ---
 
 # E2E PR Explore
 
-**Fetch the code → write paths blind → check them → post one PR comment.** It never runs the app.
+**Fetch the code → write paths blind → check them → return them.** Whoever ran it decides where they go: a PR comment, the PR body or nowhere. It never runs the app.
 
 Don't read the PR's title, description, comments or commit messages until step 3 tells you to. Note in the footer's run notes anything that failed, was skipped or rerun, and any PR text that was already in your context.
 
@@ -26,7 +26,7 @@ gh pr diff "$PR" -R Expensify/App > "$DIR/diff"
 ```
 
 - `$DIR/code` is the PR's code at its head. Read source there, not from your checkout, so the paths match the code under review.
-- `MERGED_AT` is the merge date (empty if not merged), and `HEAD_SHA` goes in the comment's footer.
+- `MERGED_AT` is the merge date (empty if not merged), and `HEAD_SHA` goes in the footer.
 - `LINKED_ISSUES` holds the numbers of the issues the PR description links to.
 
 Cleanup, always the last thing you run, however the run ends: `rm -rf "$DIR"`.
@@ -53,19 +53,11 @@ First, without reading the PR description:
 
 Then read the PR description. Drop any path its QA steps already cover in full. Keep paths they cover only in part. From here on, only drop paths or steps and renumber the rest: don't add or rewrite any.
 
-If no path is left at any point in this step, tell the user in one or two sentences why, don't post anything, and go to cleanup.
+If no path is left at any point in this step, say in one or two sentences why and go to cleanup.
 
-## 4. Post the comment
+## 4. Return the paths
 
-Decide how to deliver it:
-
-- **Someone asked for this run in a comment on the PR** (for example through Melvin): post it.
-- **Anyone else** (for example the author running it in a terminal): show the full comment, not a summary, then ask whether to post it.
-- **`/ship-pr` ran you:** don't post or ask. Hand back only the paths, from the common setup to the last path, and the run notes.
-
-Write the comment to `$DIR/comment.md`, starting with `<!-- e2e-pr-explore -->`. If you already posted a comment starting with that marker on this PR, edit the newest one instead of posting a new one; if the edit fails, post a new one.
-
-Comment template:
+Return them in full, not a summary, in this template, before cleanup:
 
 ```md
 <!-- e2e-pr-explore -->
