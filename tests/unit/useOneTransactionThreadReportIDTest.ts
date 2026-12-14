@@ -62,10 +62,26 @@ describe('useOneTransactionThreadReportID', () => {
         return Onyx.clear();
     });
 
-    it('returns undefined when reportID is undefined', async () => {
-        const {result} = renderHook(() => useOneTransactionThreadReportID(undefined), {wrapper: OnyxListItemProvider});
+    it.each([undefined, ''])('does not subscribe to all reports when reportID is %p', async (reportID) => {
+        // Given a reader that has no report ID yet.
+        let renderCount = 0;
+        const {result} = renderHook(
+            () => {
+                renderCount++;
+                return useOneTransactionThreadReportID(reportID);
+            },
+            {wrapper: OnyxListItemProvider},
+        );
         await waitForBatchedUpdatesWithAct();
+        const rendersAfterMount = renderCount;
+
+        // When an unrelated report changes.
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastMessageText: 'Updated report'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the reader stays undefined without reacting to the collection update.
         expect(result.current).toBeUndefined();
+        expect(renderCount).toBe(rendersAfterMount);
     });
 
     it('returns the childReportID when the report has exactly one IOU transaction action', async () => {
