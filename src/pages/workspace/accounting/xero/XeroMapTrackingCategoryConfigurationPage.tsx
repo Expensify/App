@@ -14,7 +14,7 @@ import {isControlPolicy, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
-import type {WithPolicyProps} from '@pages/workspace/withPolicy';
+import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
@@ -24,7 +24,8 @@ import type SCREENS from '@src/SCREENS';
 import React from 'react';
 import {View} from 'react-native';
 
-type XeroMapTrackingCategoryConfigurationPageProps = WithPolicyProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_MAP_TRACKING_CATEGORY>;
+type XeroMapTrackingCategoryConfigurationPageProps = WithPolicyConnectionsProps &
+    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_MAP_TRACKING_CATEGORY>;
 
 function XeroMapTrackingCategoryConfigurationPage({policy, route}: XeroMapTrackingCategoryConfigurationPageProps) {
     const {translate} = useLocalize();
