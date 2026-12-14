@@ -35,7 +35,8 @@ if (process.env.ICOUNT_GC_EACH_RUN && typeof global.gc === 'function') {
     let isRunStart = true;
     helpers.getCurrentTime = () => {
         if (isRunStart) {
-            global.gc();
+            // ICOUNT_GC_EACH_RUN=minor only empties the young generation; a full gc() also flushes bytecode and inline caches.
+            global.gc(process.env.ICOUNT_GC_EACH_RUN === 'minor' ? {type: 'minor'} : undefined);
             global.__ICOUNT_GC_RUNS__ = (global.__ICOUNT_GC_RUNS__ ?? 0) + 1;
         }
         isRunStart = !isRunStart;

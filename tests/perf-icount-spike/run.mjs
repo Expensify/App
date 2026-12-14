@@ -16,6 +16,8 @@
  *   H  G + --hash-seed=1 --random-seed=1
  *   I  H + deterministic Date (ICOUNT_FREEZE_DATE)
  *   J  H + fixed 128 MB semi-space + gc() before each measureFunction run, so no scavenge lands inside a measured run
+ *   K  J with a minor gc (young generation only) instead of a full one, which also drops bytecode and inline caches
+ *   L  J without any gc before measureFunction runs
  * Env passthrough: ICOUNT_SEED (seed falso), ICOUNT_CLOCK_MODE=thread|process (default thread).
  */
 import {spawnSync} from 'node:child_process';
@@ -74,6 +76,40 @@ const ARMS = {
     J: {
         clock: 'instructions',
         env: {ICOUNT_GC_EACH_RUN: '1'},
+        flags: [
+            ...REASSURE_FLAGS,
+            '--jitless',
+            '--single-threaded',
+            '--predictable',
+            '--no-incremental-marking',
+            '--hash-seed=1',
+            '--random-seed=1',
+            '--min-semi-space-size=128',
+            '--max-semi-space-size=128',
+            '--require',
+            path.join(here, 'noWasmPreload.cjs'),
+        ],
+    },
+    // J with a minor gc only (K), or with no gc before function runs (L).
+    K: {
+        clock: 'instructions',
+        env: {ICOUNT_GC_EACH_RUN: 'minor'},
+        flags: [
+            ...REASSURE_FLAGS,
+            '--jitless',
+            '--single-threaded',
+            '--predictable',
+            '--no-incremental-marking',
+            '--hash-seed=1',
+            '--random-seed=1',
+            '--min-semi-space-size=128',
+            '--max-semi-space-size=128',
+            '--require',
+            path.join(here, 'noWasmPreload.cjs'),
+        ],
+    },
+    L: {
+        clock: 'instructions',
         flags: [
             ...REASSURE_FLAGS,
             '--jitless',
