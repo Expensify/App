@@ -23,8 +23,9 @@ import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 import {
     getAllReportActions,
+    getExpenseCreationIOUActionForTransactionID,
+    getExpenseCreationTransactionID,
     getIOUActionForReportID,
-    getIOUActionForTransactionID,
     getOriginalMessage,
     isDeletedAction,
     isMoneyRequestAction,
@@ -245,8 +246,17 @@ function MoneyRequestReportPreview({
 
     const resolveChildReportID = (transaction: Transaction, conciergeChat: OnyxEntry<Report>, personalDetails: OnyxEntry<PersonalDetailsList>) => {
         let transactionIOUAction = getIOUActionForReportID(transaction.reportID, transaction.transactionID);
+        // Paying, approving or rejecting an expense adds more IOU actions for the same transaction, and their threads
+        // show a system message instead of the expense. A paid single-expense report often has them, and in the table
+        // view its expense opens from here too.
+        if (transactionIOUAction && !getExpenseCreationTransactionID(transactionIOUAction)) {
+            transactionIOUAction = getExpenseCreationIOUActionForTransactionID(Object.values(getAllReportActions(transaction.reportID) ?? {}), transaction.transactionID);
+        }
         if (transactionIOUAction && !isLiveIOUAction(transactionIOUAction)) {
-            const liveIOUAction = getIOUActionForTransactionID(Object.values(getAllReportActions(transaction.reportID) ?? {}).filter(isLiveIOUAction), transaction.transactionID);
+            const liveIOUAction = getExpenseCreationIOUActionForTransactionID(
+                Object.values(getAllReportActions(transaction.reportID) ?? {}).filter(isLiveIOUAction),
+                transaction.transactionID,
+            );
             if (!liveIOUAction) {
                 return undefined;
             }
