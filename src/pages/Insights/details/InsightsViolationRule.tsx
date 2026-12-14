@@ -1,5 +1,6 @@
 /** Row naming the workspace setting behind a violation type, with a link to edit it. */
 import Button from '@components/Button';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -111,7 +112,11 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
     const setting = getSetting();
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, style]}>
+        <OfflineWithFeedback
+            pendingAction={rule.pendingAction}
+            style={style}
+            contentContainerStyle={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}
+        >
             <View style={[styles.flex1, styles.gap1]}>
                 <Text
                     variant="label"
@@ -129,7 +134,7 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
             >
                 <Button.Text>{translate('insightsPage.editRule')}</Button.Text>
             </Button>
-        </View>
+        </OfflineWithFeedback>
     );
 }
 
