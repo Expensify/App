@@ -2,6 +2,8 @@ import type {MeasurableInput} from '@components/SelectionList/SelectionListWithS
 
 import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 
+import getScrollDeltaToReveal, {EXTRA_SCROLL_PADDING} from '@libs/getScrollDeltaToReveal';
+
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
@@ -11,8 +13,6 @@ import {useEffect, useRef} from 'react';
 import {KeyboardEvents} from 'react-native-keyboard-controller';
 
 import type {UseScrollToFocusedInput} from './types';
-
-import getScrollDeltaToReveal, {EXTRA_SCROLL_PADDING} from './getScrollDeltaToReveal';
 
 type MeasureInWindowCallback = (x: number, y: number, width: number, height: number) => void;
 

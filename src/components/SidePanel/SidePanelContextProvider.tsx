@@ -6,7 +6,6 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import SidePanelActions from '@libs/actions/SidePanel';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
-import {getServerAnchoredDBTime} from '@libs/NetworkState';
 import {canEditWorkspaceSettings, shouldShowPolicy} from '@libs/PolicyUtils';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 
@@ -44,7 +43,6 @@ type SidePanelStateContextProps = {
     sidePanelWidthBounds: PaneWidthBounds;
 
     sidePanelNVP?: SidePanel;
-    sessionStartTime: string | null;
 };
 
 type SidePanelActionsContextProps = {
@@ -63,7 +61,6 @@ const SidePanelStateContext = createContext<SidePanelStateContextProps>({
     sidePanelTranslateX: {current: new Animated.Value(0)},
     sidePanelWidth: variables.sidePanelDefaultWidth,
     sidePanelWidthBounds: {min: variables.sidePanelMinWidth, max: variables.sidePanelDefaultWidth},
-    sessionStartTime: null,
 });
 
 const SidePanelReportIDContext = createContext<string | undefined>(undefined);
@@ -112,16 +109,12 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
     const reportID = sidePanelNVP?.reportID ?? defaultReportID;
 
     const onCloseCompleteRef = useRef<(() => void) | undefined>(undefined);
-    const [sessionStartTime, setSessionStartTime] = useState<string | null>(null);
     const [prevShouldHideSidePanel, setPrevShouldHideSidePanel] = useState(shouldHideSidePanel);
 
     if (prevShouldHideSidePanel !== shouldHideSidePanel) {
         setPrevShouldHideSidePanel(shouldHideSidePanel);
         // The closed Onyx value arrives before the slide-out ends, so keep Help hidden until the animation completes.
         setIsSidePanelClosing(shouldHideSidePanel);
-        if (!shouldHideSidePanel && !sessionStartTime) {
-            setSessionStartTime(getServerAnchoredDBTime());
-        }
     }
 
     useEffect(() => {
@@ -160,10 +153,7 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
             if (finished) {
                 setIsSidePanelClosing(false);
             }
-            // Clear the session after the slide-out, not when it starts: the panel stays mounted for the animation and
-            // a null session empties its message list. `finished` is false on an interrupted close, sparing the new session.
             if (finished && shouldHideSidePanel) {
-                setSessionStartTime(null);
                 sidePanelTranslateX.current.setValue(sidePanelWidthRef.current);
             }
             onCloseCompleteRef.current?.();
@@ -186,7 +176,6 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
     };
 
     const openSidePanel = (options?: {forceConcierge?: boolean; reportID?: string; reportActionID?: string}) => {
-        setSessionStartTime(getServerAnchoredDBTime());
         SidePanelActions.openSidePanel(!isExtraLargeScreenWidth, options?.forceConcierge, options?.reportID, options?.reportActionID);
     };
 
@@ -204,7 +193,6 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
         sidePanelWidth: dockedSidePanelWidth,
         sidePanelWidthBounds,
         sidePanelNVP,
-        sessionStartTime,
     };
 
     // Because of the React Compiler we don't need to memoize it manually

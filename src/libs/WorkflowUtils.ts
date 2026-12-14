@@ -1568,14 +1568,18 @@ function mergeWorkflowMembersWithAvailableMembers(workflowMembers: Member[], all
     return [...workflowMembers, ...additionalMembers];
 }
 
+/** Returns live workflow candidates, excluding deleted members and optionally staff hidden from the workspace. */
+function getEligibleApprovalWorkflowEmployees(employeeList: PolicyEmployeeList | undefined, shouldFilterOutExpensifyTeam = false): PolicyEmployee[] {
+    return Object.values(employeeList ?? {}).filter((employee) => isEmployeeShownInApprovalWorkflows(employee, shouldFilterOutExpensifyTeam));
+}
+
 /**
- * True when `memberEmails` includes every workspace member. A workflow with these members leaves every other
+ * True when `memberEmails` includes every visible workspace member. A workflow with these members leaves every other
  * workflow empty, so it is the only workflow left and has to be the default one.
  */
-function includesEveryWorkspaceMember(memberEmails: Array<string | null | undefined>, employeeList: PolicyEmployeeList | undefined): boolean {
+function includesEveryWorkspaceMember(memberEmails: Array<string | null | undefined>, employeeList: PolicyEmployeeList | undefined, shouldFilterOutExpensifyTeam = false): boolean {
     const memberEmailSet = new Set(memberEmails);
-    // `employeeList` can hold a null entry at runtime, so read it optionally
-    const workspaceMembers = Object.values(employeeList ?? {}).filter((employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    const workspaceMembers = getEligibleApprovalWorkflowEmployees(employeeList, shouldFilterOutExpensifyTeam);
     return workspaceMembers.length > 0 && workspaceMembers.every((employee) => memberEmailSet.has(employee.email));
 }
 
@@ -2843,7 +2847,8 @@ function getMembersApprovalWorkflowRuleEntries(members: Member[], rules: OnyxCol
  */
 function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxCollection<Rule>): {pendingAction?: PendingAction; errors?: Errors} {
     let pendingAction: PendingAction | undefined;
-    let errors: Errors | undefined;
+    // Merge in rule order so later failures win on shared keys without copying earlier errors for each rule
+    const errorsByKey = new Map<string, Errors[string]>();
     for (const [, rule] of getMembersApprovalWorkflowRuleEntries(members, rules)) {
         const rulePendingAction = rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : (rule.pendingAction ?? undefined);
         if (isEmptyObject(rule.errors)) {
@@ -2851,10 +2856,14 @@ function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxC
             continue;
         }
 
+        for (const [key, message] of Object.entries(rule.errors)) {
+            errorsByKey.set(key, message);
+        }
+
         // A failed rule decides how the workflow shows its error: a rule that failed to be added stays pending until it's dismissed
-        errors = {...errors, ...rule.errors};
         pendingAction = rulePendingAction ?? pendingAction;
     }
+    const errors = errorsByKey.size ? Object.fromEntries(errorsByKey) : undefined;
     return {pendingAction, errors};
 }
 
@@ -2920,6 +2929,7 @@ export {
     getFirstApproverLabel,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
+    getEligibleApprovalWorkflowEmployees,
     isApprovalWorkflowLockedByIntegration,
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,

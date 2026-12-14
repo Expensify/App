@@ -1,5 +1,6 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import {ImageBehaviorContextProvider} from '@components/Image/ImageBehaviorContextProvider';
 import MoneyRequestConfirmationList from '@components/MoneyRequestConfirmationList';
@@ -10,9 +11,12 @@ import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOpenReport from '@hooks/useOpenReport';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
@@ -29,7 +33,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SplitDetailsNavigatorParamList} from '@libs/Navigation/types';
 import {getParticipantsOption, getPolicyExpenseReportOption} from '@libs/OptionsListUtils';
-import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {isPolicyExpenseChat} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {areRequiredFieldsEmpty, hasReceipt, isDistanceRequest as isDistanceRequestUtil, isMapDistanceRequest as isMapDistanceRequestUtil, isScanning} from '@libs/TransactionUtils';
@@ -47,7 +51,7 @@ import type {Participant} from '@src/types/onyx/IOU';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -68,6 +72,31 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const participantAccountIDs = originalMessage?.participantAccountIDs ?? [];
 
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(IOUTransactionID)}`);
+    const openReport = useOpenReport();
+    const {isOffline} = useNetwork();
+    const isReportLoadPending = useIsReportLoadPending(reportID);
+    const recoveryKey = `${reportID}-${reportAction?.reportActionID}-${IOUTransactionID}`;
+    const requestedRecoveryKey = useRef<string | undefined>(undefined);
+    const [observedPendingKey, setObservedPendingKey] = useState<string>();
+    const shouldRecoverTransaction = !!reportID && !!IOUTransactionID && !!reportAction && !isDeletedAction(reportAction) && isEmptyObject(transaction);
+    // Report load pending is initially false before the request is queued, so keep loading until the request has been sent and finished.
+    const isLoadingTransaction = shouldRecoverTransaction && !isOffline && (isReportLoadPending || observedPendingKey !== recoveryKey);
+
+    useEffect(() => {
+        if (isReportLoadPending) {
+            if (requestedRecoveryKey.current === recoveryKey) {
+                setObservedPendingKey(recoveryKey);
+            }
+            return;
+        }
+        if (!shouldRecoverTransaction || isOffline || requestedRecoveryKey.current === recoveryKey) {
+            return;
+        }
+
+        requestedRecoveryKey.current = recoveryKey;
+        openReport({reportID, reportActionID: reportAction?.reportActionID, hasReportActions: true, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true});
+    }, [isReportLoadPending, recoveryKey, shouldRecoverTransaction, isOffline, openReport, reportID, reportAction?.reportActionID]);
+
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${IOUTransactionID}`);
     const accountIDToName = useMentionedAccountIDToNameMap(draftTransaction?.comment?.comment);
     const [personalDetails] = useAllPersonalDetails();
@@ -91,6 +120,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   },
                   personalDetails,
                   translate,
+                  formatPhoneNumber,
               ),
               getPolicyExpenseReportOption(
                   {
@@ -122,6 +152,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   },
                   personalDetails,
                   translate,
+                  formatPhoneNumber,
               ),
           );
     const actorAccountID = reportAction?.actorAccountID ?? CONST.DEFAULT_NUMBER_ID;
@@ -169,10 +200,14 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
         dismissModalAndOpenReportInInboxTab(reportID, undefined, hasChatReportTransactions);
     };
 
+    if (isLoadingTransaction) {
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
+    }
+
     return (
         <ScreenWrapper testID="DynamicSplitBillDetailsPage">
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(reportAction) || isEmptyObject(transaction)}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.details')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />

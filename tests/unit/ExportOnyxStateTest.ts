@@ -727,8 +727,20 @@ describe('maskOnyxState', () => {
     });
 
     it('should mask identity and credential fields saved in form drafts', () => {
-        // Given wallet, bank account, Travel and accounting setup data that hold SSNs, dates of birth, tax IDs and credentials, including a beneficial owner's fields, which are keyed by owner ID
-        const sensitiveValues = ['123456789', '1985-04-12', '6789', '1990-01-31', '4321', '98-7654321', '11-2233445', '55-6677889', 'IntacctPassword', 'NetSuiteTokenSecret'];
+        // Given wallet, bank account, Travel and accounting setup data that hold SSNs, dates of birth, tax IDs, credentials and the name a bank holds an account under, including a beneficial owner's fields, which are keyed by owner ID
+        const sensitiveValues = [
+            '123456789',
+            '1985-04-12',
+            '6789',
+            '1990-01-31',
+            '4321',
+            '98-7654321',
+            '11-2233445',
+            '55-6677889',
+            'IntacctPassword',
+            'NetSuiteTokenSecret',
+            'Jonathan Smith',
+        ];
         const {PREFIX, DOB, SSN_LAST_4} = CONST.BANK_ACCOUNT.BENEFICIAL_OWNER_INFO_STEP.BENEFICIAL_OWNER_DATA;
         const ownerID = '6f1c2b3a-1234-4bcd-9e8f-000000000001';
         const input = {
@@ -745,6 +757,9 @@ describe('maskOnyxState', () => {
             },
             [ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM_DRAFT]: {password: 'IntacctPassword'},
             [ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM_DRAFT]: {netSuiteTokenSecret: 'NetSuiteTokenSecret'},
+            [ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM]: {
+                verificationOfPayee: {status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: 'Jonathan Smith', canConfirm: true},
+            },
         };
 
         // When the state is exported with masking on
@@ -869,20 +884,6 @@ describe('Onyx key export coverage', () => {
         }
     });
 
-    it('removes the Cloudflare QA session from the export entirely', () => {
-        // The classification lists only prove the key is bucketed. This pins the actual behavior:
-        // both OAuth tokens must vanish from the exported state, not just get masked.
-        const input = {
-            [ONYXKEYS.CLOUDFLARE_SESSION]: {accessToken: 'oauth:access-token', refreshToken: 'oauth:refresh-token', expiresAt: 1753600000000},
-            [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: true,
-        };
-
-        const result = maskOnyxState(input, true);
-
-        expect(result[ONYXKEYS.CLOUDFLARE_SESSION]).toBeUndefined();
-        expect(Object.keys(result)).not.toContain(ONYXKEYS.CLOUDFLARE_SESSION);
-    });
-
     it('known-sensitive keys must never be classified as safe', () => {
         // Anything in safeOnyxKeys is exported with no masking at all. Every key below carries
         // credentials, tokens, banking data or personal details, so none of them may ever end up
@@ -912,7 +913,6 @@ describe('Onyx key export coverage', () => {
             ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN,
             ONYXKEYS.ONFIDO_TOKEN,
             ONYXKEYS.ONFIDO_APPLICANT_ID,
-            ONYXKEYS.CLOUDFLARE_SESSION,
             ONYXKEYS.COLLECTION.BANK_ACCOUNT_SHARE_DETAILS,
             ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
             ONYXKEYS.COLLECTION.REPORT_USER_IS_TYPING,
@@ -937,6 +937,29 @@ describe('Onyx key export coverage', () => {
         for (const fieldName of credentialFieldNames) {
             expect(keysToMask.has(fieldName)).toBe(true);
         }
+    });
+
+    it('masks the Google OPC, server session and provisioning token of a queued CreateDigitalWallet request and its response', () => {
+        // Given a persisted wallet request and an ongoing one that carries the provisioning response data
+        const input = {
+            [ONYXKEYS.PERSISTED_REQUESTS]: [
+                {command: 'CreateDigitalWallet', data: {cardID: 1, serverSessionID: 'session-id'}, successData: [{value: {googleOpaquePaymentCard: 'google-opaque'}}]},
+            ],
+            [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: {
+                command: 'CreateDigitalWallet',
+                data: {serverSessionID: 'session-id', walletProvisioningToken: 'provisioning-token'},
+                response: {googleOpaquePaymentCard: 'google-opaque', opaquePaymentCard: 'opaque'},
+            },
+        };
+
+        // When the state is exported with masking enabled
+        const result = JSON.stringify(maskOnyxState(input, true));
+
+        // Then none of the secrets reach the export
+        expect(result).not.toContain('google-opaque');
+        expect(result).not.toContain('session-id');
+        expect(result).not.toContain('provisioning-token');
+        expect(result).not.toContain('"opaque"');
     });
 
     it('no key should appear in multiple buckets', () => {
