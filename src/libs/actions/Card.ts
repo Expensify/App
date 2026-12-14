@@ -66,7 +66,7 @@ import Onyx from 'react-native-onyx';
 
 type ReplacementReason = 'damaged' | 'stolen';
 
-// Only the latest Settle balance preview may update the flow
+// Only the latest Settle balance preview may open the confirmation
 let activePartialSettlementPreviewID = 0;
 
 type IssueNewCardFlowData = {
@@ -1885,27 +1885,17 @@ function queueExpensifyCardPartialSettlement(
     API.write(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters, buildQueuedSettlementOnyxData(domainAccountID, queuedValue));
 }
 
-function setExpensifyCardSettlementPreviewForFullBalance(domainAccountID: number, feedCountry: CardProgramKey | undefined) {
-    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL, domainAccountID, feedCountry});
-}
-
-/** Clears the preview and ignores any request still in flight */
-function clearExpensifyCardSettlementPreview() {
+/** Drops any preview still waiting for the backend, so its answer cannot open the confirmation once the admin has left */
+function cancelExpensifyCardPartialSettlementPreview() {
     activePartialSettlementPreviewID += 1;
-    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, null);
 }
 
-/** Asks the backend what the entered amount rounds up to. Resolves undefined when a newer preview or closing the flow replaced this one. */
-function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCountry: CardProgramKey | undefined, amount: number) {
+/** Asks the backend what the entered amount rounds up to. Resolves undefined when the admin left the page or started a newer preview. */
+async function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCountry: CardProgramKey | undefined, amount: number) {
     activePartialSettlementPreviewID += 1;
     const previewID = activePartialSettlementPreviewID;
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW | typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>> = [
-        {
-            onyxMethod: Onyx.METHOD.SET,
-            key: ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW,
-            value: {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, domainAccountID, feedCountry, requestedAmount: amount},
-        },
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM,
@@ -1924,15 +1914,8 @@ function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCoun
     const parameters: CalculateExpensifyCardPartialSettlementParams = {domainAccountID, feedCountry, amount};
 
     // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the rounded amount is shown to the admin before anything is written, so the response has to come back to the caller
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters, {optimisticData, finallyData}).then((response) => {
-        if (previewID !== activePartialSettlementPreviewID) {
-            return undefined;
-        }
-        if (response?.jsonCode === CONST.JSON_CODE.SUCCESS && !response.isAboveMaximum) {
-            Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {roundedAmount: response.roundedAmount, isEverythingEligible: response.isEverythingEligible});
-        }
-        return response;
-    });
+    const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters, {optimisticData, finallyData});
+    return previewID === activePartialSettlementPreviewID ? response : undefined;
 }
 
 function setExpensifyCardRule(domainAccountID: number, cardRuleID: string, spendRuleValues: SpendRuleForm, existingRule?: ExpensifyCardRule) {
@@ -2267,8 +2250,7 @@ export {
     getCardDefaultName,
     queueExpensifyCardForBilling,
     queueExpensifyCardPartialSettlement,
-    setExpensifyCardSettlementPreviewForFullBalance,
-    clearExpensifyCardSettlementPreview,
+    cancelExpensifyCardPartialSettlementPreview,
     previewExpensifyCardPartialSettlement,
     clearIssueNewCardFormData,
     setDraftInviteAccountID,

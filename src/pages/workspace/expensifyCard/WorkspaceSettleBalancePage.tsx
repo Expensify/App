@@ -1,13 +1,16 @@
-/** First page of the Expensify Card Settle balance flow, where the admin picks the current balance or a partial amount. */
+/** Expensify Card Settle balance page. The current balance is queued right away, a partial amount once the admin confirms what the backend rounded it up to. */
 import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import ValuePicker from '@components/ValuePicker';
 
+import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrencyForExpensifyCard from '@hooks/useCurrencyForExpensifyCard';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDefaultFundID from '@hooks/useDefaultFundID';
@@ -15,7 +18,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearExpensifyCardSettlementPreview, previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
+import {cancelExpensifyCardPartialSettlementPreview, previewExpensifyCardPartialSettlement, queueExpensifyCardForBilling, queueExpensifyCardPartialSettlement} from '@libs/actions/Card';
 import {clearErrorFields, setErrorFields, setIsLoading} from '@libs/actions/FormActions';
 import {canSettleExpensifyCardBalance, getCardProgramKey, getCardSettings} from '@libs/CardUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
@@ -50,6 +53,7 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
     const policyID = route.params.policyID;
     const defaultFundID = useDefaultFundID(policyID);
     const currency = useCurrencyForExpensifyCard({policyID, fundID: defaultFundID});
+    const {showConfirmModal} = useConfirmModal();
 
     const [cardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${defaultFundID}`);
     const [cardManualBilling] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${defaultFundID}`);
@@ -61,11 +65,11 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
     const [settlementType, setSettlementType] = useState<SettlementType>(CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL);
     const isPartial = settlementType === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
 
-    // The form is saved to disk and the preview outlives the page, so each visit starts clean
+    // The form is saved to disk, so each visit starts clean. Leaving drops a preview still waiting for the backend, whose answer would otherwise open the modal over another screen.
     useEffect(() => {
         clearErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         setIsLoading(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, false);
-        return () => clearExpensifyCardSettlementPreview();
+        return () => cancelExpensifyCardPartialSettlementPreview();
     }, []);
 
     const settlementTypeItems = [
@@ -90,34 +94,54 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
         return errors;
     };
 
-    const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>) => {
-        const confirmationRoute = ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE_CONFIRMATION.getRoute(policyID);
+    const confirmPartialSettlement = async (amount: number, roundedAmount: number) => {
+        const {action} = await showConfirmModal({
+            title: translate('workspace.expensifyCard.settlePartialBalanceConfirmTitle'),
+            prompt: (
+                <View style={styles.gap3}>
+                    {roundedAmount !== amount && <Text>{translate('workspace.expensifyCard.settlePartialBalanceRoundedUp', convertToDisplayString(amount, currency))}</Text>}
+                    <View style={[styles.renderHTML, styles.flexRow]}>
+                        <RenderHTML html={translate('workspace.expensifyCard.settlePartialBalanceConfirmAmount', convertToDisplayString(roundedAmount, currency))} />
+                    </View>
+                </View>
+            ),
+            confirmText: translate('common.confirm'),
+            cancelText: translate('common.cancel'),
+            shouldEnableNewFocusManagement: true,
+        });
+        if (action !== ModalActions.CONFIRM) {
+            return;
+        }
+        Navigation.dismissModal({afterTransition: () => queueExpensifyCardPartialSettlement(defaultFundID, programKey, {amount, roundedAmount})});
+    };
+
+    const submit = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>) => {
         if (values[INPUT_IDS.SETTLEMENT_TYPE] !== CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL) {
-            setExpensifyCardSettlementPreviewForFullBalance(defaultFundID, programKey);
-            Navigation.navigate(confirmationRoute);
+            // Both settlements are queued once the pane has closed, since a queued settlement blocks this page, which would otherwise slide out showing the not-found view
+            Navigation.dismissModal({afterTransition: () => queueExpensifyCardForBilling(defaultFundID, programKey)});
             return;
         }
 
-        previewExpensifyCardPartialSettlement(defaultFundID, programKey, convertToBackendAmount(Number(values[INPUT_IDS.AMOUNT]))).then((response) => {
-            if (!response) {
-                return;
-            }
-            if (response.jsonCode === CONST.JSON_CODE.SUCCESS && !response.isAboveMaximum) {
-                Navigation.navigate(confirmationRoute);
-                return;
-            }
-            let error = translate('common.genericErrorMessage');
-            if (response.isAboveMaximum) {
-                error = translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(response.maximumAmount, currency));
-            } else if (response.jsonCode === CONST.JSON_CODE.PAYMENT_REQUIRED) {
-                error = translate('workspace.expensifyCard.settleBalanceFailedSettlementError');
-            } else if (response.jsonCode === CONST.JSON_CODE.CONFLICT) {
-                error = translate('workspace.expensifyCard.settleBalanceAlreadyQueuedError');
-            }
+        const amount = convertToBackendAmount(Number(values[INPUT_IDS.AMOUNT]));
+        const response = await previewExpensifyCardPartialSettlement(defaultFundID, programKey, amount);
+        if (!response) {
+            return;
+        }
+        if (response.jsonCode === CONST.JSON_CODE.SUCCESS && !response.isAboveMaximum && response.roundedAmount) {
+            await confirmPartialSettlement(amount, response.roundedAmount);
+            return;
+        }
+        let error = translate('common.genericErrorMessage');
+        if (response.isAboveMaximum) {
+            error = translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(response.maximumAmount, currency));
+        } else if (response.jsonCode === CONST.JSON_CODE.PAYMENT_REQUIRED) {
+            error = translate('workspace.expensifyCard.settleBalanceFailedSettlementError');
+        } else if (response.jsonCode === CONST.JSON_CODE.CONFLICT) {
+            error = translate('workspace.expensifyCard.settleBalanceAlreadyQueuedError');
+        }
 
-            // On the amount, since a form-level error would block Next until an input changes
-            setErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {[INPUT_IDS.AMOUNT]: getMicroSecondOnyxErrorWithMessage(error)});
-        });
+        // On the amount, since a form-level error would block the button until an input changes
+        setErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {[INPUT_IDS.AMOUNT]: getMicroSecondOnyxErrorWithMessage(error)});
     };
 
     return (
@@ -141,12 +165,13 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
                 />
                 <FormProvider
                     formID={ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM}
-                    submitButtonText={translate('common.next')}
+                    submitButtonText={translate('workspace.expensifyCard.settleBalance')}
                     onSubmit={submit}
                     validate={validate}
                     style={styles.flex1}
                     submitButtonStyles={[styles.mh5, styles.mt0]}
                     shouldHideFixErrorsAlert
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.SETTLE_BALANCE_SUBMIT}
                     enabledWhenOffline={!isPartial}
                     footerContent={
                         <Text style={[styles.mutedNormalTextLabel, styles.mb3]}>
