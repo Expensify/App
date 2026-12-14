@@ -318,7 +318,7 @@ function isMultiLevelTags(policyTagList: OnyxEntry<PolicyTagLists>): boolean {
     return Object.keys(policyTagList ?? {}).length > 1;
 }
 
-function hasDependentTags(policy: OnyxEntry<Policy>, policyTagList: OnyxEntry<PolicyTagLists>) {
+function hasDependentTags(policy: OnyxEntry<Pick<Policy, 'hasMultipleTagLists'>>, policyTagList: OnyxEntry<PolicyTagLists>) {
     if (!policy?.hasMultipleTagLists) {
         return false;
     }
@@ -362,7 +362,7 @@ function hasIndependentTags(policy: OnyxEntry<Policy>, policyTagList: OnyxEntry<
  * Deliberately not hasIndependentTags: this gates on the tag list count instead of the hasMultipleTagLists flag, and it
  * must stay true for a multi-level workspace whose lists are still empty, otherwise the per-level rows would disappear.
  */
-function hasPerTagListRequired(policy: OnyxEntry<Policy>, policyTagList: OnyxEntry<PolicyTagLists>) {
+function hasPerTagListRequired(policy: OnyxEntry<Pick<Policy, 'hasMultipleTagLists'>>, policyTagList: OnyxEntry<PolicyTagLists>) {
     return isMultiLevelTags(policyTagList) && !hasDependentTags(policy, policyTagList);
 }
 

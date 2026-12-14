@@ -7,12 +7,17 @@ import {useEffect} from 'react';
 
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
-import usePolicy from './usePolicy';
 
 /** Returns the fields a workspace requires on every expense, comma-separated, or an empty string when it requires none. */
 function useRequiredFieldsList(policyID: string | undefined): string {
     const {translate} = useLocalize();
-    const policy = usePolicy(policyID);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        selector: (policyValue) => ({
+            requiresCategory: policyValue?.requiresCategory,
+            requiresTag: policyValue?.requiresTag,
+            hasMultipleTagLists: policyValue?.hasMultipleTagLists,
+        }),
+    });
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
 
     useEffect(() => {
