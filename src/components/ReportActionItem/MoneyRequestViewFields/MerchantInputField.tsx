@@ -19,7 +19,6 @@ import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
-import type {BlurEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useRef, useState} from 'react';
@@ -65,8 +64,8 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
         focusInput: () => inputRef.current?.focus(),
     });
 
-    const saveMerchant = (event: BlurEvent) => {
-        if (shouldKeepEditOnBlur(event)) {
+    const saveMerchant = () => {
+        if (shouldKeepEditOnBlur()) {
             return;
         }
         const typedMerchant = finishEditing();

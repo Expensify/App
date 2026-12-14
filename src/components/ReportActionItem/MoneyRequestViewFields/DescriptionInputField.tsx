@@ -26,7 +26,6 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {BlurEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useRef, useState} from 'react';
@@ -95,8 +94,8 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
         setWheelScroller(input);
     };
 
-    const saveDescription = (event: BlurEvent) => {
-        if (shouldKeepEditOnBlur(event)) {
+    const saveDescription = () => {
+        if (shouldKeepEditOnBlur()) {
             return;
         }
         const typedDescription = finishEditing();

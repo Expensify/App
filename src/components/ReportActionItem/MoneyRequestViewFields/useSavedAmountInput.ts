@@ -11,7 +11,6 @@ import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 
 import type {RefObject} from 'react';
-import type {BlurEvent} from 'react-native';
 
 import {useRef, useState} from 'react';
 
@@ -57,7 +56,7 @@ type UseSavedAmountInputResult = {
     applyTypedAmount: (typedAmount: string) => void;
 
     /** For the input's blur: validates and saves what the user typed */
-    saveTypedAmount: (event?: BlurEvent) => void;
+    saveTypedAmount: () => void;
 
     /** For the input's ref, which `blurInput` acts on */
     inputRef: RefObject<BaseTextInputRef | null>;
@@ -134,8 +133,8 @@ function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, dec
         onSave(newAmount);
     };
 
-    const saveTypedAmount = (event?: BlurEvent) => {
-        if (shouldKeepEditOnBlur(event)) {
+    const saveTypedAmount = () => {
+        if (shouldKeepEditOnBlur()) {
             return;
         }
         const typedAmount = finishEditing();

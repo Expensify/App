@@ -146,13 +146,6 @@ function Providers({children}: {children: React.ReactNode}) {
 
 const renderField = (field: React.ReactElement) => render(<Providers>{field}</Providers>);
 
-/** The blur event of an input losing focus to the element with the given ID, as on web, where the event names the element taking focus */
-const blurEventTo = (elementID: string) => {
-    const element = document.createElement('div');
-    element.id = elementID;
-    return {nativeEvent: {relatedTarget: element}};
-};
-
 const openDiscardPrompt = () => act(() => mockDiscardPrompt?.onVisibilityChange?.(true));
 const answerDiscardPrompt = async (shouldDiscard: boolean) => {
     await act(async () => {
@@ -370,50 +363,6 @@ describe('saved expense inline fields', () => {
             expect(screen.getByLabelText('Merchant').props.value).toBe('Coffee Shop');
         });
 
-        it('keeps a typed merchant unsaved when the back button takes focus, so leaving asks about it', async () => {
-            // Given a merchant input with a new merchant typed in it
-            renderMerchant();
-            await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Merchant');
-            fireEvent(input, 'focus');
-            fireEvent.changeText(input, 'Tea House');
-
-            // When the back button is pressed on web, which takes focus before its press leaves the expense
-            fireEvent(input, 'blur', blurEventTo(CONST.BACK_BUTTON_NATIVE_ID));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the merchant is not saved, so the press asks whether to discard it
-            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
-            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
-
-            // When the user cancels and then leaves the input
-            openDiscardPrompt();
-            await answerDiscardPrompt(false);
-            fireEvent(input, 'focus');
-            fireEvent(input, 'blur');
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the merchant is saved, the same as if the back button had never been pressed
-            expect(updateMoneyRequestMerchant).toHaveBeenCalledTimes(1);
-            expect(updateMoneyRequestMerchant).toHaveBeenCalledWith(expect.objectContaining({value: 'Tea House'}));
-        });
-
-        it('saves a typed merchant when focus moves anywhere but a control that leaves the expense', async () => {
-            // Given a merchant input with a new merchant typed in it
-            renderMerchant();
-            await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Merchant');
-            fireEvent(input, 'focus');
-            fireEvent.changeText(input, 'Tea House');
-
-            // When another control on the expense takes focus
-            fireEvent(input, 'blur', blurEventTo('someOtherControl'));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the merchant is saved, since the user is staying on the expense
-            expect(updateMoneyRequestMerchant).toHaveBeenCalledTimes(1);
-        });
-
         it('shows the violation it is handed while the typed value is fine', async () => {
             // Given a saved expense with a merchant violation
             // When the field renders
@@ -565,24 +514,6 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
             expect(screen.queryByLabelText('Description')).not.toBeOnTheScreen();
             expect(screen.getByText('Team lunch')).toBeOnTheScreen();
-        });
-
-        it('keeps a typed description unsaved when the overlay takes focus, so closing the panel asks about it', async () => {
-            // Given a description editor with a new description typed in it
-            renderDescription();
-            await waitForBatchedUpdatesWithAct();
-            const input = editDescription();
-            fireEvent(input, 'focus');
-            fireEvent.changeText(input, 'Client dinner');
-
-            // When the overlay beside the panel is clicked on web, which takes focus before its press closes the panel
-            fireEvent(input, 'blur', blurEventTo(CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the description is not saved and the editor keeps it, so the press asks whether to discard it
-            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
-            expect(screen.getByLabelText('Description').props.value).toBe('Client dinner');
-            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
         });
 
         it('lets an empty description be opened and saved', async () => {
@@ -975,23 +906,6 @@ describe('saved expense inline fields', () => {
             // Then nothing is saved and the input shows the saved amount again
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
             expect(screen.getByLabelText('Amount').props.value).toBe('50.00');
-        });
-
-        it('keeps a typed amount unsaved when the back button takes focus, so leaving asks about it', async () => {
-            // Given an amount input with a new amount typed in it
-            renderAmount();
-            await waitForBatchedUpdatesWithAct();
-            const input = screen.getByLabelText('Amount');
-            fireEvent(input, 'focus');
-            fireEvent.changeText(input, '72.5');
-
-            // When the back button is pressed on web, which takes focus before its press leaves the expense
-            fireEvent(input, 'blur', blurEventTo(CONST.BACK_BUTTON_NATIVE_ID));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the amount is not saved, so the press asks whether to discard it
-            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
-            expect(mockDiscardPrompt?.getHasUnsavedChanges()).toBe(true);
         });
 
         it('shows an error instead of saving an amount the amount page would reject', async () => {
