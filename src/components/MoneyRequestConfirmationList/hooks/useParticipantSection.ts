@@ -85,6 +85,7 @@ function useParticipantSection({
         payeePersonalDetails,
         splitParticipants,
         selectedParticipants,
+        iouAmount,
         getSplitSectionHeader,
     });
 

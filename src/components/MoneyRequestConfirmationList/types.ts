@@ -11,7 +11,10 @@ import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {OnyxEntry} from 'react-native-onyx';
 
 /** A row of the confirmation list. */
-type MoneyRequestConfirmationListItem = (Participant & {keyForList: string}) | OptionData;
+type MoneyRequestConfirmationListItem = ((Participant & {keyForList: string}) | OptionData) & {
+    /** Amount of the expense being confirmed, in cents, so a workspace row names the approver for that amount */
+    expenseAmount?: number;
+};
 
 type MoneyRequestConfirmationListProps = {
     /** Runs validation and submits. */

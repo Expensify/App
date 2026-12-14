@@ -7,6 +7,8 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 
 import useWorkspaceChatSubtitle from '@hooks/useWorkspaceChatSubtitle';
 
+import {buildApprovalWorkflowRules} from '@libs/WorkflowUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report} from '@src/types/onyx';
@@ -47,8 +49,8 @@ function wrapper({children}: {children: ReactNode}) {
     return <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PersonalDetailsByLoginProvider]}>{children}</ComposeProviders>;
 }
 
-async function renderSubtitle(reportID: string | undefined) {
-    const result = renderHook(() => useWorkspaceChatSubtitle(reportID), {wrapper});
+async function renderSubtitle(reportID: string | undefined, expenseAmount?: number) {
+    const result = renderHook(({amount}: {amount?: number}) => useWorkspaceChatSubtitle(reportID, amount), {wrapper, initialProps: {amount: expenseAmount}});
     await waitForBatchedUpdatesWithAct();
     return result;
 }
@@ -102,6 +104,32 @@ describe('useWorkspaceChatSubtitle', () => {
 
         // Then it names the submitter's own approver rather than the default one
         expect(result.current).toBe('Submits to Jane Approver');
+    });
+
+    it('names the approver for the amount of the expense being created when the first step has a condition', async () => {
+        // Given a workflow whose first step, the owner, only gets the reports over $100, so smaller ones go straight to Jane
+        const rules = buildApprovalWorkflowRules({
+            members: [{email: OWNER_LOGIN, displayName: 'Owner'}],
+            approvers: [
+                {email: OWNER_LOGIN, displayName: 'Owner', overLimitAmount: 10000},
+                {email: APPROVER_LOGIN, displayName: 'Jane Approver'},
+            ],
+            isDefault: false,
+        });
+        await Onyx.multiSet(Object.fromEntries(rules.map((rule, index) => [`${ONYXKEYS.COLLECTION.RULE}rule${index}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID}])));
+
+        // When the subtitle is worked out for a $50 expense
+        const {result, rerender} = await renderSubtitle(REPORT_ID, 5000);
+
+        // Then it names Jane, who gets the reports up to $100
+        expect(result.current).toBe('Submits to Jane Approver');
+
+        // When the expense's amount changes to $500
+        rerender({amount: 50000});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it names the first step's approver, who gets the reports over $100
+        expect(result.current).toBe('Submits to Owner');
     });
 
     it('reads the drafts of a workspace created during this flow', async () => {

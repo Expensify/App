@@ -72,6 +72,15 @@ describe('useConfirmationSections', () => {
         expect(result.current.at(0)?.customHeader).toBeUndefined();
     });
 
+    it('gives each "to" row the amount of the expense, so a workspace row can name the approver for it', () => {
+        // Given a $500 expense to another participant
+        // When the sections are built
+        const {result} = renderHook(() => useConfirmationSections(makeBase({iouAmount: 50000})), {wrapper: Wrapper});
+
+        // Then the row carries the amount, since a workflow can send reports to a different first approver by report total
+        expect(result.current.at(0)?.data.at(0)?.expenseAmount).toBe(50000);
+    });
+
     it('produces an empty array when shouldHideToSection is set on a non-split', () => {
         const {result} = renderHook(() => useConfirmationSections(makeBase({shouldHideToSection: true})), {wrapper: Wrapper});
         expect(result.current).toEqual([]);

@@ -26,12 +26,17 @@ type WorkspaceChat = Pick<Report, 'reportID' | 'policyID' | 'ownerAccountID' | '
 const workspaceChatSelector = (report: OnyxEntry<Report>): WorkspaceChat | undefined =>
     report && {reportID: report.reportID, policyID: report.policyID, ownerAccountID: report.ownerAccountID, total: report.total};
 
-function useWorkspaceChatSubtitle(reportID: string | undefined): string {
+/**
+ * @param expenseAmount - Amount of the expense being created, in cents. Workflows can send reports to a different first approver
+ * by report total, so the approver is found for this amount instead of the chat's total when it's given.
+ */
+function useWorkspaceChatSubtitle(reportID: string | undefined, expenseAmount?: number): string {
     const {translate} = useLocalize();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`, {selector: workspaceChatSelector});
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${getNonEmptyStringOnyxID(reportID)}`, {selector: workspaceChatSelector});
-    const workspaceChat = report ?? reportDraft;
+    const chat = report ?? reportDraft;
+    const workspaceChat = chat && expenseAmount !== undefined ? {...chat, total: expenseAmount} : chat;
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [ownerLogin] = usePersonalDetail(workspaceChat?.ownerAccountID, loginSelector);
 
