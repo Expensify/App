@@ -225,10 +225,12 @@ describe('MenuItem', () => {
             expect(screen.getByAccessibilityHint(contextMenuHint)).toBeOnTheScreen();
         });
 
-        it('preserves the native fallback hint when no context-menu hint is provided', () => {
+        it('does not repeat the label as the native hint when no context-menu hint is provided', () => {
+            // Given a native menu item without a context menu
             mockedGetPlatform.mockReturnValue(CONST.PLATFORM.ANDROID);
             const title = 'Help';
 
+            // When it renders
             render(
                 <Wrapper>
                     <MenuItem
@@ -240,7 +242,9 @@ describe('MenuItem', () => {
                 </Wrapper>,
             );
 
-            expect(screen.getByAccessibilityHint(title)).toBeOnTheScreen();
+            // Then the title is only the label, because screen readers read a hint after the label and would say the title twice
+            expect(screen.getByLabelText(title)).toBeOnTheScreen();
+            expect(screen.queryByAccessibilityHint(title)).not.toBeOnTheScreen();
             expect(screen.queryByAccessibilityHint(translateLocal('accessibilityHints.contextMenuAvailable'))).not.toBeOnTheScreen();
             expect(screen.queryByAccessibilityHint(translateLocal('accessibilityHints.contextMenuAvailableNative'))).not.toBeOnTheScreen();
         });
