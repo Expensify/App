@@ -19,6 +19,8 @@ Workspaces help manage company expenses, enforce policies, and integrate with ac
 3. Click **Name** to give your workspace a name.
 4. Click **Default Currency** to set your preferred currency.
 
+If you choose **Manage my team's expenses** during signup, you can select **HR** on **Select the features you want** to enable HR integrations for your new workspace. Selecting **HR** creates the workspace on the Control plan; you still need to connect your HR tool under **Workspaces > [workspace name] > Connections**.
+
 ---
 
 # Connect to Accounting Software
