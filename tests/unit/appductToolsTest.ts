@@ -1,4 +1,5 @@
 import {waitForWrites} from '@libs/API';
+import type {CreateWorkspaceParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -16,6 +17,7 @@ import tools from '@src/setup/appduct/tools';
 import type {AnyRequest, Policy} from '@src/types/onyx';
 import type Account from '@src/types/onyx/Account';
 import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
+import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 
 import type {NavigationState} from '@react-navigation/native';
 
@@ -62,6 +64,11 @@ const ADMIN_LOGIN = 's@gmail.com';
 const INVITEE_LOGIN = 'mate@gmail.com';
 const INVITEE_ACCOUNT_ID = 11;
 const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
+// The server keys member errors by microsecond timestamps. One meaningful name per scenario lets the tests build
+// object literals (a plain numeric key trips the naming-convention lint) and shows which error is stale per test.
+const REJECTION_ERROR_KEY = '1';
+const FIRST_ATTEMPT_ERROR_KEY = '123';
+const RETRY_ERROR_KEY = '456';
 
 function isStateChangeListener(listener: unknown): listener is (event: {state: 'connecting' | 'active'}) => void {
     return typeof listener === 'function';
@@ -412,6 +419,8 @@ describe('create_workspace', () => {
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             });
             Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [CREATE_WORKSPACE_REQUEST]);
+            // The real action returns the write's params, which the tool ignores
+            return {} as CreateWorkspaceParams;
         });
     }
 
@@ -609,6 +618,16 @@ describe('invite_members', () => {
         });
     }
 
+    /**
+     * Applies what the response sends when the server accepted an address: the success data clearing the optimistic
+     * add, and personal details for the member. A test that skips this second half simulates the invite flow dropping
+     * the address without an error, which the tool must report as 'not added'.
+     */
+    async function respondAccepted(email: string, accountID: number, role?: string) {
+        await Onyx.merge(POLICY_KEY, {employeeList: {[email]: {pendingAction: null, ...(role ? {role} : {})}}});
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {accountID, login: email}});
+    }
+
     /** Behaves like the real action: an optimistic member entry with the add pendingAction and a queued write. */
     function mockAddMembersAction(emailsToAccountIDs: Record<string, number>) {
         jest.mocked(addMembersToWorkspace).mockImplementation(() => {
@@ -627,7 +646,7 @@ describe('invite_members', () => {
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
-            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {'1': 'add failed'}}}});
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {[REJECTION_ERROR_KEY]: 'add failed'}}}});
         }, 100);
 
         // When inviting the address
@@ -639,21 +658,42 @@ describe('invite_members', () => {
         expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: null, status: 'failed', detail: 'add failed'}]);
     });
 
-    it('reports invited when the response clears the pending add', async () => {
-        // Given the invite's response data applies once the queue drains: it clears the optimistic add and adds no errors
+    it('reports invited when the response confirms the address', async () => {
+        // Given the invite's response data applies once the queue drains: it clears the optimistic add, adds no
+        // errors and sends personal details for the accepted address
         await seedSignedIn(buildAdminPolicy());
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
-            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+            void respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
         }, 100);
 
         // When inviting the address
         const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
 
-        // Then the member reads back as invited and the call succeeds
+        // Then the member reads back as invited, with the accountID the response carried
         expect(result).toMatchObject({ok: true});
-        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: null, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: INVITEE_ACCOUNT_ID, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+    });
+
+    it('reports not added when the entry settles with no server answer for the address', async () => {
+        // Given the invite flow dropped the address before its error bookkeeping (server-side blocked-invitee
+        // filtering): the success data clears the optimistic add, but no account was created and no error was returned,
+        // so personal details stay optimistic
+        await seedSignedIn(buildAdminPolicy());
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
+        setTimeout(() => {
+            void Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+        }, 100);
+
+        // When inviting that address
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then the tool does not trust the optimistic clear: it reports the address as not added
+        expect(result?.ok).toBe(false);
+        expect(result?.state?.members).toEqual([expect.objectContaining({email: INVITEE_LOGIN, accountID: null, status: 'not added'})]);
+        expect(result?.reason).toContain('dropped');
     });
 
     it('waits for an invite still in flight instead of reporting it as already or resending it', async () => {
@@ -663,7 +703,7 @@ describe('invite_members', () => {
         );
         await Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [ADD_MEMBERS_REQUEST]);
         setTimeout(() => {
-            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+            void respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
         }, 100);
 
         // When the tool is called again for the same address
@@ -673,7 +713,7 @@ describe('invite_members', () => {
         expect(result).toMatchObject({ok: true});
         expect(result?.already).toBeUndefined();
         expect(addMembersToWorkspace).not.toHaveBeenCalled();
-        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: null, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: INVITEE_ACCOUNT_ID, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
     });
 
     it('asks the server for a policy this client never loaded, instead of failing on the spot', async () => {
@@ -682,12 +722,12 @@ describe('invite_members', () => {
             [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
             [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}},
             [ONYXKEYS.IS_LOADING_APP]: false,
-            [`${ONYXKEYS.COLLECTION.POLICY}other`]: buildAdminPolicy({id: 'other'}),
+            ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [buildAdminPolicy({id: 'other'})], (policy) => policy.id),
         });
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         jest.mocked(waitForWrites).mockImplementation(async () => {
             await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
-            await Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+            await respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
         });
         // The read backfills the policy mid-wait, the way OpenWorkspace's response does
         setTimeout(() => {
@@ -711,7 +751,7 @@ describe('invite_members', () => {
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
-            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {'1': 'add failed'}}}});
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {[REJECTION_ERROR_KEY]: 'add failed'}}}});
         }, 100);
 
         // When inviting that address
@@ -738,11 +778,13 @@ describe('invite_members', () => {
     it('reports a successful retry even though the failed attempt left its error on the member', async () => {
         // Given a first invite the server rejected: the entry holds the error and no pendingAction, and a retry's
         // success data clears only the pendingAction, leaving that error behind
-        await seedSignedIn(buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, errors: {'123': 'add failed'}}}}));
+        await seedSignedIn(
+            buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, errors: {[FIRST_ATTEMPT_ERROR_KEY]: 'add failed'}}}}),
+        );
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
-            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
+            void respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
         }, 100);
 
         // When re-inviting the same address
@@ -755,11 +797,13 @@ describe('invite_members', () => {
 
     it('still reports failed when the retry itself is rejected', async () => {
         // Given the same stale error from a first rejection, and a retry the server also rejects with a new error
-        await seedSignedIn(buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, errors: {'123': 'old failure'}}}}));
+        await seedSignedIn(
+            buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, errors: {[FIRST_ATTEMPT_ERROR_KEY]: 'old failure'}}}}),
+        );
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
-            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {'456': 'rate limited'}}}});
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {[RETRY_ERROR_KEY]: 'rate limited'}}}});
         }, 100);
 
         // When re-inviting the address
@@ -783,7 +827,7 @@ describe('invite_members', () => {
         }, 100);
         // The retry lands for real, and the member returns without the queue being idle in between
         setTimeout(() => {
-            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {email: INVITEE_LOGIN, pendingAction: null}}});
+            void respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
             Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
         }, 300);
 
@@ -792,7 +836,7 @@ describe('invite_members', () => {
 
         // Then the tool kept waiting through the window instead of reporting the transient absence as 'not added'
         expect(result).toMatchObject({ok: true});
-        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: null, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: INVITEE_ACCOUNT_ID, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
     });
 
     it('reports already when every address is already a settled member', async () => {
@@ -837,7 +881,7 @@ describe('invite_members', () => {
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         jest.mocked(waitForWrites).mockImplementation(async () => {
             await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
-            await Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, role: CONST.POLICY.ROLE.EDITOR}}});
+            await respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID, CONST.POLICY.ROLE.EDITOR);
         });
 
         // When that editor invites

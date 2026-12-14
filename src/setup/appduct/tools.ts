@@ -485,6 +485,10 @@ function findEmployee(employeeList: PolicyEmployeeList | undefined, email: strin
  * A retry rolls the request back into the queue and removes the optimistic entry with it, so a missing member is only
  * settled when no AddMembersToWorkspace is pending that would re-add it. What stays unsettled by the budget end
  * reports 'not added': the server's answer for that address is not yet observable.
+ * An accepted member's answer is the cleared add plus the personal details the response sends for every accepted
+ * invitee; a rejected one is the errors merged onto the entry. Neither arriving means the invite flow dropped the
+ * address before its error bookkeeping (see filterOutBlockedInviteeEmails server-side: blocked users and domains and
+ * disposable addresses are skipped with no account created and no error), so that too reports 'not added'.
  */
 async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[], role: string, budgetMs: number): Promise<void> {
     const pending = outcomes.filter((outcome) => outcome.status === 'invited');
@@ -492,7 +496,7 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
         return;
     }
 
-    const settled = await waitFor(() => {
+    await waitFor(() => {
         // One policy read and one queue read per poll: values can change between polls, but not within one check
         const employeeList = getPolicy(policyID)?.employeeList;
         const writeQueued = isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE);
@@ -510,11 +514,20 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
         };
         return pending.every((outcome) => {
             const member = find(outcome.email);
-            if (member) {
-                return member.pendingAction == null;
+            if (!member) {
+                // An absent entry with the write still queued is a rollback between retries, not a settled rejection
+                return !writeQueued;
             }
-            // An absent entry with the write still queued is a rollback between retries, not a settled rejection
-            return !writeQueued;
+            // The server's rejection for this address: its errors arrive with the same update that clears the add
+            if (getErrorMessages(member, outcome.staleErrorKeys)) {
+                return true;
+            }
+            if (member.pendingAction != null) {
+                return false;
+            }
+            // The add cleared without a rejection: the response sends server-backed personal details for every address
+            // it accepted, so their absence is the invite flow having dropped the address before its error bookkeeping
+            return getConfirmedAccountIDByLogin(outcome.email) !== null;
         });
     }, budgetMs);
 
@@ -536,9 +549,17 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
             outcome.detail = errors;
             continue;
         }
-        if (!settled && member.pendingAction != null) {
+        if (member.pendingAction != null) {
             outcome.status = 'not added';
             outcome.detail = 'the invite stayed pending (offline? the server never saw it)';
+            continue;
+        }
+        if (outcome.accountID === null) {
+            // The invite's own success data cleared the optimistic add for every address it sent, including ones the
+            // server skipped without a rejection or an account (filterOutBlockedInviteeEmails: blocked users and
+            // domains, disposable addresses). No server-backed details means nothing was ever added.
+            outcome.status = 'not added';
+            outcome.detail = 'the invite reached the server but the address was dropped (no account was created and no error was returned)';
             continue;
         }
         outcome.role = member.role ?? role;
@@ -552,9 +573,11 @@ const inviteMembers: AppductTool = {
         'An address with no Expensify account gets one, and sign_in can no longer sign that account in afterwards because it only creates brand-new ones. ' +
         'The invite sends the invited user an email and an in-app mention, so invite addresses the run owns. Waits for the write to reach the server and ' +
         'reads each member back from the policy (a Submit workspace forces editor for everyone). An invite from an earlier call that is still in flight is ' +
-        'waited for, never resent. Each member reports status: invited (a member now), already (was a member before this call; its existing role is shown, ' +
-        'the requested role is not applied to existing members), failed (the server rejected it; detail holds the error), or not added (unconfirmed when the ' +
-        'budget ran out). accountID is the server-resolved accountID, null until the server answers for that login (an invite writes an optimistic personal ' +
+        'waited for, never resent. Each member reports status: invited (a member now, confirmed by the server-backed personal details the response sends for ' +
+        'accepted addresses), already (was a member before this call; its existing role is shown, the requested role is not applied to existing members), ' +
+        'failed (the server rejected it; detail holds the error), or not added (unconfirmed when the budget ran out, or the server dropped the address ' +
+        'without creating an account or returning an error: blocked or disposable addresses are skipped that way). accountID is the server-resolved ' +
+        'accountID, null until the server answers for that login (an invite writes an optimistic personal ' +
         'details entry whose ID is a hash of the email, and that ID is only ever sent on the wire, never reported). ok:true only when every ' +
         'address ended up a member; already:true only when every address was a settled member and nothing was sent or waited for. Returns ok:false with a reason instead of throwing.',
     inputSchema: {
@@ -722,8 +745,8 @@ const inviteMembers: AppductTool = {
             };
         }
         // `already` means this call sent nothing and inherited nothing: every address was a settled member already.
-        const sentNothing = Object.keys(invitedEmailsToAccountIDs).length === 0;
-        return sentNothing && invitedAlreadyPending === 0 ? {...result, already: true} : result;
+        const sentNewInvites = Object.keys(invitedEmailsToAccountIDs).length > 0;
+        return !sentNewInvites && invitedAlreadyPending === 0 ? {...result, already: true} : result;
     },
 };
 
