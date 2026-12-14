@@ -264,10 +264,12 @@ describe('My expenses', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then My expenses is left out, so the seeded saved search keeps resolving to itself, and so is Invoices, the other flatNav only search
+        // Then My expenses is left out, so the seeded saved search keeps resolving to itself, and so are My reports and Invoices, the other flatNav only searches
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]).toBeUndefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]).toBeUndefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]).toBeDefined();
     });
 
     it('does not offer My expenses to a user who only submits', () => {
@@ -392,8 +394,9 @@ describe('My expenses', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then My expenses stays, so a My expenses link opened by then keeps its key instead of being moved to Expenses for good
+        // Then My expenses and My reports stay, so a link to either opened by then keeps its key instead of being moved to Expenses or Reports for good
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]).toBeDefined();
     });
 
     it('offers My expenses while the role of the user is still loading', () => {

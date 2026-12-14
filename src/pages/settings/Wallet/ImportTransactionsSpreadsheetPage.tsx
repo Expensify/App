@@ -60,6 +60,7 @@ function ImportTransactionsSpreadsheetPage({route}: ImportTransactionsSpreadshee
 
     return (
         <ImportSpreadsheet
+            shouldExpandToFitData
             shouldAllowBankStatements={!hasImportedSpreadsheet}
             onStatementPicked={uploadStatement}
             backTo={backTo}

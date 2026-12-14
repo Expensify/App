@@ -585,8 +585,8 @@ describe('Bill Pay', () => {
         // Then the bill allows none of them, because its expenses come only from the vendor's invoice
         expect(canAddTransaction(expenseReport, undefined)).toBe(true);
         expect(canAddTransaction(bill, undefined)).toBe(false);
-        expect(isReportOutstanding(expenseReport, policy.id, undefined, undefined)).toBe(true);
-        expect(isReportOutstanding(bill, policy.id, undefined, undefined)).toBe(false);
+        expect(isReportOutstanding(expenseReport, policy.id, undefined, undefined, undefined)).toBe(true);
+        expect(isReportOutstanding(bill, policy.id, undefined, undefined, undefined)).toBe(false);
         expect(
             canEditFieldOfMoneyRequest({
                 reportAction: createIOUAction(bill),
