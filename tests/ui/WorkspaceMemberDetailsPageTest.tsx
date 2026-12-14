@@ -26,6 +26,7 @@ import * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import {generateAccountID} from '@libs/UserUtils';
+import {INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
@@ -831,6 +832,37 @@ describe('WorkspaceMemberDetailsPage', () => {
         expect(draft?.members.map((member) => member.email)).toEqual([invitedEmail]);
         expect(draft?.memberWorkflow?.isConfirmed).toBe(false);
 
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('opens the detailed fork view for a member on a forked workflow and discards abandoned edits', async () => {
+        // Given an enforced workflow with alternate onward approvers and an abandoned editor draft
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {...INITIAL_APPROVAL_WORKFLOW, memberEmail: ownerEmail});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: ownerEmail,
+                employeeList: {
+                    [invitedEmail]: {email: invitedEmail, role: CONST.POLICY.ROLE.USER, submitsTo: adminPayerEmail},
+                    [adminPayerEmail]: {email: adminPayerEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ownerEmail, approvalLimit: 50000, overLimitForwardsTo: selfEmail},
+                    [selfEmail]: {email: selfEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ''},
+                },
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the member's approver row is pressed
+        fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the branch details stay accessible instead of opening a flat member-scoped editor
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policy.id, adminPayerEmail));
+        expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, adminPayerEmail, undefined, invitedEmail));
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toBeNull();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
