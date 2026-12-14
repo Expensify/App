@@ -43,7 +43,7 @@ On web:
 
 ## How to manage Corporate Karma
 
-Corporate Karma is managed in Expensify Classic and can't be configured in New Expensify. To enable or disable Corporate Karma, see [Setting Up Karma Donations](/articles/expensify-classic/expensify-billing/Personal-and-Corporate-Karma#setting-up-corporate-karma-donations).
+Corporate Karma is managed in Expensify Classic and can't be configured in New Expensify. To enable or disable Corporate Karma, see [Setting Up Karma Donations](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Manage-Personal-Karma-and-Corporate-Karma#how-to-enable-or-disable-corporate-karma).
 
 ---
 

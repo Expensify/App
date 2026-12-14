@@ -149,7 +149,7 @@ index 06c1957..2be6a93 100644
    RNSTabsNavigationStateObserverRegistry *_observerRegistry;
  
    RNSParentContainerItemRegistry *_Nonnull _parentContainerRegistry;
-@@ -177,6 +180,46 @@ static void rns_pushViewController(__unsafe_unretained id self,
+@@ -177,6 +180,54 @@ static void rns_pushViewController(__unsafe_unretained id self,
  
  #pragma mark - UIKit callbacks
  
@@ -175,7 +175,9 @@ index 06c1957..2be6a93 100644
 +
 +// Private views that draw the iOS 26 liquid glass selection. A foldable iPhone draws the tab bar items in a floating bar
 +// next to `self.tabBar`, and UIKit moves these views between the two, so the whole container is searched, except the
-+// selected tab's content.
++// selected tab's content. The floating bar iPadOS draws at the top gives each item its own selection view, and shows the
++// lens while it slides between items, and UIKit animates the visibility and alpha of both, so every selection view,
++// including the one inside the lens, is covered by an empty mask instead.
 +- (void)updateTabBarItemSelectionIn:(UIView *)view
 +{
 +  UIView *contentView = self.selectedViewController.viewIfLoaded;
@@ -184,10 +186,16 @@ index 06c1957..2be6a93 100644
 +      continue;
 +    }
 +    NSString *className = NSStringFromClass(subview.class);
-+    if ([className hasSuffix:@"LiquidLensView"] || [className hasSuffix:@"SelectedContentView"] ||
-+        [className hasSuffix:@"DestOutView"]) {
++    if ([className hasSuffix:@"TabSelectionView"]) {
++      subview.maskView = _tabBarItemSelectionHidden ? [UIView new] : nil;
++      continue;
++    }
++    BOOL isLensView = [className hasSuffix:@"LiquidLensView"];
++    BOOL isOtherSelectionView = [className hasSuffix:@"SelectedContentView"] || [className hasSuffix:@"DestOutView"];
++    if (isLensView || isOtherSelectionView) {
 +      subview.hidden = _tabBarItemSelectionHidden;
-+    } else {
++    }
++    if (!isOtherSelectionView) {
 +      [self updateTabBarItemSelectionIn:subview];
 +    }
 +  }
@@ -196,7 +204,7 @@ index 06c1957..2be6a93 100644
  - (void)didMoveToParentViewController:(UIViewController *)parent
  {
    [super didMoveToParentViewController:parent];
-@@ -276,7 +319,16 @@ static void rns_pushViewController(__unsafe_unretained id self,
+@@ -276,7 +327,16 @@ static void rns_pushViewController(__unsafe_unretained id self,
  {
    _isHandlingExplicitSelectionUpdate = YES;
    [self updateChildViewControllersIfNeeded];
@@ -214,7 +222,7 @@ index 06c1957..2be6a93 100644
    _isHandlingExplicitSelectionUpdate = NO;
  
    [self updateTabBarAppearanceIfNeeded];
-@@ -353,6 +405,11 @@ static void rns_pushViewController(__unsafe_unretained id self,
+@@ -353,6 +413,11 @@ static void rns_pushViewController(__unsafe_unretained id self,
  
  - (void)userDidSelectViewController:(nonnull UIViewController *)viewController
  {
