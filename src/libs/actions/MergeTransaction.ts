@@ -228,7 +228,13 @@ function getTransactionsForMergingLocally(
         return (
             areTransactionsEligibleForMerge(targetTransaction, transaction) &&
             !isTransactionPendingDelete(transaction) &&
-            isMoneyRequestReportEligibleForMerge(candidateReport, isCandidateAdmin, rules, getLoginByAccountID(candidateReport.ownerAccountID, personalDetails))
+            isMoneyRequestReportEligibleForMerge(
+                candidateReport,
+                isCandidateAdmin,
+                rules,
+                getLoginByAccountID(candidateReport.ownerAccountID, personalDetails),
+                getLoginByAccountID(candidateReport.managerID, personalDetails),
+            )
         );
     });
 

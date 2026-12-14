@@ -1333,6 +1333,323 @@ describe('actions/Report', () => {
         });
     });
 
+    it('sends the last visible action id when a newer other-user action is past lastVisibleActionCreated', async () => {
+        // Given a read chat whose newest action from another user (an IOU or system message) sits past
+        // lastVisibleActionCreated. The server stores the sent action's created minus 1ms, so sending that
+        // newer action's id would leave the chat read on other devices
+        const reportID = 'admins-mark-unread';
+        const currentUserAccountID = 1;
+        const lastVisibleActionCreated = '2026-09-10 11:12:08.345';
+        const visibleAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'visible-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: currentUserAccountID,
+            created: lastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Visible', html: 'Visible'}],
+        });
+        const newerOtherUserAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'newer-other-user-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: '2026-10-13 14:37:29.743',
+            message: [{type: 'COMMENT', text: 'Newer', html: 'Newer'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user marks the chat unread from the inbox without choosing a specific message
+        Report.markCommentAsUnread(reportID, {visibleAction, newerOtherUserAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the request sends the action exactly at lastVisibleActionCreated, so the server's derived read time
+        // matches the boundary the optimistic data writes
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID,
+                reportActionID: visibleAction.reportActionID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(lastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+    });
+
+    it('sends no action id when the action at lastVisibleActionCreated is not loaded', async () => {
+        // Given a read chat where the current user wrote every message and the action at lastVisibleActionCreated
+        // is not among the loaded ones. Sending a different action's id would move the server's boundary away from
+        // the one the optimistic data writes
+        const reportID = 'unloaded-boundary-mark-unread';
+        const currentUserAccountID = 1;
+        const lastVisibleActionCreated = '2026-09-10 11:12:08.345';
+        const olderOwnAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'older-own-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-01 08:00:00.000',
+            message: [{type: 'COMMENT', text: 'Older', html: 'Older'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: currentUserAccountID,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user marks the chat unread from the inbox
+        Report.markCommentAsUnread(reportID, {olderOwnAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the request goes without an action id, so the server keeps the matching lastReadTime parameter
+        // instead of deriving an earlier boundary from the older action
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID,
+                reportActionID: undefined,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(lastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+    });
+
+    it('marks the transaction thread unread too when its newest action is the row newest line and the thread is read', async () => {
+        // Given a read single-expense report whose transaction thread has a newer comment than the parent, and the
+        // thread already read it. isUnread() follows the newer of the parent and thread cursors, so the parent mark
+        // alone stays hidden behind the thread cursor on every device
+        const reportID = 'expense-mark-unread';
+        const threadReportID = 'expense-thread-mark-unread';
+        const currentUserAccountID = 1;
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+        const threadComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'thread-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: threadLastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Thread comment', html: 'Thread comment'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: iouAction.created,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: threadLastVisibleActionCreated,
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {'thread-comment': threadComment});
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the parent request omits the thread action id. That id belongs to another report, and the server
+        // rejects it, which rolls the optimistic mark back. With no id, the server keeps lastReadTime.
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID,
+                reportActionID: undefined,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+
+        // Then the thread gets its own MarkAsUnread with the thread id, because the server stores the read time
+        // on the report in the request, derived from the thread action at the boundary
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID: threadReportID,
+                reportActionID: threadComment.reportActionID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1),
+            }),
+            expect.objectContaining({
+                // And the thread's optimistic data rewinds its cursor, so the row stays unread on the marking device too
+                optimisticData: expect.arrayContaining([
+                    expect.objectContaining({
+                        key: `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`,
+                        value: expect.objectContaining({lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1)}),
+                    }),
+                ]),
+            }),
+        );
+    });
+
+    it('marks the transaction thread unread when the parent line is newer and the thread was read after it', async () => {
+        // Given a single-expense report whose own newest line is newer than the thread, but the thread was read
+        // after that line. isUnread() takes the newer cursor, so the thread cursor still hides the parent mark
+        const reportID = 'expense-parent-newer';
+        const threadReportID = 'expense-thread-read-later';
+        const currentUserAccountID = 1;
+        const parentLastVisibleActionCreated = '2026-10-26 12:00:00.000';
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+        const threadComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'thread-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: threadLastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Thread comment', html: 'Thread comment'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: parentLastVisibleActionCreated,
+            lastReadTime: '2026-10-27 08:00:00.000',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: '2026-10-27 08:00:00.000',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {'thread-comment': threadComment});
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then the thread is rewound to its own newest action, the latest thread id that still sits behind the parent line
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({
+                reportID: threadReportID,
+                reportActionID: threadComment.reportActionID,
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(threadLastVisibleActionCreated, 1),
+            }),
+            expect.anything(),
+        );
+    });
+
+    it('skips the thread write when the thread boundary action is not loaded', async () => {
+        // Given the same single-expense report, but the thread's actions were never loaded on this device. Without
+        // the boundary action's id the server cannot anchor the mark, and a thread the user read elsewhere is
+        // exactly one this device never opened
+        const reportID = 'expense-no-thread-actions';
+        const threadReportID = 'expense-thread-no-actions';
+        const currentUserAccountID = 1;
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: iouAction.created,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: threadLastVisibleActionCreated,
+            lastActorAccountID: 2,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then only the parent write is sent
+        expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
+    });
+
+    it('skips the thread write when the thread is already unread', async () => {
+        // Given a single-expense report whose thread already shows the newest comment as unread. The parent write
+        // keeps the row unread because isUnread() follows the newer cursor, so a second write would only churn
+        const reportID = 'expense-thread-unread';
+        const threadReportID = 'expense-thread-already-unread';
+        const currentUserAccountID = 1;
+        const threadLastVisibleActionCreated = '2026-10-25 09:30:00.000';
+        const iouAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'iou-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: currentUserAccountID,
+            created: '2026-09-30 14:39:10.439',
+            childReportID: threadReportID,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'txn-1'},
+            message: [{type: 'COMMENT', text: 'IOU', html: 'IOU'}],
+        });
+        const threadComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'thread-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: threadLastVisibleActionCreated,
+            message: [{type: 'COMMENT', text: 'Thread comment', html: 'Thread comment'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            lastVisibleActionCreated: iouAction.created,
+            lastReadTime: '2026-10-26 19:55:37.512',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, {
+            reportID: threadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: threadLastVisibleActionCreated,
+            lastReadTime: '2026-09-01 08:00:00.000',
+            lastActorAccountID: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {'thread-comment': threadComment});
+        await waitForBatchedUpdates();
+
+        // When the user marks the expense report unread from the inbox
+        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+
+        // Then only the parent write is sent
+        expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
+    });
+
     it('Should properly update comment with links', async () => {
         /* This tests a variety of scenarios when a user edits a comment.
          * We should generate a link when editing a message unless the link was
@@ -13472,6 +13789,139 @@ describe('actions/Report', () => {
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
 
             expect(result).toBeUndefined();
+        });
+
+        describe('when an invited admin reviews workspace settings before opening Concierge', () => {
+            const OTHER_REPORT_ID = '300';
+            const INVITED_ADMIN_INTRO_SELECTED: OnyxTypes.IntroSelected = {
+                choice: CONST.ONBOARDING_CHOICES.ADMIN,
+                inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
+                isInviteOnboardingComplete: false,
+            };
+
+            afterEach(async () => {
+                // Drop what the offline test queued and go back online, so later tests get their server responses
+                PersistedRequests.clear();
+                await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+                await waitForBatchedUpdates();
+            });
+
+            const getGuidedSetupTasks = (guidedSetupData: unknown) =>
+                parseGuidedSetupData(typeof guidedSetupData === 'string' ? guidedSetupData : '[]').filter((item): item is Extract<TaskForParameters, {type: 'task'}> => item.type === 'task');
+
+            it('should create only the review task already completed', async () => {
+                // Given an invited admin whose guided setup has not run yet
+                await setupUserWithConciergeChat();
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+                await waitForBatchedUpdates();
+
+                // When the guided setup runs because the admin saved a workspace setting
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+
+                // Then the review task is created completed, while the admin's other tasks stay open because nothing did them yet
+                const tasks = getGuidedSetupTasks(result?.guidedSetupData);
+                const reviewTask = tasks.find((task) => task.task === CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
+                const otherTasks = tasks.filter((task) => task !== reviewTask);
+                expect(reviewTask?.completedTaskReportActionID).toBeDefined();
+                expect(otherTasks.length).toBeGreaterThan(0);
+                expect(otherTasks.every((task) => !task.completedTaskReportActionID)).toBe(true);
+            });
+
+            it('should let a later OpenReport send the guided setup again when this one fails', async () => {
+                // Given an invited admin whose guided setup has not run yet
+                await setupUserWithConciergeChat();
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+                await waitForBatchedUpdates();
+
+                // When the guided setup data is built
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+
+                // Then a failed request clears the flag it set up front, because a flag left on would block every retry
+                expect(result?.optimisticData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {isInviteOnboardingComplete: true}});
+                expect(result?.failureData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {isInviteOnboardingComplete: false}});
+            });
+
+            /** Queues the guided setup offline by opening a chat other than Concierge, as an invited admin would */
+            async function queueGuidedSetupFromOtherChat() {
+                await setupUserWithConciergeChat();
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+                await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+                await waitForBatchedUpdates();
+                Report.openReport({
+                    reportID: OTHER_REPORT_ID,
+                    introSelected: INVITED_ADMIN_INTRO_SELECTED,
+                    conciergeChat: CONCIERGE_CHAT,
+                    hasReportActions: false,
+                    personalDetails: undefined,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                });
+                await waitForBatchedUpdates();
+            }
+
+            /** Sends the OpenReport a workspace setting save triggers before the settings page has seen the queued guided setup */
+            async function saveWorkspaceSetting() {
+                Report.openReport({
+                    reportID: CONCIERGE_REPORT_ID,
+                    introSelected: INVITED_ADMIN_INTRO_SELECTED,
+                    conciergeChat: CONCIERGE_CHAT,
+                    hasReportActions: false,
+                    personalDetails: undefined,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                    shouldMarkAsRead: false,
+                    shouldAutoCompleteReviewWorkspaceSettingsTask: true,
+                });
+                await waitForBatchedUpdates();
+            }
+
+            function getQueuedGuidedSetupRequests() {
+                return PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && !!request.data?.guidedSetupData);
+            }
+
+            function getQueuedReviewTask() {
+                return getGuidedSetupTasks(getQueuedGuidedSetupRequests().at(0)?.data?.guidedSetupData).find((task) => task.task === CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
+            }
+
+            it('should complete the review task in a guided setup that is already queued', async () => {
+                // Given an invited admin offline, with the guided setup already queued by opening another chat
+                await queueGuidedSetupFromOtherChat();
+
+                // When a workspace setting is saved before the settings page has seen the queued guided setup
+                await saveWorkspaceSetting();
+
+                // Then the queued request creates the task completed, because a second guided setup would never be sent
+                expect(getQueuedGuidedSetupRequests()).toHaveLength(1);
+                const reviewTask = getQueuedReviewTask();
+                expect(reviewTask?.completedTaskReportActionID).toBeDefined();
+                if (!reviewTask) {
+                    throw new Error('The queued guided setup has no review task');
+                }
+
+                // And the task shows as completed while the request waits, so the admin sees it done even offline
+                const taskReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reviewTask.taskReportID}`);
+                expect(taskReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
+                expect(taskReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.APPROVED);
+
+                // And a failed request reopens the task preview in Concierge, since the preview outlives the deleted task
+                expect(getQueuedGuidedSetupRequests().at(0)?.failureData).toContainEqual({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reviewTask.parentReportID}`,
+                    value: {[reviewTask.parentReportActionID]: {childStateNum: CONST.REPORT.STATE_NUM.OPEN, childStatusNum: CONST.REPORT.STATUS_NUM.OPEN}},
+                });
+            });
+
+            it('should keep the first completion when another setting is saved while the guided setup is still queued', async () => {
+                // Given a queued guided setup that already creates the review task completed
+                await queueGuidedSetupFromOtherChat();
+                await saveWorkspaceSetting();
+                const firstCompletedTaskReportActionID = getQueuedReviewTask()?.completedTaskReportActionID;
+
+                // When the admin saves another setting before the queue is sent
+                await saveWorkspaceSetting();
+
+                // Then the task keeps its first completion, so the backend creates a single "marked as complete" action
+                expect(firstCompletedTaskReportActionID).toBeDefined();
+                expect(getQueuedReviewTask()?.completedTaskReportActionID).toBe(firstCompletedTaskReportActionID);
+            });
         });
     });
 

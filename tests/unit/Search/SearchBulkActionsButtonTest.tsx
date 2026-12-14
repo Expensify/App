@@ -4,8 +4,6 @@ import {getSharedGroupUnion} from '@components/Search/hooks/useSharedGroupUnion'
 import SearchBulkActionsButton from '@components/Search/SearchBulkActionsButton';
 import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
-import type * as UseSearchBulkActionsModule from '@hooks/useSearchBulkActions';
-
 import {getFooterConvertedAmounts} from '@libs/actions/Search';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
@@ -89,8 +87,6 @@ jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined
 jest.mock('@hooks/useSortedActiveAdminPolicies', () => ({__esModule: true, default: () => []}));
 jest.mock('@hooks/useSearchBulkActions', () => ({
     __esModule: true,
-    // The shared groups' union is built from the selection the way an export builds its query, so those stay real
-    getTemplateGroupExportQuery: jest.requireActual<typeof UseSearchBulkActionsModule>('@hooks/useSearchBulkActions').getTemplateGroupExportQuery,
     default: () => ({
         headerButtonsOptions: [],
         dropdownButtonsOptions: [],
@@ -441,7 +437,7 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
     /** An expense checked on its own, carrying the violation it is grouped by. */
     const makeLooseExpense = (key: string, violationName: ViolationName): SelectedTransactions[string] => ({
         ...makeTransaction(),
-        transaction: buildTransactionRow(3, key, {violations: [{name: violationName, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+        transaction: buildTransactionRow(3, key, {violationNames: [violationName]}),
     });
 
     beforeEach(() => {
@@ -520,7 +516,7 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
     it('says how many groups are selected once the request has failed', () => {
         // Given both groups checked and the union request failed
         mockShouldUseNarrowLayout = true;
-        mockFooterConversion = {failedCurrencies: {USD: true}};
+        mockFooterConversion = {failedCurrencies: {USD: true}, failedSearchTotals: {[getUnionHash()]: {USD: true}}};
 
         // When the selection count renders
         renderButton();

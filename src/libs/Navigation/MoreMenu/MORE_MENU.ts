@@ -12,7 +12,7 @@ const MORE_MENU = {
     },
 
     /** The entries that open a flat nav section, in the order the More menu lists them. */
-    SECTION_ITEMS: [FLAT_NAV.SECTION.INVOICES, FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.SAVED],
+    SECTION_ITEMS: [FLAT_NAV.SECTION.INVOICES, FLAT_NAV.SECTION.SAVED, FLAT_NAV.SECTION.ACCOUNTING],
 } as const;
 
 /** An entry of the More menu of the flat nav tab bar. */
