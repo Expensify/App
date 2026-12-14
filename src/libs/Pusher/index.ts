@@ -27,6 +27,7 @@ import type {
 import type PusherModule from './types';
 
 import TYPE from './EventType';
+import toEventData, {callWithChunkedEventData} from './toEventData';
 
 let shouldForceOffline = false;
 
@@ -187,11 +188,15 @@ function bindEventToChannel<EventName extends PusherEventName>(
             return;
         }
 
-        let data: EventData<EventName>;
+        let data: EventData<EventName> | null;
         try {
-            data = isObject(eventData) ? eventData : (JSON.parse(eventData) as EventData<EventName>);
+            data = isObject(eventData) ? eventData : toEventData<EventName>(JSON.parse(eventData));
         } catch (err) {
             Log.alert('[Pusher] Unable to parse single JSON event data from Pusher', {error: err, eventData});
+            return;
+        }
+        if (!data) {
+            // Already logged in toEventData
             return;
         }
         if (data.id === undefined || data.chunk === undefined || data.final === undefined) {
@@ -223,7 +228,7 @@ function bindEventToChannel<EventName extends PusherEventName>(
         // packet.
         if (chunkedEvent.receivedFinal && chunkedEvent.chunks.length === Object.keys(chunkedEvent.chunks).length) {
             try {
-                eventCallback(JSON.parse(chunkedEvent.chunks.join('')) as EventData<EventName>);
+                callWithChunkedEventData(chunkedEvent.chunks, eventCallback);
             } catch (err) {
                 Log.alert('[Pusher] Unable to parse chunked JSON response from Pusher', {
                     error: err,

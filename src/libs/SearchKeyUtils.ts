@@ -11,7 +11,7 @@ type ReportKey = `${typeof ONYXKEYS.COLLECTION.REPORT}${string}`;
 const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT]);
 
 /** Searches that exist only for the flatNav beta. My Expenses replaces the seeded saved search of the same name. */
-const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
 
 /** Searches that exist only for the flatNav and accountingWorkflows betas, because they live in an Accounting subtab */
 const ACCOUNTING_WORKFLOWS_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);

@@ -27,6 +27,8 @@ type ImportSpreadsheetColumnsProps = {
     spreadsheetColumns: string[][];
     columnNames: string[];
     columnRoles?: ColumnRole[];
+    /** Omit irrelevant columns without compacting indexes used by saved mappings. Unset preserves blank columns for clearing imported fields. */
+    shouldSkipColumn?: (column: string[]) => boolean;
     importFunction: () => void | Promise<void>;
     errors?: Errors | null;
     isButtonLoading?: boolean;
@@ -53,6 +55,7 @@ function ImportSpreadsheetColumns({
     spreadsheetColumns,
     columnNames,
     columnRoles,
+    shouldSkipColumn,
     errors,
     importFunction,
     isButtonLoading,
@@ -104,6 +107,9 @@ function ImportSpreadsheetColumns({
                         </View>
                     )}
                     {spreadsheetColumns.map((column, index) => {
+                        if (shouldSkipColumn?.(column)) {
+                            return null;
+                        }
                         return (
                             <ImportColumn
                                 key={columnNames.at(index)}
