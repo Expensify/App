@@ -1104,7 +1104,10 @@ function getChangeTransactionsReportOnyxData({
     const movedTransactionIDsByOldReportID: Record<string, string[]> = {};
     let shouldFixViolations = false;
 
+    const isDestinationGroupPolicy = !!policy?.id && isGroupPolicy(policy);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
+    // Moved expenses and expenses already in the destination report use the same tag rules.
+    const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
 
     // Determine the destination currency for convertedAmount clearing logic
     const destinationCurrency = newReport?.currency ?? policy?.outputCurrency;
@@ -1526,7 +1529,7 @@ function getChangeTransactionsReportOnyxData({
 
         let transactionReimbursable = transaction.reimbursable;
         // 2. Calculate transaction violations if moving transaction to a workspace
-        if (isGroupPolicy(policy) && policy?.id) {
+        if (isDestinationGroupPolicy) {
             const violationData = ViolationsUtils.getViolationsOnyxData({
                 updatedTransaction: transactionForViolations,
                 transactionViolations: currentTransactionViolations[transaction.transactionID] ?? [],
@@ -1534,6 +1537,7 @@ function getChangeTransactionsReportOnyxData({
                 policyTagList: policyTagList ?? {},
                 policyCategories: policyCategories ?? {},
                 hasDependentTags: policyHasDependentTags,
+                enabledTagsByListName,
                 isInvoiceTransaction: false,
                 shouldRemoveRejectedExpenseViolation: true,
                 ownerLogin: undefined,
@@ -2178,7 +2182,7 @@ function getChangeTransactionsReportOnyxData({
 
     const reportTransactions = getReportTransactions(reportID);
     for (const transaction of reportTransactions) {
-        if (!isGroupPolicy(policy) || !policy?.id) {
+        if (!isDestinationGroupPolicy) {
             continue;
         }
         const violationData = ViolationsUtils.getViolationsOnyxData({
@@ -2188,6 +2192,7 @@ function getChangeTransactionsReportOnyxData({
             policyTagList: policyTagList ?? {},
             policyCategories: policyCategories ?? {},
             hasDependentTags: policyHasDependentTags,
+            enabledTagsByListName,
             isInvoiceTransaction: false,
             ownerLogin: undefined,
             isVendorMatchingBetaEnabled,

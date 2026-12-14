@@ -9447,6 +9447,8 @@ function buildOptimisticChangePolicyData({
     let hasRepricedTransaction = false;
     // Queued deletions retain their report ID, but moving the report must not revive or count them.
     const activeReportTransactions = reportTransactions.filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    const enabledTagsByListName =
+        isDestinationGroupPolicy && activeReportTransactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
     const updatedReportTransactions = activeReportTransactions.map((transaction) => {
         const {updatedTransaction, repricedTransaction, isFallback, isRepriced, commuterExclusionUpdate} = shouldMigrateDistanceRates
             ? getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, isExpenseReport: true, getCurrencySymbol, getCurrencyDecimals})
@@ -9510,6 +9512,7 @@ function buildOptimisticChangePolicyData({
                     policyTagList: policyTagList ?? {},
                     policyCategories: policyCategories ?? {},
                     hasDependentTags: policyHasDependentTags,
+                    enabledTagsByListName,
                     isInvoiceTransaction: false,
                     shouldRemoveRejectedExpenseViolation: true,
                     ownerLogin,

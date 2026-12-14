@@ -31,6 +31,7 @@ import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, is
 import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {appendParam} from '@libs/Url';
+import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import toggleEmojiReaction from '@userActions/EmojiReactions';
 
@@ -67,7 +68,7 @@ import type {MockFetch} from '../utils/TestHelper';
 import createCollection from '../utils/collections/createCollection';
 import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
-import {createRandomReport} from '../utils/collections/reports';
+import {createExpenseReport, createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import getIsUsingFakeTimers from '../utils/getIsUsingFakeTimers';
@@ -8146,6 +8147,56 @@ describe('actions/Report', () => {
     describe('buildOptimisticChangePolicyData', () => {
         const getPolicyOwnerPersonalDetailsByLogins = (destinationPolicy: OnyxTypes.Policy): PersonalDetailsByLogin => ({
             [destinationPolicy.owner]: {accountID: destinationPolicy.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID, login: destinationPolicy.owner},
+        });
+
+        it('shares the destination tag lookup across expenses and flags only missing enabled levels', () => {
+            const report = {...createExpenseReport(1), statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+            const policy = {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), hasMultipleTagLists: true, requiresTag: true};
+            const policyTagList = {
+                Region: {name: 'Region', orderWeight: 0, required: true, tags: {EU: {name: 'EU', enabled: true}}},
+                Department: {name: 'Department', orderWeight: 1, required: true, tags: {Sales: {name: 'Sales', enabled: false}}},
+            };
+            const first = {...createRandomTransaction(1), reportID: report.reportID, tag: ''};
+            const second = {...createRandomTransaction(2), reportID: report.reportID, tag: 'EU'};
+            const lookupSpy = jest.spyOn(ViolationsUtils, 'getEnabledTagsByListName');
+            const violationsSpy = jest.spyOn(ViolationsUtils, 'getViolationsOnyxData');
+            try {
+                const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                    ...emptyChangePolicyExpenseData,
+                    report,
+                    policy,
+                    policyTagList,
+                    reportTransactions: [first, second],
+                    getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                    rules: undefined,
+                    delegateAccountID: undefined,
+                    parentReport: undefined,
+                    currentUserAccountID: 1,
+                    currentUserEmail: '',
+                    ownerLogin: undefined,
+                    managerLogin: '',
+                    hasViolationsParam: false,
+                    isASAPSubmitBetaEnabled: true,
+                    isReportLastVisibleArchived: undefined,
+                    reportPreviewAction: undefined,
+                    isTrackIntentUser: false,
+                    personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
+                });
+
+                expect(lookupSpy).toHaveBeenCalledTimes(1);
+                const lookup = violationsSpy.mock.calls.at(0)?.[0].enabledTagsByListName;
+                expect(lookup?.get('Region')).toBe(true);
+                expect(lookup?.get('Department')).toBe(false);
+                expect(violationsSpy.mock.calls.at(1)?.[0].enabledTagsByListName).toBe(lookup);
+                const missingLevel = expect.objectContaining({name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED, data: {errorIndexes: [0]}});
+                expect(optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${first.transactionID}`)?.value).toContainEqual(missingLevel);
+                expect(optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${second.transactionID}`)?.value).not.toContainEqual(
+                    expect.objectContaining({name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED}),
+                );
+            } finally {
+                violationsSpy.mockRestore();
+                lookupSpy.mockRestore();
+            }
         });
 
         it('should build the optimistic data next step for the change policy data', () => {
