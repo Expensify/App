@@ -21,20 +21,22 @@ type FocusSnapshot = {
 function getFieldTargetCenter(listTop: number, listHeight: number, fieldHeight: number): number {
     'worklet';
 
-    return Math.max(listTop + listHeight / 2, listTop + fieldHeight / 2);
+    return listTop + Math.max(listHeight, fieldHeight) / 2;
 }
 
 /**
  * The list offset that has moved the field `share` of the way from where it was focused to the middle of the list, given
- * where the list is on screen right now. The list's size comes from its layout on each frame rather than from the
- * keyboard, so whatever else changes the list's size while the keyboard moves, like the header collapsing or the
- * composer hiding, is accounted for in the same frame.
+ * how tall the list is right now. The list's height comes from its layout on each frame rather than from the keyboard,
+ * so whatever else changes it while the keyboard moves, like the header collapsing or the composer hiding, is accounted
+ * for in the same frame. Where the list is on screen doesn't matter, as the field is placed against the list's own edges.
  */
-function getOffsetFollowingKeyboard(snapshot: FocusSnapshot, listTop: number, listHeight: number, share: number): number {
+function getOffsetFollowingKeyboard(snapshot: FocusSnapshot, listHeight: number, share: number): number {
     'worklet';
 
+    // The target is taken from the list's top, so the rest of the list's height is how far it is above the bottom edge
+    const targetDistanceFromListBottom = listHeight - getFieldTargetCenter(0, listHeight, snapshot.fieldHeight);
     // The list is inverted, so its offset grows toward the top of the expense: a higher offset moves the field down
-    const centeringOffset = getFieldTargetCenter(listTop, listHeight, snapshot.fieldHeight) - (listTop + listHeight) + snapshot.distanceFromListBottom;
+    const centeringOffset = snapshot.distanceFromListBottom - targetDistanceFromListBottom;
     return Math.max(0, snapshot.offset + (centeringOffset - snapshot.offset) * Math.min(1, Math.max(0, share)));
 }
 

@@ -4,7 +4,7 @@
  * position has to let go meanwhile. Only Android needs this: iOS scrolls the list itself in step with the keyboard,
  * which already takes the list out of the position it was held in.
  */
-import {getComposerTags} from '@pages/inbox/report/useCollapseComposerBehindKeyboard';
+import {isComposerTag} from '@pages/inbox/report/composerTags';
 
 import {useEffect, useState} from 'react';
 import {KeyboardEvents} from 'react-native-keyboard-controller';
@@ -16,7 +16,7 @@ function useIsKeyboardOpenForOtherInput(): boolean {
         // The keyboard only names the input it opens for in its events, and this event comes before the keyboard moves.
         // It also comes when an open keyboard moves to another input.
         const showSubscription = KeyboardEvents.addListener('keyboardWillShow', (event) => {
-            setIsKeyboardOpenForOtherInput(!getComposerTags().includes(event.target));
+            setIsKeyboardOpenForOtherInput(!isComposerTag(event.target));
         });
         // The list keeps resizing until the keyboard is all the way down
         const hideSubscription = KeyboardEvents.addListener('keyboardDidHide', () => {

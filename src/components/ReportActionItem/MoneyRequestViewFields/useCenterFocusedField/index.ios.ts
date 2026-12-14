@@ -9,7 +9,7 @@ import getOffsetFollowingKeyboard, {getFieldTargetCenter} from '@libs/getOffsetF
 import type {FocusSnapshot} from '@libs/getOffsetFollowingKeyboard';
 
 import {useActionListContext} from '@pages/inbox/ActionListContext';
-import {composerTags} from '@pages/inbox/report/useCollapseComposerBehindKeyboard';
+import {isSyncedComposerTag} from '@pages/inbox/report/composerTags';
 
 import CONST from '@src/CONST';
 
@@ -123,10 +123,21 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
         timeoutRef.current = setTimeout(scrollFieldToCenter, CONST.ANIMATION_IN_TIMING);
     };
 
+    // Each frame reads the list's current height, which is what its layout has actually applied by then, so the scroll
+    // never runs ahead of or behind the list shrinking
+    const scrollListTowardCenter = (snapshot: FocusSnapshot, share: number) => {
+        'worklet';
+
+        const list = measure(scrollerRef);
+        if (!list) {
+            return;
+        }
+        scrollTo(scrollerRef, 0, getOffsetFollowingKeyboard(snapshot, list.height, share), false);
+    };
+
     // The list scrolls on the UI thread in step with the keyboard, rather than once the keyboard has opened, so the field
-    // moves once, straight to the middle, instead of first sliding under the header. Each frame reads the list's current
-    // size, which is what its layout has actually applied by then, so the scroll never runs ahead of or behind the list
-    // shrinking. Scrolling before the list has shrunk would be cut short, as the list can't scroll past its oldest end.
+    // moves once, straight to the middle, instead of first sliding under the header. Scrolling before the list has
+    // shrunk would be cut short, as the list can't scroll past its oldest end.
     useKeyboardHandler(
         {
             onStart: (event) => {
@@ -138,7 +149,7 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
                 }
                 // The keyboard opened for another input, like for the composer after a tap on the amount's currency button
                 const inputTag = fieldInputTag.get();
-                if (composerTags.get().includes(event.target) || (inputTag !== null && event.target !== inputTag)) {
+                if (isSyncedComposerTag(event.target) || (inputTag !== null && event.target !== inputTag)) {
                     isFollowingKeyboard.set(false);
                     scheduleOnRN(stopFollowingKeyboard);
                     return;
@@ -153,15 +164,11 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
                 if (!isFollowingKeyboard.get() || !snapshot) {
                     return;
                 }
-                const list = measure(scrollerRef);
-                if (!list) {
-                    return;
-                }
                 const startProgress = followStartProgress.get() ?? event.progress;
                 followStartProgress.set(startProgress);
                 // Measured late, the list follows the keyboard over what is left of its movement, starting from where it is
                 const share = startProgress < 1 ? (event.progress - startProgress) / (1 - startProgress) : 1;
-                scrollTo(scrollerRef, 0, getOffsetFollowingKeyboard(snapshot, list.pageY, list.height, share), false);
+                scrollListTowardCenter(snapshot, share);
             },
             onEnd: (event) => {
                 'worklet';
@@ -171,14 +178,13 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
                 }
                 const isKeyboardOpen = event.height > 0;
                 const snapshot = focusSnapshot.get();
-                const list = isKeyboardOpen && snapshot ? measure(scrollerRef) : null;
-                if (snapshot && list) {
-                    scrollTo(scrollerRef, 0, getOffsetFollowingKeyboard(snapshot, list.pageY, list.height, 1), false);
+                if (isKeyboardOpen && snapshot) {
+                    scrollListTowardCenter(snapshot, 1);
                 }
                 scheduleOnRN(finishFollowingKeyboard, isKeyboardOpen);
             },
         },
-        [finishFollowingKeyboard, clearStopTimeout, stopFollowingKeyboard],
+        [finishFollowingKeyboard, clearStopTimeout, stopFollowingKeyboard, scrollListTowardCenter],
     );
 
     const takeOverCentering = () => {
@@ -235,12 +241,10 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
         if (!isFollowingKeyboardRef.current) {
             followKeyboard();
         }
-        if (!isFollowingKeyboardRef.current) {
-            return;
-        }
         // With the field focused, the keyboard's events tell whether the keyboard opens for it. The wait for the keyboard
         // still ends on its own, as a hardware keyboard never opens one, and the list would otherwise go back to where the
-        // field was focused once the on-screen keyboard is brought up later.
+        // field was focused once the on-screen keyboard is brought up later. A field with no list to scroll isn't
+        // following the keyboard, and the tag is only read while it is.
         fieldInputTag.set(event.nativeEvent.target);
     };
 

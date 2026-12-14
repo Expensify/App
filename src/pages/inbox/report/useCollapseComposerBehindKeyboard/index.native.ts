@@ -4,41 +4,18 @@
  * way on the UI thread, in step with the keyboard, so the list's bottom edge moves only one way. Hiding it from JS instead
  * would land a few frames into the keyboard animation and make the list jump back down while it follows the keyboard.
  */
-import type {ComposerRef} from '@components/Composer/types';
+import {isComposerTag, isSyncedComposerTag, syncComposerTags} from '@pages/inbox/report/composerTags';
 
-import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
-
-// The keyboard names the input it opens for only by its native tag, and this file only runs on native, where findNodeHandle works
-// eslint-disable-next-line no-restricted-imports
-import findNodeHandle from '@src/utils/findNodeHandle';
-
-import type {ComponentRef} from 'react';
-import type {LayoutChangeEvent, TextInput} from 'react-native';
+import type {LayoutChangeEvent} from 'react-native';
 
 import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useRef, useState} from 'react';
 import {PixelRatio} from 'react-native';
 import {KeyboardEvents, useKeyboardHandler} from 'react-native-keyboard-controller';
-import {makeMutable, useAnimatedReaction, useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
+import {clamp, useAnimatedReaction, useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
 import type UseCollapseComposerBehindKeyboard from './types';
-
-/**
- * The native tags of the report composers, so code running on the UI thread can tell from a keyboard event's target that
- * the keyboard opened for the composer
- */
-const composerTags = makeMutable<number[]>([]);
-
-function getComposerTag(composer: ComposerRef | ComponentRef<typeof TextInput> | null): number | null {
-    return findNodeHandle(composer && 'measure' in composer ? composer : null);
-}
-
-function getComposerTags(): number[] {
-    return [getComposerTag(ReportActionComposeFocusManager.composerRef.current), getComposerTag(ReportActionComposeFocusManager.sidePanelComposerRef.current)].filter(
-        (tag): tag is number => tag !== null,
-    );
-}
 
 const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () => {
     const footerHeight = useSharedValue(0);
@@ -57,16 +34,15 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
 
     // The composer can mount or change on any render, and the keyboard handler has to know it before the keyboard opens
     useEffect(() => {
-        composerTags.set(getComposerTags());
+        syncComposerTags();
     });
 
     // The tags above can still be stale, like when the composer mounted after the footer last rendered. The keyboard event
     // reaches JS a frame or two after the handler below decided, so it corrects a wrong decision before it shows much.
     useEffect(() => {
         const subscription = KeyboardEvents.addListener('keyboardWillShow', (event) => {
-            const tags = getComposerTags();
-            composerTags.set(tags);
-            isCollapsing.set(!tags.includes(event.target));
+            syncComposerTags();
+            isCollapsing.set(!isComposerTag(event.target));
         });
         return () => subscription.remove();
     }, [isCollapsing]);
@@ -84,7 +60,7 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
                 // keyboard stops.
                 isKeyboardMovingBetweenInputs.set(willKeyboardBeOpen && keyboardProgress.get() === 1);
                 if (willKeyboardBeOpen) {
-                    isCollapsing.set(!composerTags.get().includes(event.target));
+                    isCollapsing.set(!isSyncedComposerTag(event.target));
                 }
             },
             onMove: (event) => {
@@ -93,13 +69,13 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
                 if (isKeyboardMovingBetweenInputs.get()) {
                     return;
                 }
-                keyboardProgress.set(Math.min(1, Math.max(0, event.progress)));
+                keyboardProgress.set(clamp(event.progress, 0, 1));
             },
             onEnd: (event) => {
                 'worklet';
 
                 isKeyboardMovingBetweenInputs.set(false);
-                keyboardProgress.set(Math.min(1, Math.max(0, event.progress)));
+                keyboardProgress.set(clamp(event.progress, 0, 1));
                 if (event.progress === 0) {
                     isCollapsing.set(false);
                 }
@@ -140,4 +116,3 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
 };
 
 export default useCollapseComposerBehindKeyboard;
-export {composerTags, getComposerTags};

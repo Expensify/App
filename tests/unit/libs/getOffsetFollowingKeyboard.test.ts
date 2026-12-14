@@ -56,7 +56,7 @@ describe('getOffsetFollowingKeyboard', () => {
     ])('%s', (_case, listHeight, share, expectedOffset) => {
         // Given a field measured before the keyboard opened
         // When the list has this height and the keyboard has moved this share of the way
-        const offset = getOffsetFollowingKeyboard(SNAPSHOT, LIST_TOP, listHeight, share);
+        const offset = getOffsetFollowingKeyboard(SNAPSHOT, listHeight, share);
 
         // Then the list offset moves the field from where it was focused to the middle of the list
         expect(offset).toBe(expectedOffset);
@@ -67,19 +67,18 @@ describe('getOffsetFollowingKeyboard', () => {
         const listHeight = 444;
 
         // When the keyboard has moved half of the way
-        const offset = getOffsetFollowingKeyboard(SNAPSHOT, LIST_TOP, listHeight, 0.5);
+        const offset = getOffsetFollowingKeyboard(SNAPSHOT, listHeight, 0.5);
 
         // Then the list has scrolled half of what it takes to center the field in the list it has now, so the field follows the list as it actually resizes
         expect(offset).toBe(1000 + (LIST_TOP + listHeight / 2 - (LIST_TOP + listHeight - 220)) / 2);
     });
 
-    it('follows the list when something else moves its top, like the header collapsing', () => {
-        // Given the open list starting 40 higher, as the header above it collapsed, so it is 40 taller with the same bottom edge
-        const listTop = LIST_TOP - 40;
+    it('follows the list when something else changes its height, like the header collapsing', () => {
+        // Given the open list 40 taller with the same bottom edge, as the header above it collapsed
         const listHeight = OPEN_LIST_HEIGHT + 40;
 
         // When the keyboard has opened
-        const offset = getOffsetFollowingKeyboard(SNAPSHOT, listTop, listHeight, 1);
+        const offset = getOffsetFollowingKeyboard(SNAPSHOT, listHeight, 1);
 
         // Then the field goes to the middle of the taller list, which is 20 higher than the middle of the list without the collapse
         expect(offset).toBe(1000 + OFFSET_CHANGE - 20);
@@ -90,7 +89,7 @@ describe('getOffsetFollowingKeyboard', () => {
         const snapshot: FocusSnapshot = {distanceFromListBottom: 10, fieldHeight: 60, offset: 10};
 
         // When the keyboard has opened, which asks for more scroll toward the newest end than the list has
-        const offset = getOffsetFollowingKeyboard(snapshot, LIST_TOP, OPEN_LIST_HEIGHT, 1);
+        const offset = getOffsetFollowingKeyboard(snapshot, OPEN_LIST_HEIGHT, 1);
 
         // Then the offset stops at 0, as the list can't scroll past its newest end
         expect(offset).toBe(0);
