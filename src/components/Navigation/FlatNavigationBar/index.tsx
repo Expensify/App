@@ -53,7 +53,6 @@ import Animated from 'react-native-reanimated';
 import FlatNavAccountStatus from './FlatNavAccountStatus';
 import FlatNavCollapseToggle from './FlatNavCollapseToggle';
 import FlatNavCreateButton from './FlatNavCreateButton';
-import FlatNavDivider from './FlatNavDivider';
 import FlatNavItem from './FlatNavItem';
 import FlatNavLogo from './FlatNavLogo';
 import FlatNavSpendSections from './FlatNavSpendSections';
@@ -278,7 +277,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                     </ScrollView>
                                 </View>
                                 <View style={styles.pb3}>
-                                    <FlatNavDivider />
                                     {/* Hover covers Supportal too, so the pointer can move up from Account onto it without it disappearing.
                                         The switcher's portal is a React child of this area, so synthetic hover events would count its overlay as part of the area and never end the hover once it closes. */}
                                     <Hoverable shouldUseNativeHoverEvents>
